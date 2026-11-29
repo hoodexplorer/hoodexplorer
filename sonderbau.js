@@ -234,7 +234,7 @@
     { id: 'neuschwanstein', name: 'Schloss Neuschwanstein', lat: 47.55755, lon: 10.74958, front: 64 },
     { id: 'frauenkirche', name: 'Frauenkirche Dresden', lat: 51.05186, lon: 13.74155, front: 270 },
     { id: 'fernsehturm', name: 'Berliner Fernsehturm', lat: 52.52082, lon: 13.40940, front: 0 },
-    { id: 'holstentor', name: 'Holstentor', lat: 53.86640, lon: 10.67967, front: 270 },
+    { id: 'holstentor', name: 'Holstentor', lat: 53.86626, lon: 10.67965, front: 270 }, /* Runde 324 (Nutzer: "total verschoben und steht auf einer Straße"): Mitte laut OSM (way 27075168), vorher 16 m nördlich */
     { id: 'reichstag', name: 'Reichstag', lat: 52.51862, lon: 13.37618, front: 270 },
     { id: 'hermannsdenkmal', name: 'Hermannsdenkmal', lat: 51.91165, lon: 8.83949, front: 270 },
     { id: 'elbphilharmonie', name: 'Elbphilharmonie', lat: 53.54130, lon: 9.98381, front: 180 },

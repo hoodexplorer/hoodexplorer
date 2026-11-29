@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=876'); importScripts('sonderbau.js?v=876'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=877'); importScripts('sonderbau.js?v=877'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -2027,7 +2027,8 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       /* Runde 319 (Nutzer, Hamburg Jungfernstieg against Google Earth: footways, steps and a platform area of the underground station lay on the
          square and out on the Alster - mapped with level -4/-5 and indoor, no layer): ways and areas below ground level or indoors are not drawn */
       if ((+f.props.level || 0) < 0 || f.props.indoor === 1 || f.props.indoor === true || f.props.indoor === 'yes') continue;
-      if (f.type === 3 && f.props.subclass === 'platform') continue; /* platform areas come without level (S-Bahn Jungfernstieg, level -4, lay out on the Alster): platforms are built from the own OSM data, only beside surface tracks (Runde 249) */
+      if (f.type === 3 && f.props.subclass === 'platform') continue;
+      if (f.type === 3 && (cls === 'bridge' || f.props.subclass === 'bridge')) continue; /* Runde 324 (Nutzer, Lübeck Holstenbrücke: a white slab across the carriageway): man_made=bridge is the outline of the structure, not a walking area - the deck comes from its lines */ /* platform areas come without level (S-Bahn Jungfernstieg, level -4, lay out on the Alster): platforms are built from the own OSM data, only beside surface tracks (Runde 249) */
       if (cls === 'pier') { // jetties and piers: plank deck just above the water, posts along the edges
         if (f.type === 3) for (const poly of polygons(geomLines(f, toL))) { const big = Math.abs(ringArea(poly[0])) > 250; pierG.flat(poly, .45 - WL(), big ? PONTOON : PLANK); pierLines.push(poly[0], big ? -1 : 0); dryPolys.push(poly); }
         else if (f.type === 2) for (const line of geomLines(f, toL)) { ribbon(pierG, line, 2.4, .45 - WL() * .6, PLANK); pierLines.push(line, 2.4); dryLines.push(line, 2.4);
