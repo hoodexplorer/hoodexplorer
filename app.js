@@ -129,6 +129,10 @@ function tunMeshes() { // one mesh per tile: floor, walls, lights (+ ceiling apa
     for (const s of l) { const ex = s[2] - s[0], ez = s[3] - s[1], L = Math.hypot(ex, ez) || 1, nx = -ez / L * s[6], nz = ex / L * s[6];
       const a0 = [s[0] - nx, s[4], s[1] - nz], a1 = [s[0] + nx, s[4], s[1] + nz], b0 = [s[2] - nx, s[5], s[3] - nz], b1 = [s[2] + nx, s[5], s[3] + nz], up = v => [v[0], v[1] + TUN_H, v[2]];
       quad(a0, b0, b1, a1, [.19, .2, .22]);                                   // floor (asphalt)
+      /* Runde 326 (Nutzer, Köln Hauptbahnhof: "da sieht man Tunnel, die eigentlich drunter durchgehen" - streets under the track viaduct have no
+         trough at their ends, the tube lay at street level and its ceiling stood 5 m high in the track field): where the tube does not lie
+         under the ground, the structure above is its cover - no walls, ceiling or lights, the road stays */
+      const gM = terrainH((s[0] + s[2]) / 2, (s[1] + s[3]) / 2); if ((s[4] + s[5]) / 2 + TUN_H > gM + .3) continue;
       quad(a0, up(a0), up(b0), b0, [.55, .55, .52]); quad(a1, b1, up(b1), up(a1), [.5, .5, .47]); // walls, both faces drawn below
       quad(b0, up(b0), up(a0), a0, [.55, .55, .52]); quad(b1, a1, up(a1), up(b1), [.5, .5, .47]);
       quad(up(a0), up(a1), up(b1), up(b0), [.24, .25, .27], Pc, Cc); quad(up(a0), up(b0), up(b1), up(a1), [.24, .25, .27], Pc, Cc); // ceiling
@@ -236,7 +240,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=915' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=916' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN, weld: WELD });
