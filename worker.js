@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=901'); importScripts('sonderbau.js?v=901'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=910'); importScripts('sonderbau.js?v=910'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -618,7 +618,7 @@ function dzI(F, A, x, z) { const fx = x / DZC - F.gx0, fz = z / DZC - F.gz0, i =
   if (u + v <= 1) { const a = A(o); return a + (A(o + 1) - a) * u + (A(o + F.nx) - a) * v; }
   const d = A(o + F.nx + 1); return d + (A(o + F.nx) - d) * (1 - u) + (A(o + 1) - d) * (1 - v); }
 function dzLift(x, z, h) { const F = DZF; if (!F) return h; const w = dzI(F, o => F.W[o], x, z); if (w <= 0) return h; return h * (1 - w) + dzI(F, o => F.WT[o], x, z); }
-function buildDZ(lines, halfW, bx0, bz0, bx1, bz1, ramps) { // ramps[li]: { E, Lr } = embankment of a raised bridge approach (Runde 51), else undefined
+function buildDZ(lines, halfW, bx0, bz0, bx1, bz1, ramps, emb) { // ramps[li]: { E, Lr } = embankment of a raised bridge approach (Runde 51), else undefined
   const gx0 = Math.floor(bx0 / DZC), gz0 = Math.floor(bz0 / DZC), nx = Math.ceil(bx1 / DZC) - gx0 + 1, nz = Math.ceil(bz1 / DZC) - gz0 + 1;
   const W = new Float32Array(nx * nz), TS = new Float32Array(nx * nz), TN = new Float32Array(nx * nz); let any = false;
   /* Runde 288 (Nutzer, Bielefeld Kreuzstrasse / Detmolder Strasse, Street View: carriageways and the tram between them lie level; in the game
@@ -668,6 +668,16 @@ function buildDZ(lines, halfW, bx0, bz0, bx1, bz1, ramps) { // ramps[li]: { E, L
         const aa = sideP && Math.sign(((px - x0) * -ez + (pz - z0) * ex) / Ls) === sideP ? aP : a; if (d >= aa + DZB) continue;
         const w = (d <= aa ? 1 : 1 - (d - aa) / DZB) * s[k], t = H[k] + (H[k + 1] - H[k]) * q, o = j * nx + i; if (w <= 0) continue;
         if (w > W[o] + .05) { W[o] = w; TS[o] = t; TN[o] = 1; } else if (w > W[o] - .05) { if (w > W[o]) W[o] = w; TS[o] += t; TN[o]++; } any = true; } } });
+  /* Runde 325 (Nutzer, Köln Hohenzollernbrücke: "alles durcheinander" - the tracks mapped as bridge lay on their decks 53-56 m high, the
+     tracks beside them followed the ground falling to the Rhine bank, 42-50 m): an embankment under a track on the ground that runs alongside
+     a raised track deck, up to the deck, running out at 3 % - one level track field, as on the real viaduct */
+  if (emb) for (const E of emb) { const P = E.P, a = E.a; for (let k = 0; k + 3 < P.length; k += 2) { const h0e = E.H[k / 2], h1e = E.H[k / 2 + 1]; if (h0e === null || h1e === null) continue;
+      const x0 = P[k], z0 = P[k + 1], ex = P[k + 2] - x0, ez = P[k + 3] - z0, L2 = ex * ex + ez * ez; if (L2 < 1e-6) continue; const e = a + DZB;
+      const i0 = Math.max(0, Math.ceil((Math.min(x0, x0 + ex) - e) / DZC) - gx0), i1 = Math.min(nx - 1, Math.floor((Math.max(x0, x0 + ex) + e) / DZC) - gx0);
+      const j0 = Math.max(0, Math.ceil((Math.min(z0, z0 + ez) - e) / DZC) - gz0), j1 = Math.min(nz - 1, Math.floor((Math.max(z0, z0 + ez) + e) / DZC) - gz0);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const px = (i + gx0) * DZC, pz = (j + gz0) * DZC, q = Math.max(0, Math.min(1, ((px - x0) * ex + (pz - z0) * ez) / L2)), d = Math.hypot(px - x0 - ex * q, pz - z0 - ez * q); if (d >= e) continue;
+        const w = d <= a ? 1 : 1 - (d - a) / DZB, t = h0e + (h1e - h0e) * q, o = j * nx + i; if (w <= 0) continue;
+        if (w > W[o] + .05 || (w > W[o] - .05 && t > TS[o] / (TN[o] || 1))) { W[o] = Math.max(w, W[o]); TS[o] = t; TN[o] = 1; any = true; } } } }
   /* Runde 325 (Nutzer, Lübeck Holstenbrücke in third person: "da ist alles voll mit Lücken" - the bank road sank 1 m towards the quay wall
      and the bridge rose out of that dip: the ground is drawn from 16/48 m triangles, whose corners in the water carry no bank lift, so the
      land fell over a whole triangle to the water): where the bank lift on its 4 m raster differs from those triangles, the 4 m nodes take
@@ -2056,7 +2066,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       if (cls === 'minor' && sub === 'living_street') spec = [5, '#b9ad97', .05];
       spec = weltRoad(cls, sub, spec); if (!spec) continue;
       const isBr = f.props.brunnel === 'bridge', RG = isBr ? bridgeG : ground; // bridges: own geometry that keeps the terrain height over troughs
-      const w0 = spec[0], col = hex(spec[1]), y = spec[2] + (isBr ? .06 : 0); // deck above everything at ground level (it crosses over it)
+      const w0 = spec[0], col = hex(spec[1]), y = spec[2] + (isBr ? (cls === 'rail' ? .2 : .06) : 0); /* Runde 325: tracks on a deck 20 cm over its slab - on a curved track field slab and ballast cut through each other at 6 cm */ // deck above everything at ground level (it crosses over it)
       const walk0 = /^(minor|tertiary|secondary|primary)$/.test(cls) && sub !== 'living_street' && !isBr;
       for (let line of geomLines(f, toL)) { let w = w0, walk = walk0, swSide = 0; /* swSide: 0 both, +1 / -1 only on that side of the ribbon normal */
         if (strIdx.size && !/^(rail|transit|path|track|bridleway|pier)$/.test(cls)) { const xs = crossSection(line, strIdx, w0); STS.lines++;
@@ -2428,7 +2438,20 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   if (upRamps.length) rampChains(upRamps);
   if (self.RAISEDWHY && self.RAISEDWHY.length) { post({ type: 'info', msg: 'RAISED ' + JSON.stringify(self.RAISEDWHY) }); self.RAISEDWHY = []; }
   /* shared height raster for this tile (+-40 m), before houses, objects and sprites take their heights from it */
-  DZF = null; if (TERRAIN_ON && LEVEL_DZ) { const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0); DZF = buildDZ(drvLines, drvA, Math.min(c0[0], c1[0]) - 40, Math.min(c0[1], c1[1]) - 40, Math.max(c0[0], c1[0]) + 40, Math.max(c0[1], c1[1]) + 40, drvLines.ramps); }
+  /* Runde 325: embankments under tracks on the ground beside raised track decks (see buildDZ) */
+  const EMB = []; if (TERRAIN_ON && spanSegs.length) { const RS = []; for (let i = 0; i < spanSegs.length; i += 7) if (spanKind[i / 7] === 2) RS.push(i);
+    const EG = new Map(); for (const i of RS) for (let gx = Math.floor((Math.min(spanSegs[i], spanSegs[i + 2]) - 8) / 24); gx <= Math.floor((Math.max(spanSegs[i], spanSegs[i + 2]) + 8) / 24); gx++) for (let gz = Math.floor((Math.min(spanSegs[i + 1], spanSegs[i + 3]) - 8) / 24); gz <= Math.floor((Math.max(spanSegs[i + 1], spanSegs[i + 3]) + 8) / 24); gz++) { const k = gx * 100003 + gz; let c = EG.get(k); if (!c) EG.set(k, c = []); c.push(i); }
+    if (RS.length) for (const o of allLines) { if (!/^(rail|transit)$/.test(o.cls) || o.line.length < 4) continue; const l = o.line, P = [l[0], l[1]];
+      for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.max(1, Math.ceil(L / 4)); for (let k = 1; k <= n; k++) P.push(l[i] + (l[i + 2] - l[i]) * k / n, l[i + 1] + (l[i + 3] - l[i + 1]) * k / n); }
+      const n = P.length / 2, tg = new Float64Array(n).fill(-Infinity), cum = new Float64Array(n); let hit = false;
+      for (let k = 0; k < n; k++) { if (k) cum[k] = cum[k - 1] + Math.hypot(P[k * 2] - P[k * 2 - 2], P[k * 2 + 1] - P[k * 2 - 1]); const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1), dx = P[b * 2] - P[a * 2], dz = P[b * 2 + 1] - P[a * 2 + 1], Ld = Math.hypot(dx, dz) || 1, x = P[k * 2], z = P[k * 2 + 1];
+        let bd = 8, bh = null; for (const i of (EG.get(Math.floor(x / 24) * 100003 + Math.floor(z / 24)) || [])) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L = Math.hypot(ex, ez) || 1; if (Math.abs((ex * dx + ez * dz) / (L * Ld)) < .9) continue;
+          const q = ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / (L * L); if (q < 0 || q > 1) continue; const d = Math.hypot(spanSegs[i] + ex * q - x, spanSegs[i + 1] + ez * q - z); if (d < bd) { bd = d; bh = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } }
+        if (bh !== null && bh - hAt(x, z) > 1.5) { tg[k] = bh; hit = true; } }
+      if (!hit) continue; const H = []; let any = false;
+      for (let k = 0; k < n; k++) { let m = -Infinity; for (let j = 0; j < n; j++) if (tg[j] > -Infinity) m = Math.max(m, tg[j] - .03 * Math.abs(cum[k] - cum[j])); const g = hAt(P[k * 2], P[k * 2 + 1]); if (m > g + .3) { H.push(m); any = true; } else H.push(null); }
+      if (any) EMB.push({ P, H, a: (o.w || 3) / 2 + 1 }); } }
+  DZF = null; if (TERRAIN_ON && LEVEL_DZ) { const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0); DZF = buildDZ(drvLines, drvA, Math.min(c0[0], c1[0]) - 40, Math.min(c0[1], c1[1]) - 40, Math.max(c0[0], c1[0]) + 40, Math.max(c0[1], c1[1]) + 40, drvLines.ramps, EMB); }
   // names
   const tunCells = new Set(); for (const r of map.roads) if (r.k === 't') sampleLine(r.p, 2, (x, z) => tunCells.add(Math.floor(x / 4) * 100003 + Math.floor(z / 4)));
   { const L = layers.transportation_name; if (L) { const toL = mk(L.extent || ext0);
@@ -3379,12 +3402,13 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
      of one bridge (carriageway, cycle path, footways) each had their own deck profile; the outline of the whole bridge (man_made=bridge) took
      one here, another there. Inside an outline every deck follows its main line (the widest): each end takes the main deck's height across
      from it - one plane for the whole bridge */
+  const ENDC = new Map(); if (brRings.length) for (let j = 0; j < spanSegs.length; j += 7) if ((spanKind[j / 7] || 0) > 0) for (const k of [Math.round(spanSegs[j] * 2) + ',' + Math.round(spanSegs[j + 1] * 2), Math.round(spanSegs[j + 2] * 2) + ',' + Math.round(spanSegs[j + 3] * 2)]) ENDC.set(k, (ENDC.get(k) || 0) + 1);
   if (brRings.length && spanSegs.length) for (const r of brRings) { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); b = Math.max(b, r[i]); c = Math.min(c, r[i + 1]); d = Math.max(d, r[i + 1]); }
     const inS = []; for (let i = 0; i < spanSegs.length; i += 7) { const mx = (spanSegs[i] + spanSegs[i + 2]) / 2, mz = (spanSegs[i + 1] + spanSegs[i + 3]) / 2; if (mx >= a && mx <= b && mz >= c && mz <= d && inPoly(mx, mz, r)) inS.push(i); }
     if (!inS.length) continue; let kMax = 0; for (const i of inS) kMax = Math.max(kMax, spanKind[i / 7] || 0); const main = inS.filter(i => (spanKind[i / 7] || 0) === kMax); /* the main line: carriageway before track before path */
     /* beyond the free ends of the main line the outline lies on the ground (under the road there), not on the end height of the deck (an end cut at the tile edge is not free: the bridge goes on in the next tile) */
-    const freeEnd = (x, z, self) => Math.min(Math.abs(x - tb[0]), Math.abs(x - tb[2]), Math.abs(z - tb[1]), Math.abs(z - tb[3])) > .5 && !main.some(j => j !== self && (Math.hypot(spanSegs[j] - x, spanSegs[j + 1] - z) < .5 || Math.hypot(spanSegs[j + 2] - x, spanSegs[j + 3] - z) < .5));
-    const mainH = (x, z) => { let best = null, bd = Infinity, out = false; for (const i of main) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q0 = ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2, q = Math.max(0, Math.min(1, q0)), dd = Math.hypot(spanSegs[i] + ex * q - x, spanSegs[i + 1] + ez * q - z); if (dd < bd) { bd = dd; best = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; out = (q0 < 0 && freeEnd(spanSegs[i], spanSegs[i + 1], i)) || (q0 > 1 && freeEnd(spanSegs[i + 2], spanSegs[i + 3], i)); } } return out ? null : best; };
+    const freeEnd = (x, z, self) => Math.min(Math.abs(x - tb[0]), Math.abs(x - tb[2]), Math.abs(z - tb[1]), Math.abs(z - tb[3])) > .5 && (ENDC.get(Math.round(x * 2) + ',' + Math.round(z * 2)) || 0) <= 1; /* free: no other deck piece at all goes on there (Köln: a track going on outside the outline) */
+    const mainH = (x, z) => { let best = null, bd = Infinity, out = false; for (const i of main) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q0 = ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2, q = Math.max(0, Math.min(1, q0)), dd = Math.hypot(spanSegs[i] + ex * q - x, spanSegs[i + 1] + ez * q - z); if (dd < bd) { bd = dd; best = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; out = (q0 < 0 && freeEnd(spanSegs[i], spanSegs[i + 1], i)) || (q0 > 1 && freeEnd(spanSegs[i + 2], spanSegs[i + 3], i)); } } return out && hAt(x, z) > best - 2 ? null : best; }; /* beyond a free end on low ground (> 2 m below the end: Köln Rhine bank) the outline keeps the end height */
     for (const i of inS) { if (main.includes(i)) continue; const h0 = mainH(spanSegs[i], spanSegs[i + 1]), h1 = mainH(spanSegs[i + 2], spanSegs[i + 3]); if (h0 !== null) spanSegs[i + 5] = h0; if (h1 !== null) spanSegs[i + 6] = h1; }
     OUTL.push({ r, bb: [a, b, c, d], mainH }); }
   ground.drape(hAt);
@@ -3398,12 +3422,25 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         if (Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q) < Math.abs(spanSegs[i + 4]) - 1.6) { const h = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; if (best === null || h < best) best = h; } } return best; };
     const Pp = ground.p, gf = ground.gf; for (let t = 0; t < gf.length; t++) { if (gf[t] !== 1) continue; for (let k = 0; k < 3; k++) { const o = t * 9 + k * 3, d = deckAt(Pp[o], Pp[o + 2]); if (d !== null && Pp[o + 1] > d - .12) Pp[o + 1] = d - .12; } } }
   glow.forceS = ground.S; glow.drape(hAt); waterG.noShade = true; waterG.forceS = ground.S; waterG.drape(hWT); poolG.noShade = true; poolG.forceS = ground.S; poolG.drape(hAt); bedG.noShade = true; bedG.forceS = ground.S; bedG.drape(hWT); // everything on the ground's terrain grid: a pond on its own (coarser) grid lay above the meadow on slopes (phone test, Hohenschwangau)
+  /* Runde 325 (Nutzer, Köln Hohenzollernbrücke: "alles durcheinander" - every track had its own deck, tilted a little against the next one;
+     at the switches the slabs crossed at angles and between them the street below showed): a track deck takes at each point the mean of the
+     track decks there (fully on their band, less up to 6 m beside it; not one more than 3 m apart: a crossing on two levels) - one smooth plane; gaps under 6 m between parallel
+     track decks get a deck slab */
+  const RSG = []; for (let i = 0; i < spanSegs.length; i += 7) if (spanKind[i / 7] === 2 && spanSegs[i + 4] > 0) RSG.push(i);
+  const RGI = new Map(), RGC = 24; for (const i of RSG) { const e = spanSegs[i + 4] + 6; for (let gx = Math.floor((Math.min(spanSegs[i], spanSegs[i + 2]) - e) / RGC); gx <= Math.floor((Math.max(spanSegs[i], spanSegs[i + 2]) + e) / RGC); gx++) for (let gz = Math.floor((Math.min(spanSegs[i + 1], spanSegs[i + 3]) - e) / RGC); gz <= Math.floor((Math.max(spanSegs[i + 1], spanSegs[i + 3]) + e) / RGC); gz++) { const k = gx * 100003 + gz; let c = RGI.get(k); if (!c) RGI.set(k, c = []); c.push(i); } }
+  const RSGat = (x, z) => RGI.get(Math.floor(x / RGC) * 100003 + Math.floor(z / RGC)) || []; /* track decks near a point (grid of 24 m) */
+  const railMax = (x, z, base) => { if (!RSG.length) return base; let sw = 0, sh = 0; for (const i of RSGat(x, z)) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2)), o = Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q) - spanSegs[i + 4]; if (o > 6) continue; const h = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; if (Math.abs(h - base) >= 3) continue; const w = o <= 0 ? 1 : 1 - o / 6; sw += w; sh += w * h; } return sw > 0 ? sh / sw : base; }; /* a smooth field: each track deck counts fully on its band, less up to 6 m beside it */
+  if (RSG.length > 1) { const SLAB = hex('#8a877f'); for (const i of RSG) { const x0 = spanSegs[i], z0 = spanSegs[i + 1], x1 = spanSegs[i + 2], z1 = spanSegs[i + 3], L = Math.hypot(x1 - x0, z1 - z0); if (L < 1) continue; const ux = (x1 - x0) / L, uz = (z1 - z0) / L, nx = -uz, nz = ux, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, hw = spanSegs[i + 4];
+      for (const sd of [-1, 1]) { let best = null; for (const j of RSGat(mx, mz)) { if (j === i) continue; const ex = spanSegs[j + 2] - spanSegs[j], ez = spanSegs[j + 3] - spanSegs[j + 1], M = Math.hypot(ex, ez) || 1; if (Math.abs((ex * ux + ez * uz) / M) < .95) continue;
+          const q = ((mx - spanSegs[j]) * ex + (mz - spanSegs[j + 1]) * ez) / (M * M); if (q < 0 || q > 1) continue; const px = spanSegs[j] + ex * q, pz = spanSegs[j + 1] + ez * q, lat = ((px - mx) * nx + (pz - mz) * nz) * sd; const gap = lat - hw - spanSegs[j + 4];
+          if (lat > 0 && gap > .1 && gap < 6 && (!best || gap < best)) best = gap; }
+        if (best) { const a = (hw - .05) * sd, b = (hw + best + .05) * sd; bridgeG.flat([[x0 + nx * a, z0 + nz * a, x1 + nx * a, z1 + nz * a, x1 + nx * b, z1 + nz * b, x0 + nx * b, z0 + nz * b]], -.02, SLAB); } } } }
   if (elevSegs.length || spanSegs.length) bridgeG.elev = (x, z) => { const T = bridgeG._tHz ? bridgeG._tHz(x, z) : hAt(x, z);
     for (let i = 0; i < elevSegs.length; i += 6) { const ex = elevSegs[i + 2] - elevSegs[i], ez = elevSegs[i + 3] - elevSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - elevSegs[i]) * ex + (z - elevSegs[i + 1]) * ez) / L2)); if (Math.hypot(x - elevSegs[i] - ex * q, z - elevSegs[i + 1] - ez * q) < elevSegs[i + 4]) return hAt(x, z) + elevSegs[i + 5] - T; } // Runde 79: the deck is natural terrain + 5.5 m - ramps, troughs and dams of the roads below no longer make it wavy
-    let sb = null, sdd = Infinity, nb = null, nbo = Infinity; for (let i = 0; i < spanSegs.length; i += 7) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2)), d = Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q), dd = d + (spanSegs[i + 4] < 0 ? 1000 : 0); if (d < Math.abs(spanSegs[i + 4]) && dd < sdd) { sdd = dd; sb = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } const o = d - Math.abs(spanSegs[i + 4]); if (o >= 0 && o < 8 && o < nbo) { nbo = o; nb = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } } if (sb !== null) return sb - T; // Runde 83: spanning deck, the nearest one (parallel bridges overlap)
-    if (nb !== null && hAt(x, z) < nb - 1) return nb - T; /* Runde 325 (Dresden Augustusbrücke: a deck piece past the tile edge fell 7 m to the river bed - a 60 degree wedge under the deck): a corner just beside the decks (8 m) keeps the nearest deck where the ground lies lower */
+    let sb = null, sdd = Infinity, nb = null, nbo = Infinity; for (let i = 0; i < spanSegs.length; i += 7) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2)), d = Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q), dd = d + (spanSegs[i + 4] < 0 ? 1000 : 0); if (d < Math.abs(spanSegs[i + 4]) && dd < sdd) { sdd = dd; sb = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } const o = d - Math.abs(spanSegs[i + 4]); if (o >= 0 && o < 8 && o < nbo) { nbo = o; nb = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } } if (sb !== null) return railMax(x, z, sb) - T; // Runde 83: spanning deck, the nearest one (parallel bridges overlap)
+    if (nb !== null && hAt(x, z) < nb - 1) return railMax(x, z, nb) - T; /* Runde 325 (Dresden Augustusbrücke: a deck piece past the tile edge fell 7 m to the river bed - a 60 degree wedge under the deck): a corner just beside the decks (8 m) keeps the nearest deck where the ground lies lower */
     return 0; };
-  bridgeG.noDip = true; bridgeG.forceS = ground.S; bridgeG.drape(hAt); // bridges keep the terrain height; appended to the ground mesh
+  bridgeG.noDip = true; bridgeG.forceS = Math.min(ground.S, 8); /* Runde 325: decks take their own heights (elev) - corners every 8 m follow a curved deck closer */ bridgeG.drape(hAt); // bridges keep the terrain height; appended to the ground mesh
   /* Runde 294 (Nutzer, Cologne: the posts of a jetty hung in the air - the water lies lower since Runde 292): jetties on the water level */
   /* Runde 299 (Nutzer, Bremen Wilhelm-Kaisen-Bruecke against Google Earth: the walking area of the bridge, wider than the bands of its lines,
      fell back to the ground beyond them - a wedge sloping to the water): every point of it takes the nearest deck within 60 m */
