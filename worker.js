@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=832'); importScripts('sonderbau.js?v=832'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=833'); importScripts('sonderbau.js?v=833'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -624,6 +624,12 @@ function buildDZ(lines, halfW, bx0, bz0, bx1, bz1, ramps) { // ramps[li]: { E, L
     const PD = new Float32Array(m + 1), PS = new Int8Array(m + 1), PH = new Float32Array(m + 1); /* partner: distance, side (+ = left normal), its axis height */
     for (let k = 0; k <= m; k++) { const k0 = Math.max(0, k - 1), k1 = Math.min(m, k + 1), ex = P[k1 * 2] - P[k0 * 2], ez = P[k1 * 2 + 1] - P[k0 * 2 + 1], L = Math.hypot(ex, ez); if (L < 1e-3) continue;
       const pr = partner(li, P[k * 2], P[k * 2 + 1], ex / L, ez / L); if (pr) { PD[k] = pr.D; PS[k] = pr.side; PH[k] = hAt(pr.px, pr.pz); } }
+    /* Runde 310 (Nutzer, Heidelberg mountain road: "die Straße ist total wellig"): a street forking off or a lower street beside it was taken
+       as the partner carriageway - the road was pulled half-way to its height in patches (dips of 1.5 m). A partner is one only where it runs
+       alongside steadily (distance changing less than 2 m within 10 m before and after: a fork moves away) and lies at most 15 % across */
+    { const ok = new Uint8Array(m + 1); for (let k = 0; k <= m; k++) { if (!PD[k]) continue; let g = Math.abs(PH[k] - hAt(P[k * 2], P[k * 2 + 1])) <= .15 * PD[k];
+        for (const j of [Math.max(0, k - 5), Math.min(m, k + 5)]) if (j !== k && (!PD[j] || Math.abs(PD[j] - PD[k]) > 2)) g = false; ok[k] = g ? 1 : 0; }
+      for (let k = 0; k <= m; k++) if (!ok[k]) { PD[k] = 0; PS[k] = 0; } }
     const hAxis = (k, f, x, z) => { const k2 = Math.min(m, k + 1), d0 = PD[k], d1 = PD[k2]; const h = hAt(x, z); if (!d0 && !d1) return h; const ph = d0 && d1 ? PH[k] + (PH[k2] - PH[k]) * f : d0 ? PH[k] : PH[k2]; return (h + ph) / 2; };
     { /* axis height: terrain at stations every 8 m, linear in between (a smooth, nearly planar raster - big pieces stay whole) */ const st = [0]; let acc = 0; const cum = [0];
       for (let k = 1; k <= m; k++) { acc += Math.hypot(P[k * 2] - P[k * 2 - 2], P[k * 2 + 1] - P[k * 2 - 1]); cum.push(acc); }
