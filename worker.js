@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=853'); importScripts('sonderbau.js?v=853'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=860'); importScripts('sonderbau.js?v=860'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -2416,6 +2416,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       for (const poly of polygons(geomLines(f, toL))) {
         const outer = Float32Array.from(poly[0]), bb = bbox(outer);
         const it = Object.assign({ p: outer, h: H, minH, tile: tkey, shop: false, poly, wallTag }, bb);
+        { let cx = 0, cz = 0; const n = outer.length / 2; for (let i = 0; i < outer.length; i += 2) { cx += outer[i]; cz += outer[i + 1]; } if (H <= 6 && (bb.maxx - bb.minx) * (bb.maxz - bb.minz) > 300 && plazaPolys.some(q => inPoly(cx / n, cz / n, q))) it.sq = true; } /* Runde 318: a low, large map building in the middle of a square (see rescueFor) */
         if (minH < 2) gAdd(fpgrid, it);
         items.push(it);
       }
@@ -4173,7 +4174,7 @@ function rescueFor(rec) {
      LoD2 tile, with no LoD2 roof over its middle or its inner points, is newer than the LoD2 survey - it is drawn from the map */
   const gk2 = (x, z) => Math.floor(x / 16) * 100003 + Math.floor(z / 16);
   if (!rec.coverG && rec.data && rec.data.idx) { const AG0 = new Map(), d = rec.data, P = d.pos, I = d.idx; /* every roof face (pitched and flat) of the tile, once */
-    for (let i = 0; i < I.length; i += 3) { const a = I[i], b2 = I[i + 1], c = I[i + 2]; if (d.kind[a] === 0) continue; const t = [P[a * 3], P[a * 3 + 2], P[b2 * 3], P[b2 * 3 + 2], P[c * 3], P[c * 3 + 2]];
+    for (let i = 0; i < I.length; i += 3) { const a = I[i], b2 = I[i + 1], c = I[i + 2]; if (d.kind[a] === 0 && !(rec.under && rec.under[d.grp[d.bid[a]]])) continue; /* Runde 318: an underground structure (hidden) covers too - the map building over it is that same structure, not a newer house */ const t = [P[a * 3], P[a * 3 + 2], P[b2 * 3], P[b2 * 3 + 2], P[c * 3], P[c * 3 + 2]];
       const x0 = Math.min(t[0], t[2], t[4]), x1 = Math.max(t[0], t[2], t[4]), z0 = Math.min(t[1], t[3], t[5]), z1 = Math.max(t[1], t[3], t[5]);
       for (let a2 = Math.floor(x0 / 16); a2 <= Math.floor(x1 / 16); a2++) for (let b = Math.floor(z0 / 16); b <= Math.floor(z1 / 16); b++) { const kk = a2 * 100003 + b; let l = AG0.get(kk); if (!l) AG0.set(kk, l = []); l.push(t, 0); } }
     rec.coverG = AG0; }
@@ -4188,6 +4189,7 @@ function rescueFor(rec) {
     let inside = false; if (rec.blockTris) for (const t of rec.blockTris.values()) { for (let k = 0; k < t.length && !inside; k += 7) inside = inTri(it.cx, it.cz, t, k); if (inside) break; }
     const own = m.buckets && (m.buckets.get(rec.tile.id) === it.G || m.buckets.get(String(rec.tile.id)) === it.G);
     if (!inside && !(own && gap(it))) continue;
+    if (it.sq && !inside) continue; /* Runde 318 (Nutzer, Hamburg Jungfernstieg: a 4400 m2 white slab - the station under the square, in the map only as a 5 m 'building part' without its 'underground' tag): a low, large map building in the middle of a square with no LoD2 roof over it is something under the square, not a newer house */
     const G = it.G, v0 = it.r0 / 3, v1 = it.r1 / 3;
     for (let i = it.r0; i < it.r1; i++) { R.p.push(G.p[i]); R.n.push(G.n[i]); R.c.push(G.c[i]); R.w.push(G.w[i]); }
     for (let v = v0; v < v1; v++) { R.f.push(G.f[v * 2], G.f[v * 2 + 1]); R.b.push(G.b[v]); }
@@ -4739,8 +4741,8 @@ async function loadLod2(rec) {
   { // structures lower than 1.2 m (roofs of underground stations, garages under squares) are no buildings: with terrain they stuck
     // out of the street a few cm and turned into a dotted see-through area over road and cars (phone test, Augsburger Strasse)
     const gt = new Float32Array(d.ng).fill(-1e9); for (let k = 0; k < d.pos.length / 3; k++) { const g = d.grp[d.bid[k]]; if (d.pos[k * 3 + 1] > gt[g]) gt[g] = d.pos[k * 3 + 1]; }
-    let low = 0; for (let g = 0; g < d.ng; g++) if (gt[g] < 1.2) low++;
-    if (low) { const keep = []; for (let i = 0; i < idx2.length; i += 3) if (gt[d.grp[d.bid[idx2[i]]]] >= 1.2) keep.push(idx2[i], idx2[i + 1], idx2[i + 2]); idx2 = Uint32Array.from(keep); }
+    const under = new Uint8Array(d.ng); rec.under = under; let low = 0; for (let g = 0; g < d.ng; g++) if (gt[g] < 1.2) { under[g] = 1; low++; }
+    if (low) { const keep = []; for (let i = 0; i < idx2.length; i += 3) if (!under[d.grp[d.bid[idx2[i]]]]) keep.push(idx2[i], idx2[i + 1], idx2[i + 2]); idx2 = Uint32Array.from(keep); }
   }
   // landmarks mapped in parts (OSM Simple 3D Buildings) are drawn from those parts: hide the coarse LoD2 building
   // where at least 60 % of its ground points lie inside parts
