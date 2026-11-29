@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=891'); importScripts('sonderbau.js?v=891'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=898'); importScripts('sonderbau.js?v=898'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -674,7 +674,7 @@ function buildDZ(lines, halfW, bx0, bz0, bx1, bz1, ramps) { // ramps[li]: { E, L
      the full height (as the level streets do) - the bank stays level up to the wall, in the worker and in the game alike */
   if (QUAYH.size) { const tri = (S, x, z) => { const i = Math.floor(x / S), j = Math.floor(z / S), u = x / S - i, v = z / S - j, q = (a, b) => quayAt(a * S, b * S);
       if (u + v <= 1) { const q00 = q(i, j); return q00 + (q(i + 1, j) - q00) * u + (q(i, j + 1) - q00) * v; } const q11 = q(i + 1, j + 1); return q11 + (q(i, j + 1) - q11) * (1 - u) + (q(i + 1, j) - q11) * (1 - v); };
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const o = j * nx + i; if (W[o] >= 1) continue; const px = (i + gx0) * DZC, pz = (j + gz0) * DZC, qa = quayAt(px, pz);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const o = j * nx + i; if (W[o] >= 1) continue; const px = (i + gx0) * DZC, pz = (j + gz0) * DZC, qa = quayAt(px, pz); if (qa < .05) continue; /* only lifted land (Dresden: nodes on the water raised a bridge piece 1.4 m) */
       const dev = Math.max(Math.abs(qa - tri(16, px, pz)), Math.abs(qa - tri(48, px, pz))); if (dev < .05) continue; const w = Math.min(1, (dev - .05) / .1);
       if (w > W[o]) { const t = hAt(px, pz); TS[o] = W[o] > .001 ? TS[o] / TN[o] * W[o] / w + t * (1 - W[o] / w) : t; TN[o] = 1; W[o] = w; any = true; } } }
   if (!any) return null;
@@ -1862,7 +1862,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
     MED = { box: bx, TW, townD, farms, vn, ponds: [], near: (x, z, r) => { for (let i = 0; i < farms.length; i += 2) if ((farms[i] - x) ** 2 + (farms[i + 1] - z) ** 2 < r * r) return true; for (const h of HAMLETS) if ((h.x - x) ** 2 + (h.z - z) ** 2 < r * r) return true;
       for (const q of SC) if ((q.x - x) ** 2 + (q.z - z) ** 2 < (r + 30) ** 2) return true; return false; } }; }
   ground.spr = []; // trees and bushes as sprites
-  if (false) { // (meadow is now built at the end, cut out over water)
+  if (!self.HXT1) { // (meadow is now built at the end, cut out over water)
     const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0), x0 = Math.min(c0[0], c1[0]), x1 = Math.max(c0[0], c1[0]), z0 = Math.min(c0[1], c1[1]), z1 = Math.max(c0[1], c1[1]), G = hex('#8fa067'), n = 8;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const ax = x0 + (x1 - x0) * i / n, bx = x0 + (x1 - x0) * (i + 1) / n, az = z0 + (z1 - z0) * j / n, bz = z0 + (z1 - z0) * (j + 1) / n;
       ground.quad([ax, -0.02, az], [bx, -0.02, az], [bx, -0.02, bz], [ax, -0.02, bz], G, 0, 1, 0); }
@@ -3376,8 +3376,8 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   if (brRings.length && spanSegs.length) for (const r of brRings) { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); b = Math.max(b, r[i]); c = Math.min(c, r[i + 1]); d = Math.max(d, r[i + 1]); }
     const inS = []; for (let i = 0; i < spanSegs.length; i += 7) { const mx = (spanSegs[i] + spanSegs[i + 2]) / 2, mz = (spanSegs[i + 1] + spanSegs[i + 3]) / 2; if (mx >= a && mx <= b && mz >= c && mz <= d && inPoly(mx, mz, r)) inS.push(i); }
     if (!inS.length) continue; let kMax = 0; for (const i of inS) kMax = Math.max(kMax, spanKind[i / 7] || 0); const main = inS.filter(i => (spanKind[i / 7] || 0) === kMax); /* the main line: carriageway before track before path */
-    /* beyond the free ends of the main line the outline lies on the ground (under the road there), not on the end height of the deck */
-    const freeEnd = (x, z, self) => !main.some(j => j !== self && (Math.hypot(spanSegs[j] - x, spanSegs[j + 1] - z) < .5 || Math.hypot(spanSegs[j + 2] - x, spanSegs[j + 3] - z) < .5));
+    /* beyond the free ends of the main line the outline lies on the ground (under the road there), not on the end height of the deck (an end cut at the tile edge is not free: the bridge goes on in the next tile) */
+    const freeEnd = (x, z, self) => Math.min(Math.abs(x - tb[0]), Math.abs(x - tb[2]), Math.abs(z - tb[1]), Math.abs(z - tb[3])) > .5 && !main.some(j => j !== self && (Math.hypot(spanSegs[j] - x, spanSegs[j + 1] - z) < .5 || Math.hypot(spanSegs[j + 2] - x, spanSegs[j + 3] - z) < .5));
     const mainH = (x, z) => { let best = null, bd = Infinity, out = false; for (const i of main) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q0 = ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2, q = Math.max(0, Math.min(1, q0)), dd = Math.hypot(spanSegs[i] + ex * q - x, spanSegs[i + 1] + ez * q - z); if (dd < bd) { bd = dd; best = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; out = (q0 < 0 && freeEnd(spanSegs[i], spanSegs[i + 1], i)) || (q0 > 1 && freeEnd(spanSegs[i + 2], spanSegs[i + 3], i)); } } return out ? null : best; };
     for (const i of inS) { if (main.includes(i)) continue; const h0 = mainH(spanSegs[i], spanSegs[i + 1]), h1 = mainH(spanSegs[i + 2], spanSegs[i + 3]); if (h0 !== null) spanSegs[i + 5] = h0; if (h1 !== null) spanSegs[i + 6] = h1; }
     OUTL.push({ r, bb: [a, b, c, d], mainH }); }
@@ -3410,11 +3410,11 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       const near = C.filter(c => c[0] < bd + 4); return near.length ? Math.min(...near.map(c => c[1])) : hAt(x, z); }; /* of decks nearly as near, the lowest (the walkway beside the road, not the tram deck beside it) */
     /* Runde 325 (Nutzer, Lübeck Holstenbrücke: the bridge area "liegt in einem anderen Winkel"): a deck area takes its height at each of its own
        corners - draped like ground it took it only at the 16 m grid corners, and a corner beside the bridge over the water tilted it up to 46 degrees */
-    brAreaG.noDip = true; brAreaG.elev = (x, z) => hDeck(x, z) - brAreaG._tHz(x, z); brAreaG.forceS = ground.S; brAreaG.drape(hAt); ground.p = ground.p.concat(brAreaG.p); ground.n = ground.n.concat(brAreaG.n); ground.c = ground.c.concat(brAreaG.c); if (ground.gf) ground.gf = ground.gf.concat(new Array(brAreaG.p.length / 9).fill(0)); }
+    brAreaG.noDip = true; brAreaG.tileBox = ground.tileBox; brAreaG.elev = (x, z) => hDeck(x, z) - brAreaG._tHz(x, z); brAreaG.forceS = ground.S; brAreaG.drape(hAt); ground.p = ground.p.concat(brAreaG.p); ground.n = ground.n.concat(brAreaG.n); ground.c = ground.c.concat(brAreaG.c); if (ground.gf) ground.gf = ground.gf.concat(new Array(brAreaG.p.length / 9).fill(0)); }
   /* Runde 325: the outline of a whole bridge on the deck of its main line (across from it; beyond its ends the height at the end) - one plane
      with the lines on it, just below them */
   if (brOutG.p.length) { const hOut = (x, z) => { for (const o of OUTL) if (x >= o.bb[0] - 1 && x <= o.bb[1] + 1 && z >= o.bb[2] - 1 && z <= o.bb[3] + 1 && (inPoly(x, z, o.r) || nearRing(x, z, o.r, 1.5))) { const h = o.mainH(x, z); if (h !== null) return h; } return hAt(x, z) - .6; }; /* off the deck (beyond the ends of its main line, on land): under the ground, hidden by road and square */
-    brOutG.noDip = true; brOutG.elev = (x, z) => hOut(x, z) - brOutG._tHz(x, z); brOutG.forceS = ground.S; brOutG.drape(hAt); ground.p = ground.p.concat(brOutG.p); ground.n = ground.n.concat(brOutG.n); ground.c = ground.c.concat(brOutG.c); if (ground.gf) ground.gf = ground.gf.concat(new Array(brOutG.p.length / 9).fill(0)); }
+    brOutG.noDip = true; brOutG.tileBox = ground.tileBox; /* Runde 325: ends at the tile edge like the ground (Dresden: the neighbour's outline lay 2 cm over this tile's road) */ brOutG.elev = (x, z) => hOut(x, z) - brOutG._tHz(x, z); brOutG.forceS = ground.S; brOutG.drape(hAt); ground.p = ground.p.concat(brOutG.p); ground.n = ground.n.concat(brOutG.n); ground.c = ground.c.concat(brOutG.c); if (ground.gf) ground.gf = ground.gf.concat(new Array(brOutG.p.length / 9).fill(0)); }
   if (pierG.p.length) { pierG.forceS = ground.S; pierG.drape(hWT); ground.p = ground.p.concat(pierG.p); ground.n = ground.n.concat(pierG.n); ground.c = ground.c.concat(pierG.c); if (ground.gf && pierG.gf) ground.gf = ground.gf.concat(pierG.gf); }
   if (bridgeG.p.length) { ground.p = ground.p.concat(bridgeG.p); ground.n = ground.n.concat(bridgeG.n); ground.c = ground.c.concat(bridgeG.c); if (ground.gf && bridgeG.gf) ground.gf = ground.gf.concat(bridgeG.gf); }
   const detOut = (G, n) => { if (!G.dt) return null; const d = new Uint8Array(n); for (const t of G.dt) if (t < n) d[t] = 1; if (G.th) for (const t of G.th) if (t < n) d[t] = 2; return d; }; /* 1 small, 2 thin (Runde 286) */
@@ -4711,7 +4711,7 @@ function buildQuay(layers, tx, ty) {
   const A = new Float32Array(N); let any = false;
   for (let i = 0; i < N; i++) { const dm = d[i] * C; if (!dm || dm > 40 || src[i] < 0 || bd[i] * C > 50) continue;
     const x = i % W, z = (i - x) / W, px = x0 + (x + .5) * C, pz = z0 + (z + .5) * C, s = src[i], sx = x0 + (s % W + .5) * C, sz = z0 + ((s - s % W) / W + .5) * C, l = Math.hypot(px - sx, pz - sz) || 1;
-    const ux = (px - sx) / l, uz = (pz - sz) / l, wl = hRaw(sx, sz), top = Math.min(hRaw(px + ux * (40 - dm), pz + uz * (40 - dm)), wl + 7), h = hRaw(px, pz);
+    const ux = (px - sx) / l, uz = (pz - sz) / l, wl = hRaw(sx, sz), h40 = hRaw(px + ux * (40 - dm), pz + uz * (40 - dm)), top = Math.min(h40, wl + 7, Math.max(wl + 1.5, Math.min(hRaw(px + ux * (16 - dm), pz + uz * (16 - dm)), hRaw(px + ux * (24 - dm), pz + uz * (24 - dm)), hRaw(px + ux * (32 - dm), pz + uz * (32 - dm)), h40))), h = hRaw(px, pz); /* Runde 325 (Lübeck Holstenbrücke: the east bank at the foot of the old town hill was lifted 4.5 m to the hill 40 m inland, the bridge climbed to it): the lowest ground 16-40 m inland, but at least 1.5 m over the water of the height model (never above the ground 40 m inland) */
     const v = Math.max(0, top - h) * Math.max(0, Math.min(1, (40 - dm) / 4)); /* Runde 322: runs out where the ground reaches the hinterland (40 m) */ if (v > .05) { A[i] = v; any = true; } }
   if (!any) return null;
   for (let k = 0; k < 2; k++) { const T = A.slice(); for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) { const i = z * W + x; if (m[i] & 1) continue; let sm = 0, cn = 0; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const j = i + v * W + u; if (m[j] & 1) continue; sm += T[j]; cn++; } A[i] = Math.max(A[i] * .5, sm / cn); } } /* Runde 325: only land cells are averaged - the water (0) pulled the lift at the quay edge down to half, the bank road sank 1 m before the wall and the bridges */
