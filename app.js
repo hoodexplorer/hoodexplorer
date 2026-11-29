@@ -224,7 +224,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=816' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=817' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN, weld: WELD });
@@ -2691,13 +2691,18 @@ let CALLED = null;
 function carNear(x, z, r) { for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) if (a[i + 3] >= 0 && (a[i] - x) ** 2 + (a[i + 1] - z) ** 2 < r * r) return true; return false; }
 function callCar() {
   if (DRV.on || !P.placed) return;
+  /* Runde 292 (Munich Marienplatz: the car appeared in the pedestrian zone, once with a lamp post through its roof): the nearest street within
+     14 m, else within 70 m (the figure walks there and gets in) - only then beside the figure, and never on a post or another object */
   let best = null, bd = 14;
+  for (const R of [14, 70]) { if (best) break; bd = R;
   for (const t of tiles.values()) for (const r of t.roads || []) { if (r.k !== 'm' || r.a || r.w < 3) continue; const p = r.p;
     for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, L2 = dx * dx + dz * dz; if (L2 < .01) continue;
       const u = Math.max(0, Math.min(1, ((P.x - ax) * dx + (P.z - az) * dz) / L2)), L = Math.sqrt(L2), nx = -dz / L, nz = dx / L;
       for (const sd of [1, -1]) { const off = Math.max(0, r.w / 2 - 1.3) * sd, x = ax + dx * u + nx * off, z = az + dz * u + nz * off, d = Math.hypot(x - P.x, z - P.z);
-        if (d < bd && d > 1.8 && !buildingAt(x, z) && !carNear(x, z, 3)) { bd = d; best = [x, z, Math.atan2(dx, dz) + (sd > 0 ? 0 : Math.PI)]; } } } }
-  if (!best) { const h = P.yaw + Math.PI / 2; for (const k of [1, -1, 2, -2]) { const x = P.x + Math.sin(h) * 2.6 * k, z = P.z + Math.cos(h) * 2.6 * k; if (!buildingAt(x, z) && !carNear(x, z, 3)) { best = [x, z, P.yaw]; break; } } }
+        if (d < bd && d > 1.8 && !buildingAt(x, z) && !carNear(x, z, 3) && !(objTop(x, z) > terrainH(x, z) + .3)) { bd = d; best = [x, z, Math.atan2(dx, dz) + (sd > 0 ? 0 : Math.PI)]; } } } } }
+  if (!best) { const h = P.yaw + Math.PI / 2; for (const k of [1, -1, 2, -2]) { const x = P.x + Math.sin(h) * 2.6 * k, z = P.z + Math.cos(h) * 2.6 * k; let free = !buildingAt(x, z) && !carNear(x, z, 3);
+      for (let a = -2.2; a <= 2.2 && free; a += 1.1) for (let b = -1; b <= 1 && free; b += 1) { const qx = x + Math.sin(P.yaw) * a + Math.cos(P.yaw) * b, qz = z + Math.cos(P.yaw) * a - Math.sin(P.yaw) * b; if (objTop(qx, qz) > terrainH(qx, qz) + .3) free = false; } /* no post, bench or kiosk under the body */
+      if (free) { best = [x, z, P.yaw]; break; } } }
   if (!best) { toast('Hier ist kein Platz für ein Auto', 1400); return; }
   if (CALLED !== null && DRV.parked[CALLED + 3] >= 0) DRV.parked[CALLED + 3] = -1; // the car called before goes (only one at a time)
   CALLED = DRV.parked.length; DRV.parked.push(best[0], best[1], best[2], 1 + Math.floor(Math.random() * 4), Math.floor(Math.random() * 12), 0); setCarTile('drv', Float32Array.from(DRV.parked));
