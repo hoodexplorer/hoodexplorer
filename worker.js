@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=815'); importScripts('sonderbau.js?v=815'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=816'); importScripts('sonderbau.js?v=816'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -286,6 +286,10 @@ function rawH(x, z) { // bilinear between pixel centres
   return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }
 function hAt(x, z) { if (!TERRAIN_ON || H0 === null) return 0; const h = rawH(x, z); return h === null ? 0 : h - H0; }
+/* Runde 292 (Nutzer, Cologne Rhine bank: the water climbed the steep bank - water is level across a river, it only falls along it): the
+   water lies on the LOWEST ground within 48 m (samples every 16 m), not on the ground right there - the coarse height model lifts the banks
+   (trees, houses, blur). The same function in app.js (waterSurf), so figure, boats and rings stay on the drawn surface. */
+function hWater(x, z) { let m = Infinity; for (let a = -48; a <= 48; a += 16) for (let b = -48; b <= 48; b += 16) { if (a * a + b * b > 2304) continue; const h = hAt(x + a, z + b); if (h < m) m = h; } return Math.max(m, hAt(x, z) - 10); } /* at most 10 m below the ground there: the closing layer under the deepest bed (13 m) stays under the water */
 /* ------------------------------------------------------------ own OSM tiles (built offline from the Geofabrik extract, see werkzeuge/osm_kacheln.py) */
 const LAEA_INV = (() => { // EPSG:3035 -> lat/lon (Snyder)
   const a = 6378137, e2 = 0.0066943800229, e = Math.sqrt(e2), e4 = e2 * e2, e6 = e4 * e2;
@@ -3187,7 +3191,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       for (const i of l) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2));
         if (Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q) < Math.abs(spanSegs[i + 4]) - 1.6) { const h = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; if (best === null || h < best) best = h; } } return best; };
     const Pp = ground.p, gf = ground.gf; for (let t = 0; t < gf.length; t++) { if (gf[t] !== 1) continue; for (let k = 0; k < 3; k++) { const o = t * 9 + k * 3, d = deckAt(Pp[o], Pp[o + 2]); if (d !== null && Pp[o + 1] > d - .12) Pp[o + 1] = d - .12; } } }
-  glow.forceS = ground.S; glow.drape(hAt); waterG.noShade = true; waterG.forceS = ground.S; waterG.drape(hAt); poolG.noShade = true; poolG.forceS = ground.S; poolG.drape(hAt); bedG.noShade = true; bedG.forceS = ground.S; bedG.drape(hAt); // everything on the ground's terrain grid: a pond on its own (coarser) grid lay above the meadow on slopes (phone test, Hohenschwangau)
+  glow.forceS = ground.S; glow.drape(hAt); waterG.noShade = true; waterG.forceS = ground.S; waterG.drape(hWater); poolG.noShade = true; poolG.forceS = ground.S; poolG.drape(hAt); bedG.noShade = true; bedG.forceS = ground.S; bedG.drape(hWater); // everything on the ground's terrain grid: a pond on its own (coarser) grid lay above the meadow on slopes (phone test, Hohenschwangau)
   if (elevSegs.length || spanSegs.length) bridgeG.elev = (x, z) => { const T = bridgeG._tHz ? bridgeG._tHz(x, z) : hAt(x, z);
     for (let i = 0; i < elevSegs.length; i += 6) { const ex = elevSegs[i + 2] - elevSegs[i], ez = elevSegs[i + 3] - elevSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - elevSegs[i]) * ex + (z - elevSegs[i + 1]) * ez) / L2)); if (Math.hypot(x - elevSegs[i] - ex * q, z - elevSegs[i + 1] - ez * q) < elevSegs[i + 4]) return hAt(x, z) + elevSegs[i + 5] - T; } // Runde 79: the deck is natural terrain + 5.5 m - ramps, troughs and dams of the roads below no longer make it wavy
     let sb = null, sdd = Infinity; for (let i = 0; i < spanSegs.length; i += 7) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2)), d = Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q), dd = d + (spanSegs[i + 4] < 0 ? 1000 : 0); if (d < Math.abs(spanSegs[i + 4]) && dd < sdd) { sdd = dd; sb = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } } if (sb !== null) return sb - T; // Runde 83: spanning deck, the nearest one (parallel bridges overlap)
@@ -3729,7 +3733,8 @@ function waterField(polys, lines, toL, cls, G) {
       if (!cellW(mx + nx * C * .8, mz + nz * C * .8)) { nx = -nx; nz = -nz; } // normal towards the water
       let hard = false; for (let q = .3; q <= 1.6 && !hard; q += .65) { const gi = Math.floor((mx - nx * C * q - x0) / C), gj = Math.floor((mz - nz * C * q - z0) / C); if (gi >= 0 && gj >= 0 && gi < W && gj < H && lab[gj * W + gi] === 2) hard = true; }
       if (FREI.length && inFrei(mx, mz)) continue; /* Runde 261: outdoor-pool basins have their own tiled walls */
-      if (WLv > 0) G.quad([ax, -WLv - (hard ? 4.3 : .5), az], [bx, -WLv - (hard ? 4.3 : .5), bz], [bx, .03, bz], [ax, .03, az], hard ? QUAY : BANK, nx, 0, nz); /* Runde 264: quay walls down to the bed */
+      if (WLv > 0) { const da = TERRAIN_ON ? Math.min(0, hWater(ax, az) - hAt(ax, az)) : 0, db = TERRAIN_ON ? Math.min(0, hWater(bx, bz) - hAt(bx, bz)) : 0; /* Runde 292: the bank reaches down to the (now lower) water */
+        G.quad([ax, -WLv - (hard ? 4.3 : .5) + da, az], [bx, -WLv - (hard ? 4.3 : .5) + db, bz], [bx, .03, bz], [ax, .03, az], hard ? QUAY : BANK, nx, 0, nz); } /* Runde 264: quay walls down to the bed */
       else if (hard) obox(G, mx - nx * .3, 0, mz - nz * .3, l, .45, .6, ex / l, ez / l, QUAY); } // flat world: low quay kerb
   }
   // chamfer distance transform, carrying the kind of the nearest shore along
@@ -3805,7 +3810,7 @@ function meadow(G, toL, f) {
   if (WL() > 0) { const BED = hex('#4a4a38'), n = 16; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const ax = x0 + (x1 - x0) * i / n, bx = x0 + (x1 - x0) * (i + 1) / n, az = z0 + (z1 - z0) * j / n, bz = z0 + (z1 - z0) * (j + 1) / n;
     { /* only where the water field has water within 8 m (the bed was a whole extra layer under every tile) */ let wet = false; const gx0 = Math.max(0, Math.floor((ax - 8 - f.x0) / f.c)), gx1 = Math.min(f.w - 1, Math.floor((bx + 8 - f.x0) / f.c)), gz0 = Math.max(0, Math.floor((az - 8 - f.z0) / f.c)), gz1 = Math.min(f.h - 1, Math.floor((bz + 8 - f.z0) / f.c));
       for (let gz = gz0; gz <= gz1 && !wet; gz++) for (let gx = gx0; gx <= gx1; gx++) if (f.data[(gz * f.w + gx) * 2] > 0) { wet = true; break; } if (!wet) continue; }
-    G.quad([ax, -WL() - 4.3, az], [bx, -WL() - 4.3, az], [bx, -WL() - 4.3, bz], [ax, -WL() - 4.3, bz], BED, 0, 1, 0); } } /* Runde 264: under the deepest bed */
+    G.quad([ax, -WL() - 12, az], [bx, -WL() - 12, az], [bx, -WL() - 12, bz], [ax, -WL() - 12, bz], BED, 0, 1, 0); } } /* Runde 264: under the deepest bed; Runde 292: 13 m down (the water may now lie up to 10 m below the ground there) */
 }
 /* LoD2 plausibility (Sparrenburg Bielefeld: the whole fortress was one block with a flat top at tower height, 55 m above the slope).
    A cadastre outline that covers a castle, a walled courtyard or a building complex sometimes comes out as one block at the height of

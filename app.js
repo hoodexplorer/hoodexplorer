@@ -224,7 +224,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=815' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=816' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN, weld: WELD });
@@ -1656,7 +1656,7 @@ function onData(e) {
   else if (m.type === 'lights') addLighthouses(m.key, m.lights); /* Runde 244 */
   else if (m.type === 'arena') { ARENA_R.set(m.key, m.rects); L2VER++; for (const [gkey, arr] of bgrid) { const b = arr.filter(i => i.tile !== m.key); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } } addCollide(m.key, m.collide, true, true); } /* Runde 245 */
   else if (m.type === 'sights') { SIGHTS.set(m.key, MITTEL ? m.sights.filter(s => s.quiet) : m.sights); } // Runde 154: no sights in the medieval world
-  else if (m.type === 'terrain') { if (m.z === TER.z) { TER.tiles.set(m.tx + '_' + m.ty, m.h); carDirty = true; } else TER.far.set(m.tx + '_' + m.ty, m.h); farDirty = true; }
+  else if (m.type === 'terrain') { if (m.z === TER.z) { TER.tiles.set(m.tx + '_' + m.ty, m.h); carDirty = true; WG_C.clear(); /* Runde 292 */ } else TER.far.set(m.tx + '_' + m.ty, m.h); farDirty = true; }
   else if (m.type === 'terrainH0') { TER.h0 = m.h0; carDirty = true; }
   else if (m.type === 'info') { (window.HXinfo = window.HXinfo || []).push(m.msg); }
   else if (m.type === 'quelle') { // Runde 120: a data source is down - say so (at most every 30 s), the worker keeps retrying
@@ -1873,9 +1873,13 @@ function waterInfo(x, z) {
 // wading and swimming: near the shore the bed slopes down to hip depth, further out the figure swims (only head and shoulders out)
 // height of the drawn water surface: the worker lays the water on a coarse terrain grid (16/48 m, each cell split along its diagonal);
 // the fine terrain differs from it by metres in a gorge (phone test, Poellat: the figure stood far below the surface, wake and rings under it)
+/* Runde 292: the ground the water lies on - the lowest within 48 m, samples every 16 m (the same as worker.js hWater): level across a river */
+const WG_C = new Map(); function waterGround(x, z) { const k = Math.round(x) * 100003 + Math.round(z); let v = WG_C.get(k); if (v !== undefined) return v; v = Infinity;
+  for (let a = -48; a <= 48; a += 16) for (let b = -48; b <= 48; b += 16) { if (a * a + b * b > 2304) continue; const h = terrainRaw(x + a, z + b); if (h < v) v = h; }
+  v = Math.max(v, terrainRaw(x, z) - 10); if (WG_C.size > 20000) WG_C.clear(); WG_C.set(k, v); return v; } /* (the same 10 m cap as the worker) */
 function waterSurf(x, z) {
   let S = 16; for (const f of WFIELDS.values()) if (x >= f.x0 && z >= f.z0 && x < f.x0 + f.w * f.c && z < f.z0 + f.h * f.c) { S = f.S || 16; break; }
-  const G = (i, j) => terrainRaw(i * S, j * S), i = Math.floor(x / S), j = Math.floor(z / S), u = x / S - i, v = z / S - j;
+  const G = (i, j) => waterGround(i * S, j * S), i = Math.floor(x / S), j = Math.floor(z / S), u = x / S - i, v = z / S - j; /* Runde 292: lowest ground within 48 m (worker hWater) */
   let h; if (u + v <= 1) { const h00 = G(i, j); h = h00 + (G(i + 1, j) - h00) * u + (G(i, j + 1) - h00) * v; } else { const h11 = G(i + 1, j + 1); h = h11 + (G(i, j + 1) - h11) * (1 - u) + (G(i + 1, j) - h11) * (1 - v); }
   return h - (TERRAIN ? (POOLS_APP.size && inPool(x, z, 1) ? .18 : 1.18) : -.02); /* Runde 262: outdoor-pool water just below the edge */
 }
