@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=898'); importScripts('sonderbau.js?v=898'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=899'); importScripts('sonderbau.js?v=899'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -1862,7 +1862,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
     MED = { box: bx, TW, townD, farms, vn, ponds: [], near: (x, z, r) => { for (let i = 0; i < farms.length; i += 2) if ((farms[i] - x) ** 2 + (farms[i + 1] - z) ** 2 < r * r) return true; for (const h of HAMLETS) if ((h.x - x) ** 2 + (h.z - z) ** 2 < r * r) return true;
       for (const q of SC) if ((q.x - x) ** 2 + (q.z - z) ** 2 < (r + 30) ** 2) return true; return false; } }; }
   ground.spr = []; // trees and bushes as sprites
-  if (!self.HXT1) { // (meadow is now built at the end, cut out over water)
+  if (false) { // (meadow is now built at the end, cut out over water)
     const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0), x0 = Math.min(c0[0], c1[0]), x1 = Math.max(c0[0], c1[0]), z0 = Math.min(c0[1], c1[1]), z1 = Math.max(c0[1], c1[1]), G = hex('#8fa067'), n = 8;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const ax = x0 + (x1 - x0) * i / n, bx = x0 + (x1 - x0) * (i + 1) / n, az = z0 + (z1 - z0) * j / n, bz = z0 + (z1 - z0) * (j + 1) / n;
       ground.quad([ax, -0.02, az], [bx, -0.02, az], [bx, -0.02, bz], [ax, -0.02, bz], G, 0, 1, 0); }
