@@ -224,7 +224,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=809' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=810' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN, weld: WELD });
@@ -362,16 +362,22 @@ function hxLamp(sh) { // two point lamps computed per pixel: 0 = the figure's la
 function withLamp(mat) { const f = mat.onBeforeCompile; mat.onBeforeCompile = sh => { if (f) f(sh); hxLamp(sh); }; }
 
 const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const hxRH = { value: 258 }; /* Runde 286: render target height for the thin-piece fade (set in makeRT) */
 // squares and pedestrian zones: a paving pattern drawn in the shader (no extra geometry); recognised by their sand colour
 groundMat.onBeforeCompile = sh => {
   sh.uniforms.uFT = waterTime; sh.uniforms.uCausG = { value: causticTex }; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFT; uniform sampler2D uCausG;\nfloat hxH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }');
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW;').replace('#include <color_fragment>', `#include <color_fragment>
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; attribute float aThin; varying float vThin; uniform float uRH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvThin = aThin * (projectionMatrix[2][3] != 0.0 ? -mvPosition.z : 1.0) * 2.0 / (projectionMatrix[1][1] * uRH);'); /* metres per render pixel at this corner (0: not thin) */
+  sh.uniforms.uRH = hxRH;
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vThin;').replace('#include <color_fragment>', `#include <color_fragment>
+    /* Runde 286 (smoother far view, no cost): thin pieces (rails, wires, posts, laths under 0.2 m, thinTri in worker.js) melt away once a
+       render pixel covers more than 0.3 m - narrower than half a pixel they only flickered as broken dashes - with the same 2x2 dither */
+    if (vThin > 0.0) { float tb = (mod(floor(gl_FragCoord.x), 2.0) * 2.0 + mod(floor(gl_FragCoord.y), 2.0) + .5) / 4.0; if (vThin > mix(.3, .6, tb)) discard; } /* across the view, not along the face: near rails seen flat stay */
     /* Runde 281 (Nutzer: runway and pitch lines broke into dashes and stairs in the distance - aliasing at the coarse pixel size): thin
        markings (white and yellow lines of runways, taxiways, pitches, roads) melt away once one screen pixel covers more than ~0.6 m of
        ground - with a 2x2 dither from 0.6 to 1.2 m - and the surface below shows; near by nothing changes. Independent of pixel size and view. */
     { vec3 hk = floor(diffuseColor.rgb * 255.0 + .5);
-      if (hk == vec3(240., 240., 234.) || hk == vec3(226., 185., 58.) || hk == vec3(242., 242., 238.) || hk == vec3(227., 220., 203.)) {
+      if (hk == vec3(240., 240., 234.) || hk == vec3(226., 185., 58.) || hk == vec3(242., 242., 238.) || hk == vec3(227., 220., 203.) || hk == vec3(167., 171., 177.) /* Runde 286: tram rails (0.14 m) */) {
         vec2 hw = fwidth(vGW.xz); float hp = max(hw.x, hw.y), hb = (mod(floor(gl_FragCoord.x), 2.0) * 2.0 + mod(floor(gl_FragCoord.y), 2.0) + .5) / 4.0;
         if (smoothstep(.6, 1.2, hp) > hb) discard; } }
     { vec3 pc = normalize(vec3(0.761, 0.71, 0.612)), c = normalize(diffuseColor.rgb + 1e-4);
@@ -1271,18 +1277,27 @@ const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera(-1, 
 postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post));
 
 let rt = null, userPx = store.get('hx.px') || 3, pxSize = userPx;
+/* Runde 286 (smoother edges at no cost): a block is a WHOLE number of device pixels (pxSize * devicePixelRatio rounded; at 125 %
+   scaling the browser used to make blocks 3 and 4 pixels wide by turns, which looked jagged and wobbled when moving). The canvas has one
+   spare block on every side; the isometric camera moves in whole blocks (no shimmer) and the rest of its move shifts the finished
+   picture by device pixels (smooth, see isoShift) - the spare blocks keep the edges filled. */
+let blkDev = 1, blkCss = 1, isoSh = '';
 function makeRT() {
-  const w = Math.max(1, view.clientWidth | 0), h = Math.max(1, view.clientHeight | 0);
-  const rw = Math.ceil(w / pxSize), rh = Math.ceil(h / pxSize);
+  const host = view.parentElement, dpr = devicePixelRatio || 1;
+  const w = Math.max(1, (host ? host.clientWidth : innerWidth) | 0), h = Math.max(1, (host ? host.clientHeight : innerHeight) | 0);
+  blkDev = Math.max(1, Math.round(pxSize * dpr)); blkCss = blkDev / dpr;
+  const rw = Math.ceil(w / blkCss) + 2, rh = Math.ceil(h / blkCss) + 2;
+  Object.assign(view.style, { left: -blkCss + 'px', top: -blkCss + 'px', right: 'auto', bottom: 'auto', width: rw * blkCss + 'px', height: rh * blkCss + 'px' });
+  isoSh = ''; view.style.transform = '';
   /* Runde 129 (more fps): the post pass (palette, edges, Matrix) used to run for every screen pixel (x1.25 DPR) although it rounds
      to the block grid anyway - every pixel of a block got the same result. Now the canvas is exactly as large as the render target
      and the browser enlarges it without smoothing (#view image-rendering:pixelated): same picture, post work / (pxSize*1.25)^2 */
   renderer.setSize(rw, rh, false);
-  camera.aspect = w / h; camera.updateProjectionMatrix(); fitIso();
+  camera.aspect = rw / rh; camera.updateProjectionMatrix(); fitIso();
   if (rt) { rt.dispose(); if (rt.depthTexture) rt.depthTexture.dispose(); }
   rt = new THREE.WebGLRenderTarget(rw, rh, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false });
   if (hasDepth) { rt.depthTexture = new THREE.DepthTexture(rw, rh); rt.depthTexture.type = THREE.UnsignedIntType; } // 24-bit depth: no striping between flat ground layers
-  post.uniforms.tColor.value = rt.texture; post.uniforms.tDepth.value = hasDepth ? rt.depthTexture : dummy; post.uniforms.uRes.value.set(rw, rh);
+  hxRH.value = rh; post.uniforms.tColor.value = rt.texture; post.uniforms.tDepth.value = hasDepth ? rt.depthTexture : dummy; post.uniforms.uRes.value.set(rw, rh);
 }
 addEventListener('resize', makeRT);
 
@@ -1683,6 +1698,7 @@ function addMesh(key, m, mat) {
   if (m.fac) g.setAttribute('aFac', new THREE.BufferAttribute(m.fac, 2));
   if (m.wal) g.setAttribute('aWall', new THREE.BufferAttribute(m.wal, 3));
   if (m.gid) g.setAttribute('aGid', new THREE.BufferAttribute(m.gid, 1));
+  if (m.thin) g.setAttribute('aThin', new THREE.BufferAttribute(m.thin, 1, true)); /* Runde 286 */
   if (m.fac) g.setAttribute('aBase', new THREE.BufferAttribute(m.base && m.base.length ? m.base : new Float32Array(m.pos.length / 3), 1));
   if (m.idx) g.setIndex(new THREE.BufferAttribute(m.idx, 1));
   dropChunks(key);
@@ -1787,30 +1803,33 @@ function runJobs() { const t0 = performance.now(); for (const q of JOBQ) while (
 function addChunks(key, g, mat, det, cidx, cinfo) {
   const old = meshes.get(key); if (old) { scene.remove(old); old.geometry.dispose(); meshes.delete(key); }
   if (cinfo) { const gen = (CHGEN.get(key) || 0) + 1; CHGEN.set(key, gen); const keys = []; CHUNKS.set(key, keys);
-    const Q = JOBQ[mat === bldMat ? 1 : 0]; for (let c = 0; c < cinfo.length; c += 9) Q.push(() => { if (CHGEN.get(key) !== gen) return; const start = cinfo[c], nBase = cinfo[c + 1], nAll = cinfo[c + 2];
+    const Q = JOBQ[mat === bldMat ? 1 : 0]; for (let c = 0; c < cinfo.length; c += 10) Q.push(() => { if (CHGEN.get(key) !== gen) return; const start = cinfo[c], nBase = cinfo[c + 1], nMid = cinfo[c + 2], nAll = cinfo[c + 3]; /* Runde 286: + thin pieces */
       const gg = new THREE.BufferGeometry(); for (const n in g.attributes) gg.setAttribute(n, g.attributes[n]); gg.setIndex(new THREE.BufferAttribute(cidx.subarray(start, start + nAll), 1));
-      gg.boundingBox = new THREE.Box3(new THREE.Vector3(cinfo[c + 3], cinfo[c + 4], cinfo[c + 5]), new THREE.Vector3(cinfo[c + 6], cinfo[c + 7], cinfo[c + 8])); gg.boundingSphere = gg.boundingBox.getBoundingSphere(new THREE.Sphere());
-      const mesh = new THREE.Mesh(gg, mat); mesh.matrixAutoUpdate = false; mesh.userData.nBase = nBase; mesh.userData.nAll = nAll; scene.add(mesh); const ck = key + '#' + keys.length; meshes.set(ck, mesh); keys.push(ck); if (mat === groundMat) FARPEND = true; });
+      gg.boundingBox = new THREE.Box3(new THREE.Vector3(cinfo[c + 4], cinfo[c + 5], cinfo[c + 6]), new THREE.Vector3(cinfo[c + 7], cinfo[c + 8], cinfo[c + 9])); gg.boundingSphere = gg.boundingBox.getBoundingSphere(new THREE.Sphere());
+      const mesh = new THREE.Mesh(gg, mat); mesh.matrixAutoUpdate = false; mesh.userData.nBase = nBase; mesh.userData.nMid = nMid; mesh.userData.nAll = nAll; scene.add(mesh); const ck = key + '#' + keys.length; meshes.set(ck, mesh); keys.push(ck); if (mat === groundMat) FARPEND = true; });
     return; }
   const p = g.attributes.position.array, ix = g.index ? g.index.array : null, nt = (ix ? ix.length : p.length / 3) / 3, groups = new Map();
   for (let t = 0; t < nt; t++) { const a = ix ? ix[t * 3] : t * 3, b = ix ? ix[t * 3 + 1] : t * 3 + 1, c = ix ? ix[t * 3 + 2] : t * 3 + 2;
     const cx = Math.floor((p[a * 3] + p[b * 3] + p[c * 3]) / 3 / CHUNK), cz = Math.floor((p[a * 3 + 2] + p[b * 3 + 2] + p[c * 3 + 2]) / 3 / CHUNK), k = cx * 100003 + cz;
-    let l = groups.get(k); if (!l) groups.set(k, l = [[], []]); l[det && det[t] ? 1 : 0].push(a, b, c); }
+    let l = groups.get(k); if (!l) groups.set(k, l = [[], [], []]); l[det ? det[t] || 0 : 0].push(a, b, c); }
   const big = p.length / 3 > 65535, keys = [];
-  for (const [k, l2] of groups) { const nBase = l2[0].length, l = l2[0].concat(l2[1]); const gg = new THREE.BufferGeometry(); /* base first, details last: far blocks draw only the base */ for (const n in g.attributes) gg.setAttribute(n, g.attributes[n]);
+  for (const [k, l2] of groups) { const nBase = l2[0].length, nMid = nBase + l2[1].length, l = l2[0].concat(l2[1], l2[2]); const gg = new THREE.BufferGeometry(); /* base first, details last: far blocks draw only the base */ for (const n in g.attributes) gg.setAttribute(n, g.attributes[n]);
     gg.setIndex(new THREE.BufferAttribute(big ? new Uint32Array(l) : new Uint16Array(l), 1));
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const v of l) { const x = p[v * 3], y = p[v * 3 + 1], z = p[v * 3 + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     gg.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)); gg.boundingSphere = gg.boundingBox.getBoundingSphere(new THREE.Sphere());
-    const mesh = new THREE.Mesh(gg, mat); mesh.matrixAutoUpdate = false; mesh.userData.nBase = nBase; mesh.userData.nAll = l.length; scene.add(mesh); const ck = key + '#' + keys.length; meshes.set(ck, mesh); keys.push(ck); }
+    const mesh = new THREE.Mesh(gg, mat); mesh.matrixAutoUpdate = false; mesh.userData.nBase = nBase; mesh.userData.nMid = nMid; mesh.userData.nAll = l.length; scene.add(mesh); const ck = key + '#' + keys.length; meshes.set(ck, mesh); keys.push(ck); }
   CHUNKS.set(key, keys);
 }
 const LOD_NEAR = 120; // m from the camera to the nearest edge of a block: beyond, small pieces (< 0.5 m^2, sub-pixel there) are left out
+/* Runde 286 (no flicker far away): thin pieces (rails, wires, posts, laths < 0.2 m, see thinTri in worker.js) already go where 0.15 m is
+   narrower than half a render block - they could only flicker there. Follows the block size (Px setting, automatic Px, screen height). */
+function thinNear(cam) { if (!rt || !cam.isPerspectiveCamera) return LOD_NEAR; return Math.min(LOD_NEAR, .15 * rt.height / Math.tan(cam.fov * Math.PI / 360)); }
 function chunkCull(cam) { // blocks lying entirely in the fog (> 99 %) are not drawn
-  const d = scene.fog ? scene.fog.density : 0, far = d > 0 ? 2.3 / d : Infinity, cp = cam.position;
+  const d = scene.fog ? scene.fog.density : 0, far = d > 0 ? 2.3 / d : Infinity, cp = cam.position, tn = thinNear(cam);
   for (const l of CHUNKS.values()) for (const k of l) { const o = meshes.get(k); if (!o) continue; const s = o.userData.bs || o.geometry.boundingSphere;
     const dd = Math.hypot(s.center.x - cp.x, s.center.z - cp.z) - s.radius; o.visible = dd < far && (!o.userData.maxD || ((dp => dp < o.userData.maxD && dp + 2 * s.radius >= (o.userData.minD || 0))(Math.hypot(s.center.x - P.x, s.center.z - P.z) - s.radius))); /* Runde 215: graves only near the figure */
-    if (!o.userData.nAll) continue; const n = cam === camera && dd > LOD_NEAR ? o.userData.nBase : o.userData.nAll; /* isometric view: same scale everywhere, all details */ if (o.geometry.drawRange.count !== n) o.geometry.setDrawRange(0, n); } }
+    if (!o.userData.nAll) continue; const n = cam !== camera ? o.userData.nAll : dd > LOD_NEAR ? o.userData.nBase : dd > tn && o.userData.nMid !== undefined ? o.userData.nMid : o.userData.nAll; /* isometric view: same scale everywhere, all details */ if (o.geometry.drawRange.count !== n) o.geometry.setDrawRange(0, n); } }
 function addCollide(key, c, l2, keep) { // outlines for walls, standing and jumping: [n, roof height, ground, x,z ...]; l2: derived from LoD2 (Runde 75)
   for (let i = 0; i < c.length;) { const n = c[i], h = c[i + 1], base = c[i + 2], p = c.subarray(i + 3, i + 3 + n * 2); i += 3 + n * 2;
     let a = Infinity, b = -Infinity, cc = Infinity, d = -Infinity; for (let k = 0; k < p.length; k += 2) { if (p[k] < a) a = p[k]; if (p[k] > b) b = p[k]; if (p[k + 1] < cc) cc = p[k + 1]; if (p[k + 1] > d) d = p[k + 1]; }
@@ -2378,6 +2397,7 @@ function step(now) {
        aimed a little below the booth - the whole booth stands in the upper half, clear of the booth menu */
     if (window.HXZ && HXZ.inside) { const bz = HXZ.inside, dx = Math.sin(bz.yaw), dz = Math.cos(bz.yaw);
       camera.position.set(bz.x + dx * 14, bz.y + 2.5, bz.z + dz * 14); camera.lookAt(bz.x, bz.y + .2, bz.z); camYaw = bz.yaw + Math.PI; armD = 14; } // 46° view: the booth fills ~24-52 % of the height
+    if (isoSh) { isoSh = ''; view.style.transform = ''; } /* Runde 286: the picture shift belongs to the isometric camera only */
   } else {
     dioYaw = lerpA(dioYaw, dioTarget, Math.min(1, dt * 8));
     if (keys.r || keys.pageup) tilt(dt * 1.2); if (keys.f || keys.pagedown) tilt(-dt * 1.2);
@@ -2387,7 +2407,11 @@ function step(now) {
     // pixel snapping: move the camera only in whole render pixels, so pixel art does not shimmer while walking
     if (rt) { iso.updateMatrixWorld(); const e = iso.matrixWorld.elements, px = (iso.top - iso.bottom) / rt.height;
       const r = new THREE.Vector3(e[0], e[1], e[2]), u = new THREE.Vector3(e[4], e[5], e[6]), cr = iso.position.dot(r), cu = iso.position.dot(u);
-      iso.position.addScaledVector(r, Math.round(cr / px) * px - cr).addScaledVector(u, Math.round(cu / px) * px - cu); }
+      const dr = Math.round(cr / px) * px - cr, du = Math.round(cu / px) * px - cu;
+      iso.position.addScaledVector(r, dr).addScaledVector(u, du);
+      /* Runde 286: the rest of the move as a shift of the finished picture in device pixels (camera too far right -> picture right) */
+      const sx = Math.round(dr / px * blkDev), sy = Math.round(-du / px * blkDev), s = sx || sy ? 'translate(' + sx / (devicePixelRatio || 1) + 'px,' + sy / (devicePixelRatio || 1) + 'px)' : '';
+      if (s !== isoSh) { isoSh = s; view.style.transform = s; } }
   }
   // buildings in front of the player dissolve (radius in metres; larger in the isometric view)
   bldUniforms.uPlayer.value.set(P.x, P.y, P.z);
