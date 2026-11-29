@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=825'); importScripts('sonderbau.js?v=825'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=826'); importScripts('sonderbau.js?v=826'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -2006,7 +2006,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         else if (f.type === 2) for (const line of geomLines(f, toL)) { ribbon(pierG, line, 2.4, .45 - WL() * .6, PLANK); pierLines.push(line, 2.4); dryLines.push(line, 2.4);
           sampleLineDir(line, 3, (x, z, dx, dz) => { for (const sd of [-1, 1]) pierG.box(x - dz * 1.25 * sd, -.4 - WL(), z + dx * 1.25 * sd, .22, .95 + WL() * .4, .22, hex('#4a3a2a')); }); }
         continue; }
-      if (f.type === 3) { for (const poly of polygons(geomLines(f, toL))) { dryPolys.push(poly); /* Runde 296: a square or footway area on a bridge lies on the deck (Koeln Hohenzollernbruecke: it lay at the river, people walked under the deck) */ const t = (f.props.brunnel === 'bridge' ? brAreaG : ground).flat(poly, f.props.brunnel === 'bridge' ? .06 : .03, WELT === 'heute' ? PEDESTRIAN : hex(WELT === 'west' ? '#c9a06a' : WELT === 'cyber' ? '#262638' : '#8f8577')); plazaPolys.push(Float32Array.from(poly[0])); map.areas.push({ k: 'p', rings: [Float32Array.from(poly[0])] }); /* squares for the app (Runde 82: pigeons) */ const fa = t.flatArr, ix = t.idx;
+      if (f.type === 3) { for (const poly of polygons(geomLines(f, toL))) { if (f.props.brunnel !== 'bridge') dryPolys.push(poly); /* Runde 303 (Bremen: a bright shore patch under a bridge): the water under a walking area on a bridge stays water */ /* Runde 296: a square or footway area on a bridge lies on the deck (Koeln Hohenzollernbruecke: it lay at the river, people walked under the deck) */ const t = (f.props.brunnel === 'bridge' ? brAreaG : ground).flat(poly, f.props.brunnel === 'bridge' ? .06 : .03, WELT === 'heute' ? PEDESTRIAN : hex(WELT === 'west' ? '#c9a06a' : WELT === 'cyber' ? '#262638' : '#8f8577')); plazaPolys.push(Float32Array.from(poly[0])); map.areas.push({ k: 'p', rings: [Float32Array.from(poly[0])] }); /* squares for the app (Runde 82: pigeons) */ const fa = t.flatArr, ix = t.idx;
           for (let i = 0; i < ix.length; i += 3) { const a = ix[i] * 2, b = ix[i + 1] * 2, c = ix[i + 2] * 2; // squares and pedestrian zones count as street
             for (let u = 0; u <= 1; u += .2) for (let v = 0; u + v <= 1; v += .2) roadGrid.add(rg(fa[a] + u * (fa[b] - fa[a]) + v * (fa[c] - fa[a]), fa[a + 1] + u * (fa[b + 1] - fa[a + 1]) + v * (fa[c + 1] - fa[a + 1]))); } } continue; }
       if (f.type !== 2) continue;
@@ -2329,7 +2329,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         const g0 = P.map(q => hAt(q[0], q[1])), g = g0.map((_, i) => { const w = g0.slice(Math.max(0, i - 2), i + 3).sort((x, y) => x - y); return w[w.length >> 1]; }); /* median: single spikes of the height model (roofs) do not lift the deck */
         let sag = 0, lift = 0; for (let i = 0; i < P.length; i++) { sag = Math.max(sag, lin(cm[i]) - g0[i]); lift = Math.max(lift, pc.need(cm[i]) - lin(cm[i])); }
         if (fA && fB && sag < 1.5 && lift < .5) continue; // on the ground between two ground ends and nothing below needs room: nothing to span
-        const DH = hullOf(cm, P.map((_, i) => Math.max(lin(cm[i]), g[i] - .3, Math.min(pc.need(cm[i]), lin(cm[i]) + .1 * Math.min(fA ? cm[i] : Infinity, fB ? T - cm[i] : Infinity)))));
+        const DH = hullOf(cm, P.map((_, i) => Math.max(lin(cm[i]), g[i] - .3, Math.min(pc.need(cm[i]), lin(cm[i]) + (pc.path ? .3 : .1) * Math.min(fA ? cm[i] : Infinity, fB ? T - cm[i] : Infinity))))); /* Runde 303 (Frankfurt Eiserner Steg against Google Earth: a level deck, stairs at its ends): footbridges rise up to 30 % at their ends, roads 10 % */
         DH[0] = hA; DH[DH.length - 1] = hB;
         /* one surface: each line's deck reaches half way to the next line of the same layer (up to 10 m) - no strips between tracks and footways */
         const hw = P.map((q, i) => { let m = 10; for (const o of PCS) { if (o === pc || o.ly !== pc.ly || (o.reg.kd !== pc.reg.kd && o.reg.kd !== 'p' && pc.reg.kd !== 'p')) continue; /* towards lines of its kind and footways only (a tram deck did not reach over the road beside it) */ const Q = o.pts; for (let j = 0; j + 1 < Q.length; j++) { const ex = Q[j + 1][0] - Q[j][0], ez = Q[j + 1][1] - Q[j][1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((q[0] - Q[j][0]) * ex + (q[1] - Q[j][1]) * ez) / L2)), dd = Math.hypot(Q[j][0] + ex * u - q[0], Q[j][1] + ez * u - q[1]); if (dd < m) m = dd; } }
