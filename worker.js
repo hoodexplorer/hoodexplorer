@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=860'); importScripts('sonderbau.js?v=860'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=865'); importScripts('sonderbau.js?v=865'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -2024,6 +2024,10 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         if (len > 1 && len < (major ? 30 : 80)) { pass = true; const hw = (ROAD[cls][0] || 4) / 2 + .6; for (const line of gl) for (let i = 0; i + 3 < line.length; i += 2) passSegs.push(line[i], line[i + 1], line[i + 2], line[i + 3], hw); } }
       if (!pass && f.props.brunnel === 'tunnel' && f.type === 2 && ROAD[cls] && !/^(path|track|bridleway|pier)$/.test(cls)) for (const line of geomLines(f, toL)) map.roads.push({ w: ROAD[cls][0], k: 't', p: Float32Array.from(line), a: cls === 'motorway' ? 1 : 0, rail: cls === 'rail' || cls === 'transit' ? 1 : 0, o: +f.props.oneway || 0 }); // tunnels: known to the game (portals), not drawn or driven (Runde 79)
       if ((f.props.brunnel === 'tunnel' && !pass) || (f.props.layer || 0) < 0) continue;
+      /* Runde 319 (Nutzer, Hamburg Jungfernstieg against Google Earth: footways, steps and a platform area of the underground station lay on the
+         square and out on the Alster - mapped with level -4/-5 and indoor, no layer): ways and areas below ground level or indoors are not drawn */
+      if ((+f.props.level || 0) < 0 || f.props.indoor === 1 || f.props.indoor === true || f.props.indoor === 'yes') continue;
+      if (f.type === 3 && f.props.subclass === 'platform') continue; /* platform areas come without level (S-Bahn Jungfernstieg, level -4, lay out on the Alster): platforms are built from the own OSM data, only beside surface tracks (Runde 249) */
       if (cls === 'pier') { // jetties and piers: plank deck just above the water, posts along the edges
         if (f.type === 3) for (const poly of polygons(geomLines(f, toL))) { const big = Math.abs(ringArea(poly[0])) > 250; pierG.flat(poly, .45 - WL(), big ? PONTOON : PLANK); pierLines.push(poly[0], big ? -1 : 0); dryPolys.push(poly); }
         else if (f.type === 2) for (const line of geomLines(f, toL)) { ribbon(pierG, line, 2.4, .45 - WL() * .6, PLANK); pierLines.push(line, 2.4); dryLines.push(line, 2.4);
