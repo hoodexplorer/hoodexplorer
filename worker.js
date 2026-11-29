@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=826'); importScripts('sonderbau.js?v=826'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=827'); importScripts('sonderbau.js?v=827'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -2245,17 +2245,19 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       const DH = new Float64Array(rq.length); if (hull.length === 1) DH[0] = rq[0]; for (let h = 0; h + 1 < hull.length; h++) { const a = hull[h], b = hull[h + 1]; for (let i = a; i <= b; i++) DH[i] = rq[a] + (rq[b] - rq[a]) * ((cum[i] - cum[a]) / ((cum[b] - cum[a]) || 1)); } return DH; };
     /* raised bridges (Runde 51/83): 5.5 m over the line between their ends, at least 4.7 m over the ground, each chain on its own as before;
        their end heights go into the registry - the net takes them where its lines join (Runde 298) */
+    /* Runde 304 (Duesseldorf Rheinkniebruecke: the footways beside the carriageways lay 5 m above them - lifted with some raised road nearby
+       (Runde 79) while the carriageway they run along is not raised): a raised footway running mostly (>= 70 %) beside a bridge carriageway
+       that is not raised (within 10 m, same direction) belongs to that carriageway and joins the net */
+    { const flat = chains.filter(c => !c.up && !c.path && Math.max(...c.ws) > 4 && c.pts.length > 1);
+      for (const ch of chains) { if (!ch.up || !(ch.path || Math.max(...ch.ws) <= 4) || ch.pts.length < 2) continue; const P = ch.pts; let n = 0, ok = 0; /* footways and other narrow lines */
+        for (let i = 0; i + 1 < P.length; i++) { const q = [(P[i][0] + P[i + 1][0]) / 2, (P[i][1] + P[i + 1][1]) / 2], dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], L = Math.hypot(dx, dz) || 1; n++;
+          let hit = false; for (const c of flat) { const Q = c.pts; for (let j = 0; j + 1 < Q.length && !hit; j++) { const ex = Q[j + 1][0] - Q[j][0], ez = Q[j + 1][1] - Q[j][1], M = Math.hypot(ex, ez) || 1; if (Math.abs((ex * dx + ez * dz) / (L * M)) < .8) continue; const u = Math.max(0, Math.min(1, ((q[0] - Q[j][0]) * ex + (q[1] - Q[j][1]) * ez) / (M * M))); if (Math.hypot(Q[j][0] + ex * u - q[0], Q[j][1] + ez * u - q[1]) < 10) hit = true; } if (hit) break; }
+          if (hit) ok++; }
+        if (n && ok / n >= .7) ch.up = false; } }
     const UPF = [];
-    for (const ch of chains) { if (!ch.up || ch.pts.length < 2) continue; const { pts, ws } = ch, req = ch.req, cum = cumOf(pts), T = cum[cum.length - 1];
-      const hA = hAt(pts[0][0], pts[0][1]), hB = hAt(pts[pts.length - 1][0], pts[pts.length - 1][1]), lin = sv => hA + (hB - hA) * sv / T + RAISE;
-      const needU = sv => { let m = -Infinity; if (req) for (const [sc, hr] of req) m = Math.max(m, hr - .1 * Math.abs(sv - sc)); return m; };
-      const DH = hullOf(cum, pts.map((_, i) => Math.max(lin(cum[i]), hAt(pts[i][0], pts[i][1]) + 4.7, Math.min(needU(cum[i]), lin(cum[i]) + .1 * Math.min(cum[i], T - cum[i])))));
-      for (let i = 0; i + 1 < pts.length; i++) spanSegs.push(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], (ws[i] / 2 + 1.6) * (ownSeg(pts[i], pts[i + 1]) ? 1 : -1), DH[i], DH[i + 1]);
-      UPF.push([pts[0][0], pts[0][1], DH[0], ch.layer || 1], [pts[pts.length - 1][0], pts[pts.length - 1][1], DH[DH.length - 1], ch.layer || 1]);
-      // Runde 84: every free end of a raised chain gets its ramp (a bridge lifted only as part of a chain had none: 4.7 m step on the OWD)
-      for (const [i, j] of [[0, 1], [pts.length - 1, pts.length - 2]]) { const q = pts[i];
-        if (raised.some(b => { const L = b.line; return nr(q, [L[0], L[1]]) || nr(q, [L[L.length - 2], L[L.length - 1]]); })) continue; // a raised line's own end: it has its ramp already
-        upRamps.push({ p: q, dx: q[0] - pts[j][0], dz: q[1] - pts[j][1], got: 0 }); } }
+    /* Runde 304 (Duesseldorf Rheinkniebruecke: carriageways and footways of one raised bridge lay 5 m apart - each raised chain was worked
+       out on its own, 5.5 m over the line between ITS ends): raised bridges join the net too - their land ends lie 5.5 m above the ground
+       (with the ramp on the road before them, Runde 84), and they keep at least 4.7 m over the ground all along */
     /* Runde 298 (Nutzer, Koeln Hohenzollernbruecke against Google Earth 3D: one level deck from the station's track field over the river;
        in the game the tracks dipped to the bank, the footways formed a lower deck of their own, and every tile saw the structure differently):
        ONE net of bridge lines for all tiles. Each tile cuts its bridge lines exactly at its edge and enters the pieces in the shared registry
@@ -2273,11 +2275,12 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       const UNDL = allLines.length ? allLines.filter(o => o.cls !== 'pier').map(o => { const L = o.line; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; const cum = [0]; for (let i = 0; i < L.length; i += 2) { x0 = Math.min(x0, L[i]); x1 = Math.max(x1, L[i]); z0 = Math.min(z0, L[i + 1]); z1 = Math.max(z1, L[i + 1]); if (i + 3 < L.length) cum.push(cum[cum.length - 1] + Math.hypot(L[i + 2] - L[i], L[i + 3] - L[i + 1])); }
         return { L, cum, bb: [x0, x1, z0, z1], c: /^(motorway|trunk|rail|transit)$/.test(o.cls) ? 4.7 : /^(path|track|bridleway)$/.test(o.cls) ? 2.6 : 4.2 }; }) : null;
       const PCS = [];
-      for (const ch of chains) { if (ch.up || ch.pts.length < 2) continue; const P = ch.pts, cm = cumOf(P), rqP = (ch.req || []).map(([sv, h]) => atS(P, cm, sv).concat([h])); let cur = null;
+      for (const ch of chains) { if (ch.pts.length < 2) continue; const P = ch.pts, cm = cumOf(P), rqP = (ch.req || []).map(([sv, h]) => atS(P, cm, sv).concat([h])); let cur = null;
+        if (ch.up) for (let i = 0; i < P.length; i++) rqP.push([P[i][0], P[i][1], hAt(P[i][0], P[i][1]) + 4.7]); /* raised: at least 4.7 m over the ground */
         const flush = () => { if (cur && cur.pts.length > 1) PCS.push(cur); cur = null; };
         for (let i = 0; i + 1 < P.length; i++) { const a = P[i], b = P[i + 1], c = clip(a, b); if (!c) { flush(); continue; }
           const A = [a[0] + (b[0] - a[0]) * c[0], a[1] + (b[1] - a[1]) * c[0]], B = [a[0] + (b[0] - a[0]) * c[1], a[1] + (b[1] - a[1]) * c[1]];
-          if (!cur) cur = { pts: [A], ws: [ch.ws[i]], ly: ch.layer || 1, path: !!ch.path, rail: !!ch.rail, rqP };
+          if (!cur) cur = { pts: [A], ws: [ch.ws[i]], ly: ch.layer || 1, path: !!ch.path, rail: !!ch.rail, up: !!ch.up, rqP };
           cur.pts.push(B); cur.ws.push(ch.ws[i]); if (c[1] < 1 - 1e-9) flush(); }
         flush(); }
       for (const pc of PCS) { const P = pc.pts, cm = pc.cum = cumOf(P), T = pc.T = cm[cm.length - 1];
@@ -2294,11 +2297,12 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
                 const cx = a[0] + (b[0] - a[0]) * t, cz = a[1] + (b[1] - a[1]) * t, um = U.cum[j / 2] + Math.hypot(cx - M[j], cz - M[j + 1]); if (um < 4 || U.cum[U.cum.length - 1] - um < 4) continue;
                 const h = hAt(cx, cz) - dipAtList(DLs, cx, cz) + U.c; pc.rq.push([sc, h]); need = Math.max(need, h); } } }
           if (need > -Infinity) lift[ei] = Math.max(0, Math.min(6, need - hAt(q[0], q[1]))); }
+        const upEnd = [false, false]; if (pc.up) for (const ei of [0, 1]) { const q = ei ? P[P.length - 1] : P[0]; if (onEdge(q) || !landEnd(q)) continue; lift[ei] = Math.max(lift[ei], RAISE); upEnd[ei] = !raised.some(b => { const L = b.line; return nr(q, [L[0], L[1]]) || nr(q, [L[L.length - 2], L[L.length - 1]]); }); }
         if (lift[0] > .3 || lift[1] > .3) pc.need = sv => { let m = -Infinity; for (const [sc, hr] of pc.rq) m = Math.max(m, hr - .1 * Math.abs(sv - sc)); return m; };
         const e0 = P[0], e1 = P[P.length - 1], n = P.length, d0 = [P[0][0] - P[1][0], P[0][1] - P[1][1]], d1 = [P[n - 1][0] - P[n - 2][0], P[n - 1][1] - P[n - 2][1]], l0 = Math.hypot(...d0) || 1, l1 = Math.hypot(...d1) || 1;
         pc.reg = { a: [e0[0], e0[1]], b: [e1[0], e1[1]], T, ly: pc.ly, path: pc.path, kd: pc.path ? 'p' : pc.rail ? 'r' : 'm', na: pc.need(0), nb: pc.need(T), ga: hAt(e0[0], e0[1]) + lift[0], gb: hAt(e1[0], e1[1]) + lift[1],
           la: !onEdge(e0) && landEnd(e0) && !OMITE.some(q => Math.hypot(q[0] - e0[0], q[1] - e0[1]) < 3), lb: !onEdge(e1) && landEnd(e1) && !OMITE.some(q => Math.hypot(q[0] - e1[0], q[1] - e1[1]) < 3), da: [d0[0] / l0, d0[1] / l0], db: [d1[0] / l1, d1[1] / l1], ea: onEdge(e0), eb: onEdge(e1) };
-        for (const [ei, q, d] of [[0, e0, pc.reg.da], [1, e1, pc.reg.db]]) if (lift[ei] > .3) upRamps.push({ p: [q[0], q[1]], dx: d[0], dz: d[1], got: 0, E: lift[ei] }); }
+        for (const [ei, q, d] of [[0, e0, pc.reg.da], [1, e1, pc.reg.db]]) if (lift[ei] > .3 && (!pc.up || upEnd[ei])) upRamps.push({ p: [q[0], q[1]], dx: d[0], dz: d[1], got: 0, E: lift[ei] }); }
       BRG.set(tileKey, { pcs: PCS.map(pc => pc.reg), upf: UPF });
       /* the net from every piece entered so far (the same order in every tile: the registry keeps its order) */
       /* kinds: tracks join tracks, carriageways join carriageways, footways join either (a road ending beside a tram that goes on stays a road end) */
