@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=838'); importScripts('sonderbau.js?v=838'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=847'); importScripts('sonderbau.js?v=847'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -2563,6 +2563,12 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         if (Math.abs(side) < w / 2 + (p.t === 1 ? 0.8 : 0.4)) { const sg = side < 0 ? -1 : 1, off = w / 2 + (p.t === 4 ? 1.6 : p.t === 1 ? 1.3 : 0.9); x = rx + nx * off * sg; z = rz + nz * off * sg;
           const f = kerbFree(x, z, nx * sg, nz * sg); if (!f) continue; x = f[0]; z = f[1]; } }
     }
+    /* Runde 314 (Nutzer, Heidelberg Alte Bruecke: "ein unsichtbarer Weg mit Laternen unter der Bruecke" - the lamps of the bridge stood on
+       the river bed, 10 m below its deck): street furniture on a spanning deck stands on the deck (height above the ground there) */
+    let dY = 0; if (p.t !== 1 && spanSegs.length) { let best = null; for (let i = 0; i < spanSegs.length; i += 7) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2));
+        if (Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q) < Math.abs(spanSegs[i + 4]) + .5) { const h = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; if (best === null || h > best) best = h; } }
+      if (best !== null && best - hAt(x, z) > .8) dY = best - hAt(x, z); }
+    if (dY) { if (p.t === 6) { ground.box(x, dY, z, .16, 4.2, .16, POLE); glow.box(x, dY + 4.1, z, .55, .32, .55, LAMP); } else if (p.t === 7) { ground.box(x, dY + .38, z, 1.6, .1, .5, hex('#7a5a3a')); ground.box(x, dY, z, 1.4, .38, .3, hex('#3a3c40')); } continue; } /* other things (stops, lights, fountains) are not built on a deck */
     if (p.t === 1) { if (!fpAt(x, z)) tree(ground, x, z, p.v ? Math.min(2.4, Math.max(1, p.v / 7)) : 1.5 + rnd() * .7, rnd); }
     else if (p.t === 2) { // traffic light: pole, dark head, red/yellow/green
       // OSM puts signals as a node on the centre line of the road (phone test: pole in the middle of the street);
@@ -3338,7 +3344,13 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   /* Runde 294 (Nutzer, Cologne: the posts of a jetty hung in the air - the water lies lower since Runde 292): jetties on the water level */
   /* Runde 299 (Nutzer, Bremen Wilhelm-Kaisen-Bruecke against Google Earth: the walking area of the bridge, wider than the bands of its lines,
      fell back to the ground beyond them - a wedge sloping to the water): every point of it takes the nearest deck within 60 m */
-  if (brAreaG.p.length) { const hDeck = (x, z) => { const C = []; let bd = 60; for (let i = 0; i < spanSegs.length; i += 7) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2)), d = Math.hypot(spanSegs[i] + ex * q - x, spanSegs[i + 1] + ez * q - z); if (d < 60) { C.push([d, spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q]); bd = Math.min(bd, d); } }
+  if (brAreaG.p.length) { const hDeck = (x, z) => { const C = []; let bd = 60; for (let i = 0; i < spanSegs.length; i += 7) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2)), d = Math.hypot(spanSegs[i] + ex * q - x, spanSegs[i + 1] + ez * q - z); if (d < 60) { C.push([d, spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q, d < Math.abs(spanSegs[i + 4]) + 1]); bd = Math.min(bd, d); } }
+      /* Runde 314 (Nutzer, Heidelberg Alte Bruecke: "das große helle Teil" - the bridge's walking area lay 1-1.5 m below its deck and sloped down to the
+         bank road: the lowest of the nearly nearest decks was a lower end piece): the deck whose width holds the point, of several the one with the
+         nearest centre line (the walkway beside the road keeps its own deck); beside the decks (up to 12 m) the nearest one; only farther the
+         lowest nearly nearest one */
+      const ins = C.filter(c => c[2]); if (ins.length) { ins.sort((a, b) => a[0] - b[0]); return ins[0][1]; }
+      if (bd < 12) return C.find(c => c[0] === bd)[1]; /* beside the deck (the area wider than the deck of its line): the nearest deck, not a low end piece nearby */
       const near = C.filter(c => c[0] < bd + 4); return near.length ? Math.min(...near.map(c => c[1])) : hAt(x, z); }; /* of decks nearly as near, the lowest (the walkway beside the road, not the tram deck beside it) */
     brAreaG.forceS = ground.S; brAreaG.drape(hDeck); ground.p = ground.p.concat(brAreaG.p); ground.n = ground.n.concat(brAreaG.n); ground.c = ground.c.concat(brAreaG.c); if (ground.gf) ground.gf = ground.gf.concat(new Array(brAreaG.p.length / 9).fill(0)); }
   if (pierG.p.length) { pierG.forceS = ground.S; pierG.drape(hWT); ground.p = ground.p.concat(pierG.p); ground.n = ground.n.concat(pierG.n); ground.c = ground.c.concat(pierG.c); if (ground.gf && pierG.gf) ground.gf = ground.gf.concat(pierG.gf); }
