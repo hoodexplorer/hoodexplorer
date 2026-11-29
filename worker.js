@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=916'); importScripts('sonderbau.js?v=916'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=924'); importScripts('sonderbau.js?v=924'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -2373,7 +2373,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
            the deck dipped there): a land end stands on the top of the bank - the highest ground up to 8 m beyond it, along the line */
         const topAt = (q, d, l) => { let h = hAt(q[0], q[1]); if (!onEdge(q) && landEnd(q)) for (let k = 2; k <= 8; k += 2) h = Math.max(h, hAt(q[0] + d[0] / l * k, q[1] + d[1] / l * k)); return h; };
         const e0 = P[0], e1 = P[P.length - 1], n = P.length, d0 = [P[0][0] - P[1][0], P[0][1] - P[1][1]], d1 = [P[n - 1][0] - P[n - 2][0], P[n - 1][1] - P[n - 2][1]], l0 = Math.hypot(...d0) || 1, l1 = Math.hypot(...d1) || 1;
-        pc.reg = { a: [e0[0], e0[1]], b: [e1[0], e1[1]], T, ly: pc.ly, path: pc.path, kd: pc.path ? 'p' : pc.rail ? 'r' : 'm', na: pc.need(0), nb: pc.need(T), ga: topAt(e0, d0, l0) + lift[0], gb: topAt(e1, d1, l1) + lift[1],
+        pc.reg = { a: [e0[0], e0[1]], b: [e1[0], e1[1]], pts: P.map(q => [q[0], q[1]]), T, ly: pc.ly, path: pc.path, kd: pc.path ? 'p' : pc.rail ? 'r' : 'm', na: pc.need(0), nb: pc.need(T), ga: topAt(e0, d0, l0) + lift[0], gb: topAt(e1, d1, l1) + lift[1],
           la: !onEdge(e0) && landEnd(e0) && !OMITE.some(q => Math.hypot(q[0] - e0[0], q[1] - e0[1]) < 3), lb: !onEdge(e1) && landEnd(e1) && !OMITE.some(q => Math.hypot(q[0] - e1[0], q[1] - e1[1]) < 3), da: [d0[0] / l0, d0[1] / l0], db: [d1[0] / l1, d1[1] / l1], ea: onEdge(e0), eb: onEdge(e1) };
         for (const [ei, q, d] of [[0, e0, pc.reg.da], [1, e1, pc.reg.db]]) if (lift[ei] > .3 && (!pc.up || upEnd[ei])) upRamps.push({ p: [q[0], q[1]], dx: d[0], dz: d[1], got: 0, E: lift[ei] }); }
       BRG.set(tileKey, { pcs: PCS.map(pc => pc.reg), upf: UPF });
@@ -2392,6 +2392,15 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         if (free) { const gs = E.filter(x => !x[4]).map(x => x[2]); fix[k] = Math.max(...(gs.length ? gs : E.map(x => x[2]))); H[k] = fix[k]; }
         else { const gs = E.filter(x => !x[5]).map(x => x[2]); H[k] = Math.max(lo[k], gs.length ? Math.max(...gs) : lo[k]); if (!isFinite(H[k])) H[k] = E.length ? E[0][2] : 0; } }
       for (const [, R] of BRG) if (R.upf) for (const [x, z, h, ly] of R.upf) for (let k = 0; k < NP.length; k++) if (NP[k][2] === ly && Math.hypot(NP[k][0] - x, NP[k][1] - z) < 8) { fix[k] = h; H[k] = h; } /* the end of a raised bridge (within the 8 m a point may lie off its line ends) */
+      /* Runde 326 (Köln Hauptbahnhof, folds in the track field: one track ended as a bridge on the ground 6 m below its neighbours and pulled
+         all of them down into a V): a track end on the ground with another track deck running on past it (6 m beside, not ending there too) lies inside a raised track field -
+         not held to the ground; where a whole field lands on the ground all its tracks end there and stay held */
+      { const unfix = []; for (let k = 0; k < NP.length; k++) { if (fix[k] === null || NP[k][3] !== 'r') continue; const x = NP[k][0], z = NP[k][1]; let on = false;
+          for (const e of EA) { if (on) break; if (e.r.kd !== 'r' || e.a === k || e.b === k || !e.r.pts) continue; const Q = e.r.pts; let c = 0;
+            for (let j = 0; j + 1 < Q.length && !on; j++) { const ex = Q[j + 1][0] - Q[j][0], ez = Q[j + 1][1] - Q[j][1], L = Math.hypot(ex, ez) || 1, u = Math.max(0, Math.min(1, ((x - Q[j][0]) * ex + (z - Q[j][1]) * ez) / (L * L))), sv = c + L * u;
+              if (Math.hypot(Q[j][0] + ex * u - x, Q[j][1] + ez * u - z) < 6 && sv > 3 && sv < e.r.T - 3) on = true; c += L; } } /* another track runs on past it (not ending there too) */
+          if (on) unfix.push(k); }
+        for (const k of unfix) { fix[k] = null; H[k] = Math.max(lo[k], H[k]); } }
       /* points of one layer side by side (within 12 m: the ends of parallel tracks at a bank) are tied together like a 20 m line (Runde 299) */
       const VE = []; for (let k = 0; k < NP.length; k++) { const gx = Math.floor(NP[k][0] / 10), gz = Math.floor(NP[k][1] / 10); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = NG.get((gx + u) * 100003 + gz + v); if (l) for (const j of l) if (j > k && NP[j][2] === NP[k][2] && fix[j] === null && fix[k] === null && Math.hypot(NP[j][0] - NP[k][0], NP[j][1] - NP[k][1]) < 12) VE.push(k, j); /* not to a point on the ground */ } }
       for (let it = 0; it < 300; it++) { const S = new Float64Array(NP.length), W = new Float64Array(NP.length);
@@ -2453,7 +2462,11 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
           const q = ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / (L * L); if (q < 0 || q > 1) continue; const d = Math.hypot(spanSegs[i] + ex * q - x, spanSegs[i + 1] + ez * q - z); if (d < bd) { bd = d; bh = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } }
         if (bh !== null && bh - hAt(x, z) > 1.5) { tg[k] = bh; hit = true; } }
       if (!hit) continue; const H = []; let any = false;
-      for (let k = 0; k < n; k++) { let m = -Infinity; for (let j = 0; j < n; j++) if (tg[j] > -Infinity) m = Math.max(m, tg[j] - .03 * Math.abs(cum[k] - cum[j])); const g = hAt(P[k * 2], P[k * 2 + 1]); if (m > g + .3) { H.push(m); any = true; } else H.push(null); }
+      /* between two decks the embankment runs straight from one to the other (Köln: falling 3 % from both it sagged 1.5 m between them - folds in
+         the track field); beyond the last one it runs out at 3 % */
+      const prv = new Int32Array(n).fill(-1), nxt = new Int32Array(n).fill(-1); for (let k = 0, l = -1; k < n; k++) { if (tg[k] > -Infinity) l = k; prv[k] = l; } for (let k = n - 1, l = -1; k >= 0; k--) { if (tg[k] > -Infinity) l = k; nxt[k] = l; }
+      for (let k = 0; k < n; k++) { const a = prv[k], b = nxt[k]; let m; if (a >= 0 && b >= 0) m = a === b ? tg[a] : tg[a] + (tg[b] - tg[a]) * (cum[k] - cum[a]) / (cum[b] - cum[a]); else if (a >= 0) m = tg[a] - .03 * (cum[k] - cum[a]); else m = tg[b] - .03 * (cum[b] - cum[k]);
+        const g = hAt(P[k * 2], P[k * 2 + 1]); if (m > g + .3) { H.push(m); any = true; } else H.push(null); }
       if (any) EMB.push({ P, H, a: (o.w || 3) / 2 + 3 }); } } /* 3 m beside each track: neighbouring tracks (4-5 m apart) join one plateau, no trenches between them */
   /* Runde 326 (Köln Hauptbahnhof: the streets under the station ran in open slots through the track field, the tracks sloped down into them -
      the height model is the bare ground, without the cover of a tunnel): over a tunnel the ground is closed - where the height model along
@@ -3442,7 +3455,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   const RSG = []; for (let i = 0; i < spanSegs.length; i += 7) if (spanKind[i / 7] === 2 && spanSegs[i + 4] > 0) RSG.push(i);
   const RGI = new Map(), RGC = 24; for (const i of RSG) { const e = spanSegs[i + 4] + 6; for (let gx = Math.floor((Math.min(spanSegs[i], spanSegs[i + 2]) - e) / RGC); gx <= Math.floor((Math.max(spanSegs[i], spanSegs[i + 2]) + e) / RGC); gx++) for (let gz = Math.floor((Math.min(spanSegs[i + 1], spanSegs[i + 3]) - e) / RGC); gz <= Math.floor((Math.max(spanSegs[i + 1], spanSegs[i + 3]) + e) / RGC); gz++) { const k = gx * 100003 + gz; let c = RGI.get(k); if (!c) RGI.set(k, c = []); c.push(i); } }
   const RSGat = (x, z) => RGI.get(Math.floor(x / RGC) * 100003 + Math.floor(z / RGC)) || []; /* track decks near a point (grid of 24 m) */
-  const railMax = (x, z, base) => { if (!RSG.length) return base; let sw = 0, sh = 0; for (const i of RSGat(x, z)) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2)), o = Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q) - spanSegs[i + 4]; if (o > 6) continue; const h = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; if (Math.abs(h - base) >= 3) continue; const w = o <= 0 ? 1 : 1 - o / 6; sw += w; sh += w * h; } return sw > 0 ? sh / sw : base; }; /* a smooth field: each track deck counts fully on its band, less up to 6 m beside it */
+  const railMax = (x, z, base) => { if (!RSG.length) return base; let m = base; for (const i of RSGat(x, z)) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2)), o = Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q) - spanSegs[i + 4]; if (o > 6) continue; const h = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; if (h <= base || h - base >= 3) continue; const c = base + (h - base) * (o <= 0 ? 1 : 1 - o / 6); if (c > m) m = c; } return m; }; /* Runde 326: only lifts towards higher track decks beside (fully on their band, less up to 6 m) - a track ending on the ground no longer pulls its neighbours down (Köln: folds) */
   if (RSG.length > 1) { const SLAB = hex('#8a877f'); for (const i of RSG) { const x0 = spanSegs[i], z0 = spanSegs[i + 1], x1 = spanSegs[i + 2], z1 = spanSegs[i + 3], L = Math.hypot(x1 - x0, z1 - z0); if (L < 1) continue; const ux = (x1 - x0) / L, uz = (z1 - z0) / L, nx = -uz, nz = ux, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, hw = spanSegs[i + 4];
       for (const sd of [-1, 1]) { let best = null; for (const j of RSGat(mx, mz)) { if (j === i) continue; const ex = spanSegs[j + 2] - spanSegs[j], ez = spanSegs[j + 3] - spanSegs[j + 1], M = Math.hypot(ex, ez) || 1; if (Math.abs((ex * ux + ez * uz) / M) < .95) continue;
           const q = ((mx - spanSegs[j]) * ex + (mz - spanSegs[j + 1]) * ez) / (M * M); if (q < 0 || q > 1) continue; const px = spanSegs[j] + ex * q, pz = spanSegs[j + 1] + ez * q, lat = ((px - mx) * nx + (pz - mz) * nz) * sd; const gap = lat - hw - spanSegs[j + 4];
