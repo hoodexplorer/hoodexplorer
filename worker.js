@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=820'); importScripts('sonderbau.js?v=820'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=821'); importScripts('sonderbau.js?v=821'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -1838,7 +1838,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   const cars = []; // parked cars as baked sprites: x, z, heading, type, colour, seed
   const rnd = mulberry(tx * 7919 + ty);
   let fpItems = [];
-  const passSegs = [], spanLines = [], pathBr = [], sideBr = [], hallPolys = [], lowLines = [], brLines = [], allLines = [], drvA = [], drvLines = [], corrSegs = [], bridgeDry = [], railSegs = [], dryLines = [], dryPolys = [], greenPolys = [], pierLines = [], playPolys = [], stadPolys = [], trackPolys = [], cemPolys = [], meadowPolys = [], fieldPolys = [], tallFields = new Set(), pitchPolys = [], plazaPolys = [], waterPolys = [], waterLines = [], parkRings = [], forestRings = [], waterRings = [], walkLines = [], indPolys = [], resPolys = [], hedgeCand = [], treeCand = [], roadCells = new Set(), rc = (x, z) => Math.floor(x / 3) * 100003 + Math.floor(z / 3); // trees are planted last, away from roads and houses
+  const PARC = [], BRB = [], passSegs = [], spanLines = [], pathBr = [], sideBr = [], hallPolys = [], lowLines = [], brLines = [], allLines = [], drvA = [], drvLines = [], corrSegs = [], bridgeDry = [], railSegs = [], dryLines = [], dryPolys = [], greenPolys = [], pierLines = [], playPolys = [], stadPolys = [], trackPolys = [], cemPolys = [], meadowPolys = [], fieldPolys = [], tallFields = new Set(), pitchPolys = [], plazaPolys = [], waterPolys = [], waterLines = [], parkRings = [], forestRings = [], waterRings = [], walkLines = [], indPolys = [], resPolys = [], hedgeCand = [], treeCand = [], roadCells = new Set(), rc = (x, z) => Math.floor(x / 3) * 100003 + Math.floor(z / 3); // trees are planted last, away from roads and houses
 
   /* Runde 248 (Freibad Gadderbaum, Naturbad Brackwede looked like ponds): water in an outdoor pool area (OSM leisure=water_park) or mapped as
      swimming pool is a pool - clear turquoise, tiled deck, no bank shrubs, no trees at the edge */
@@ -2007,10 +2007,11 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
             for (const t of [.25, .5, .75]) { const mx = line[i] + (line[i + 2] - line[i]) * t, mz = line[i + 1] + (line[i + 3] - line[i + 1]) * t; const g = Math.abs(hAt(mx + nx * a, mz + nz * a) - hAt(mx - nx * a, mz - nz * a)) / (2 * a); gmax = Math.max(gmax, g); if (g > .08) steep = true; } }
           // (narrowing steep roads to 75 % was dropped: neighbouring OSM ways of one road got different widths, notches at the joints) // are narrower than their class suggests (Heidelberg Neue Schlossstrasse: one lane)
           if (steep) { const d = [line[0], line[1]]; for (let i = 0; i + 3 < line.length; i += 2) { const L = Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]), n = Math.max(1, Math.ceil(L / 10)); for (let k = 1; k <= n; k++) d.push(line[i] + (line[i + 2] - line[i]) * k / n, line[i + 1] + (line[i + 3] - line[i + 1]) * k / n); } line = d; } }
+        if (isBr) BRB.push(line, w / 2);
         if (isBr) for (let i = 0; i + 3 < line.length; i += 2) { // bridge: stone parapets on both sides (not on railway bridges), deck slab underneath
           const x0 = line[i], z0 = line[i + 1], x1 = line[i + 2], z1 = line[i + 3], L = Math.hypot(x1 - x0, z1 - z0); if (L < .3) continue;
           const dx = (x1 - x0) / L, dz = (z1 - z0) / L, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, o = w / 2 + .25, PAR = hex('#9a958b');
-          if (cls !== 'rail' && cls !== 'transit') { for (const sd of [-1, 1]) obox(bridgeG, mx - dz * o * sd, 0, mz + dx * o * sd, L + .05, .95, .3, dx, dz, PAR); railSegs.push(x0, z0, x1, z1, o); } // railings: also solid in the game
+          if (cls !== 'rail' && cls !== 'transit') PARC.push([x0, z0, x1, z1, o, line, PAR]); /* railings: built after all lines are known (Runde 297), also solid in the game */
           if (!/^(path|track|bridleway)$/.test(cls)) obox(bridgeG, mx, -1.1, mz, L + .05, 1.1, w + (cls === 'rail' || cls === 'transit' ? 3 : .8), dx, dz, hex('#8e8b84'));
         }
         if (!isBr && !/^(rail|transit|path|track|bridleway|pier)$/.test(cls)) { drvLines.push(line); drvA.push(w / 2 + (walk ? 2.3 : 0)); }
@@ -2053,6 +2054,13 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         if ((/^(minor|tertiary|secondary|primary)$/.test(cls) || (cls === 'path' && sub === 'pedestrian')) && f.props.brunnel !== 'bridge') sampleLine(line, 8, (x, z) => start.push(x, z)); // start points: middle of real streets only
       }
     } } }
+  /* Runde 297 (Nutzer: on many bridges every footway beside the road had a railing on both sides - a bridge has railings only at its outer
+     edges): a railing side is left out where another line of a bridge lies within 5 m beyond it (footway, cycle path, carriageway, tracks) */
+  { const near = (x, z, self) => { for (let k = 0; k < BRB.length; k += 2) { const L = BRB[k]; if (L === self) continue; const hw = BRB[k + 1] + .6; for (let i = 0; i + 3 < L.length; i += 2) { const ex = L[i + 2] - L[i], ez = L[i + 3] - L[i + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - L[i]) * ex + (z - L[i + 1]) * ez) / L2)); if (Math.hypot(L[i] + ex * u - x, L[i + 1] + ez * u - z) < hw) return true; } } return false; };
+    for (const [x0, z0, x1, z1, o, line, PAR] of PARC) { const L = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / L, dz = (z1 - z0) / L, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, keep = [];
+      for (const sd of [-1, 1]) { const nx = -dz * sd, nz = dx * sd; let inner = false; for (let d = 1; d <= 5 && !inner; d += 1) inner = near(mx + nx * (o + d), mz + nz * (o + d), line); if (!inner) keep.push(sd); }
+      for (const sd of keep) obox(bridgeG, mx - dz * o * sd, 0, mz + dx * o * sd, L + .05, .95, .3, dx, dz, PAR);
+      if (keep.length === 2) railSegs.push(x0, z0, x1, z1, o); else if (keep.length === 1) { const sd = keep[0], ox = -dz * o * sd, oz = dx * o * sd; railSegs.push(x0 + ox, z0 + oz, x1 + ox, z1 + oz, .15); } } }
   /* Runde 51: raised bridges (phone test Bielefeld Stapenhorststrasse: the Ostwestfalendamm runs on a viaduct 6 m above the street and
      its junction; the game had both on one level). A bridge that crosses a street, path or railway where no trough was dug (junctions
      under it, long viaducts) is lifted 5.5 m; connected bridge pieces too; the roads leading on get an embankment ramp (6 %) through
