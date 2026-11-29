@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=813'); importScripts('sonderbau.js?v=813'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=814'); importScripts('sonderbau.js?v=814'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -2196,7 +2196,10 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
     const ownSeg = (a, b) => ownP([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
     for (const { pts, ws, up, req } of chains) { if (pts.length < 2) continue; const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
       const T = cum[cum.length - 1]; if (T < 6 && !up) continue; const hA = hAt(pts[0][0], pts[0][1]), hB = hAt(pts[pts.length - 1][0], pts[pts.length - 1][1]), lin = s => hA + (hB - hA) * s / T + (up ? RAISE : 0);
-      if (up) { const D = i => Math.max(lin(cum[i]), hAt(pts[i][0], pts[i][1]) + 4.7); for (let i = 0; i + 1 < pts.length; i++) spanSegs.push(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], (ws[i] / 2 + 1.6) * (ownSeg(pts[i], pts[i + 1]) ? 1 : -1), D(i), D(i + 1));
+      /* upper convex hull of required heights (Runde 290): a deck never sags between bumps of the terrain below it */
+      const hullOf = rq => { const hull = []; for (let i = 0; i < rq.length; i++) { while (hull.length >= 2) { const a = hull[hull.length - 2], b = hull[hull.length - 1]; if ((cum[b] - cum[a]) * (rq[i] - rq[a]) - (rq[b] - rq[a]) * (cum[i] - cum[a]) >= 0) hull.pop(); else break; } hull.push(i); }
+        const DH = new Float64Array(rq.length); if (hull.length === 1) DH[0] = rq[0]; for (let h = 0; h + 1 < hull.length; h++) { const a = hull[h], b = hull[h + 1]; for (let i = a; i <= b; i++) DH[i] = rq[a] + (rq[b] - rq[a]) * ((cum[i] - cum[a]) / ((cum[b] - cum[a]) || 1)); } return DH; };
+      if (up) { const DH = hullOf(pts.map((_, i) => Math.max(lin(cum[i]), hAt(pts[i][0], pts[i][1]) + 4.7))); for (let i = 0; i + 1 < pts.length; i++) spanSegs.push(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], (ws[i] / 2 + 1.6) * (ownSeg(pts[i], pts[i + 1]) ? 1 : -1), DH[i], DH[i + 1]);
         // Runde 84: every free end of a raised chain gets its ramp (a bridge lifted only as part of a chain had none: 4.7 m step on the OWD)
         for (const [i, j] of [[0, 1], [pts.length - 1, pts.length - 2]]) { const p = pts[i];
           if (raised.some(b => { const L = b.line; return nr(p, [L[0], L[1]]) || nr(p, [L[L.length - 2], L[L.length - 1]]); })) continue; // a raised line's own end: it has its ramp already
@@ -2207,7 +2210,10 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       let lift = 0; for (let i = 0; i < pts.length; i++) lift = Math.max(lift, need(cum[i]) - lin(cum[i]));
       if (sag < 1.5 && lift < .5) continue; // the ground under it is (nearly) where the deck is and nothing below needs room: nothing to span
       const D = i => Math.max(lin(cum[i]), hAt(pts[i][0], pts[i][1]) - .3, Math.min(need(cum[i]), lin(cum[i]) + .1 * Math.min(cum[i], T - cum[i]))); // the lift starts at the ends (max 10 %): no step at the abutment (ramps on the approaches did not take hold)
-      for (let i = 0; i + 1 < pts.length; i++) spanSegs.push(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], (ws[i] / 2 + 1.6) * (ownSeg(pts[i], pts[i + 1]) ? 1 : -1), D(i), D(i + 1)); } }
+      /* Runde 290 (bridge survey: decks sagged 1.3-2.2 m between bumps of the coarse terrain on the banks - trees and houses in the height
+         model): the deck is the upper convex hull of its required heights - straight or a slight arch, never a sag */
+      const DH = hullOf(pts.map((_, i) => D(i)));
+      for (let i = 0; i + 1 < pts.length; i++) spanSegs.push(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], (ws[i] / 2 + 1.6) * (ownSeg(pts[i], pts[i + 1]) ? 1 : -1), DH[i], DH[i + 1]); } }
   if (upRamps.length) rampChains(upRamps);
   if (self.RAISEDWHY && self.RAISEDWHY.length) { post({ type: 'info', msg: 'RAISED ' + JSON.stringify(self.RAISEDWHY) }); self.RAISEDWHY = []; }
   /* shared height raster for this tile (+-40 m), before houses, objects and sprites take their heights from it */
