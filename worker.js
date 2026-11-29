@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=819'); importScripts('sonderbau.js?v=819'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=820'); importScripts('sonderbau.js?v=820'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -1985,7 +1985,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         else if (f.type === 2) for (const line of geomLines(f, toL)) { ribbon(pierG, line, 2.4, .45 - WL() * .6, PLANK); pierLines.push(line, 2.4); dryLines.push(line, 2.4);
           sampleLineDir(line, 3, (x, z, dx, dz) => { for (const sd of [-1, 1]) pierG.box(x - dz * 1.25 * sd, -.4 - WL(), z + dx * 1.25 * sd, .22, .95 + WL() * .4, .22, hex('#4a3a2a')); }); }
         continue; }
-      if (f.type === 3) { for (const poly of polygons(geomLines(f, toL))) { dryPolys.push(poly); const t = ground.flat(poly, .03, WELT === 'heute' ? PEDESTRIAN : hex(WELT === 'west' ? '#c9a06a' : WELT === 'cyber' ? '#262638' : '#8f8577')); plazaPolys.push(Float32Array.from(poly[0])); map.areas.push({ k: 'p', rings: [Float32Array.from(poly[0])] }); /* squares for the app (Runde 82: pigeons) */ const fa = t.flatArr, ix = t.idx;
+      if (f.type === 3) { for (const poly of polygons(geomLines(f, toL))) { dryPolys.push(poly); /* Runde 296: a square or footway area on a bridge lies on the deck (Koeln Hohenzollernbruecke: it lay at the river, people walked under the deck) */ const t = (f.props.brunnel === 'bridge' ? bridgeG : ground).flat(poly, f.props.brunnel === 'bridge' ? .06 : .03, WELT === 'heute' ? PEDESTRIAN : hex(WELT === 'west' ? '#c9a06a' : WELT === 'cyber' ? '#262638' : '#8f8577')); plazaPolys.push(Float32Array.from(poly[0])); map.areas.push({ k: 'p', rings: [Float32Array.from(poly[0])] }); /* squares for the app (Runde 82: pigeons) */ const fa = t.flatArr, ix = t.idx;
           for (let i = 0; i < ix.length; i += 3) { const a = ix[i] * 2, b = ix[i + 1] * 2, c = ix[i + 2] * 2; // squares and pedestrian zones count as street
             for (let u = 0; u <= 1; u += .2) for (let v = 0; u + v <= 1; v += .2) roadGrid.add(rg(fa[a] + u * (fa[b] - fa[a]) + v * (fa[c] - fa[a]), fa[a + 1] + u * (fa[b + 1] - fa[a + 1]) + v * (fa[c + 1] - fa[a + 1]))); } } continue; }
       if (f.type !== 2) continue;
@@ -2215,8 +2215,8 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
     { const cutEnd = q => q[0] < tb[0] + 2 || q[0] > tb[2] - 2 || q[1] < tb[1] + 2 || q[1] > tb[3] - 2;
       const at = (P, sv) => { let acc = 0; for (let i = 0; i + 1 < P.length; i++) { const L = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); if (acc + L >= sv || i + 2 === P.length) { const f = L ? Math.min(1, Math.max(0, (sv - acc) / L)) : 0; return [P[i][0] + (P[i + 1][0] - P[i][0]) * f, P[i][1] + (P[i + 1][1] - P[i][1]) * f]; } acc += L; } return P[0]; };
       /* the lift over lines below (req) as places, not distances: the line below lies in one tile only, both need it */
-      const reg = { chains: chains.filter(c => !c.rail && c.pts.length > 1).map(c => ({ pts: c.pts.map(q => [q[0], q[1]]), up: !!c.up, rq: (c.req || []).map(([sv, h]) => at(c.pts, sv).concat([h])) })), with: new Set(), open: [] }; /* open: cut ends that found no neighbour piece [x, z, dx, dz] */
-      for (const ch of chains) { if (ch.rail || ch.pts.length < 2) continue; ch.off = 0; ch.n0 = ch.pts.length;
+      const reg = { chains: chains.filter(c => c.pts.length > 1).map(c => ({ pts: c.pts.map(q => [q[0], q[1]]), up: !!c.up, rq: (c.req || []).map(([sv, h]) => at(c.pts, sv).concat([h])) })), with: new Set(), open: [] }; /* open: cut ends that found no neighbour piece [x, z, dx, dz] */
+      for (const ch of chains) { if (ch.pts.length < 2) continue; ch.off = 0; ch.n0 = ch.pts.length;
         for (const atEnd of [false, true]) { const P = ch.pts, n = P.length, e = atEnd ? P[n - 1] : P[0], ei = atEnd ? P[n - 2] : P[1]; if (!cutEnd(e)) continue;
           const dl = Math.hypot(e[0] - ei[0], e[1] - ei[1]) || 1, dx = (e[0] - ei[0]) / dl, dz = (e[1] - ei[1]) / dl; let ext = null;
           for (const [k, R] of BRG) { if (k === tileKey || ext) continue; for (const c of R.chains) { const Q = c.pts; let bj = -1, bd = 3.5, cs = 0;
@@ -2247,16 +2247,58 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       const near = (A, B) => { const ba = bbx(A), bb = bbx(B); if (ba[0] > bb[2] + 12 || bb[0] > ba[2] + 12 || ba[1] > bb[3] + 12 || bb[1] > ba[3] + 12) return false; for (let i = 0; i < A.pts.length; i += 3) { const q = A.pts[i]; for (let j = 0; j + 1 < B.pts.length; j++) { const a = B.pts[j], b = B.pts[j + 1], ex = b[0] - a[0], ez = b[1] - a[1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((q[0] - a[0]) * ex + (q[1] - a[1]) * ez) / L2)); if ((a[0] + ex * u - q[0]) ** 2 + (a[1] + ez * u - q[1]) ** 2 < 144) return true; } } return false; };
       const ord = [], done = new Set(); for (const c0 of chains) { if (done.has(c0)) continue; const Q = [c0]; done.add(c0);
         while (Q.length) { const c = Q.shift(); ord.push(c); for (const d of chains) if (!done.has(d) && !!d.rail === !!c.rail && (d.layer || 1) === (c.layer || 1) && near(d, c)) { done.add(d); Q.push(d); } } }
-      chains.length = 0; chains.push(...ord.filter(c => !c.rail), ...ord.filter(c => c.rail)); }
+      chains.length = 0; chains.push(...ord.filter(c => !c.rail), ...ord.filter(c => c.rail));
+      /* Runde 296 (Nutzer, Koeln Hohenzollernbruecke against Google Earth 3D: in reality ONE level deck over the river; in the game every track
+         had its own profile, pinned to the ground at every end - also where it only met another track of the bridge (switches, pieces) - so
+         the tracks zigzagged down to the water with gaps between them): all lines of one straight structure (neighbours within 12 m, same
+         layer, road and rail together) get ONE profile along the structure's axis. Its only ground ends are the two ends of the whole
+         structure (on land); clearances over water and over lines below of every line count for all. */
+      const atS = (P, cm, sv) => { for (let i = 0; i + 1 < P.length; i++) if (cm[i + 1] >= sv || i + 2 === P.length) { const f = cm[i + 1] > cm[i] ? Math.min(1, Math.max(0, (sv - cm[i]) / (cm[i + 1] - cm[i]))) : 0; return [P[i][0] + (P[i + 1][0] - P[i][0]) * f, P[i][1] + (P[i + 1][1] - P[i][1]) * f]; } return P[0]; };
+      const inG = new Set();
+      for (const c0 of chains) { if (inG.has(c0) || c0.up || c0.pts.length < 2) continue; const g = [c0]; inG.add(c0);
+        for (let q = 0; q < g.length; q++) for (const d of chains) if (!inG.has(d) && !d.up && d.pts.length > 1 && (d.layer || 1) === (g[q].layer || 1) && near(d, g[q])) { inG.add(d); g.push(d); }
+        if (g.length < 2 || !TERRAIN_ON) continue;
+        let mx = 0, mz = 0, np = 0; for (const c of g) for (const q of c.pts) { mx += q[0]; mz += q[1]; np++; } mx /= np; mz /= np;
+        let sxx = 0, sxz = 0, szz = 0; for (const c of g) for (const q of c.pts) { const dx = q[0] - mx, dz = q[1] - mz; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; }
+        const ang = .5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(ang), uz = Math.sin(ang), sOf = q => (q[0] - mx) * ux + (q[1] - mz) * uz, tOf = q => -(q[0] - mx) * uz + (q[1] - mz) * ux;
+        let along = 0, tot = 0, t0 = Infinity, t1 = -Infinity, S0 = Infinity, S1 = -Infinity;
+        for (const c of g) { const P = c.pts; for (let i = 0; i < P.length; i++) { const sv = sOf(P[i]), tv = tOf(P[i]); S0 = Math.min(S0, sv); S1 = Math.max(S1, sv); t0 = Math.min(t0, tv); t1 = Math.max(t1, tv);
+            if (i) { const ex = P[i][0] - P[i - 1][0], ez = P[i][1] - P[i - 1][1], L = Math.hypot(ex, ez); tot += L; if (Math.abs(ex * ux + ez * uz) > .85 * L) along += L; } } }
+        if (along < tot * .85 || t1 - t0 > 80 || S1 - S0 < (t1 - t0) * 2) continue; /* a curved or branching structure: every line on its own as before */
+        const endH = side => { const hs = []; for (const c of g) for (const q of [c.pts[0], c.pts[c.pts.length - 1]]) { const sv = sOf(q); if ((side ? S1 - sv : sv - S0) < 15 && !inWater(q[0], q[1])) hs.push(hAt(q[0], q[1])); } return hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null; };
+        const hA = endH(0), hB = endH(1); if (hA === null || hB === null) continue; /* an end over water (cut piece): as before */
+        const T = S1 - S0, lin = sv => hA + (hB - hA) * (sv - S0) / T, rq = [];
+        for (const c of g) { const P = c.pts, cm = [0]; for (let i = 1; i < P.length; i++) cm.push(cm[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const co = c.off ? cm[c.off] : 0;
+          for (const [sc, hr] of c.req || []) rq.push([sOf(atS(P, cm, sc + co)), hr]); for (const [x, z, h] of c.rqX || []) rq.push([sOf([x, z]), h]); }
+        const need = sv => { let m = -Infinity; for (const [sc, hr] of rq) m = Math.max(m, hr - .1 * Math.abs(sv - sc)); return m; };
+        const K = Math.max(2, Math.ceil(T / 4) + 1), gr = new Float64Array(K).fill(-Infinity), sk = k => S0 + T * k / (K - 1); let sag = 0;
+        for (const c of g) for (const q of c.pts) { const sv = sOf(q), k = Math.round((sv - S0) / T * (K - 1)), h = hAt(q[0], q[1]); gr[k] = Math.max(gr[k], h - .3); sag = Math.max(sag, lin(sv) - h); }
+        const V = []; let lift = 0; for (let k = 0; k < K; k++) { const sv = sk(k), l = lin(sv), nd = need(sv); lift = Math.max(lift, nd - l); V.push(Math.max(l, gr[k], Math.min(nd, l + .1 * Math.min(sv - S0, S1 - sv)))); }
+        if (sag < 1.5 && lift < .5) { for (const c of g) c.skip = true; continue; }
+        const hull = []; for (let k = 0; k < K; k++) { while (hull.length >= 2) { const a = hull[hull.length - 2], b = hull[hull.length - 1]; if ((b - a) * (V[k] - V[a]) - (V[b] - V[a]) * (k - a) >= 0) hull.pop(); else break; } hull.push(k); }
+        const DH = new Float64Array(K); for (let h = 0; h + 1 < hull.length; h++) { const a = hull[h], b = hull[h + 1]; for (let k = a; k <= b; k++) DH[k] = V[a] + (V[b] - V[a]) * (k - a) / ((b - a) || 1); }
+        const prof = sv => { const f = Math.max(0, Math.min(K - 1, (sv - S0) / T * (K - 1))), k = Math.min(K - 2, Math.floor(f)); return DH[k] + (DH[k + 1] - DH[k]) * (f - k); };
+        const realEnd = q => Math.min(Math.abs(q[0] - tb[0]), Math.abs(q[0] - tb[2]), Math.abs(q[1] - tb[1]), Math.abs(q[1] - tb[3])) > 3 && !inWater(q[0], q[1]);
+        for (const c of g) { const P = c.pts, F = P.map(q => prof(sOf(q))), cm = [0]; for (let i = 1; i < P.length; i++) cm.push(cm[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const Tc = cm[cm.length - 1];
+          /* each line meets its own ground at its own land ends (a carriageway ending lower than its neighbour), at most 10 % from there */
+          for (const [e, dd] of [[P[0], i => cm[i]], [P[P.length - 1], i => Tc - cm[i]]]) { if (!realEnd(e)) continue; const he = hAt(e[0], e[1]); for (let i = 0; i < P.length; i++) F[i] = Math.max(he - .1 * dd(i), Math.min(he + .1 * dd(i), F[i])); }
+          c.fixed = F; }
+        /* one surface: each line's deck reaches half way to the next line of the structure (up to 10 m apart) - no strips of river or old
+           ground between the tracks, carriageways and footways of one bridge */
+        for (const c of g) c.hw = c.pts.map((q, i) => { let m = 10; for (const d of g) { if (d === c) continue; const P = d.pts; for (let j = 0; j + 1 < P.length; j++) { const a = P[j], b = P[j + 1], ex = b[0] - a[0], ez = b[1] - a[1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((q[0] - a[0]) * ex + (q[1] - a[1]) * ez) / L2)), dd = Math.hypot(a[0] + ex * u - q[0], a[1] + ez * u - q[1]); if (dd < m) m = dd; } }
+          return Math.max(c.ws[Math.min(i, c.ws.length - 1)] / 2 + 1.6, m < 10 ? m / 2 + .5 : 0); }); } }
     let roadEnd = 0, prevLayer = 1; const segLayer = [];
     const roadDeck = (q, a, b, ly) => { const dl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dx = (b[0] - a[0]) / dl, dz = (b[1] - a[1]) / dl; let best = null, bd = 12;
       for (let i = 0; i < roadEnd; i += 7) { if (segLayer[i / 7] !== ly) continue; const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L = Math.hypot(ex, ez) || 1; if (Math.abs((ex * dx + ez * dz) / L) < .8) continue;
         const u = Math.max(0, Math.min(1, ((q[0] - spanSegs[i]) * ex + (q[1] - spanSegs[i + 1]) * ez) / (L * L))), d = Math.hypot(spanSegs[i] + ex * u - q[0], spanSegs[i + 1] + ez * u - q[1]); if (d < bd) { bd = d; best = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * u; } } return best; };
     for (const ch of chains) { const { pts, ws, up } = ch; let req = ch.req, adopt = null;
       while (segLayer.length < spanSegs.length / 7) segLayer.push(prevLayer); prevLayer = ch.layer || 1; roadEnd = spanSegs.length; /* layer of the segments the previous chain pushed */
+      if (ch.skip) continue; if (ch.fixed && pts.length > 1) { const o0 = ch.off || 0, o1 = o0 + (ch.n0 || pts.length) - 1, F = ch.fixed; /* Runde 296: the structure's profile */
+        for (let i = 0; i + 1 < pts.length; i++) spanSegs.push(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], (ch.hw ? Math.max(ch.hw[i], ch.hw[i + 1]) : ws[i] / 2 + 1.6) * (i >= o0 && i + 1 <= o1 && ownSeg(pts[i], pts[i + 1]) ? 1 : -1), F[i], F[i + 1]); continue; }
       if (roadEnd > 0 && pts.length > 1) { const DS = pts.map((q, i) => roadDeck(q, pts[Math.max(0, i - 1)], pts[Math.min(pts.length - 1, i + 1)], ch.layer || 1)), got = DS.filter(v => v !== null).length;
         if (got >= pts.length * .6) { for (let i = 0; i < DS.length; i++) if (DS[i] === null) { let j = i; while (j < DS.length && DS[j] === null) j++; let k = i; while (k >= 0 && DS[k] === null) k--; DS[i] = k >= 0 ? DS[k] : DS[j]; } /* gaps: the nearest known */
-          { const cu = [0]; for (let i = 1; i < pts.length; i++) cu.push(cu[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); const Tt = cu[cu.length - 1], e0 = hAt(pts[0][0], pts[0][1]), e1 = hAt(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+          { const cu = [0]; for (let i = 1; i < pts.length; i++) cu.push(cu[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); const Tt = cu[cu.length - 1], realE = q => Math.min(Math.abs(q[0] - tb[0]), Math.abs(q[0] - tb[2]), Math.abs(q[1] - tb[1]), Math.abs(q[1] - tb[3])) > 3 && !inWater(q[0], q[1]), /* a line cut at the tile edge or ending over water has no ground end there (Runde 295b) */
+              e0 = realE(pts[0]) ? hAt(pts[0][0], pts[0][1]) : Infinity, e1 = realE(pts[pts.length - 1]) ? hAt(pts[pts.length - 1][0], pts[pts.length - 1][1]) : Infinity;
             for (let i = 0; i < DS.length; i++) { const lim = Math.min(e0 + .1 * cu[i], e1 + .1 * (Tt - cu[i])); if (DS[i] > lim) DS[i] = Math.max(lim, Math.min(DS[i], hAt(pts[i][0], pts[i][1]) + .2)); } } /* Runde 295: the line's own ends stay on the ground there - a line leaving its neighbour (slip road) ramps down at most 10 % */
           for (let i = 0; i + 1 < pts.length; i++) spanSegs.push(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], (ws[i] / 2 + 1.6) * (ownSeg(pts[i], pts[i + 1]) ? 1 : -1), DS[i], DS[i + 1]); continue; }
         if (got) adopt = DS.map((h, i) => [i, h]).filter(a => a[1] !== null); /* only partly alongside: lifted at least to that deck there (Runde 295) */ } const own0 = ch.off || 0, own1 = own0 + (ch.n0 || pts.length) - 1; if (pts.length < 2) continue; const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
