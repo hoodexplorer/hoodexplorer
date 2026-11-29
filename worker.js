@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=847'); importScripts('sonderbau.js?v=847'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=853'); importScripts('sonderbau.js?v=853'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -285,7 +285,17 @@ function rawH(x, z) { // bilinear between pixel centres
   if (a === null || b === null || c === null || d === null) return a !== null ? a : null;
   return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }
-function hAt(x, z) { if (!TERRAIN_ON || H0 === null) return 0; const h = rawH(x, z); return h === null ? 0 : h - H0; }
+function hAt(x, z) { if (!TERRAIN_ON || H0 === null) return 0; const h = rawH(x, z); return h === null ? 0 : h - H0 + (QUAYH.size ? quayAt(x, z) : 0); }
+function hRaw(x, z) { if (!TERRAIN_ON || H0 === null) return 0; const h = rawH(x, z); return h === null ? 0 : h - H0; } /* Runde 316: the height model without the quay correction */
+/* Runde 316 (Nutzer: "Ufermauer bauen"; Koeln, Wuerzburg, Heidelberg against Google Earth: the bank roads stand on quay walls several metres
+   over the river - in the height model (12 m pixels) the wall is blurred into a slope, the road lay 0.6-2 m over the water, 40-80 % of the
+   bank roads in old towns): a raster per map tile (4 m) lifts town land up to 30 m beside the water (houses within 50 m) to the height
+   the ground has 40 m from the water, behind the blur - at most 7 m over the water (a hillside does not become a terrace). Built from the
+   tile's own water and houses and the height model only (the same whatever the order the tiles load in); the game adds the same raster. */
+const QUAYH = new Map(), quayDone = new Set(); let quayLast = null;
+function quayAt(x, z) { let q = quayLast; if (!q || x < q.x0 || z < q.z0 || x >= q.x0 + q.w * q.c || z >= q.z0 + q.h * q.c) { q = null; for (const v of QUAYH.values()) if (x >= v.x0 && z >= v.z0 && x < v.x0 + v.w * v.c && z < v.z0 + v.h * v.c) { q = v; break; } if (!q) return 0; quayLast = q; }
+  const fx = (x - q.x0) / q.c - .5, fz = (z - q.z0) / q.c - .5, i = Math.max(0, Math.min(q.w - 2, Math.floor(fx))), j = Math.max(0, Math.min(q.h - 2, Math.floor(fz))), u = Math.max(0, Math.min(1, fx - i)), v = Math.max(0, Math.min(1, fz - j)), a = q.a;
+  return (a[j * q.w + i] * (1 - u) + a[j * q.w + i + 1] * u) * (1 - v) + (a[(j + 1) * q.w + i] * (1 - u) + a[(j + 1) * q.w + i + 1] * u) * v; }
 /* Runde 292 (Nutzer, Cologne Rhine bank: the water climbed the steep bank - water is level across a river, it only falls along it): the
    water lies on the LOWEST ground within 48 m (samples every 16 m), not on the ground right there - the coarse height model lifts the banks
    (trees, houses, blur). The same function in app.js (waterSurf), so figure, boats and rings stay on the drawn surface. */
@@ -4435,6 +4445,8 @@ async function update() {
       if (rec.state === 'loading') continue; // still in the queue or being built: dropped later when ready (else its result had nowhere to go)
       if (Math.hypot(cx - X, cy - Y) * c > MVT_DROP) { mvt.delete(key); gridRemove(i => i.tile === key); gRemove(fpgrid, i => i.tile === key); post({ type: 'drop', prefix: 'm:' + key }); }
     }
+    for (const key of [...quayDone]) { const [qx, qy] = key.split('/').map(Number), cx = (qx + .5) / n * WORLD - HALF, cy = HALF - (qy + .5) / n * WORLD; /* Runde 316: quay rasters far away */
+      if (Math.hypot(cx - X, cy - Y) * c > MVT_DROP + 1600 && !mvt.has(key)) { quayDone.delete(key); if (QUAYH.delete(key)) { quayLast = null; post({ type: 'drop', prefix: 'm:' + key + ':quay' }); } } }
     for (const [id, rec] of lod2) {
       if (rec.state === 'loading') continue;
       if (Math.hypot(rec.tile.cx - X, rec.tile.cy - Y) * c > L2_DROP) { lod2.delete(id); gridRemove(i => i.tile === 'op' + id); post({ type: 'drop', prefix: 'l:' + id }); }
@@ -4612,6 +4624,45 @@ async function dipsAround(tx, ty, ownLayers) {
       for (const d of detectDips(layers, tx + dx, ty + dy)) addDip(d); dipsDone.add(k);
     } catch (e) { } }
 }
+async function quaysAround(tx, ty, ownLayers) {
+  if (!TERRAIN_ON) return;
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const k = (tx + dx) + '/' + (ty + dy); if (quayDone.has(k)) continue;
+    try { let layers = dx === 0 && dy === 0 ? ownLayers : null;
+      if (!layers) { const url = tilesUrl.replace('{z}', Z).replace('{x}', tx + dx).replace('{y}', ty + dy); let buf = await cget(url); if (!buf) { buf = await (await fetchOk(url)).arrayBuffer(); cput(url, buf); } layers = decodeMVT(buf); }
+      const n = 1 << Z, cx = (tx + dx + .5) / n * WORLD - HALF, cy = HALF - (ty + dy + .5) / n * WORLD, half = WORLD / n / 2;
+      await ensureTerrain(lx(cx - half - 80), lz(cy + half + 80), lx(cx + half + 80), lz(cy - half - 80));
+      const q = buildQuay(layers, tx + dx, ty + dy); quayDone.add(k); if (q) { QUAYH.set(k, q); quayLast = null; post({ type: 'quay', key: 'm:' + k + ':quay', q: { x0: q.x0, z0: q.z0, c: q.c, w: q.w, h: q.h, a: q.a.slice() } }); }
+    } catch (e) { } }
+}
+function buildQuay(layers, tx, ty) {
+  const n = 1 << Z, mk = ext => (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; };
+  const wp = [], bp = [], WA = layers.water, BL = layers.building;
+  if (WA) { const tw = mk(WA.extent || 4096); for (const rng of WA.feats) { const f = readFeature(WA, rng); if (f.type !== 3 || f.props.brunnel === 'tunnel' || f.props.class === 'swimming_pool') continue; for (const poly of polygons(geomLines(f, tw))) wp.push(poly); } }
+  if (!wp.length) return null;
+  if (BL) { const tb = mk(BL.extent || 4096); for (const rng of BL.feats) { const f = readFeature(BL, rng); if (f.type !== 3) continue; const ln = geomLines(f, tb)[0]; if (ln && ln.length >= 6) bp.push([ln]); } }
+  /* the map tiles hold few houses at this zoom: settlement land counts as town too */
+  { const LU = layers.landuse; if (LU) { const tl = mk(LU.extent || 4096); for (const rng of LU.feats) { const f = readFeature(LU, rng); if (f.type !== 3 || !/^(residential|commercial|industrial|retail|neighbourhood|quarter|suburb|town|city|village)$/.test(f.props.class || '')) continue; for (const poly of polygons(geomLines(f, tl))) bp.push(poly); } } }
+  const c0 = mk(4096)(0, 0), c1 = mk(4096)(4096, 4096), C = 4, M = 40, x0 = Math.min(c0[0], c1[0]) - M, z0 = Math.min(c0[1], c1[1]) - M, W = Math.ceil((Math.abs(c1[0] - c0[0]) + 2 * M) / C), H = Math.ceil((Math.abs(c1[1] - c0[1]) + 2 * M) / C), N = W * H;
+  const m = new Uint8Array(N); rasterFill(m, W, H, x0, z0, C, wp, 1); rasterFill(m, W, H, x0, z0, C, bp, 8);
+  /* distance to the water (cells) and the water cell it comes from; houses or settlement land within 50 m (town bank) */
+  const d = new Float32Array(N).fill(1e9), src = new Int32Array(N).fill(-1), bd = new Float32Array(N).fill(1e9);
+  for (let i = 0; i < N; i++) { if (m[i] & 1) { d[i] = 0; src[i] = i; } if (m[i] & 8) bd[i] = 0; }
+  const D2 = 1.4142, pass = (A, S) => { for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { const i = z * W + x; for (const [j, c] of [[x > 0 ? i - 1 : -1, 1], [z > 0 ? i - W : -1, 1], [x > 0 && z > 0 ? i - W - 1 : -1, D2], [x < W - 1 && z > 0 ? i - W + 1 : -1, D2]]) if (j >= 0 && A[j] + c < A[i]) { A[i] = A[j] + c; if (S) S[i] = S[j]; } }
+      for (let z = H - 1; z >= 0; z--) for (let x = W - 1; x >= 0; x--) { const i = z * W + x; for (const [j, c] of [[x < W - 1 ? i + 1 : -1, 1], [z < H - 1 ? i + W : -1, 1], [x < W - 1 && z < H - 1 ? i + W + 1 : -1, D2], [x > 0 && z < H - 1 ? i + W - 1 : -1, D2]]) if (j >= 0 && A[j] + c < A[i]) { A[i] = A[j] + c; if (S) S[i] = S[j]; } } };
+  pass(d, src); pass(bd, null);
+  const A = new Float32Array(N); let any = false;
+  for (let i = 0; i < N; i++) { const dm = d[i] * C; if (!dm || dm > 36 || src[i] < 0 || bd[i] * C > 50) continue;
+    const x = i % W, z = (i - x) / W, px = x0 + (x + .5) * C, pz = z0 + (z + .5) * C, s = src[i], sx = x0 + (s % W + .5) * C, sz = z0 + ((s - s % W) / W + .5) * C, l = Math.hypot(px - sx, pz - sz) || 1;
+    const ux = (px - sx) / l, uz = (pz - sz) / l, wl = hRaw(sx, sz), top = Math.min(hRaw(px + ux * (40 - dm), pz + uz * (40 - dm)), wl + 7), h = hRaw(px, pz);
+    const v = Math.max(0, top - h) * Math.max(0, Math.min(1, (36 - dm) / 6)); if (v > .05) { A[i] = v; any = true; } }
+  if (!any) return null;
+  for (let k = 0; k < 2; k++) { const T = A.slice(); for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) { const i = z * W + x; if (m[i] & 1) continue; let sm = 0; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) sm += T[i + v * W + u]; A[i] = Math.max(A[i] * .5, sm / 9); } }
+  for (let i = 0; i < N; i++) if (m[i] & 1) A[i] = 0;
+  /* the tile's own square only (neighbours have their own raster): crop the margin */
+  const cx0 = Math.round(M / C), cz0 = cx0, w2 = W - 2 * cx0, h2 = H - 2 * cz0, a2 = new Float32Array(w2 * h2);
+  for (let z = 0; z < h2; z++) for (let x = 0; x < w2; x++) a2[z * w2 + x] = A[(z + cz0) * W + x + cx0];
+  return { x0: x0 + cx0 * C, z0: z0 + cz0 * C, c: C, w: w2, h: h2, a: a2 };
+}
 const PST = { cand: 0, edge: 0, nosurf: 0, r5: 0, r7: 0 }; self.PST = PST; // (debug: self.PST counts candidates and why portals were left out)
 const PENDR = []; // ramp ends handed over at tile borders (Runde 79)
 /* Runde 291 (Nutzer: solve the bridge seam): bridge chains of every built tile, so a bridge cut by a tile edge is completed with its
@@ -4638,7 +4689,7 @@ async function loadMVT(rec, key) {
   try { osm.streets = await strFor(lx(cx - half), lz(cy + half), lx(cx + half), lz(cy - half)); } catch (e) { osm.streets = []; }
   osm.trees = await baumFor(lx(cx - half), lz(cy + half), lx(cx + half), lz(cy - half), mulberry(rec.tx * 31 + rec.ty));
   post({ type: 'info', msg: 'Baumkarte ' + key + ': ' + (osm.trees ? osm.trees.length / 2 + ' Baeume' : 'nicht verfuegbar') });
-  const layers = decodeMVT(buf); await dipsAround(rec.tx, rec.ty, layers);
+  const layers = decodeMVT(buf); await dipsAround(rec.tx, rec.ty, layers); await quaysAround(rec.tx, rec.ty, layers);
   if (WELT === 'mittel') await burgPrep(cx - half, cy - half, cx + half, cy + half); // Runde 154: castles and towns around this tile
   if (WELT === 'heute') await lhLoad(); /* Runde 244 */
   const pn0 = PENDR.length; const out = buildMVT(layers, rec.tx, rec.ty, l2, osm);
