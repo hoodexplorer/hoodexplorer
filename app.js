@@ -224,7 +224,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=827' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=828' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN, weld: WELD });
@@ -3348,6 +3348,13 @@ function makeRoute() {
   /* Runde 287 (Munich, Marienplatz: the car stood in a pedestrian zone whose nearest street piece leads nowhere): start from the next
      streets around the car instead - it drives across to the first one from which the goal can be reached */
   if (!nodes) { const t0 = attach(G, A.x, A.z, null); if (G.dist <= dt + 60) for (let k = 1; !nodes && k < 10; k++) { const s2 = attach(G, DV.x, DV.z, DV.h, k); if (G.dist > 150) break; nodes = aStar(G, s2, t0); } }
+  /* Runde 305 (Munich old town: the car stood on a short piece of delivery lane in the pedestrian zone - the ten nearest street pieces all
+     belonged to it and none led out; it stood still for minutes): the nearest point of the net from which the goal can be reached
+     (within 400 m) - the car drives across to it and on from there */
+  if (!nodes) { const t0 = attach(G, A.x, A.z, null); if (G.dist <= dt + 60) { const N = G.xs.length, radj = Array.from({ length: N }, () => []); for (let n = 0; n < N; n++) { const a = G.adj[n]; for (let k = 0; k < a.length; k += 3) radj[a[k]].push(n); }
+      const ok = new Uint8Array(N), st = [t0]; ok[t0] = 1; while (st.length) { const n = st.pop(); for (const m of radj[n]) if (!ok[m]) { ok[m] = 1; st.push(m); } }
+      let bn = -1, bd = 400; for (let n = 0; n < N; n++) if (ok[n] && n !== t0) { const d = Math.hypot(G.xs[n] - DV.x, G.zs[n] - DV.z); if (d < bd) { bd = d; bn = n; } }
+      if (bn >= 0) nodes = aStar(G, bn, t0); } }
   if (!nodes) { // still nothing (goal beyond the loaded map, its nearest street only reachable against a one-way): drive to the reachable
     // point closest to the goal - the route is rebuilt as new tiles arrive
     const seen = new Uint8Array(G.xs.length), st = [s]; seen[s] = 1; let bn = -1, bdd = Infinity;
