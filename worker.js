@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=910'); importScripts('sonderbau.js?v=910'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=915'); importScripts('sonderbau.js?v=915'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -2005,10 +2005,10 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   /* Runde 299 (Koeln Deutz: the tracks east of the Hohenzollernbruecke are mapped with level=1 and no layer, the crossovers between them
      with neither): tracks with layer >= 1 or level >= 1 are raised, and so is a track without either whose both ends meet raised tracks or
      bridges and is at most 60 m long (switches between raised tracks); one that meets them at one end is the ramp down (below) */
-  const RAISEDF = new Set(), OMITF = new Set(), OMITE = []; if (TERRAIN_ON) { const L = layers.transportation; if (L) { const toL = mk(L.extent || ext0), RR = [], cand = [], G = new Map(), key = (x, z) => Math.floor(x / 4) * 100003 + Math.floor(z / 4);
+  const RAISEDF = new Set(), OMITF = new Set(), OMITE = [], RAILL = []; if (TERRAIN_ON) { const L = layers.transportation; if (L) { const toL = mk(L.extent || ext0), RR = [], cand = [], G = new Map(), key = (x, z) => Math.floor(x / 4) * 100003 + Math.floor(z / 4);
       const addE = q => { const k = key(q[0], q[1]); let l = G.get(k); if (!l) G.set(k, l = []); l.push(q); }, hasE = q => { const i = Math.floor(q[0] / 4), j = Math.floor(q[1] / 4); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = G.get((i + u) * 100003 + j + v); if (l) for (const r of l) if (Math.hypot(r[0] - q[0], r[1] - q[1]) < 1.5) return true; } return false; };
       for (const rng of L.feats) { const f = readFeature(L, rng); if (f.type !== 2 || !/^(rail|transit)$/.test(f.props.class) || f.props.brunnel === 'tunnel' || (+f.props.layer || 0) < 0 || (+f.props.level || 0) < 0) continue;
-        const up = f.props.brunnel === 'bridge' || (+f.props.layer || 0) >= 1 || (+f.props.level || 0) >= 1;
+        const up = f.props.brunnel === 'bridge' || (+f.props.layer || 0) >= 1 || (+f.props.level || 0) >= 1; for (const l of geomLines(f, toL)) RAILL.push(l);
         for (const l of geomLines(f, toL)) { const e = [[l[0], l[1]], [l[l.length - 2], l[l.length - 1]]]; let len = 0; for (let i = 0; i + 3 < l.length; i += 2) len += Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]); if (up) { e.forEach(addE); if (!f.props.brunnel) RAISEDF.add(rng); } else cand.push([rng, e, len]); } }
       for (let pass = 0; pass < 3; pass++) for (const [rng, e, len] of cand) if (len <= 60 && !RAISEDF.has(rng) && e.every(hasE)) { RAISEDF.add(rng); e.forEach(addE); } /* switches are short (Bremen: a tram across the Teerhof island between two bridges is on the ground) */
       /* Runde 299 (Nutzer: better left out than wrong): a track without either that leads from raised tracks to a tunnel mouth (Koeln Deutz:
@@ -2040,7 +2040,11 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
          drawn and driven like any street, and the app lets the figure and the cars through the building over it */
       let pass = false; if (f.props.brunnel === 'tunnel' && f.type === 2 && ROAD[cls] && cls !== 'rail' && cls !== 'transit' && (f.props.layer || 0) >= 0) { const gl = geomLines(f, toL), major = /^(motorway|trunk|primary|secondary|tertiary)$/.test(cls);
         let len = 0; for (const line of gl) for (let i = 0; i + 3 < line.length; i += 2) len += Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]);
-        if (len > 1 && len < (major ? 30 : 80)) { pass = true; const hw = (ROAD[cls][0] || 4) / 2 + .6; for (const line of gl) for (let i = 0; i + 3 < line.length; i += 2) passSegs.push(line[i], line[i + 1], line[i + 2], line[i + 3], hw); } }
+        /* Runde 326 (Nutzer, Köln Hauptbahnhof: "alles durcheinander" - the streets under the station tracks were open trenches through the
+           track field): a short tunnel that crosses a railway is an underpass under the tracks, not a passage through a house - it stays a tunnel */
+        const xr = (a, b, c, d) => { const ex = b[0] - a[0], ez = b[1] - a[1], fx = d[0] - c[0], fz = d[1] - c[1], den = ex * fz - ez * fx; if (Math.abs(den) < 1e-9) return false; const t = ((c[0] - a[0]) * fz - (c[1] - a[1]) * fx) / den, u = ((c[0] - a[0]) * ez - (c[1] - a[1]) * ex) / den; return t >= 0 && t <= 1 && u >= 0 && u <= 1; };
+        const underRail = RAILL.length && gl.some(line => { for (let i = 0; i + 3 < line.length; i += 2) for (const R of RAILL) for (let j = 0; j + 3 < R.length; j += 2) if (xr([line[i], line[i + 1]], [line[i + 2], line[i + 3]], [R[j], R[j + 1]], [R[j + 2], R[j + 3]])) return true; return false; });
+        if (len > 1 && len < (major ? 30 : 80) && !underRail) { pass = true; const hw = (ROAD[cls][0] || 4) / 2 + .6; for (const line of gl) for (let i = 0; i + 3 < line.length; i += 2) passSegs.push(line[i], line[i + 1], line[i + 2], line[i + 3], hw); } }
       if (!pass && f.props.brunnel === 'tunnel' && f.type === 2 && ROAD[cls] && !/^(path|track|bridleway|pier)$/.test(cls)) for (const line of geomLines(f, toL)) map.roads.push({ w: ROAD[cls][0], k: 't', p: Float32Array.from(line), a: cls === 'motorway' ? 1 : 0, rail: cls === 'rail' || cls === 'transit' ? 1 : 0, o: +f.props.oneway || 0 }); // tunnels: known to the game (portals), not drawn or driven (Runde 79)
       if ((f.props.brunnel === 'tunnel' && !pass) || (f.props.layer || 0) < 0) continue;
       /* Runde 319 (Nutzer, Hamburg Jungfernstieg against Google Earth: footways, steps and a platform area of the underground station lay on the
@@ -2440,17 +2444,26 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   /* shared height raster for this tile (+-40 m), before houses, objects and sprites take their heights from it */
   /* Runde 325: embankments under tracks on the ground beside raised track decks (see buildDZ) */
   const EMB = []; if (TERRAIN_ON && spanSegs.length) { const RS = []; for (let i = 0; i < spanSegs.length; i += 7) if (spanKind[i / 7] === 2) RS.push(i);
-    const EG = new Map(); for (const i of RS) for (let gx = Math.floor((Math.min(spanSegs[i], spanSegs[i + 2]) - 8) / 24); gx <= Math.floor((Math.max(spanSegs[i], spanSegs[i + 2]) + 8) / 24); gx++) for (let gz = Math.floor((Math.min(spanSegs[i + 1], spanSegs[i + 3]) - 8) / 24); gz <= Math.floor((Math.max(spanSegs[i + 1], spanSegs[i + 3]) + 8) / 24); gz++) { const k = gx * 100003 + gz; let c = EG.get(k); if (!c) EG.set(k, c = []); c.push(i); }
+    const EG = new Map(); for (const i of RS) for (let gx = Math.floor((Math.min(spanSegs[i], spanSegs[i + 2]) - 10) / 24); gx <= Math.floor((Math.max(spanSegs[i], spanSegs[i + 2]) + 10) / 24); gx++) for (let gz = Math.floor((Math.min(spanSegs[i + 1], spanSegs[i + 3]) - 10) / 24); gz <= Math.floor((Math.max(spanSegs[i + 1], spanSegs[i + 3]) + 10) / 24); gz++) { const k = gx * 100003 + gz; let c = EG.get(k); if (!c) EG.set(k, c = []); c.push(i); }
     if (RS.length) for (const o of allLines) { if (!/^(rail|transit)$/.test(o.cls) || o.line.length < 4) continue; const l = o.line, P = [l[0], l[1]];
       for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.max(1, Math.ceil(L / 4)); for (let k = 1; k <= n; k++) P.push(l[i] + (l[i + 2] - l[i]) * k / n, l[i + 1] + (l[i + 3] - l[i + 1]) * k / n); }
       const n = P.length / 2, tg = new Float64Array(n).fill(-Infinity), cum = new Float64Array(n); let hit = false;
       for (let k = 0; k < n; k++) { if (k) cum[k] = cum[k - 1] + Math.hypot(P[k * 2] - P[k * 2 - 2], P[k * 2 + 1] - P[k * 2 - 1]); const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1), dx = P[b * 2] - P[a * 2], dz = P[b * 2 + 1] - P[a * 2 + 1], Ld = Math.hypot(dx, dz) || 1, x = P[k * 2], z = P[k * 2 + 1];
-        let bd = 8, bh = null; for (const i of (EG.get(Math.floor(x / 24) * 100003 + Math.floor(z / 24)) || [])) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L = Math.hypot(ex, ez) || 1; if (Math.abs((ex * dx + ez * dz) / (L * Ld)) < .9) continue;
+        let bd = 10, bh = null; for (const i of (EG.get(Math.floor(x / 24) * 100003 + Math.floor(z / 24)) || [])) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L = Math.hypot(ex, ez) || 1; if (Math.abs((ex * dx + ez * dz) / (L * Ld)) < .8) continue;
           const q = ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / (L * L); if (q < 0 || q > 1) continue; const d = Math.hypot(spanSegs[i] + ex * q - x, spanSegs[i + 1] + ez * q - z); if (d < bd) { bd = d; bh = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } }
         if (bh !== null && bh - hAt(x, z) > 1.5) { tg[k] = bh; hit = true; } }
       if (!hit) continue; const H = []; let any = false;
       for (let k = 0; k < n; k++) { let m = -Infinity; for (let j = 0; j < n; j++) if (tg[j] > -Infinity) m = Math.max(m, tg[j] - .03 * Math.abs(cum[k] - cum[j])); const g = hAt(P[k * 2], P[k * 2 + 1]); if (m > g + .3) { H.push(m); any = true; } else H.push(null); }
-      if (any) EMB.push({ P, H, a: (o.w || 3) / 2 + 1 }); } }
+      if (any) EMB.push({ P, H, a: (o.w || 3) / 2 + 3 }); } } /* 3 m beside each track: neighbouring tracks (4-5 m apart) join one plateau, no trenches between them */
+  /* Runde 326 (Köln Hauptbahnhof: the streets under the station ran in open slots through the track field, the tracks sloped down into them -
+     the height model is the bare ground, without the cover of a tunnel): over a tunnel the ground is closed - where the height model along
+     a tunnel lies more than 1 m below the ground beside it (both sides, 6 m beyond its edge), it is filled up to that */
+  if (TERRAIN_ON) for (const r of map.roads) { if (r.k !== 't') continue; const l = r.p, P = [l[0], l[1]], hw = (r.w || 4) / 2;
+    for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.max(1, Math.ceil(L / 4)); for (let k = 1; k <= n; k++) P.push(l[i] + (l[i + 2] - l[i]) * k / n, l[i + 1] + (l[i + 3] - l[i + 1]) * k / n); }
+    const n = P.length / 2, H = []; let any = false;
+    for (let k = 0; k < n; k++) { const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1), dx = P[b * 2] - P[a * 2], dz = P[b * 2 + 1] - P[a * 2 + 1], Ld = Math.hypot(dx, dz) || 1, nx = -dz / Ld, nz = dx / Ld, x = P[k * 2], z = P[k * 2 + 1], o = hw + 6;
+      const s1 = hAt(x + nx * o, z + nz * o), s2 = hAt(x - nx * o, z - nz * o), t = Math.min(s1, s2); if (t > hAt(x, z) + 1) { H.push(t); any = true; } else H.push(null); }
+    if (any) EMB.push({ P, H, a: hw + 1 }); }
   DZF = null; if (TERRAIN_ON && LEVEL_DZ) { const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0); DZF = buildDZ(drvLines, drvA, Math.min(c0[0], c1[0]) - 40, Math.min(c0[1], c1[1]) - 40, Math.max(c0[0], c1[0]) + 40, Math.max(c0[1], c1[1]) + 40, drvLines.ramps, EMB); }
   // names
   const tunCells = new Set(); for (const r of map.roads) if (r.k === 't') sampleLine(r.p, 2, (x, z) => tunCells.add(Math.floor(x / 4) * 100003 + Math.floor(z / 4)));
@@ -3437,10 +3450,10 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         if (best) { const a = (hw - .05) * sd, b = (hw + best + .05) * sd; bridgeG.flat([[x0 + nx * a, z0 + nz * a, x1 + nx * a, z1 + nz * a, x1 + nx * b, z1 + nz * b, x0 + nx * b, z0 + nz * b]], -.02, SLAB); } } } }
   if (elevSegs.length || spanSegs.length) bridgeG.elev = (x, z) => { const T = bridgeG._tHz ? bridgeG._tHz(x, z) : hAt(x, z);
     for (let i = 0; i < elevSegs.length; i += 6) { const ex = elevSegs[i + 2] - elevSegs[i], ez = elevSegs[i + 3] - elevSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - elevSegs[i]) * ex + (z - elevSegs[i + 1]) * ez) / L2)); if (Math.hypot(x - elevSegs[i] - ex * q, z - elevSegs[i + 1] - ez * q) < elevSegs[i + 4]) return hAt(x, z) + elevSegs[i + 5] - T; } // Runde 79: the deck is natural terrain + 5.5 m - ramps, troughs and dams of the roads below no longer make it wavy
-    let sb = null, sdd = Infinity, nb = null, nbo = Infinity; for (let i = 0; i < spanSegs.length; i += 7) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2)), d = Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q), dd = d + (spanSegs[i + 4] < 0 ? 1000 : 0); if (d < Math.abs(spanSegs[i + 4]) && dd < sdd) { sdd = dd; sb = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } const o = d - Math.abs(spanSegs[i + 4]); if (o >= 0 && o < 8 && o < nbo) { nbo = o; nb = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } } if (sb !== null) return railMax(x, z, sb) - T; // Runde 83: spanning deck, the nearest one (parallel bridges overlap)
-    if (nb !== null && hAt(x, z) < nb - 1) return railMax(x, z, nb) - T; /* Runde 325 (Dresden Augustusbrücke: a deck piece past the tile edge fell 7 m to the river bed - a 60 degree wedge under the deck): a corner just beside the decks (8 m) keeps the nearest deck where the ground lies lower */
+    let sb = null, sdd = Infinity, nb = null, nbo = Infinity; for (let i = 0; i < spanSegs.length; i += 7) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2)), d = Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q), dd = d + (spanSegs[i + 4] < 0 ? 1000 : 0); if (d < Math.abs(spanSegs[i + 4]) && dd < sdd) { sdd = dd; sb = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } const o = d - Math.abs(spanSegs[i + 4]); if (o >= 0 && o < 16 && o < nbo) { nbo = o; nb = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } } if (sb !== null) return railMax(x, z, sb) - T; // Runde 83: spanning deck, the nearest one (parallel bridges overlap)
+    if (nb !== null && hAt(x, z) < nb - 1) return railMax(x, z, nb) - T; /* Runde 325 (Dresden Augustusbrücke: a deck piece past the tile edge fell 7 m to the river bed - a 60 degree wedge under the deck): a corner just beside the decks (16 m: pieces reaching over the tile edge) keeps the nearest deck where the ground lies lower */
     return 0; };
-  bridgeG.noDip = true; bridgeG.forceS = Math.min(ground.S, 8); /* Runde 325: decks take their own heights (elev) - corners every 8 m follow a curved deck closer */ bridgeG.drape(hAt); // bridges keep the terrain height; appended to the ground mesh
+  bridgeG.noDip = true; bridgeG.forceS = ground.S; /* Runde 325: decks take their own heights (elev) - corners every 8 m follow a curved deck closer */ bridgeG.drape(hAt); // bridges keep the terrain height; appended to the ground mesh
   /* Runde 294 (Nutzer, Cologne: the posts of a jetty hung in the air - the water lies lower since Runde 292): jetties on the water level */
   /* Runde 299 (Nutzer, Bremen Wilhelm-Kaisen-Bruecke against Google Earth: the walking area of the bridge, wider than the bands of its lines,
      fell back to the ground beyond them - a wedge sloping to the water): every point of it takes the nearest deck within 60 m */
