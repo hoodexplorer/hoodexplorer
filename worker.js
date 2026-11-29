@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=823'); importScripts('sonderbau.js?v=823'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=824'); importScripts('sonderbau.js?v=824'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -1812,7 +1812,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
     return false; };
   const kerbFree = (x, z, nx, nz) => { if (self.KERBOFF) return [x, z]; for (let k = 0; k <= 16; k++) { const px = x + nx * k * .5, pz = z + nz * k * .5; if (!onRoad(px, pz)) return [px, pz]; } return null; };
   const mk = ext => (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; };
-  const ground = new Geo(), pierG = new Geo() /* Runde 294: jetties and pontoons, laid on the water level (hWater), not the ground */, bridgeG = new Geo(), waterG = new Geo(), poolG = new Geo() /* Runde 263: see-through surface of outdoor pools */, bedG = new Geo() /* Runde 264: bed of rivers and lakes */, glow = new Geo(), buckets = new Map(), collide = [], names = [], nameIdx = new Map(), samples = [], spawn = [], start = [], sqNames = [], pedNames = new Set();
+  const ground = new Geo(), brAreaG = new Geo() /* Runde 299: walking areas on bridges, laid on the nearest deck */, pierG = new Geo() /* Runde 294: jetties and pontoons, laid on the water level (hWater), not the ground */, bridgeG = new Geo(), waterG = new Geo(), poolG = new Geo() /* Runde 263: see-through surface of outdoor pools */, bedG = new Geo() /* Runde 264: bed of rivers and lakes */, glow = new Geo(), buckets = new Map(), collide = [], names = [], nameIdx = new Map(), samples = [], spawn = [], start = [], sqNames = [], pedNames = new Set();
   { const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0); ground.tileBox = [Math.min(c0[0], c1[0]), Math.min(c0[1], c1[1]), Math.max(c0[0], c1[0]), Math.max(c0[1], c1[1])]; } // Runde 186: areas end at the tile edge
   const map = { areas: [], roads: [], blds: [] };
   /* Runde 165: medieval countryside - streets only where people live (towns, farmsteads, hamlets) plus the through roads that join
@@ -2006,7 +2006,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         else if (f.type === 2) for (const line of geomLines(f, toL)) { ribbon(pierG, line, 2.4, .45 - WL() * .6, PLANK); pierLines.push(line, 2.4); dryLines.push(line, 2.4);
           sampleLineDir(line, 3, (x, z, dx, dz) => { for (const sd of [-1, 1]) pierG.box(x - dz * 1.25 * sd, -.4 - WL(), z + dx * 1.25 * sd, .22, .95 + WL() * .4, .22, hex('#4a3a2a')); }); }
         continue; }
-      if (f.type === 3) { for (const poly of polygons(geomLines(f, toL))) { dryPolys.push(poly); /* Runde 296: a square or footway area on a bridge lies on the deck (Koeln Hohenzollernbruecke: it lay at the river, people walked under the deck) */ const t = (f.props.brunnel === 'bridge' ? bridgeG : ground).flat(poly, f.props.brunnel === 'bridge' ? .06 : .03, WELT === 'heute' ? PEDESTRIAN : hex(WELT === 'west' ? '#c9a06a' : WELT === 'cyber' ? '#262638' : '#8f8577')); plazaPolys.push(Float32Array.from(poly[0])); map.areas.push({ k: 'p', rings: [Float32Array.from(poly[0])] }); /* squares for the app (Runde 82: pigeons) */ const fa = t.flatArr, ix = t.idx;
+      if (f.type === 3) { for (const poly of polygons(geomLines(f, toL))) { dryPolys.push(poly); /* Runde 296: a square or footway area on a bridge lies on the deck (Koeln Hohenzollernbruecke: it lay at the river, people walked under the deck) */ const t = (f.props.brunnel === 'bridge' ? brAreaG : ground).flat(poly, f.props.brunnel === 'bridge' ? .06 : .03, WELT === 'heute' ? PEDESTRIAN : hex(WELT === 'west' ? '#c9a06a' : WELT === 'cyber' ? '#262638' : '#8f8577')); plazaPolys.push(Float32Array.from(poly[0])); map.areas.push({ k: 'p', rings: [Float32Array.from(poly[0])] }); /* squares for the app (Runde 82: pigeons) */ const fa = t.flatArr, ix = t.idx;
           for (let i = 0; i < ix.length; i += 3) { const a = ix[i] * 2, b = ix[i + 1] * 2, c = ix[i + 2] * 2; // squares and pedestrian zones count as street
             for (let u = 0; u <= 1; u += .2) for (let v = 0; u + v <= 1; v += .2) roadGrid.add(rg(fa[a] + u * (fa[b] - fa[a]) + v * (fa[c] - fa[a]), fa[a + 1] + u * (fa[b + 1] - fa[a + 1]) + v * (fa[c + 1] - fa[a + 1]))); } } continue; }
       if (f.type !== 2) continue;
@@ -2330,6 +2330,12 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
           for (const o of DR) { if (o === pc || o.ly !== pc.ly) continue; const v = at(o, P[i], dx / L, dz / L); if (v !== null) { sm += v; c++; } }
           const w = Math.min(1, Math.min(pc.fA ? pc.cum[i] : Infinity, pc.fB ? pc.T - pc.cum[i] : Infinity) / 40); return Math.max(pc.g[i] - .3, h + w * (sm / c - h)); }); }); /* near a ground end only partly: its ramp stays */
         DR.forEach((pc, k) => { pc.DH = Float64Array.from(NV[k]); }); }
+      /* Runde 299 (Nutzer, Bremen Wilhelm-Kaisen-Bruecke against Google Earth: the footways lie beside the carriageway at its level; in the game a
+         footway sloped down on its own, a wedge beside the road): a footway running alongside a carriageway or tracks (within 8 m, same
+         direction) takes their deck at every point, its ends included */
+      for (const pc of DR) { if (pc.reg.kd !== 'p') continue; const P = pc.pts, n = P.length;
+        pc.DH = Float64Array.from(pc.DH.map((h, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1; let sm = 0, c = 0;
+          for (const o of DR) { if (o === pc || o.ly !== pc.ly || o.reg.kd === 'p') continue; const v = at(o, P[i], dx / L, dz / L); if (v !== null) { sm += v; c++; } } return c ? sm / c : h; })); }
       for (const pc of DR) { const P = pc.pts, DH = pc.DH, hw = pc.hw;
         for (let i = 0; i + 1 < P.length; i++) spanSegs.push(P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], Math.max(hw[i], hw[i + 1]), DH[i], DH[i + 1]);
         /* at the tile edge the band of the road runs on a little: the same height there (a foreign deck, used where no own one lies) */
@@ -3294,6 +3300,11 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
     return 0; };
   bridgeG.noDip = true; bridgeG.forceS = ground.S; bridgeG.drape(hAt); // bridges keep the terrain height; appended to the ground mesh
   /* Runde 294 (Nutzer, Cologne: the posts of a jetty hung in the air - the water lies lower since Runde 292): jetties on the water level */
+  /* Runde 299 (Nutzer, Bremen Wilhelm-Kaisen-Bruecke against Google Earth: the walking area of the bridge, wider than the bands of its lines,
+     fell back to the ground beyond them - a wedge sloping to the water): every point of it takes the nearest deck within 60 m */
+  if (brAreaG.p.length) { const hDeck = (x, z) => { const C = []; let bd = 60; for (let i = 0; i < spanSegs.length; i += 7) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2)), d = Math.hypot(spanSegs[i] + ex * q - x, spanSegs[i + 1] + ez * q - z); if (d < 60) { C.push([d, spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q]); bd = Math.min(bd, d); } }
+      const near = C.filter(c => c[0] < bd + 4); return near.length ? Math.min(...near.map(c => c[1])) : hAt(x, z); }; /* of decks nearly as near, the lowest (the walkway beside the road, not the tram deck beside it) */
+    brAreaG.forceS = ground.S; brAreaG.drape(hDeck); ground.p = ground.p.concat(brAreaG.p); ground.n = ground.n.concat(brAreaG.n); ground.c = ground.c.concat(brAreaG.c); if (ground.gf) ground.gf = ground.gf.concat(new Array(brAreaG.p.length / 9).fill(0)); }
   if (pierG.p.length) { pierG.forceS = ground.S; pierG.drape(hWater); ground.p = ground.p.concat(pierG.p); ground.n = ground.n.concat(pierG.n); ground.c = ground.c.concat(pierG.c); if (ground.gf && pierG.gf) ground.gf = ground.gf.concat(pierG.gf); }
   if (bridgeG.p.length) { ground.p = ground.p.concat(bridgeG.p); ground.n = ground.n.concat(bridgeG.n); ground.c = ground.c.concat(bridgeG.c); if (ground.gf && bridgeG.gf) ground.gf = ground.gf.concat(bridgeG.gf); }
   const detOut = (G, n) => { if (!G.dt) return null; const d = new Uint8Array(n); for (const t of G.dt) if (t < n) d[t] = 1; if (G.th) for (const t of G.th) if (t < n) d[t] = 2; return d; }; /* 1 small, 2 thin (Runde 286) */
