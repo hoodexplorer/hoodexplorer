@@ -224,7 +224,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=811' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=812' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN, weld: WELD });
@@ -2827,7 +2827,7 @@ function parkedAt(x, z) { ramGrid(); const ix = Math.floor(x / 8), iz = Math.flo
       if (Math.abs(px * sx + pz * sz) < 2.15 && Math.abs(px * sz - pz * sx) < .95) return true; } }
   return false; }
 function ramCheck(vF) {
-  if (!DRV.on || !DRV.car || Math.abs(vF) < 2 || BOOMCFG.ramm === false) return; ramGrid();
+  if (!DRV.on || !DRV.car || Math.abs(vF) < 2 || BOOMCFG.ramm === false || BOOMCFG.ramm === 'durch') return; ramGrid(); /* Runde 288: 'durch' = no collision at all */
   const fx = Math.sin(DV.h), fz = Math.cos(DV.h), rx = Math.cos(DV.h), rz = -Math.sin(DV.h), L = DRV.car.len / 2, ix = Math.floor(DV.x / 8), iz = Math.floor(DV.z / 8);
   const probe = [[L, .85], [L, -.85], [L, 0], [0, .9], [0, -.9], [-L, .85], [-L, -.85]];
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = RAMG.g.get((ix + a) * 100003 + iz + b); if (!l) continue;
@@ -2887,7 +2887,9 @@ window.HXBOOM = BOOMCFG;
   { const row = document.createElement('div'); row.className = 'row'; row.innerHTML = '<span>Geparkte Autos</span><span class="rv"><input type="range" min="0" max="1" step=".05" aria-label="Wie viele geparkte Autos am Straßenrand stehen"> <span class="tv"></span></span>';
     const r = row.querySelector('input'), l = row.querySelector('.tv'), show = () => { l.textContent = +r.value === 0 ? 'keine' : Math.round(r.value * 100) + ' %'; };
     r.value = PARKD.v; show(); r.addEventListener('input', show); r.addEventListener('change', () => setParkDensity(+r.value)); box.appendChild(row); }
-  const tgR = document.createElement('label'); tgR.className = 'tog'; tgR.innerHTML = '<input type="checkbox"> Geparkte Autos rammen (aus: sie sind feste Hindernisse)'; const cbR = tgR.querySelector('input'); cbR.checked = BOOMCFG.ramm !== false;
+  /* Runde 288 (Nutzer: also the option that parked cars have no collision at all): what happens when the car touches a parked one */
+  const tgR = document.createElement('div'); tgR.className = 'row'; tgR.innerHTML = '<span>Geparkte Autos beim Fahren</span><select aria-label="Was bei Berührung mit geparkten Autos passiert"><option value="ram">rammen</option><option value="fest">feste Hindernisse</option><option value="durch">keine Kollision (durchfahren)</option></select>';
+  const selR = tgR.querySelector('select'), cbR = { get checked() { return selR.value === 'ram'; } }; selR.value = BOOMCFG.ramm === false ? 'fest' : BOOMCFG.ramm === 'durch' ? 'durch' : 'ram';
   box.appendChild(tgR);
   const tgG = document.createElement('label'); tgG.className = 'tog'; tgG.innerHTML = '<input type="checkbox"> Ecken nur streifen (nur frontal oder seitlich voll drauf ist ein Treffer)'; const cbG = tgG.querySelector('input'); cbG.checked = BOOMCFG.graze !== false;
   cbG.addEventListener('change', () => { BOOMCFG.graze = cbG.checked; save(); }); box.appendChild(tgG);
@@ -2902,9 +2904,9 @@ window.HXBOOM = BOOMCFG;
   const tg = document.createElement('label'); tg.className = 'tog'; tg.innerHTML = '<input type="checkbox"> Kettenreaktion (Explosion schleudert Autos daneben weg)'; const cb = tg.querySelector('input'); cb.checked = !!BOOMCFG.chain;
   cb.addEventListener('change', () => { BOOMCFG.chain = cb.checked; save(); }); box.appendChild(tg);
   const showR = () => { for (const [, r] of inputs) r.disabled = !cbR.checked; cb.disabled = !cbR.checked; cbG.disabled = !cbR.checked; }; showR();
-  cbR.addEventListener('change', () => { BOOMCFG.ramm = cbR.checked; showR(); save(); });
+  selR.addEventListener('change', () => { BOOMCFG.ramm = selR.value === 'ram' ? true : selR.value === 'fest' ? false : 'durch'; showR(); save(); });
   const rs = document.createElement('div'); rs.className = 'row'; rs.innerHTML = '<button class="pl" type="button">Standard</button>';
-  rs.querySelector('button').addEventListener('click', () => { Object.assign(BOOMCFG, RAMM_D); for (const [k, r, show] of inputs) { r.value = BOOMCFG[k]; show(); } cb.checked = BOOMCFG.chain; cbR.checked = BOOMCFG.ramm; cbG.checked = BOOMCFG.graze; showR(); save(); }); box.appendChild(rs); } }
+  rs.querySelector('button').addEventListener('click', () => { Object.assign(BOOMCFG, RAMM_D); for (const [k, r, show] of inputs) { r.value = BOOMCFG[k]; show(); } cb.checked = BOOMCFG.chain; selR.value = 'ram'; cbG.checked = BOOMCFG.graze; showR(); save(); }); box.appendChild(rs); } }
 const FX = { fire: null, smoke: null, ring: null, P: [], Q: [], R: [], todo: [] }, FX_F = 220, FX_S = 140;
 function fxAtlas() { if (fxAtlas.t) return fxAtlas.t; const c = document.createElement('canvas'); c.width = 256; c.height = 32; const g = c.getContext('2d'), im = g.createImageData(256, 32);
   for (let k = 0; k < 8; k++) { const blobs = []; const nb = 4 + Math.floor(Math.random() * 4);

@@ -330,3 +330,4 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .pwrap.has .pin{padding-right:38px}
 .pclr{display:none;position:absolute;right:4px;top:50%;transform:translateY(-50%);width:30px;height:30px;border:0;border-radius:50%;background:#2a3346;color:var(--ink);font-size:20px;line-height:30px;padding:0;cursor:pointer;z-index:1}
 .pwrap.has .pclr{display:block}
+.grpb select{background:rgba(255,255,255,.08);color:inherit;border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:4px 6px;font:inherit;font-size:12px;max-width:58%}.grpb select option{background:#1d2230;color:#eee} /* Runde 288 */

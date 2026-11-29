@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=811'); importScripts('sonderbau.js?v=811'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=812'); importScripts('sonderbau.js?v=812'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -600,25 +600,46 @@ function dzLift(x, z, h) { const F = DZF; if (!F) return h; const w = dzI(F, o =
 function buildDZ(lines, halfW, bx0, bz0, bx1, bz1, ramps) { // ramps[li]: { E, Lr } = embankment of a raised bridge approach (Runde 51), else undefined
   const gx0 = Math.floor(bx0 / DZC), gz0 = Math.floor(bz0 / DZC), nx = Math.ceil(bx1 / DZC) - gx0 + 1, nz = Math.ceil(bz1 / DZC) - gz0 + 1;
   const W = new Float32Array(nx * nz), TS = new Float32Array(nx * nz), TN = new Float32Array(nx * nz); let any = false;
+  /* Runde 288 (Nutzer, Bielefeld Kreuzstrasse / Detmolder Strasse, Street View: carriageways and the tram between them lie level; in the game
+     the two directions stood 1-2 m apart and the tram bed between them was bumpy): every carriageway was levelled to the height of ITS OWN
+     axis. Now a parallel carriageway 5-22 m beside it, with no house in between, is its partner: both take the mean height of the two
+     axes, the strength comes from the slope across the whole street, and each levels the ground up to the middle between them (tram,
+     median) - one flat cross-section. */
+  const SG = new Map(), SGC = 16; lines.forEach((l, li) => { for (let i = 0; i + 3 < l.length; i += 2) { const x0 = l[i], z0 = l[i + 1], x1 = l[i + 2], z1 = l[i + 3], L = Math.hypot(x1 - x0, z1 - z0); if (L < .5) continue;
+    for (let gx = Math.floor((Math.min(x0, x1) - 2) / SGC); gx <= Math.floor((Math.max(x0, x1) + 2) / SGC); gx++) for (let gz = Math.floor((Math.min(z0, z1) - 2) / SGC); gz <= Math.floor((Math.max(z0, z1) + 2) / SGC); gz++) { const k = gx * 100003 + gz; let c = SG.get(k); if (!c) SG.set(k, c = []); c.push(li, x0, z0, x1, z1); } } });
+  const partner = (li, x, z, dx, dz) => { let best = null; const cx = Math.floor(x / SGC), cz = Math.floor(z / SGC);
+    for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) { const c = SG.get((cx + u) * 100003 + cz + v); if (!c) continue;
+      for (let q = 0; q < c.length; q += 5) { if (c[q] === li) continue; const x0 = c[q + 1], z0 = c[q + 2], ex = c[q + 3] - x0, ez = c[q + 4] - z0, L = Math.hypot(ex, ez); if (Math.abs((ex * dx + ez * dz) / L) < .9) continue;
+        const t = ((x - x0) * ex + (z - z0) * ez) / (L * L); if (t < -.05 || t > 1.05) continue; const px = x0 + ex * t, pz = z0 + ez * t, lat = (px - x) * -dz + (pz - z) * dx, D = Math.abs(lat);
+        if (D < 5 || D > 22 || (best && D >= best.D)) continue; best = { D, side: Math.sign(lat), px, pz }; } }
+    if (best && typeof fpAt === 'function') { for (const f of [.3, .5, .7]) if (fpAt(x + (best.px - x) * f, z + (best.pz - z) * f)) return null; } /* a house between: two separate streets */
+    return best; };
   lines.forEach((l, li) => { const a = halfW[li]; if (!(a > 0) || l.length < 4) return;
     const P = [l[0], l[1]]; for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.max(1, Math.ceil(L / 2)); for (let k = 1; k <= n; k++) P.push(l[i] + (l[i + 2] - l[i]) * k / n, l[i + 1] + (l[i + 3] - l[i + 1]) * k / n); }
     const m = P.length / 2 - 1, H = new Float32Array(m + 1), s0 = new Float32Array(m), s1 = new Float32Array(m), s = new Float32Array(m), R = 6;
+    const PD = new Float32Array(m + 1), PS = new Int8Array(m + 1), PH = new Float32Array(m + 1); /* partner: distance, side (+ = left normal), its axis height */
+    for (let k = 0; k <= m; k++) { const k0 = Math.max(0, k - 1), k1 = Math.min(m, k + 1), ex = P[k1 * 2] - P[k0 * 2], ez = P[k1 * 2 + 1] - P[k0 * 2 + 1], L = Math.hypot(ex, ez); if (L < 1e-3) continue;
+      const pr = partner(li, P[k * 2], P[k * 2 + 1], ex / L, ez / L); if (pr) { PD[k] = pr.D; PS[k] = pr.side; PH[k] = hAt(pr.px, pr.pz); } }
+    const hAxis = (k, f, x, z) => { const k2 = Math.min(m, k + 1), d0 = PD[k], d1 = PD[k2]; const h = hAt(x, z); if (!d0 && !d1) return h; const ph = d0 && d1 ? PH[k] + (PH[k2] - PH[k]) * f : d0 ? PH[k] : PH[k2]; return (h + ph) / 2; };
     { /* axis height: terrain at stations every 8 m, linear in between (a smooth, nearly planar raster - big pieces stay whole) */ const st = [0]; let acc = 0; const cum = [0];
       for (let k = 1; k <= m; k++) { acc += Math.hypot(P[k * 2] - P[k * 2 - 2], P[k * 2 + 1] - P[k * 2 - 1]); cum.push(acc); }
-      const ns = Math.max(1, Math.round(acc / 8)), sv = []; for (let q = 0; q <= ns; q++) { const t = acc * q / ns; let k = 0; while (k < m && cum[k + 1] < t) k++; const f = cum[k + 1] > cum[k] ? (t - cum[k]) / (cum[k + 1] - cum[k]) : 0; sv.push(hAt(P[k * 2] + (P[k * 2 + 2] - P[k * 2]) * f, P[k * 2 + 1] + (P[k * 2 + 3] - P[k * 2 + 1]) * f)); }
+      const ns = Math.max(1, Math.round(acc / 8)), sv = []; for (let q = 0; q <= ns; q++) { const t = acc * q / ns; let k = 0; while (k < m && cum[k + 1] < t) k++; const f = cum[k + 1] > cum[k] ? (t - cum[k]) / (cum[k + 1] - cum[k]) : 0; sv.push(hAxis(k, f, P[k * 2] + (P[k * 2 + 2] - P[k * 2]) * f, P[k * 2 + 1] + (P[k * 2 + 3] - P[k * 2 + 1]) * f)); }
       for (let k = 0; k <= m; k++) { const t = acc ? cum[k] / acc * ns : 0, q = Math.min(ns - 1, Math.floor(t)); H[k] = sv[q] + (sv[q + 1] - sv[q]) * (t - q); } }
     /* only steep streets: strength from the cross slope (8 % -> 0, 14 % -> 1), widened and averaged over +-12 m along the street (gentle ramps) */
     for (let k = 0; k < m; k++) { const ex = P[k * 2 + 2] - P[k * 2], ez = P[k * 2 + 3] - P[k * 2 + 1], L = Math.hypot(ex, ez); if (L < 1e-3) continue;
-      const qx = -ez / L, qz = ex / L, mx = P[k * 2] + ex / 2, mz = P[k * 2 + 1] + ez / 2, g = Math.abs(hAt(mx + qx * a, mz + qz * a) - hAt(mx - qx * a, mz - qz * a)) / (2 * a); s0[k] = Math.max(0, Math.min(1, (g - .08) / .06)); }
+      const qx = -ez / L, qz = ex / L, mx = P[k * 2] + ex / 2, mz = P[k * 2 + 1] + ez / 2; let g = Math.abs(hAt(mx + qx * a, mz + qz * a) - hAt(mx - qx * a, mz - qz * a)) / (2 * a);
+      if (PD[k]) g = Math.max(g, Math.abs(PH[k] - hAt(P[k * 2], P[k * 2 + 1])) / PD[k]); /* the slope across the whole street (both directions) */
+      s0[k] = Math.max(0, Math.min(1, (g - .08) / .06)); }
     for (let k = 0; k < m; k++) { let v = 0; for (let q = Math.max(0, k - R); q <= Math.min(m - 1, k + R); q++) v = Math.max(v, s0[q]); s1[k] = v; }
     for (let k = 0; k < m; k++) { let v = 0, c = 0; for (let q = Math.max(0, k - R); q <= Math.min(m - 1, k + R); q++) { v += s1[q]; c++; } s[k] = v / c; }
     const rp = ramps && ramps[li]; if (rp) { let cum = 0; for (let k = 0; k <= m; k++) { if (k) cum += Math.hypot(P[k * 2] - P[k * 2 - 2], P[k * 2 + 1] - P[k * 2 - 1]); H[k] += rp.E * Math.max(0, 1 - cum / rp.Lr); if (k < m) s[k] = cum < rp.Lr + 4 ? 1.1 : 0; } } /* 1.1: wins over the level-street rule on the same road */
-    const e = a + DZB;
     for (let k = 0; k < m; k++) { if (s[k] < .01) continue; const x0 = P[k * 2], z0 = P[k * 2 + 1], ex = P[k * 2 + 2] - x0, ez = P[k * 2 + 3] - z0, L2 = ex * ex + ez * ez; if (L2 < 1e-6) continue;
+      const pd = Math.max(PD[k], PD[k + 1]), aP = pd ? Math.max(a, pd / 2 + .5) : a, sideP = PS[k] || PS[k + 1], e = aP + DZB, Ls = Math.sqrt(L2); /* towards the partner: level up to the middle */
       const i0 = Math.max(0, Math.ceil((Math.min(x0, x0 + ex) - e) / DZC) - gx0), i1 = Math.min(nx - 1, Math.floor((Math.max(x0, x0 + ex) + e) / DZC) - gx0);
       const j0 = Math.max(0, Math.ceil((Math.min(z0, z0 + ez) - e) / DZC) - gz0), j1 = Math.min(nz - 1, Math.floor((Math.max(z0, z0 + ez) + e) / DZC) - gz0);
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const px = (i + gx0) * DZC, pz = (j + gz0) * DZC, q = Math.max(0, Math.min(1, ((px - x0) * ex + (pz - z0) * ez) / L2)), d = Math.hypot(px - x0 - ex * q, pz - z0 - ez * q); if (d >= e) continue;
-        const w = (d <= a ? 1 : 1 - (d - a) / DZB) * s[k], t = H[k] + (H[k + 1] - H[k]) * q, o = j * nx + i; if (w <= 0) continue;
+        const aa = sideP && Math.sign(((px - x0) * -ez + (pz - z0) * ex) / Ls) === sideP ? aP : a; if (d >= aa + DZB) continue;
+        const w = (d <= aa ? 1 : 1 - (d - aa) / DZB) * s[k], t = H[k] + (H[k + 1] - H[k]) * q, o = j * nx + i; if (w <= 0) continue;
         if (w > W[o] + .05) { W[o] = w; TS[o] = t; TN[o] = 1; } else if (w > W[o] - .05) { if (w > W[o]) W[o] = w; TS[o] += t; TN[o]++; } any = true; } } });
   if (!any) return null;
   const WT = new Float32Array(nx * nz), T = new Float32Array(nx * nz), mod = new Uint8Array(nx * nz);
