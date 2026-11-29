@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=865'); importScripts('sonderbau.js?v=865'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=868'); importScripts('sonderbau.js?v=868'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -1835,7 +1835,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
     return false; };
   const kerbFree = (x, z, nx, nz) => { if (self.KERBOFF) return [x, z]; for (let k = 0; k <= 16; k++) { const px = x + nx * k * .5, pz = z + nz * k * .5; if (!onRoad(px, pz)) return [px, pz]; } return null; };
   const mk = ext => (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; };
-  const ground = new Geo(), brAreaG = new Geo() /* Runde 299: walking areas on bridges, laid on the nearest deck */, pierG = new Geo() /* Runde 294: jetties and pontoons, laid on the water level (hWater), not the ground */, bridgeG = new Geo(), waterG = new Geo(), poolG = new Geo() /* Runde 263: see-through surface of outdoor pools */, bedG = new Geo() /* Runde 264: bed of rivers and lakes */, glow = new Geo(), buckets = new Map(), collide = [], names = [], nameIdx = new Map(), samples = [], spawn = [], start = [], sqNames = [], pedNames = new Set();
+  const brRings = [] /* Runde 320 */, ground = new Geo(), brAreaG = new Geo() /* Runde 299: walking areas on bridges, laid on the nearest deck */, pierG = new Geo() /* Runde 294: jetties and pontoons, laid on the water level (hWater), not the ground */, bridgeG = new Geo(), waterG = new Geo(), poolG = new Geo() /* Runde 263: see-through surface of outdoor pools */, bedG = new Geo() /* Runde 264: bed of rivers and lakes */, glow = new Geo(), buckets = new Map(), collide = [], names = [], nameIdx = new Map(), samples = [], spawn = [], start = [], sqNames = [], pedNames = new Set();
   { const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0); ground.tileBox = [Math.min(c0[0], c1[0]), Math.min(c0[1], c1[1]), Math.max(c0[0], c1[0]), Math.max(c0[1], c1[1])]; } // Runde 186: areas end at the tile edge
   const map = { areas: [], roads: [], blds: [] };
   /* Runde 165: medieval countryside - streets only where people live (towns, farmsteads, hamlets) plus the through roads that join
@@ -2033,7 +2033,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         else if (f.type === 2) for (const line of geomLines(f, toL)) { ribbon(pierG, line, 2.4, .45 - WL() * .6, PLANK); pierLines.push(line, 2.4); dryLines.push(line, 2.4);
           sampleLineDir(line, 3, (x, z, dx, dz) => { for (const sd of [-1, 1]) pierG.box(x - dz * 1.25 * sd, -.4 - WL(), z + dx * 1.25 * sd, .22, .95 + WL() * .4, .22, hex('#4a3a2a')); }); }
         continue; }
-      if (f.type === 3) { for (const poly of polygons(geomLines(f, toL))) { if (f.props.brunnel !== 'bridge') dryPolys.push(poly); /* Runde 303 (Bremen: a bright shore patch under a bridge): the water under a walking area on a bridge stays water */ /* Runde 296: a square or footway area on a bridge lies on the deck (Koeln Hohenzollernbruecke: it lay at the river, people walked under the deck) */ const t = (f.props.brunnel === 'bridge' ? brAreaG : ground).flat(poly, f.props.brunnel === 'bridge' ? .06 : .03, WELT === 'heute' ? PEDESTRIAN : hex(WELT === 'west' ? '#c9a06a' : WELT === 'cyber' ? '#262638' : '#8f8577')); plazaPolys.push(Float32Array.from(poly[0])); map.areas.push({ k: 'p', rings: [Float32Array.from(poly[0])] }); /* squares for the app (Runde 82: pigeons) */ const fa = t.flatArr, ix = t.idx;
+      if (f.type === 3) { for (const poly of polygons(geomLines(f, toL))) { if (f.props.brunnel !== 'bridge') dryPolys.push(poly); /* Runde 303 (Bremen: a bright shore patch under a bridge): the water under a walking area on a bridge stays water */ /* Runde 296: a square or footway area on a bridge lies on the deck (Koeln Hohenzollernbruecke: it lay at the river, people walked under the deck) */ if (f.props.brunnel === 'bridge') brRings.push(poly[0]); const t = (f.props.brunnel === 'bridge' ? brAreaG : ground).flat(poly, f.props.brunnel === 'bridge' ? .06 : .03, WELT === 'heute' ? PEDESTRIAN : hex(WELT === 'west' ? '#c9a06a' : WELT === 'cyber' ? '#262638' : '#8f8577')); plazaPolys.push(Float32Array.from(poly[0])); map.areas.push({ k: 'p', rings: [Float32Array.from(poly[0])] }); /* squares for the app (Runde 82: pigeons) */ const fa = t.flatArr, ix = t.idx;
           for (let i = 0; i < ix.length; i += 3) { const a = ix[i] * 2, b = ix[i + 1] * 2, c = ix[i + 2] * 2; // squares and pedestrian zones count as street
             for (let u = 0; u <= 1; u += .2) for (let v = 0; u + v <= 1; v += .2) roadGrid.add(rg(fa[a] + u * (fa[b] - fa[a]) + v * (fa[c] - fa[a]), fa[a + 1] + u * (fa[b + 1] - fa[a + 1]) + v * (fa[c + 1] - fa[a + 1]))); } } continue; }
       if (f.type !== 2) continue;
@@ -2105,10 +2105,21 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   /* Runde 297 (Nutzer: on many bridges every footway beside the road had a railing on both sides - a bridge has railings only at its outer
      edges): a railing side is left out where another line of a bridge lies within 5 m beyond it (footway, cycle path, carriageway, tracks) */
   { const near = (x, z, self) => { for (let k = 0; k < BRB.length; k += 2) { const L = BRB[k]; if (L === self) continue; const hw = BRB[k + 1] + .6; for (let i = 0; i + 3 < L.length; i += 2) { const ex = L[i + 2] - L[i], ez = L[i + 3] - L[i + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - L[i]) * ex + (z - L[i + 1]) * ez) / L2)); if (Math.hypot(L[i] + ex * u - x, L[i + 1] + ez * u - z) < hw) return true; } } return false; };
+    const plazaPB = plazaPolys.map(r => { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); b = Math.max(b, r[i]); c = Math.min(c, r[i + 1]); d = Math.max(d, r[i + 1]); } return [a, b, c, d, r]; });
     for (const [x0, z0, x1, z1, o, line, PAR] of PARC) { const L = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / L, dz = (z1 - z0) / L, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, keep = [];
-      for (const sd of [-1, 1]) { const nx = -dz * sd, nz = dx * sd; let inner = false; for (let d = 1; d <= 5 && !inner; d += 1) inner = near(mx + nx * (o + d), mz + nz * (o + d), line); if (!inner) keep.push(sd); }
+      for (const sd of [-1, 1]) { const nx = -dz * sd, nz = dx * sd; let inner = false; for (let d = 1; d <= 5 && !inner; d += 1) inner = near(mx + nx * (o + d), mz + nz * (o + d), line);
+        /* Runde 320 (Nutzer, Hamburg Reesendamm: walls rose out of the square on the bridges): a walking area (square) going on beyond the edge - no railing there either */
+        if (!inner) { const px = mx + nx * (o + 2), pz = mz + nz * (o + 2); inner = plazaPB.some(b => px >= b[0] && px <= b[1] && pz >= b[2] && pz <= b[3] && inPoly(px, pz, b[4])); }
+        if (!inner) keep.push(sd); }
       for (const sd of keep) obox(bridgeG, mx - dz * o * sd, 0, mz + dx * o * sd, L + .05, .95, .3, dx, dz, PAR);
-      if (keep.length === 2) railSegs.push(x0, z0, x1, z1, o); else if (keep.length === 1) { const sd = keep[0], ox = -dz * o * sd, oz = dx * o * sd; railSegs.push(x0 + ox, z0 + oz, x1 + ox, z1 + oz, .15); } } }
+      if (keep.length === 2) railSegs.push(x0, z0, x1, z1, o); else if (keep.length === 1) { const sd = keep[0], ox = -dz * o * sd, oz = dx * o * sd; railSegs.push(x0 + ox, z0 + oz, x1 + ox, z1 + oz, .15); } }
+    /* Runde 320: a bridge mapped as a walking area (Heidelberg Alte Bruecke, Hamburg Reesendamm) has its railings at the outer edges of that
+       area - not along the lines inside it (left out above). An edge gets one where beyond it lies no other square, no bridge line and no street */
+    if (brRings.length) { const PAR = hex('#9a958b'), streetNear = (x, z) => { for (const o of allLines) { const L = o.line, hw = (o.w || 4) / 2 + 1; for (let i = 0; i + 3 < L.length; i += 2) { const ex = L[i + 2] - L[i], ez = L[i + 3] - L[i + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - L[i]) * ex + (z - L[i + 1]) * ez) / L2)); if (Math.hypot(L[i] + ex * u - x, L[i + 1] + ez * u - z) < hw) return true; } } return false; };
+      for (const r of brRings) { const n = r.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n, x0 = r[i * 2], z0 = r[i * 2 + 1], x1 = r[j * 2], z1 = r[j * 2 + 1], L = Math.hypot(x1 - x0, z1 - z0); if (L < .6) continue;
+          const dx = (x1 - x0) / L, dz = (z1 - z0) / L, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; let nx = -dz, nz = dx; if (inPoly(mx + nx * 1.2, mz + nz * 1.2, r)) { nx = -nx; nz = -nz; } const ox = mx + nx * 1.5, oz = mz + nz * 1.5;
+          if (inPoly(ox, oz, r) || plazaPB.some(b => b[4] !== r && ox >= b[0] && ox <= b[1] && oz >= b[2] && oz <= b[3] && inPoly(ox, oz, b[4])) || near(ox, oz, null) || streetNear(ox, oz)) continue;
+          obox(brAreaG, mx - nx * .15, 0, mz - nz * .15, L + .05, .95, .3, dx, dz, PAR); } } } }
   /* Runde 51: raised bridges (phone test Bielefeld Stapenhorststrasse: the Ostwestfalendamm runs on a viaduct 6 m above the street and
      its junction; the game had both on one level). A bridge that crosses a street, path or railway where no trough was dug (junctions
      under it, long viaducts) is lifted 5.5 m; connected bridge pieces too; the roads leading on get an embankment ramp (6 %) through
