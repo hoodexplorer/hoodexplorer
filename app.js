@@ -229,7 +229,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=868' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=869' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN, weld: WELD });
@@ -726,7 +726,7 @@ function updateOccluders(dt) {
     const hl2 = DRV.on && DRV.car ? DRV.car.len / 2 : 0, hx = Math.sin(P.yaw), hz = Math.cos(P.yaw), W = DRV.on ? 1.1 : .6;
     for (const along of hl2 ? [0, hl2, -hl2] : [0]) { const ox0 = P.x + hx * along, oz0 = P.z + hz * along;
     const sMax = Math.min(220, bldUniforms.uCamDist.value - .4); // only up to the camera: what lies behind it hides nothing (Runde 108, phone test Beckhausstrasse: +2 m reached into the wall the camera leans against - that wall and its whole block, the house in front of the figure included, went see-through)
-    for (let s = 0.5; s < sMax && found.size < 3; s += s < 20 ? 0.4 : 1.2) {
+    for (let s = 0.5; s < sMax && found.size < 3 && !window.HXNOCUT /* Runde 321: test switch for view comparisons - no cutaway */; s += s < 20 ? 0.4 : 1.2) {
       const y = P.y + s * rise;
       if (s < 1.6) continue; // Runde 101 (phone test: standing right at a house front made THAT house see-through - the first ray points lie in its 2 m height cell / its footprint)
       for (const off of [-W, 0, W]) {
