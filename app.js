@@ -224,7 +224,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=834' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=835' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN, weld: WELD });
@@ -1876,7 +1876,7 @@ function waterInfo(x, z) {
 /* Runde 292: the ground the water lies on - the lowest within 48 m, samples every 16 m (the same as worker.js hWater): level across a river */
 const WG_C = new Map(); function waterGround(x, z) { const k = Math.round(x) * 100003 + Math.round(z); let v = WG_C.get(k); if (v !== undefined) return v; v = Infinity;
   const S = []; for (let a = -48; a <= 48; a += 16) for (let b = -48; b <= 48; b += 16) { if (a * a + b * b > 2304) continue; S.push(terrainRaw(x + a, z + b)); } S.sort((p, q) => p - q); /* Runde 311: 5th lowest, as the worker */
-  v = Math.max(S[4], terrainRaw(x, z) - 10); if (WG_C.size > 20000) WG_C.clear(); WG_C.set(k, v); return v; } /* (the same 10 m cap as the worker) */
+  v = Math.max(Math.min(S[4], S[0] + 1), terrainRaw(x, z) - 10); /* Runde 312: at most 1 m above the lowest, as the worker */ if (WG_C.size > 20000) WG_C.clear(); WG_C.set(k, v); return v; } /* (the same 10 m cap as the worker) */
 function waterSurf(x, z) {
   let S = 16; for (const f of WFIELDS.values()) if (x >= f.x0 && z >= f.z0 && x < f.x0 + f.w * f.c && z < f.z0 + f.h * f.c) { S = f.S || 16; break; }
   const G = (i, j) => waterGround(i * S, j * S), i = Math.floor(x / S), j = Math.floor(z / S), u = x / S - i, v = z / S - j; /* Runde 292: lowest ground within 48 m (worker hWater) */
