@@ -224,7 +224,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=810' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=811' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN, weld: WELD });
@@ -2724,7 +2724,8 @@ const AUTO = { acc: 2.2, top: 72, drag: .5, brake: 1.5, grip: 1.45 };
 function carBlocked(x, z, h) { // four corners of the body against the house footprints
   if (DRV.on && TUN.segs.length && underground(x, z, DV.y)) return false; // in a tunnel: only its walls count (the trough-wall check)
   const L = DRV.car.len / 2 - .2, W = .85, fx = Math.sin(h), fz = Math.cos(h), rx = -fz, rz = fx;
-  for (const [u, v] of [[L, W], [L, -W], [-L, W], [-L, -W], [L, 0]]) { const px = x + fx * u + rx * v, pz = z + fz * u + rz * v; if (buildingAt(px, pz) || waterAt(px, pz)) return true; }
+  const solidCars = BOOMCFG.ramm === false; /* Runde 287: ramming switched off -> parked cars are walls */
+  for (const [u, v] of [[L, W], [L, -W], [-L, W], [-L, -W], [L, 0]]) { const px = x + fx * u + rx * v, pz = z + fz * u + rz * v; if (buildingAt(px, pz) || waterAt(px, pz) || (solidCars && parkedAt(px, pz))) return true; }
   return false;
 }
 // on a motorway? (checked a few times a second): faster top speed there, by hand and on autopilot (Runde 76: "on the motorway even faster")
@@ -2819,15 +2820,29 @@ function debris(x, y, z, vx, vz, col, n, spark) {
     DEB.push({ x, y: y + .6 + Math.random() * .6, z, vx: vx * .6 + Math.cos(a) * s, vy: 2 + Math.random() * 6, vz: vz * .6 + Math.sin(a) * s, r: Math.random() * 6, life: spark ? .35 + Math.random() * .3 : .9 + Math.random() * .6,
       size: spark ? .09 : .14 + Math.random() * .22, c: spark ? [1, .85 - Math.random() * .3, .3] : (Math.random() < .3 ? [.15, .17, .2] : Math.random() < .2 ? [.75, .85, .9] : col) }); } }
 function crunch(v) { snd.bump(v * 1.6); snd.crash && snd.crash(v); }
+/* Runde 287: a point inside a parked car (its body 4.3 x 1.9 m) */
+function parkedAt(x, z) { ramGrid(); const ix = Math.floor(x / 8), iz = Math.floor(z / 8);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = RAMG.g.get((ix + a) * 100003 + iz + b); if (!l) continue;
+    for (let q = 0; q < l.length; q += 2) { const arr = l[q], i = l[q + 1]; if (arr[i + 3] < 0) continue; const px = x - arr[i], pz = z - arr[i + 1], sx = Math.sin(arr[i + 2]), sz = Math.cos(arr[i + 2]);
+      if (Math.abs(px * sx + pz * sz) < 2.15 && Math.abs(px * sz - pz * sx) < .95) return true; } }
+  return false; }
 function ramCheck(vF) {
-  if (!DRV.on || !DRV.car || Math.abs(vF) < 2) return; ramGrid();
+  if (!DRV.on || !DRV.car || Math.abs(vF) < 2 || BOOMCFG.ramm === false) return; ramGrid();
   const fx = Math.sin(DV.h), fz = Math.cos(DV.h), rx = Math.cos(DV.h), rz = -Math.sin(DV.h), L = DRV.car.len / 2, ix = Math.floor(DV.x / 8), iz = Math.floor(DV.z / 8);
   const probe = [[L, .85], [L, -.85], [L, 0], [0, .9], [0, -.9], [-L, .85], [-L, -.85]];
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = RAMG.g.get((ix + a) * 100003 + iz + b); if (!l) continue;
     for (let q = 0; q < l.length; q += 2) { const arr = l[q], i = l[q + 1]; if (arr[i + 3] < 0) continue; const cx = arr[i], cz = arr[i + 1], h = arr[i + 2], sx = Math.sin(h), sz = Math.cos(h);
       if (Math.hypot(cx - DV.x, cz - DV.z) > L + 3) continue;
       let hit = false; for (const [u, v] of probe) { const px = DV.x + fx * u + rx * v - cx, pz = DV.z + fz * u + rz * v - cz; if (Math.abs(px * sx + pz * sz) < 2.15 && Math.abs(px * sz - pz * sx) < .95) { hit = true; break; } }
-      if (hit) knock(arr, i, vF); } } }
+      if (!hit) continue;
+      /* Runde 287 (Nutzer: only touching a corner should not count, a real hit - head-on or rammed with the side - should): how fast we move
+         TOWARDS the other car's middle. Passing by and catching a corner is mostly sideways to that line -> the car glances off and drives on;
+         going at it (head-on, or sliding into it sideways) -> a hit. Settings -> Fahren 'Ecken nur streifen' */
+      if (BOOMCFG.graze !== false) { const ex = cx - DV.x, ez = cz - DV.z, lt = ex * rx + ez * rz, side = Math.sign(lt) || 1, vLat = (DV.vx * rx + DV.vz * rz) * side, sp = Math.hypot(DV.vx, DV.vz);
+        /* overlap across our direction: the other car's middle more than 1.3 m to the side = only an edge (< ~0.5 m) touches; sliding into it
+           sideways faster than 3 m/s (or a third of the speed) = rammed with the side */
+        if (Math.abs(lt) > 1.3 && vLat < Math.max(3, sp * .33)) { const a = Math.max(0, vLat) * 1.2; DV.vx -= rx * side * a; DV.vz -= rz * side * a; DV.x -= rx * side * .06; DV.z -= rz * side * .06; DV.shake = Math.min(1, (DV.shake || 0) + .04); BOOMCFG.nStreif = (BOOMCFG.nStreif || 0) + 1; continue; } }
+      knock(arr, i, vF); } } }
 function knock(arr, i, vF, src) { /* Runde 193: src = what hit it (a flying wreck, a blast); none = our car */
   const S = src || DV, type = arr[i + 3] | 0, colour = arr[i + 4] | 0, cx = arr[i], cz = arr[i + 1], h = arr[i + 2]; arr[i + 3] = -1; carDirty = true; carVer++;
   const sp = Math.abs(vF), dvx = S.vx, dvz = S.vz, dl = Math.hypot(dvx, dvz) || 1;
@@ -2847,6 +2862,7 @@ function knock(arr, i, vF, src) { /* Runde 193: src = what hit it (a flying wrec
   WRECKS.push({ m, x: cx, y: terrainH(cx, cz), z: cz, h, vx: kx / kl * ks, vz: kz / kl * ks, vy: (2.5 + sp * .22) * Math.sqrt(BOOMCFG.fling), wy: (Math.random() - .5) * sp * .35, rx: 0, rz: 0, wx: (Math.random() - .5) * sp * .12, wz: (Math.random() - .5) * sp * .18, t: 0, boom: Math.random() < BOOMCFG.share, burn: 0 });
   // impact on us: stronger car, but it costs speed; hit-stop, shake, debris, sparks, sound
   /* Runde 193 (phone: ramming made the drive stutter): no hit-stop any more and hardly any speed lost - we just plough on; a jolt and the shake stay */
+  if (!src) { BOOMCFG.nRamm = (BOOMCFG.nRamm || 0) + 1; BOOMCFG.lastRamm = { x: cx, z: cz, sp }; } /* Runde 287: count for the autopilot test */
   if (!src) { const r = BOOMCFG.recoil, f = 1 - .03 * r * r; DV.vx *= f; DV.vz *= f; DV.yawRate += (Math.random() - .5) * .25 * r * r; DV.shake = Math.min(1, DV.shake + (.25 + sp / 50) * r); } /* Runde 194: recoil 0-2 (1 = 3 % slower, 2 = 12 % and a twist) */
   const px = (cx + S.x) / 2, pz = (cz + S.z) / 2, py = terrainH(px, pz);
   debris(px, py, pz, kx / kl * ks, kz / kl * ks, [c.r, c.g, c.b], 10 + Math.min(14, sp | 0), false); debris(px, py, pz, dvx * .3, dvz * .3, null, 12, true);
@@ -2861,11 +2877,20 @@ function killWreck(w) { w.dead = 1; scene.remove(w.m); w.m.geometry.dispose(); }
    and pushes nearby cars away (they roll their own chance - a chain is possible, rarely). */
 /* Runde 194: the ramming can be tuned in Settings -> Fahren (saved as hx.ramm): share of exploding cars (0 = never), blast power,
    how far rammed cars fly, how much a hit shakes and slows our own car, and whether a blast throws the cars around it (chain). */
-const RAMM_D = { share: .1, power: 1, fling: 1, recoil: 1, chain: true };
+const RAMM_D = { share: .1, power: 1, fling: 1, recoil: 1, chain: true, ramm: true, graze: true }; /* Runde 287: ramm on/off (off: parked cars are solid) */
 const BOOMCFG = Object.assign({}, RAMM_D); try { const o = JSON.parse(localStorage.getItem('hx.ramm') || 'null'); if (o) Object.assign(BOOMCFG, o); else { const v = localStorage.getItem('hx.boom'); if (v !== null && !isNaN(+v)) BOOMCFG.share = +v; } } catch (e) { }
 window.HXBOOM = BOOMCFG;
-{ const box = document.querySelector('details.grp[data-g="fahren"] .grpb'); if (box) { const save = () => { try { localStorage.setItem('hx.ramm', JSON.stringify({ share: BOOMCFG.share, power: BOOMCFG.power, fling: BOOMCFG.fling, recoil: BOOMCFG.recoil, chain: BOOMCFG.chain })); } catch (e) { } }, inputs = [];
+{ const box = document.querySelector('details.grp[data-g="fahren"] .grpb'); if (box) { const save = () => { try { localStorage.setItem('hx.ramm', JSON.stringify({ share: BOOMCFG.share, power: BOOMCFG.power, fling: BOOMCFG.fling, recoil: BOOMCFG.recoil, chain: BOOMCFG.chain, ramm: BOOMCFG.ramm, graze: BOOMCFG.graze })); } catch (e) { } }, inputs = [];
   box.innerHTML = '<p class="small">Rammen von geparkten Autos.</p>';
+  /* Runde 287 (Nutzer: fewer parked cars overall, switchable and adjustable): how many parked cars stand (0 = none, cars.js PARKD), and
+     ramming on/off - off, parked cars are solid like walls */
+  { const row = document.createElement('div'); row.className = 'row'; row.innerHTML = '<span>Geparkte Autos</span><span class="rv"><input type="range" min="0" max="1" step=".05" aria-label="Wie viele geparkte Autos am Straßenrand stehen"> <span class="tv"></span></span>';
+    const r = row.querySelector('input'), l = row.querySelector('.tv'), show = () => { l.textContent = +r.value === 0 ? 'keine' : Math.round(r.value * 100) + ' %'; };
+    r.value = PARKD.v; show(); r.addEventListener('input', show); r.addEventListener('change', () => setParkDensity(+r.value)); box.appendChild(row); }
+  const tgR = document.createElement('label'); tgR.className = 'tog'; tgR.innerHTML = '<input type="checkbox"> Geparkte Autos rammen (aus: sie sind feste Hindernisse)'; const cbR = tgR.querySelector('input'); cbR.checked = BOOMCFG.ramm !== false;
+  box.appendChild(tgR);
+  const tgG = document.createElement('label'); tgG.className = 'tog'; tgG.innerHTML = '<input type="checkbox"> Ecken nur streifen (nur frontal oder seitlich voll drauf ist ein Treffer)'; const cbG = tgG.querySelector('input'); cbG.checked = BOOMCFG.graze !== false;
+  cbG.addEventListener('change', () => { BOOMCFG.graze = cbG.checked; save(); }); box.appendChild(tgG);
   const ROWS = [['share', 'Autos, die beim Aufprall explodieren', 0, 1, .05, v => v === 0 ? 'aus' : Math.round(v * 100) + ' %'],
     ['power', 'Stärke der Explosionen', .4, 2, .1, v => Math.round(v * 100) + ' %'],
     ['fling', 'Wie weit gerammte Autos fliegen', .4, 2.5, .1, v => Math.round(v * 100) + ' %'],
@@ -2876,8 +2901,10 @@ window.HXBOOM = BOOMCFG;
     const show = () => { l.textContent = fmt(+r.value); }; show(); r.addEventListener('input', () => { BOOMCFG[k] = +r.value; show(); save(); }); inputs.push([k, r, show]); box.appendChild(row); }
   const tg = document.createElement('label'); tg.className = 'tog'; tg.innerHTML = '<input type="checkbox"> Kettenreaktion (Explosion schleudert Autos daneben weg)'; const cb = tg.querySelector('input'); cb.checked = !!BOOMCFG.chain;
   cb.addEventListener('change', () => { BOOMCFG.chain = cb.checked; save(); }); box.appendChild(tg);
+  const showR = () => { for (const [, r] of inputs) r.disabled = !cbR.checked; cb.disabled = !cbR.checked; cbG.disabled = !cbR.checked; }; showR();
+  cbR.addEventListener('change', () => { BOOMCFG.ramm = cbR.checked; showR(); save(); });
   const rs = document.createElement('div'); rs.className = 'row'; rs.innerHTML = '<button class="pl" type="button">Standard</button>';
-  rs.querySelector('button').addEventListener('click', () => { Object.assign(BOOMCFG, RAMM_D); for (const [k, r, show] of inputs) { r.value = BOOMCFG[k]; show(); } cb.checked = BOOMCFG.chain; save(); }); box.appendChild(rs); } }
+  rs.querySelector('button').addEventListener('click', () => { Object.assign(BOOMCFG, RAMM_D); for (const [k, r, show] of inputs) { r.value = BOOMCFG[k]; show(); } cb.checked = BOOMCFG.chain; cbR.checked = BOOMCFG.ramm; cbG.checked = BOOMCFG.graze; showR(); save(); }); box.appendChild(rs); } }
 const FX = { fire: null, smoke: null, ring: null, P: [], Q: [], R: [], todo: [] }, FX_F = 220, FX_S = 140;
 function fxAtlas() { if (fxAtlas.t) return fxAtlas.t; const c = document.createElement('canvas'); c.width = 256; c.height = 32; const g = c.getContext('2d'), im = g.createImageData(256, 32);
   for (let k = 0; k < 8; k++) { const blobs = []; const nb = 4 + Math.floor(Math.random() * 4);
@@ -3230,11 +3257,16 @@ function buildGraph() {
   const grade = w => w >= 1000; // motorway or bridge/tunnel: crosses others without a junction
   const addNode = (x, z) => { const n = xs.length; xs.push(x); zs.push(z); adj.push([]); return n; };
   const n0 = adj.length;
+  /* Runde 287 (Munich old town: the car stood on a one-way piece whose end joined nothing - 2 nodes reachable): a dead end is a node with
+     ONE neighbour, counting edges in and out - the end of a one-way street has no edge out at all and was never joined before */
+  const nb = adj.map(a => { const s = new Set(); for (let k = 0; k < a.length; k += 3) s.add(a[k]); return s; });
+  for (let n = 0; n < n0; n++) for (let k = 0; k < adj[n].length; k += 3) nb[adj[n][k]].add(n);
   for (let n = 0; n < n0; n++) {
-    if (adj[n].length !== 3) continue; // dead end
+    if (nb[n].size !== 1) continue; // dead end
+    const other = nb[n].values().next().value, ow = adj[n].length ? adj[n][2] : (() => { const a = adj[other]; for (let k = 0; k < a.length; k += 3) if (a[k] === n) return a[k + 2]; return 0; })();
     const l = sg.get(Math.floor(xs[n] / SC) * 100003 + Math.floor(zs[n] / SC)); if (!l) continue;
     let best = -1, bd = 25, bt = 0;
-    for (const i of l) { const a = segs[i], b = segs[i + 1]; if (a === n || b === n || a === adj[n][0] || b === adj[n][0]) continue; if (segs[i + 2] >= 1000 && adj[n][2] < 1000) continue; // a dead end never joins a motorway sideways
+    for (const i of l) { const a = segs[i], b = segs[i + 1]; if (a === n || b === n || a === other || b === other) continue; if (segs[i + 2] >= 1000 && ow < 1000) continue; if (ow >= 1000 && ow < 2000 && segs[i + 2] < 1000) continue; // a dead end never joins a motorway sideways (nor a motorway end a street below it)
       const dx = xs[b] - xs[a], dz = zs[b] - zs[a], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((xs[n] - xs[a]) * dx + (zs[n] - zs[a]) * dz) / L2));
       const d = (xs[a] + dx * t - xs[n]) ** 2 + (zs[a] + dz * t - zs[n]) ** 2; if (d < bd) { bd = d; best = i; bt = t; } }
     if (best >= 0) { const a = segs[best], b = segs[best + 1], m = addNode(xs[a] + (xs[b] - xs[a]) * bt, zs[a] + (zs[b] - zs[a]) * bt); split(m, a, b, segs[best + 2]); link(m, n, segs[best + 2]); }
@@ -3302,12 +3334,16 @@ function makeRoute() {
   let nodes = aStar(G, s, t), fb = false;
   // the nearest street to the goal may be the carriageway of the other direction (not reachable within the loaded map): try the next ones
   for (let k = 1; !nodes && k < 6; k++) { t = attach(G, A.x, A.z, null, k); if (G.dist > dt + 60) break; nodes = aStar(G, s, t); }
+  /* Runde 287 (Munich, Marienplatz: the car stood in a pedestrian zone whose nearest street piece leads nowhere): start from the next
+     streets around the car instead - it drives across to the first one from which the goal can be reached */
+  if (!nodes) { const t0 = attach(G, A.x, A.z, null); if (G.dist <= dt + 60) for (let k = 1; !nodes && k < 10; k++) { const s2 = attach(G, DV.x, DV.z, DV.h, k); if (G.dist > 150) break; nodes = aStar(G, s2, t0); } }
   if (!nodes) { // still nothing (goal beyond the loaded map, its nearest street only reachable against a one-way): drive to the reachable
     // point closest to the goal - the route is rebuilt as new tiles arrive
     const seen = new Uint8Array(G.xs.length), st = [s]; seen[s] = 1; let bn = -1, bdd = Infinity;
     while (st.length) { const n = st.pop(), d = Math.hypot(G.xs[n] - A.x, G.zs[n] - A.z); if (d < bdd) { bdd = d; bn = n; } const a = G.adj[n]; for (let k = 0; k < a.length; k += 3) if (!seen[a[k]]) { seen[a[k]] = 1; st.push(a[k]); } }
     if (bn === s || bdd > Math.hypot(G.xs[s] - A.x, G.zs[s] - A.z) - 20) { // nothing reachable is closer (goal behind on a motorway): drive on to the next exit
-      let far = -1, fd = 0; for (let n = 0; n < seen.length; n++) if (seen[n]) { const d = Math.hypot(G.xs[n] - G.xs[s], G.zs[n] - G.zs[s]); if (d > fd && d < 700) { fd = d; far = n; } } bn = far; }
+      /* Runde 287: only ahead of the car - after reaching the farthest point the next plan chose the one it had come from (back and forth) */
+      const hx = Math.sin(DV.h), hz = Math.cos(DV.h); let far = -1, fd = 0; for (let n = 0; n < seen.length; n++) if (seen[n]) { const ux = G.xs[n] - G.xs[s], uz = G.zs[n] - G.zs[s], d = Math.hypot(ux, uz); if (d > fd && d < 700 && ux * hx + uz * hz > 0) { fd = d; far = n; } } bn = far; }
     if (bn >= 0 && bn !== s) { nodes = aStar(G, s, bn); fb = true; } }
   if ((!nodes || fb) && lineRoute(A)) return; // saved route: follow its planned street line
   if (!nodes) { if (!DRV.route) toast('Keine Straße dorthin gefunden', 2000); return; }
@@ -3319,18 +3355,26 @@ function makeRoute() {
   if (nodes.length) { cx.push(G.xs[nodes[nodes.length - 1]]); cz.push(G.zs[nodes[nodes.length - 1]]); }
   const park = new Map(); // parked cars in 6 m cells
   for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { if (a[i + 3] < 0 || a[i + 3] >= 8) continue; const k = Math.floor(a[i] / 6) * 100003 + Math.floor(a[i + 1] / 6); let l = park.get(k); if (!l) park.set(k, l = []); l.push(a[i], a[i + 1]); }
-  const parkedNear = (x, z) => { const ci = Math.floor(x / 6), cj = Math.floor(z / 6); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = park.get((ci + u) * 100003 + cj + v); if (l) for (let i = 0; i < l.length; i += 2) if ((l[i] - x) ** 2 + (l[i + 1] - z) ** 2 < 6.3) return true; } return false; };
+  const parkedClear = (x, z) => { const ci = Math.floor(x / 6), cj = Math.floor(z / 6); let m = 9; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = park.get((ci + u) * 100003 + cj + v); if (l) for (let i = 0; i < l.length; i += 2) m = Math.min(m, Math.hypot(l[i] - x, l[i + 1] - z)); } return m; };
+  const parkedNear = (x, z) => { const ci = Math.floor(x / 6), cj = Math.floor(z / 6); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = park.get((ci + u) * 100003 + cj + v); if (l) for (let i = 0; i < l.length; i += 2) if ((l[i] - x) ** 2 + (l[i + 1] - z) ** 2 < 8.4) return true; } return false; }; /* Runde 287: 2.9 m (was 2.5: only 0.45 m to spare, Munich rams) */
   const N = cx.length, off = new Float32Array(N), nx = new Float32Array(N), nz = new Float32Array(N);
   for (let k = 0; k < N; k++) {
     const a = Math.max(0, k - 1), b = Math.min(N - 1, k + 1); let dx = cx[b] - cx[a], dz = cz[b] - cz[a]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     nx[k] = -dz; nz[k] = dx; // right of the direction of travel
-    off[k] = 0; for (const o of [1.8, 1.0, 0.3, -0.6]) { if (!parkedNear(cx[k] + nx[k] * o, cz[k] + nz[k] * o)) { off[k] = o; break; } }
+    /* Runde 287 (Munich: narrow streets parked on both sides - the first free lane position was often none, the line ended 2.1 m from a
+       car on the other side): the first position with 2.9 m to every parked car, else the one with the most room (mostly the middle) */
+    off[k] = 0; let bestC = -1;
+    for (const o of [1.8, 1.4, 1.0, 0.6, 0.3, 0, -0.3, -0.6]) { const c = parkedClear(cx[k] + nx[k] * o, cz[k] + nz[k] * o); if (c >= 2.9) { off[k] = o; bestC = 99; break; } if (c > bestC + .05) { bestC = c; off[k] = o; } }
   }
   const pts = [];
   for (let k = 0; k < N; k++) { let sum = 0, w = 0; for (let q = Math.max(0, k - 4); q <= Math.min(N - 1, k + 4); q++) { sum += Math.min(off[q], 1.8); w++; } // a parked car pulls the line in a few metres before and after
     let m = Infinity; for (let q = Math.max(0, k - 3); q <= Math.min(N - 1, k + 3); q++) m = Math.min(m, off[q]); const o = Math.min(sum / w, m + .4);
     pts.push(cx[k] + nx[k] * o, cz[k] + nz[k] * o); }
-  if (dt < 60 && !fb) pts.push(A.x, A.z); // the address itself when its street is loaded (not after a detour-only route: no straight line to it)
+  /* the address itself when its street is loaded (not after a detour-only route: no straight line to it). Runde 287 (Borkum): only when
+     the straight line from the street to it is free - through a house the car hit the wall, was set back a little, hit it again ... */
+  if (dt < 60 && !fb && pts.length >= 2) { const ex = pts[pts.length - 2], ez = pts[pts.length - 1], L = Math.hypot(A.x - ex, A.z - ez); let free = true;
+    for (let s = 2; s < L && free; s += 2) { const x = ex + (A.x - ex) * s / L, z = ez + (A.z - ez) * s / L; if (buildingAt(x, z) || waterAt(x, z)) free = false; }
+    if (free) pts.push(A.x, A.z); }
   DRV.route = Float32Array.from(pts); DRV.routeFor = A; A.fb = fb; A.idx = 0; A.partial = dt > 150; // fb: only to the reachable point nearest the goal
 }
 function driveTo(x, z, label, next, line) { // next (Runde 139, saved routes): called at an intermediate goal instead of stopping there; line: the planned street line to it
@@ -3338,6 +3382,11 @@ function driveTo(x, z, label, next, line) { // next (Runde 139, saved routes): c
   makeRoute(); if (DRV.routeFor !== DRV.auto) DRV.route = null; // no way found yet: do not follow the old goal's route
   if (DRV.route && !next) toast('Fahre nach ' + DRV.auto.label + (DRV.auto.partial ? ' – Karte lädt unterwegs nach' : ''), 2600);
 }
+/* Runde 287: is the map tile around a point loaded? (tile keys 'm:x/y' in web-mercator tiles; the zoom read from the tiles held) */
+function goalLoaded(x, z) { const ll = toLatLon(x, z), lat = ll[0] * Math.PI / 180;
+  for (const zoom of [14, 13, 15, 12, 16]) { const n = 1 << zoom, tx = Math.floor((ll[1] + 180) / 360 * n), ty = Math.floor((1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2 * n);
+    if (tiles.has('m:' + tx + '/' + ty)) return true; }
+  return false; }
 function stopAuto() { DRV.auto = null; DRV.route = null; if (window.HXORT && HXORT.stopped) HXORT.stopped(); }
 function steer0(Rt, A, n) { const k = Math.min(n - 1, A.idx + 3), want = Math.atan2(Rt[k * 2] - DV.x, Rt[k * 2 + 1] - DV.z); const diff = ((want - DV.h + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return Math.max(-1, Math.min(1, diff * 3)); }
 /* Runde 139: get into a car right here (saved routes start driving by themselves): call the own car and board it at once */
@@ -3354,19 +3403,36 @@ function autoPilot(dt) {
   // parked cars near the car (refreshed twice a second): obstacles on the line
   A.ct = (A.ct || 0) - dt; if (A.ct <= 0) { A.ct = .5; A.cars = []; for (const [, a] of carTiles) for (let i = 0; i < a.length; i += 6) if (a[i + 3] >= 0 && a[i + 3] < 8 && Math.abs(a[i] - DV.x) < 90 && Math.abs(a[i + 1] - DV.z) < 90) A.cars.push(a[i], a[i + 1]); }
   const carAt = (x, z, r) => { const C = A.cars || []; for (let i = 0; i < C.length; i += 2) if ((C[i] - x) ** 2 + (C[i + 1] - z) ** 2 < r * r) return true; return false; };
-  if (A.slow > 1.5 && n > 3) { let k = Math.min(n - 2, A.idx + 2); while (k < n - 2 && carAt(Rt[k * 2], Rt[k * 2 + 1], 3.5)) k++;
+  if (A.slow > 1.5 && n > 3 && !A.endP) { let k = Math.min(n - 2, A.idx + 2); while (k < n - 2 && carAt(Rt[k * 2], Rt[k * 2 + 1], 3.5)) k++;
+    /* Runde 287: no point ahead left (stuck on the last metres): the line ends here - the end-of-line rule stops the car, no setting back */
+    if (k <= A.idx) { DRV.route = Rt.slice(0, (A.idx + 1) * 2); A.slow = 0; return [0, 0]; }
     DV.x = Rt[k * 2]; DV.z = Rt[k * 2 + 1]; DV.h = DV.camYaw = Math.atan2(Rt[k * 2 + 2] - DV.x, Rt[k * 2 + 3] - DV.z); DV.vx = DV.vz = DV.vy = 0; DV.yawRate = 0; DV.safe = null; DV.y = DV.gPrev = terrainH(DV.x, DV.z); A.slow = 0; A.idx = k; }
   // progress along the line
   let best = A.idx, bd = Infinity; for (let k = A.idx; k < Math.min(n, A.idx + 40); k++) { const d = (Rt[k * 2] - DV.x) ** 2 + (Rt[k * 2 + 1] - DV.z) ** 2; if (d < bd) { bd = d; best = k; } } A.idx = best;
   const endD = Math.hypot(A.x - DV.x, A.z - DV.z), sp = Math.hypot(DV.vx, DV.vz);
   if (A.next && (endD < 35 || (!A.partial && DRV.routeFor === A && A.idx >= n - 3 && (!A.fb || endD < 150 || (A.fbT = (A.fbT || 0) + dt) > 2.5)))) { /* Runde 140: only the end of the route to THIS goal (not an old one kept while the new one could not be found yet) */ const nx = A.next; A.next = null; nx(); return [.6, steer0(Rt, A, n)]; } // a waypoint of a route: on to the next one without stopping
-  if (endD < 12 || (!A.partial && A.idx >= n - 1 && endD < 40)) { if (sp < 1) { toast('Angekommen: ' + A.label, 2600); stopAuto(); } return [sp > .5 ? -1 : 0, 0]; }
+  if (endD < 12 || (endD < 30 && sp < 4) /* Runde 287 (Borkum): 23 m before the goal a new plan led once round the block */ || (!A.partial && A.idx >= n - 1 && endD < 40)) { if (sp < 1) { toast('Angekommen: ' + A.label, 2600); stopAuto(); } return [sp > .5 ? -1 : 0, 0]; }
+  /* Runde 287 (Nutzer, Borkum: in a small street the car got stuck and drove back and forth): a goal away from every street the car may
+     use (pedestrian zone, garden, dunes) ends the route at the nearest street. There it used to circle the end point for ever (it never
+     went below 3 m/s and "arrived" only within 40 m of the goal). Now: at the end of the line it stops; if a new plan (every 4 s) ends at
+     the same spot and the map around the goal is loaded, it is as close as a car gets - done. Goal not loaded yet: wait standing. */
+  { const ex = Rt[n * 2 - 2], ez = Rt[n * 2 - 1], lastE = Math.hypot(ex - DV.x, ez - DV.z);
+    if (DRV.routeFor === A && A.idx >= n - 3 && lastE < 7) {
+      if (!A.endP || Math.hypot(A.endP[0] - ex, A.endP[1] - ez) > 5) { A.endP = [ex, ez]; A.endT = 0; } else A.endT += dt;
+      if (A.endT > 4.5 && sp < 1) { if (!A.fb && goalLoaded(A.x, A.z)) { /* fb: only the nearest reachable point - keep waiting for a way on */ toast(endD < 80 ? 'Angekommen: ' + A.label : 'Näher kommt das Auto nicht an ' + A.label + ' heran', 2800); stopAuto(); } else if (!A.waitT) { A.waitT = 1; toast('Karte lädt – warte auf den Weg weiter', 2200); } }
+      return [sp > .5 ? -1 : 0, 0]; }
+    else A.endP = null; }
   // look ahead further at speed (pure pursuit), sharp steering
   const look = 4 + sp * .32; let k = A.idx, acc = 0;
   while (k < n - 1 && acc < look) { acc += Math.hypot(Rt[k * 2 + 2] - Rt[k * 2], Rt[k * 2 + 3] - Rt[k * 2 + 1]); k++; }
   const tx = Rt[k * 2], tz = Rt[k * 2 + 1], HT = window.HXGORE ? HXGORE.huntTarget(Rt, A.idx, n) : null, want = HT ? Math.atan2(HT.x - DV.x, HT.z - DV.z) : Math.atan2(tx - DV.x, tz - DV.z); // Runde 152: Gore option - a pedestrian close to the route ahead becomes the target
   let diff = ((want - DV.h + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-  const steer = Math.max(-1, Math.min(1, diff * 3));
+  /* Runde 287 (Munich: the car swung +-1 m round its line at 55 km/h, 3-5 m in bends, and hit cars parked beside it): pure pursuit as
+     it is meant - the yaw rate that brings the car onto the point ahead (2 v sin a / distance), turned into a wheel position through
+     the car's own steering (yaw = wheel * 2.5 rad/s, less at speed). It used to be wheel = 3 * angle at every speed: far too sharp
+     when fast. Slow (turning, manoeuvring) the old sharp steering stays. */
+  const kYaw = CAR.steer * Math.min(1, sp / 5) * (1 - .45 * Math.min(1, sp / CAR.top)), ld = Math.max(4, acc);
+  let steer = Math.max(-1, Math.min(1, sp > 6 && kYaw > .1 && Math.abs(diff) < 1.2 ? 2 * sp * Math.sin(diff) / (ld * kYaw) : diff * 3));
   // speed: every bend ahead allows v = sqrt(grip * radius); brake just in time for it (rally driver, not driving school)
   const WG = window.WX ? WX.grip : 1, ALAT = (A.cruise ? 8 : 21) * WG, BRAKE = (A.cruise ? 12 : 30) * (.25 + .75 * WG), TOP = (A.cruise ? (DRV.mw ? 33 : 22) : DRV.mw ? 97 : 72) * (.45 + .55 * WG); // Runde 141: weather // A.cruise (Runde 139, saved routes): sightseeing pace, at most ~80 km/h (120 on motorways), gentle in bends // late on the brakes, fast through bends (Runde 54); motorway ~350 km/h (Runde 76)
   let vt = TOP, dist = 0;

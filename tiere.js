@@ -97,7 +97,7 @@ function tiWallPoint(px, pz, nearBins) { // a point right beside a house wall (r
   for (let k = 0; k < 14; k++) { const [x, z] = tiRandomNear(px, pz, 15, TI_R); if (!tiFree(x, z)) continue;
     for (let j = 0; j < 8; j++) { const a = j / 8 * 6.283; if (X2.buildingAt(x + Math.cos(a) * 2.5, z + Math.sin(a) * 2.5)) return [x, z, a]; } } return null; }
 function tiCarRoof(px, pz) { if (typeof carTiles === 'undefined') return null; const c = [];
-  for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { const t = a[i + 3] | 0; if (t > 6) continue; const d = tHyp(a[i] - px, a[i + 1] - pz); if (d > 15 && d < 70) c.push([a[i], a[i + 1], a[i + 2], t]); }
+  for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { const t = a[i + 3] | 0; if (t > 6 || t < 0) continue; /* Runde 287: not on knocked or hidden cars */ const d = tHyp(a[i] - px, a[i + 1] - pz); if (d > 15 && d < 70) c.push([a[i], a[i + 1], a[i + 2], t]); }
   return c.length ? tPick(c) : null; }
 
 /* ---------------- spawning: groups, each with its own rules ---------------- */

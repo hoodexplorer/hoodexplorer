@@ -142,7 +142,14 @@ function initCars(scene) {
 // cars of all loaded tiles: key -> Float32Array stride 6 (x, z, heading, type, colour, seed)
 let dedupeVer = -1;
 const carTiles = new Map(); let carDirty = true, carAt = { x: 1e9, z: 1e9 }, carVer = 0; // carVer: parked cars changed (app.js: cars as solid objects to jump on)
-function setCarTile(key, arr) { if (arr && arr.length) carTiles.set(key, arr); else carTiles.delete(key); carDirty = true; carVer++; }
+/* Runde 287 (Nutzer: fewer parked cars overall, switchable and adjustable): Settings -> Fahren 'Geparkte Autos' 0-1 (saved as hx.parkd,
+   default 0.5). Each parked car (types 0-7; not boats, aircraft, the own car) keeps its place by a fixed number from its position: below the
+   share it stands, above it is hidden as -2-type (back when the share is raised; knocked cars stay -1). */
+const PARKD = { v: .5 }; try { const v = localStorage.getItem('hx.parkd'); if (v !== null && !isNaN(+v)) PARKD.v = Math.max(0, Math.min(1, +v)); } catch (e) { }
+function parkKeep(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s) < PARKD.v; }
+function parkFilter(key, a) { if (key === 'drv') return; for (let i = 0; i < a.length; i += 6) { const v = a[i + 3]; let t; if (v >= 0 && v < 8) t = v; else if (v <= -2 && v > -10) t = -2 - v; else continue; a[i + 3] = parkKeep(a[i], a[i + 1]) ? t : -2 - t; } }
+function setParkDensity(v) { PARKD.v = Math.max(0, Math.min(1, v)); try { localStorage.setItem('hx.parkd', String(PARKD.v)); } catch (e) { } for (const [k, a] of carTiles) parkFilter(k, a); carDirty = true; carVer++; }
+function setCarTile(key, arr) { if (arr && arr.length) { parkFilter(key, arr); carTiles.set(key, arr); } else carTiles.delete(key); carDirty = true; carVer++; }
 function dropCarTiles(prefix) { for (const k of [...carTiles.keys()]) if (k.startsWith(prefix)) { carTiles.delete(k); carDirty = true; carVer++; } }
 const fract7 = v => v - Math.floor(v);
 const _e = new THREE.Euler(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _up = new THREE.Vector3(0, 1, 0);
