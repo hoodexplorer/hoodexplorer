@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=824'); importScripts('sonderbau.js?v=824'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=825'); importScripts('sonderbau.js?v=825'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -2098,21 +2098,21 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   const rampChains = ends => { const nearP = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.5;
     // Runde 79 (Bielefeld Ostring: the cycle path on the bridge dropped 4 m at its end): footpaths and cycle paths that go on get the ramp too
     const PL = allLines.filter(o => /^(path|track|bridleway)$/.test(o.cls)).map(o => o.line);
-    for (const e of ends) { let cur = e.p, ddx = e.dx, ddz = e.dz, got = e.got || 0; const used = new Set(), usedP = new Set(); let moved = false;
+    for (const e of ends) { let cur = e.p, ddx = e.dx, ddz = e.dz, got = e.got || 0; const used = new Set(), usedP = new Set(); let moved = false; const E0 = e.E || RAISE, LR = E0 / .06; /* Runde 302: a ramp may bring its own height (an abutment over a bank path) */
       /* Runde 87 (Bremen Hauptbahnhof: the tile never finished - a ramp kept picking the copy it had just made of a zero-length line,
          drvLines grew by one each turn, for ever): only the tile's own lines are followed (not the ramp copies), zero-length lines are
          skipped, at most 200 steps */
       const n0 = drvLines.length; let steps = 0;
-      while (got < Lr0 && steps++ < 200) { let best = null, bs = -2;
+      while (got < LR && steps++ < 200) { let best = null, bs = -2;
         for (const [src, arr, us] of [[0, drvLines, used], [1, PL, usedP]]) for (let li = 0; li < (src ? arr.length : n0); li++) { if (us.has(li)) continue; const L = arr[li]; if (L.length < 4) continue; const a = [L[0], L[1]], z = [L[L.length - 2], L[L.length - 1]];
           for (const [q, rev] of [[a, false], [z, true]]) { if (!nearP(q, cur)) continue; const nx = rev ? L[L.length - 4] - L[L.length - 2] : L[2] - L[0], nz = rev ? L[L.length - 3] - L[L.length - 1] : L[3] - L[1], c = (nx * ddx + nz * ddz) / ((Math.hypot(nx, nz) * Math.hypot(ddx, ddz)) || 1); if (c > bs) { bs = c; best = { li, rev, src }; } } }
         if (!best || bs < .3) { // nothing goes on here: at the tile edge hand the rest over to the neighbour
-          if (moved || e.got === undefined) { const m = 14; if (cur[0] < tb[0] + m || cur[0] > tb[2] - m || cur[1] < tb[1] + m || cur[1] > tb[3] - m) if (!PENDR.some(q => q.from === tileKey && Math.hypot(q.p[0] - cur[0], q.p[1] - cur[1]) < 1)) PENDR.push({ p: cur, dx: ddx, dz: ddz, got, from: tileKey }); }
+          if (moved || e.got === undefined) { const m = 14; if (cur[0] < tb[0] + m || cur[0] > tb[2] - m || cur[1] < tb[1] + m || cur[1] > tb[3] - m) if (!PENDR.some(q => q.from === tileKey && Math.hypot(q.p[0] - cur[0], q.p[1] - cur[1]) < 1)) PENDR.push({ p: cur, dx: ddx, dz: ddz, got, from: tileKey, E: e.E }); }
           break; }
         (best.src ? usedP : used).add(best.li); moved = true; const L0 = best.src ? PL[best.li] : drvLines[best.li], L = best.rev ? (() => { const r = []; for (let i = L0.length - 2; i >= 0; i -= 2) r.push(L0[i], L0[i + 1]); return r; })() : Array.from(L0);
         let len = 0; for (let i = 0; i + 3 < L.length; i += 2) len += Math.hypot(L[i + 2] - L[i], L[i + 3] - L[i + 1]);
         if (len < .05) continue; // (marked used above: never again)
-        const E = RAISE * Math.max(0, 1 - got / Lr0); drvLines.push(L); drvA.push(best.src ? 1.6 : drvA[best.li]); (drvLines.ramps = drvLines.ramps || [])[drvLines.length - 1] = { E, Lr: Lr0 - got };
+        const E = E0 * Math.max(0, 1 - got / LR); drvLines.push(L); drvA.push(best.src ? 1.6 : drvA[best.li]); (drvLines.ramps = drvLines.ramps || [])[drvLines.length - 1] = { E, Lr: LR - got };
         got += len; cur = [L[L.length - 2], L[L.length - 1]]; ddx = L[L.length - 2] - L[L.length - 4]; ddz = L[L.length - 1] - L[L.length - 3]; } } };
   if (TERRAIN_ON && (brLines.length || pathBr.length)) {
     const DLt = (() => { const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0); return dipsIn(Math.min(c0[0], c1[0]) - 200, Math.min(c0[1], c1[1]) - 200, Math.max(c0[0], c1[0]) + 200, Math.max(c0[1], c1[1]) + 200); })();
@@ -2270,6 +2270,8 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       const clip = (a, b) => { let t0 = 0, t1 = 1; const dx = b[0] - a[0], dz = b[1] - a[1];
         for (const [pp, qq] of [[-dx, a[0] - tb[0]], [dx, tb[2] - a[0]], [-dz, a[1] - tb[1]], [dz, tb[3] - a[1]]]) { if (Math.abs(pp) < 1e-12) { if (qq < 0) return null; continue; } const r = qq / pp; if (pp < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; } }
         return t1 - t0 > 1e-9 ? [t0, t1] : null; };
+      const UNDL = allLines.length ? allLines.filter(o => o.cls !== 'pier').map(o => { const L = o.line; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; const cum = [0]; for (let i = 0; i < L.length; i += 2) { x0 = Math.min(x0, L[i]); x1 = Math.max(x1, L[i]); z0 = Math.min(z0, L[i + 1]); z1 = Math.max(z1, L[i + 1]); if (i + 3 < L.length) cum.push(cum[cum.length - 1] + Math.hypot(L[i + 2] - L[i], L[i + 3] - L[i + 1])); }
+        return { L, cum, bb: [x0, x1, z0, z1], c: /^(motorway|trunk|rail|transit)$/.test(o.cls) ? 4.7 : /^(path|track|bridleway)$/.test(o.cls) ? 2.6 : 4.2 }; }) : null;
       const PCS = [];
       for (const ch of chains) { if (ch.up || ch.pts.length < 2) continue; const P = ch.pts, cm = cumOf(P), rqP = (ch.req || []).map(([sv, h]) => atS(P, cm, sv).concat([h])); let cur = null;
         const flush = () => { if (cur && cur.pts.length > 1) PCS.push(cur); cur = null; };
@@ -2281,9 +2283,22 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       for (const pc of PCS) { const P = pc.pts, cm = pc.cum = cumOf(P), T = pc.T = cm[cm.length - 1];
         pc.rq = []; for (const [x, z, h] of pc.rqP) { let bs = null, bd = 4; for (let i = 0; i + 1 < P.length; i++) { const ex = P[i + 1][0] - P[i][0], ez = P[i + 1][1] - P[i][1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - P[i][0]) * ex + (z - P[i][1]) * ez) / L2)), d2 = (P[i][0] + ex * u - x) ** 2 + (P[i][1] + ez * u - z) ** 2; if (d2 < bd) { bd = d2; bs = cm[i] + Math.sqrt(L2) * u; } } if (bs !== null) pc.rq.push([bs, h]); }
         pc.need = sv => { let m = -Infinity; for (const [sc, hr] of pc.rq) m = Math.max(m, hr - .1 * Math.abs(sv - sc)); return m; };
+        /* Runde 302 (Nutzer, Bremen against Google Earth: the bank path runs under the bridge right at its abutment, stairs lead up): a street or
+           path that passes under a bridge line within 25 m of its land end (it goes on beyond the crossing on both sides, > 4 m) - the end lies at
+           the height needed over it (2.6 m over paths, 4.2 m over streets, 4.7 m over motorways and tracks), the road before it gets a ramp up
+           (as at raised bridges), and the deck keeps that room over it */
+        const lift = [0, 0]; if (UNDL) for (const ei of [0, 1]) { const q = ei ? P[P.length - 1] : P[0]; if (onEdge(q) || !landEnd(q)) continue; let need = -Infinity;
+          for (let i = 0; i + 1 < P.length; i++) { if ((ei ? T - cm[i + 1] : cm[i]) > 25) continue; const a = P[i], b = P[i + 1], sl = cm[i + 1] - cm[i], x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), z0 = Math.min(a[1], b[1]), z1 = Math.max(a[1], b[1]);
+            for (const U of UNDL) { const bb = U.bb; if (bb[0] > x1 || bb[1] < x0 || bb[2] > z1 || bb[3] < z0) continue; const M = U.L;
+              for (let j = 0; j + 3 < M.length; j += 2) { const t = sX(a, b, [M[j], M[j + 1]], [M[j + 2], M[j + 3]]); if (t === null) continue; const sc = cm[i] + sl * t; if ((ei ? T - sc : sc) > 25) continue;
+                const cx = a[0] + (b[0] - a[0]) * t, cz = a[1] + (b[1] - a[1]) * t, um = U.cum[j / 2] + Math.hypot(cx - M[j], cz - M[j + 1]); if (um < 4 || U.cum[U.cum.length - 1] - um < 4) continue;
+                const h = hAt(cx, cz) - dipAtList(DLs, cx, cz) + U.c; pc.rq.push([sc, h]); need = Math.max(need, h); } } }
+          if (need > -Infinity) lift[ei] = Math.max(0, Math.min(6, need - hAt(q[0], q[1]))); }
+        if (lift[0] > .3 || lift[1] > .3) pc.need = sv => { let m = -Infinity; for (const [sc, hr] of pc.rq) m = Math.max(m, hr - .1 * Math.abs(sv - sc)); return m; };
         const e0 = P[0], e1 = P[P.length - 1], n = P.length, d0 = [P[0][0] - P[1][0], P[0][1] - P[1][1]], d1 = [P[n - 1][0] - P[n - 2][0], P[n - 1][1] - P[n - 2][1]], l0 = Math.hypot(...d0) || 1, l1 = Math.hypot(...d1) || 1;
-        pc.reg = { a: [e0[0], e0[1]], b: [e1[0], e1[1]], T, ly: pc.ly, path: pc.path, kd: pc.path ? 'p' : pc.rail ? 'r' : 'm', na: pc.need(0), nb: pc.need(T), ga: hAt(e0[0], e0[1]), gb: hAt(e1[0], e1[1]),
-          la: !onEdge(e0) && landEnd(e0) && !OMITE.some(q => Math.hypot(q[0] - e0[0], q[1] - e0[1]) < 3), lb: !onEdge(e1) && landEnd(e1) && !OMITE.some(q => Math.hypot(q[0] - e1[0], q[1] - e1[1]) < 3), da: [d0[0] / l0, d0[1] / l0], db: [d1[0] / l1, d1[1] / l1], ea: onEdge(e0), eb: onEdge(e1) }; }
+        pc.reg = { a: [e0[0], e0[1]], b: [e1[0], e1[1]], T, ly: pc.ly, path: pc.path, kd: pc.path ? 'p' : pc.rail ? 'r' : 'm', na: pc.need(0), nb: pc.need(T), ga: hAt(e0[0], e0[1]) + lift[0], gb: hAt(e1[0], e1[1]) + lift[1],
+          la: !onEdge(e0) && landEnd(e0) && !OMITE.some(q => Math.hypot(q[0] - e0[0], q[1] - e0[1]) < 3), lb: !onEdge(e1) && landEnd(e1) && !OMITE.some(q => Math.hypot(q[0] - e1[0], q[1] - e1[1]) < 3), da: [d0[0] / l0, d0[1] / l0], db: [d1[0] / l1, d1[1] / l1], ea: onEdge(e0), eb: onEdge(e1) };
+        for (const [ei, q, d] of [[0, e0, pc.reg.da], [1, e1, pc.reg.db]]) if (lift[ei] > .3) upRamps.push({ p: [q[0], q[1]], dx: d[0], dz: d[1], got: 0, E: lift[ei] }); }
       BRG.set(tileKey, { pcs: PCS.map(pc => pc.reg), upf: UPF });
       /* the net from every piece entered so far (the same order in every tile: the registry keeps its order) */
       /* kinds: tracks join tracks, carriageways join carriageways, footways join either (a road ending beside a tram that goes on stays a road end) */
