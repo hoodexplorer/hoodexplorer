@@ -224,7 +224,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=829' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=830' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN, weld: WELD });
@@ -3341,7 +3341,7 @@ function lineRoute(A) {
 function makeRoute() {
   const A = DRV.auto; if (!A) return;
   const G = buildGraph(); if (!G.xs.length) { lineRoute(A); return; }
-  const s = attach(G, DV.x, DV.z, DV.h); let t = attach(G, A.x, A.z, null), dt = G.dist;
+  let s = attach(G, DV.x, DV.z, DV.h), t = attach(G, A.x, A.z, null), dt = G.dist;
   let nodes = aStar(G, s, t), fb = false;
   // the nearest street to the goal may be the carriageway of the other direction (not reachable within the loaded map): try the next ones
   for (let k = 1; !nodes && k < 6; k++) { t = attach(G, A.x, A.z, null, k); if (G.dist > dt + 60) break; nodes = aStar(G, s, t); }
@@ -3357,8 +3357,16 @@ function makeRoute() {
       if (bn >= 0) nodes = aStar(G, bn, t0); } }
   if (!nodes) { // still nothing (goal beyond the loaded map, its nearest street only reachable against a one-way): drive to the reachable
     // point closest to the goal - the route is rebuilt as new tiles arrive
-    const seen = new Uint8Array(G.xs.length), st = [s]; seen[s] = 1; let bn = -1, bdd = Infinity;
+    let seen = new Uint8Array(G.xs.length), st = [s]; seen[s] = 1; let bn = -1, bdd = Infinity;
     while (st.length) { const n = st.pop(), d = Math.hypot(G.xs[n] - A.x, G.zs[n] - A.z); if (d < bdd) { bdd = d; bn = n; } const a = G.adj[n]; for (let k = 0; k < a.length; k += 3) if (!seen[a[k]]) { seen[a[k]] = 1; st.push(a[k]); } }
+    /* Runde 307 (Heidelberg old town: car and goal each on a small cut-off piece of street - the nearest reachable point to the goal was next
+       to the car, it never moved): other start points within 300 m (on other parts of the net) are tried as well; the one that gets
+       closest to the goal wins (300 m to drive across count a little) */
+    { const cand = []; for (let n = 0; n < G.xs.length; n++) { if (seen[n]) continue; const d = Math.hypot(G.xs[n] - DV.x, G.zs[n] - DV.z); if (d < 300) cand.push([d, n]); } cand.sort((p, q) => p[0] - q[0]);
+      let score = bdd + 0, tried = 0; const done = new Uint8Array(G.xs.length);
+      for (const [dc, c] of cand) { if (done[c] || tried >= 8) continue; tried++; const se = new Uint8Array(G.xs.length), s2 = [c]; se[c] = 1; let b2 = -1, d2 = Infinity;
+        while (s2.length) { const n = s2.pop(), d = Math.hypot(G.xs[n] - A.x, G.zs[n] - A.z); done[n] = 1; if (d < d2) { d2 = d; b2 = n; } const a = G.adj[n]; for (let k = 0; k < a.length; k += 3) if (!se[a[k]]) { se[a[k]] = 1; s2.push(a[k]); } }
+        if (d2 + dc * .3 < score - 30) { score = d2 + dc * .3; s = c; seen = se; bn = b2; bdd = d2; } } }
     if (bn === s || bdd > Math.hypot(G.xs[s] - A.x, G.zs[s] - A.z) - 20) { // nothing reachable is closer (goal behind on a motorway): drive on to the next exit
       /* Runde 287: only ahead of the car - after reaching the farthest point the next plan chose the one it had come from (back and forth) */
       const hx = Math.sin(DV.h), hz = Math.cos(DV.h); let far = -1, fd = 0; for (let n = 0; n < seen.length; n++) if (seen[n]) { const ux = G.xs[n] - G.xs[s], uz = G.zs[n] - G.zs[s], d = Math.hypot(ux, uz); if (d > fd && d < 700 && ux * hx + uz * hz > 0) { fd = d; far = n; } } bn = far; }
@@ -3412,6 +3420,13 @@ function boardHere() { if (DRV.on) return true; callCar(); if (CALLED === null) 
 function autoPilot(dt) {
   const A = DRV.auto, R = DRV.route; A.t += dt;
   if (A.t > 4 || (!R && A.t > 1)) { A.t = 0; makeRoute(); }
+  /* Runde 307 (Nutzer: "I only don't want to be caught in a loop"): when the way still to go along the plan has not become shorter for 60 s
+     (90 s while the map is still loading towards the goal) - circling or stuck - the trip ends with a note */
+  { const Rr = DRV.route; if (Rr && DRV.routeFor === A && !A.next) { let rem = 0; for (let i = Math.max(1, A.idx || 0); i < Rr.length / 2; i++) rem += Math.hypot(Rr[i * 2] - Rr[i * 2 - 2], Rr[i * 2 + 1] - Rr[i * 2 - 1]);
+      rem += Math.hypot(A.x - Rr[Rr.length - 2], A.z - Rr[Rr.length - 1]); A.clock = (A.clock || 0) + dt; A.moved = (A.moved || 0) + Math.hypot(DV.vx, DV.vz) * dt;
+      if (A.bestRem === undefined || rem < A.bestRem - 5) { A.bestRem = rem; A.bestT = A.clock; A.moved = 0; }
+      else if (A.fb && A.endP && !A.partial && Math.hypot(DV.vx, DV.vz) < 1 && A.clock - A.bestT > 8) { stopAuto(); toast('Näher geht es mit dem Auto nicht – der Rest zu Fuß', 3200); return [0, 0]; } /* at the end of the way to the reachable point nearest the goal */
+      else if (A.clock - A.bestT > (A.partial || A.fb ? 90 : 60)) { stopAuto(); toast('Kein Weiterkommen zum Ziel – Fahrt beendet', 3000); return [0, 0]; } } }
   if (DRV.routeFor !== A && A.next && (A.nr = (A.nr || 0) + dt) > 3) { const nx = A.next; A.next = null; nx(); return [0, 0]; } // Runde 140: a route point the game's street net cannot reach at all: on to the next one
   if (!DRV.route) return [0, 0];
   const Rt = DRV.route, n = Rt.length / 2;
