@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=869'); importScripts('sonderbau.js?v=869'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=876'); importScripts('sonderbau.js?v=876'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -4632,24 +4632,28 @@ function detectDips(layers, tx, ty) {
      beside it does not matter - only water across its centre line (a river, a canal; wet() adds 4 m around streams) */
   return out.filter(d => { if (d.drop) return false; if (d.portal) return true; const tw = d.cut && !d.hump ? 0 : d.hw + 3; for (let s = -d.F - d.R; s <= d.F + d.R; s += 4) for (let t = -tw; t <= tw; t += 3) if (wet(d.x + d.ux * s - d.uz * t, d.z + d.uz * s + d.ux * t)) return false; return true; });
 }
+/* Runde 323 (Nutzer: "Es darf nicht so lange laden"; first visit Kassel: up to 10.5 s per tile before it was built - the eight neighbour
+   tiles were fetched one after the other): the neighbours are fetched and prepared at the same time; a tile fetched once is shared by the
+   steps that need it (troughs, quays) and by tiles loading at the same time */
+const NBL = new Map(); // 'tx/ty' -> Promise of decoded layers (a few, recent)
+function nbLayers(x, y) { const k = x + '/' + y; let p = NBL.get(k); if (p) { NBL.delete(k); NBL.set(k, p); return p; }
+  p = (async () => { const url = tilesUrl.replace('{z}', Z).replace('{x}', x).replace('{y}', y); let buf = await cget(url); if (!buf) { buf = await (await fetchOk(url)).arrayBuffer(); cput(url, buf); } return decodeMVT(buf); })();
+  p.catch(() => NBL.delete(k)); NBL.set(k, p); while (NBL.size > 24) NBL.delete(NBL.keys().next().value); return p; }
+const dipsPend = new Map(), quayPend = new Map();
+function aroundEach(tx, ty, ownLayers, done, pend, margin, work) { const jobs = [];
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const k = (tx + dx) + '/' + (ty + dy); if (done.has(k)) continue; if (pend.has(k)) { jobs.push(pend.get(k)); continue; }
+    const job = (async () => { try { const layers = dx === 0 && dy === 0 ? ownLayers : await nbLayers(tx + dx, ty + dy);
+        const n = 1 << Z, cx = (tx + dx + .5) / n * WORLD - HALF, cy = HALF - (ty + dy + .5) / n * WORLD, half = WORLD / n / 2;
+        await ensureTerrain(lx(cx - half - margin), lz(cy + half + margin), lx(cx + half + margin), lz(cy - half - margin));
+        if (!done.has(k)) { work(layers, tx + dx, ty + dy, k); done.add(k); } } catch (e) { } finally { pend.delete(k); } })();
+    pend.set(k, job); jobs.push(job); }
+  return Promise.all(jobs); }
 async function dipsAround(tx, ty, ownLayers) {
-  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const k = (tx + dx) + '/' + (ty + dy); if (dipsDone.has(k)) continue;
-    try { let layers = dx === 0 && dy === 0 ? ownLayers : null;
-      if (!layers) { const url = tilesUrl.replace('{z}', Z).replace('{x}', tx + dx).replace('{y}', ty + dy); let buf = await cget(url); if (!buf) { buf = await (await fetchOk(url)).arrayBuffer(); cput(url, buf); } layers = decodeMVT(buf); }
-      const n = 1 << Z, cx = (tx + dx + .5) / n * WORLD - HALF, cy = HALF - (ty + dy + .5) / n * WORLD, half = WORLD / n / 2;
-      await ensureTerrain(lx(cx - half - 50), lz(cy + half + 50), lx(cx + half + 50), lz(cy - half - 50));
-      for (const d of detectDips(layers, tx + dx, ty + dy)) addDip(d); dipsDone.add(k);
-    } catch (e) { } }
+  await aroundEach(tx, ty, ownLayers, dipsDone, dipsPend, 50, (layers, x, y) => { for (const d of detectDips(layers, x, y)) addDip(d); });
 }
 async function quaysAround(tx, ty, ownLayers) {
   if (!TERRAIN_ON) return;
-  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const k = (tx + dx) + '/' + (ty + dy); if (quayDone.has(k)) continue;
-    try { let layers = dx === 0 && dy === 0 ? ownLayers : null;
-      if (!layers) { const url = tilesUrl.replace('{z}', Z).replace('{x}', tx + dx).replace('{y}', ty + dy); let buf = await cget(url); if (!buf) { buf = await (await fetchOk(url)).arrayBuffer(); cput(url, buf); } layers = decodeMVT(buf); }
-      const n = 1 << Z, cx = (tx + dx + .5) / n * WORLD - HALF, cy = HALF - (ty + dy + .5) / n * WORLD, half = WORLD / n / 2;
-      await ensureTerrain(lx(cx - half - 80), lz(cy + half + 80), lx(cx + half + 80), lz(cy - half - 80));
-      const q = buildQuay(layers, tx + dx, ty + dy); quayDone.add(k); if (q) { QUAYH.set(k, q); quayLast = null; post({ type: 'quay', key: 'm:' + k + ':quay', q: { x0: q.x0, z0: q.z0, c: q.c, w: q.w, h: q.h, a: q.a.slice() } }); }
-    } catch (e) { } }
+  await aroundEach(tx, ty, ownLayers, quayDone, quayPend, 80, (layers, x, y, k) => { const q = buildQuay(layers, x, y); if (q) { QUAYH.set(k, q); quayLast = null; post({ type: 'quay', key: 'm:' + k + ':quay', q: { x0: q.x0, z0: q.z0, c: q.c, w: q.w, h: q.h, a: q.a.slice() } }); } });
 }
 function buildQuay(layers, tx, ty) {
   const n = 1 << Z, mk = ext => (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; };
@@ -4664,17 +4668,24 @@ function buildQuay(layers, tx, ty) {
   /* distance to the water (cells) and the water cell it comes from; houses or settlement land within 50 m (town bank) */
   const d = new Float32Array(N).fill(1e9), src = new Int32Array(N).fill(-1), bd = new Float32Array(N).fill(1e9);
   for (let i = 0; i < N; i++) { if (m[i] & 1) { d[i] = 0; src[i] = i; } if (m[i] & 8) bd[i] = 0; }
-  const D2 = 1.4142, pass = (A, S) => { for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { const i = z * W + x; for (const [j, c] of [[x > 0 ? i - 1 : -1, 1], [z > 0 ? i - W : -1, 1], [x > 0 && z > 0 ? i - W - 1 : -1, D2], [x < W - 1 && z > 0 ? i - W + 1 : -1, D2]]) if (j >= 0 && A[j] + c < A[i]) { A[i] = A[j] + c; if (S) S[i] = S[j]; } }
-      for (let z = H - 1; z >= 0; z--) for (let x = W - 1; x >= 0; x--) { const i = z * W + x; for (const [j, c] of [[x < W - 1 ? i + 1 : -1, 1], [z < H - 1 ? i + W : -1, 1], [x < W - 1 && z < H - 1 ? i + W + 1 : -1, D2], [x > 0 && z < H - 1 ? i + W - 1 : -1, D2]]) if (j >= 0 && A[j] + c < A[i]) { A[i] = A[j] + c; if (S) S[i] = S[j]; } } };
+  const D2 = 1.4142, pass = (A, S) => { const t = (i, j, c) => { if (A[j] + c < A[i]) { A[i] = A[j] + c; if (S) S[i] = S[j]; } };
+    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { const i = z * W + x; if (x > 0) t(i, i - 1, 1); if (z > 0) { t(i, i - W, 1); if (x > 0) t(i, i - W - 1, D2); if (x < W - 1) t(i, i - W + 1, D2); } }
+    for (let z = H - 1; z >= 0; z--) for (let x = W - 1; x >= 0; x--) { const i = z * W + x; if (x < W - 1) t(i, i + 1, 1); if (z < H - 1) { t(i, i + W, 1); if (x < W - 1) t(i, i + W + 1, D2); if (x > 0) t(i, i + W - 1, D2); } } };
   pass(d, src); pass(bd, null);
   const A = new Float32Array(N); let any = false;
-  for (let i = 0; i < N; i++) { const dm = d[i] * C; if (!dm || dm > 36 || src[i] < 0 || bd[i] * C > 50) continue;
+  for (let i = 0; i < N; i++) { const dm = d[i] * C; if (!dm || dm > 40 || src[i] < 0 || bd[i] * C > 50) continue;
     const x = i % W, z = (i - x) / W, px = x0 + (x + .5) * C, pz = z0 + (z + .5) * C, s = src[i], sx = x0 + (s % W + .5) * C, sz = z0 + ((s - s % W) / W + .5) * C, l = Math.hypot(px - sx, pz - sz) || 1;
     const ux = (px - sx) / l, uz = (pz - sz) / l, wl = hRaw(sx, sz), top = Math.min(hRaw(px + ux * (40 - dm), pz + uz * (40 - dm)), wl + 7), h = hRaw(px, pz);
-    const v = Math.max(0, top - h) * Math.max(0, Math.min(1, (36 - dm) / 6)); if (v > .05) { A[i] = v; any = true; } }
+    const v = Math.max(0, top - h) * Math.max(0, Math.min(1, (40 - dm) / 4)); /* Runde 322: runs out where the ground reaches the hinterland (40 m) */ if (v > .05) { A[i] = v; any = true; } }
   if (!any) return null;
   for (let k = 0; k < 2; k++) { const T = A.slice(); for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) { const i = z * W + x; if (m[i] & 1) continue; let sm = 0; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) sm += T[i + v * W + u]; A[i] = Math.max(A[i] * .5, sm / 9); } }
   for (let i = 0; i < N; i++) if (m[i] & 1) A[i] = 0;
+  /* Runde 322 (Lübeck, Heidelberg: the drawn ground and the game's height for figure and cars differed by up to 1.9 m - the lift fell 5 m
+     within 6 m, the ground is drawn from coarser triangles than the game samples): between land cells at most 20 % slope (0.8 m per 4 m cell);
+     towards the water the edge stays (the quay wall is drawn there) */
+  for (let pass = 0; pass < 12; pass++) { let ch = 0; for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) { const i = z * W + x; if (m[i] & 1) continue; let lo = A[i];
+      let j = i - 1; if (!(m[j] & 1) && A[j] + .8 < lo) lo = A[j] + .8; j = i + 1; if (!(m[j] & 1) && A[j] + .8 < lo) lo = A[j] + .8;
+      j = i - W; if (!(m[j] & 1) && A[j] + .8 < lo) lo = A[j] + .8; j = i + W; if (!(m[j] & 1) && A[j] + .8 < lo) lo = A[j] + .8; if (lo < A[i] - 1e-3) { A[i] = lo; ch++; } } if (!ch) break; }
   /* the tile's own square only (neighbours have their own raster): crop the margin */
   const cx0 = Math.round(M / C), cz0 = cx0, w2 = W - 2 * cx0, h2 = H - 2 * cz0, a2 = new Float32Array(w2 * h2);
   for (let z = 0; z < h2; z++) for (let x = 0; x < w2; x++) a2[z * w2 + x] = A[(z + cz0) * W + x + cx0];
@@ -4706,7 +4717,7 @@ async function loadMVT(rec, key) {
   try { osm.streets = await strFor(lx(cx - half), lz(cy + half), lx(cx + half), lz(cy - half)); } catch (e) { osm.streets = []; }
   osm.trees = await baumFor(lx(cx - half), lz(cy + half), lx(cx + half), lz(cy - half), mulberry(rec.tx * 31 + rec.ty));
   post({ type: 'info', msg: 'Baumkarte ' + key + ': ' + (osm.trees ? osm.trees.length / 2 + ' Baeume' : 'nicht verfuegbar') });
-  const layers = decodeMVT(buf); await dipsAround(rec.tx, rec.ty, layers); await quaysAround(rec.tx, rec.ty, layers);
+  const layers = decodeMVT(buf); await Promise.all([dipsAround(rec.tx, rec.ty, layers), quaysAround(rec.tx, rec.ty, layers)]);
   if (WELT === 'mittel') await burgPrep(cx - half, cy - half, cx + half, cy + half); // Runde 154: castles and towns around this tile
   if (WELT === 'heute') await lhLoad(); /* Runde 244 */
   const pn0 = PENDR.length; const out = buildMVT(layers, rec.tx, rec.ty, l2, osm);

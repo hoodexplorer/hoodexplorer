@@ -169,7 +169,14 @@ function terrainRaw(x, z) {
 }
 /* Runde 316: quay correction raster per map tile from the worker (land on town banks lifted behind the blurred wall) - the same as worker quayAt */
 const QUAY_APP = new Map(); let quayLastA = null;
-function quayApp(x, z) { let q = quayLastA; if (!q || x < q.x0 || z < q.z0 || x >= q.x0 + q.w * q.c || z >= q.z0 + q.h * q.c) { q = null; for (const v of QUAY_APP.values()) if (x >= v.x0 && z >= v.z0 && x < v.x0 + v.w * v.c && z < v.z0 + v.h * v.c) { q = v; break; } if (!q) return 0; quayLastA = q; }
+/* Runde 322 (Lübeck, Heidelberg: figure and cars stood up to 1.9 m off the drawn ground on lifted banks): the worker drapes the ground on
+   a grid of S m (16, 48 on flat tiles), each cell split along its diagonal - the lift counts only at those nodes. The game takes it the same way */
+let quayS = null; function quayGridS(x, z) { const f0 = quayS; if (f0 && x >= f0.x0 && z >= f0.z0 && x < f0.x0 + f0.w * f0.c && z < f0.z0 + f0.h * f0.c) return f0.S || 16;
+  for (const f of WFIELDS.values()) if (x >= f.x0 && z >= f.z0 && x < f.x0 + f.w * f.c && z < f.z0 + f.h * f.c) { quayS = f; return f.S || 16; } return 16; }
+function quayApp(x, z) { const S = quayGridS(x, z), i = Math.floor(x / S), j = Math.floor(z / S), u = x / S - i, v = z / S - j, q = (a, b) => quayAt0(a * S, b * S);
+  if (u + v <= 1) { const q00 = q(i, j); return q00 + (q(i + 1, j) - q00) * u + (q(i, j + 1) - q00) * v; }
+  const q11 = q(i + 1, j + 1); return q11 + (q(i, j + 1) - q11) * (1 - u) + (q(i + 1, j) - q11) * (1 - v); }
+function quayAt0(x, z) { let q = quayLastA; if (!q || x < q.x0 || z < q.z0 || x >= q.x0 + q.w * q.c || z >= q.z0 + q.h * q.c) { q = null; for (const v of QUAY_APP.values()) if (x >= v.x0 && z >= v.z0 && x < v.x0 + v.w * v.c && z < v.z0 + v.h * v.c) { q = v; break; } if (!q) return 0; quayLastA = q; }
   const fx = (x - q.x0) / q.c - .5, fz = (z - q.z0) / q.c - .5, i = Math.max(0, Math.min(q.w - 2, Math.floor(fx))), j = Math.max(0, Math.min(q.h - 2, Math.floor(fz))), u = Math.max(0, Math.min(1, fx - i)), v = Math.max(0, Math.min(1, fz - j)), a = q.a;
   return (a[j * q.w + i] * (1 - u) + a[j * q.w + i + 1] * u) * (1 - v) + (a[(j + 1) * q.w + i] * (1 - u) + a[(j + 1) * q.w + i + 1] * u) * v; }
 window.terrainH = terrainH; // used by cars.js
@@ -229,7 +236,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=869' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=876' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN, weld: WELD });
