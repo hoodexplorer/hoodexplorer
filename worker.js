@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=814'); importScripts('sonderbau.js?v=814'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=815'); importScripts('sonderbau.js?v=815'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -2194,14 +2194,42 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       ch.pts = pts; ch.ws = ws; }
     for (const ch of chains) if (!ch.req && ch.pts.length > 1) { const P0 = ch.pts, pts = [P0[0]], ws = [ch.ws[0]]; for (let i = 0; i + 1 < P0.length; i++) { const sl = Math.hypot(P0[i + 1][0] - P0[i][0], P0[i + 1][1] - P0[i][1]), n = Math.max(1, Math.ceil(sl / 8)); for (let q = 1; q <= n; q++) { pts.push([P0[i][0] + (P0[i + 1][0] - P0[i][0]) * q / n, P0[i][1] + (P0[i + 1][1] - P0[i][1]) * q / n]); ws.push(ch.ws[i]); } } ch.pts = pts; ch.ws = ws; } // (short pieces: each one belongs to one tile)
     const ownSeg = (a, b) => ownP([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
-    for (const { pts, ws, up, req } of chains) { if (pts.length < 2) continue; const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    /* Runde 291: a chain cut by the tile edge (end in the strip beyond it or on it) is carried on with the matching piece of a neighbour tile
+       (a point of it within 4 m of the cut end, running the same way). The deck is then worked out for the whole bridge - the same profile in
+       both tiles, from the same real ends - and only the own part is drawn. A neighbour built before this tile is built once more. */
+    { const cutEnd = q => q[0] < tb[0] + 2 || q[0] > tb[2] - 2 || q[1] < tb[1] + 2 || q[1] > tb[3] - 2;
+      const at = (P, sv) => { let acc = 0; for (let i = 0; i + 1 < P.length; i++) { const L = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); if (acc + L >= sv || i + 2 === P.length) { const f = L ? Math.min(1, Math.max(0, (sv - acc) / L)) : 0; return [P[i][0] + (P[i + 1][0] - P[i][0]) * f, P[i][1] + (P[i + 1][1] - P[i][1]) * f]; } acc += L; } return P[0]; };
+      /* the lift over lines below (req) as places, not distances: the line below lies in one tile only, both need it */
+      const reg = { chains: chains.filter(c => !c.rail && c.pts.length > 1).map(c => ({ pts: c.pts.map(q => [q[0], q[1]]), up: !!c.up, rq: (c.req || []).map(([sv, h]) => at(c.pts, sv).concat([h])) })), with: new Set(), open: [] }; /* open: cut ends that found no neighbour piece [x, z, dx, dz] */
+      for (const ch of chains) { if (ch.rail || ch.pts.length < 2) continue; ch.off = 0; ch.n0 = ch.pts.length;
+        for (const atEnd of [false, true]) { const P = ch.pts, n = P.length, e = atEnd ? P[n - 1] : P[0], ei = atEnd ? P[n - 2] : P[1]; if (!cutEnd(e)) continue;
+          const dl = Math.hypot(e[0] - ei[0], e[1] - ei[1]) || 1, dx = (e[0] - ei[0]) / dl, dz = (e[1] - ei[1]) / dl; let ext = null;
+          for (const [k, R] of BRG) { if (k === tileKey || ext) continue; for (const c of R.chains) { const Q = c.pts; let bj = -1, bd = 3.5, cs = 0;
+              /* the nearest SEGMENT of the neighbour's piece (its points lie 4-8 m apart), running the same way */
+              for (let j = 0; j + 1 < Q.length; j++) { const ex = Q[j + 1][0] - Q[j][0], ez = Q[j + 1][1] - Q[j][1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((e[0] - Q[j][0]) * ex + (e[1] - Q[j][1]) * ez) / L2)), d = Math.hypot(Q[j][0] + ex * u - e[0], Q[j][1] + ez * u - e[1]);
+                const c2 = (ex * dx + ez * dz) / Math.sqrt(L2); if (d < bd && Math.abs(c2) > .9) { bd = d; bj = j; cs = c2; } } if (bj < 0) continue;
+              const seq = cs > 0 ? Q.slice(bj + 1) : Q.slice(0, bj + 1).reverse(), add = seq.filter(q => (q[0] - e[0]) * dx + (q[1] - e[1]) * dz > 1); if (!add.length) continue;
+              ext = add; ch.up = ch.up || c.up; if (c.rq && c.rq.length) (ch.rqX = ch.rqX || []).push(...c.rq); reg.with.add(k); break; } }
+          if (!ext) { reg.open.push([e[0], e[1], dx, dz]); continue; } const w = atEnd ? ch.ws[n - 1] : ch.ws[0];
+          if (atEnd) { ch.pts = P.concat(ext); ch.ws = ch.ws.concat(ext.map(() => w)); } else { ch.pts = ext.slice().reverse().concat(P); ch.ws = ext.map(() => w).concat(ch.ws); ch.off += ext.length; } } }
+      BRG.set(tileKey, reg); for (const k of reg.with) { const R = BRG.get(k); if (R && !R.with.has(tileKey)) brRebuild(tileKey, k); }
+      /* a neighbour with an open (unmatched) cut end that one of OUR pieces now matches is built again - per end, not per tile (two pieces of one
+         bridge, one per direction: one matched, the other not, and the tile was never rebuilt) */
+      for (const [k, R] of BRG) { if (k === tileKey || !R.open || !R.open.length) continue; let hit = false;
+        for (const [x, z, dx, dz] of R.open) { for (const c of reg.chains) { const Q = c.pts; for (let j = 0; j + 1 < Q.length && !hit; j++) { const ex = Q[j + 1][0] - Q[j][0], ez = Q[j + 1][1] - Q[j][1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - Q[j][0]) * ex + (z - Q[j][1]) * ez) / L2));
+              if (Math.hypot(Q[j][0] + ex * u - x, Q[j][1] + ez * u - z) < 3.5 && Math.abs((ex * dx + ez * dz) / Math.sqrt(L2)) > .9) hit = true; } if (hit) break; } if (hit) break; }
+        if (hit) brRebuild(tileKey, k); } }
+    for (const ch of chains) { const { pts, ws, up } = ch; let req = ch.req; const own0 = ch.off || 0, own1 = own0 + (ch.n0 || pts.length) - 1; if (pts.length < 2) continue; const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      if (req && own0) { const co = cum[own0]; req = req.map(([sc, hr]) => [sc + co, hr]); }
+      if (ch.rqX) { req = req ? req.slice() : []; for (const [x, z, h] of ch.rqX) { let bs = null, bd = 16; for (let i = 0; i + 1 < pts.length; i++) { const ex = pts[i + 1][0] - pts[i][0], ez = pts[i + 1][1] - pts[i][1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - pts[i][0]) * ex + (z - pts[i][1]) * ez) / L2)), d2 = (pts[i][0] + ex * u - x) ** 2 + (pts[i][1] + ez * u - z) ** 2; if (d2 < bd) { bd = d2; bs = cum[i] + Math.sqrt(L2) * u; } }
+          if (bs !== null && !req.some(([sc]) => Math.abs(sc - bs) < 2)) req.push([bs, h]); } } const ownI = i => i >= own0 && i + 1 <= own1; /* segment i..i+1 is this tile's own piece; the others count only where no own deck lies (the band of the road runs on a little beyond the tile edge) */
       const T = cum[cum.length - 1]; if (T < 6 && !up) continue; const hA = hAt(pts[0][0], pts[0][1]), hB = hAt(pts[pts.length - 1][0], pts[pts.length - 1][1]), lin = s => hA + (hB - hA) * s / T + (up ? RAISE : 0);
       /* upper convex hull of required heights (Runde 290): a deck never sags between bumps of the terrain below it */
       const hullOf = rq => { const hull = []; for (let i = 0; i < rq.length; i++) { while (hull.length >= 2) { const a = hull[hull.length - 2], b = hull[hull.length - 1]; if ((cum[b] - cum[a]) * (rq[i] - rq[a]) - (rq[b] - rq[a]) * (cum[i] - cum[a]) >= 0) hull.pop(); else break; } hull.push(i); }
         const DH = new Float64Array(rq.length); if (hull.length === 1) DH[0] = rq[0]; for (let h = 0; h + 1 < hull.length; h++) { const a = hull[h], b = hull[h + 1]; for (let i = a; i <= b; i++) DH[i] = rq[a] + (rq[b] - rq[a]) * ((cum[i] - cum[a]) / ((cum[b] - cum[a]) || 1)); } return DH; };
-      if (up) { const DH = hullOf(pts.map((_, i) => Math.max(lin(cum[i]), hAt(pts[i][0], pts[i][1]) + 4.7))); for (let i = 0; i + 1 < pts.length; i++) spanSegs.push(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], (ws[i] / 2 + 1.6) * (ownSeg(pts[i], pts[i + 1]) ? 1 : -1), DH[i], DH[i + 1]);
+      if (up) { const DH = hullOf(pts.map((_, i) => Math.max(lin(cum[i]), hAt(pts[i][0], pts[i][1]) + 4.7))); for (let i = 0; i + 1 < pts.length; i++) spanSegs.push(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], (ws[i] / 2 + 1.6) * (ownI(i) && ownSeg(pts[i], pts[i + 1]) ? 1 : -1), DH[i], DH[i + 1]);
         // Runde 84: every free end of a raised chain gets its ramp (a bridge lifted only as part of a chain had none: 4.7 m step on the OWD)
-        for (const [i, j] of [[0, 1], [pts.length - 1, pts.length - 2]]) { const p = pts[i];
+        for (const [i, j] of [[0, 1], [pts.length - 1, pts.length - 2]]) { const p = pts[i]; if ((i === 0 && own0 > 0) || (i > 0 && own1 < pts.length - 1)) continue; /* the neighbour's end: its ramp is built there */
           if (raised.some(b => { const L = b.line; return nr(p, [L[0], L[1]]) || nr(p, [L[L.length - 2], L[L.length - 1]]); })) continue; // a raised line's own end: it has its ramp already
           upRamps.push({ p, dx: p[0] - pts[j][0], dz: p[1] - pts[j][1], got: 0 }); }
         continue; } // raised: 5.5 m over the ends, at least 4.7 m over the ground
@@ -2213,7 +2241,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       /* Runde 290 (bridge survey: decks sagged 1.3-2.2 m between bumps of the coarse terrain on the banks - trees and houses in the height
          model): the deck is the upper convex hull of its required heights - straight or a slight arch, never a sag */
       const DH = hullOf(pts.map((_, i) => D(i)));
-      for (let i = 0; i + 1 < pts.length; i++) spanSegs.push(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], (ws[i] / 2 + 1.6) * (ownSeg(pts[i], pts[i + 1]) ? 1 : -1), DH[i], DH[i + 1]); } }
+      for (let i = 0; i + 1 < pts.length; i++) spanSegs.push(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], (ws[i] / 2 + 1.6) * (ownI(i) && ownSeg(pts[i], pts[i + 1]) ? 1 : -1), DH[i], DH[i + 1]); } }
   if (upRamps.length) rampChains(upRamps);
   if (self.RAISEDWHY && self.RAISEDWHY.length) { post({ type: 'info', msg: 'RAISED ' + JSON.stringify(self.RAISEDWHY) }); self.RAISEDWHY = []; }
   /* shared height raster for this tile (+-40 m), before houses, objects and sprites take their heights from it */
@@ -4400,6 +4428,10 @@ async function dipsAround(tx, ty, ownLayers) {
 }
 const PST = { cand: 0, edge: 0, nosurf: 0, r5: 0, r7: 0 }; self.PST = PST; // (debug: self.PST counts candidates and why portals were left out)
 const PENDR = []; // ramp ends handed over at tile borders (Runde 79)
+/* Runde 291 (Nutzer: solve the bridge seam): bridge chains of every built tile, so a bridge cut by a tile edge is completed with its
+   neighbour's piece and both tiles compute ONE deck profile for the whole bridge. key 'tx/ty' -> { chains: [{ pts, up }], with: Set of keys merged } */
+const BRG = new Map();
+function brRebuild(from, k) { const r = mvt.get(k); if (!r || r.state !== 'ready') return; const m = r.brFrom || (r.brFrom = new Map()), n = m.get(from) || 0; if (n >= 3) return; /* at most 3 times per pair: no ping-pong */ m.set(from, n + 1); r.state = 'loading'; enqueue({ kind: 'Karte', prio: -300, run: () => loadMVT(r, k) }); }
 function pendRebuild(from, n0) { // a neighbour that is already built gets rebuilt once, so it carries the ramp on
   const n = 1 << Z, done = new Set();
   for (let i = n0; i < PENDR.length; i++) { const e = PENDR[i]; if (e.from !== from) continue; const l = Math.hypot(e.dx, e.dz) || 1, x = e.p[0] + e.dx / l * 20, z = e.p[1] + e.dz / l * 20;
