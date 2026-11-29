@@ -224,7 +224,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=830' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=831' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN, weld: WELD });
@@ -3371,6 +3371,15 @@ function makeRoute() {
       /* Runde 287: only ahead of the car - after reaching the farthest point the next plan chose the one it had come from (back and forth) */
       const hx = Math.sin(DV.h), hz = Math.cos(DV.h); let far = -1, fd = 0; for (let n = 0; n < seen.length; n++) if (seen[n]) { const ux = G.xs[n] - G.xs[s], uz = G.zs[n] - G.zs[s], d = Math.hypot(ux, uz); if (d > fd && d < 700 && ux * hx + uz * hz > 0) { fd = d; far = n; } } bn = far; }
     if (bn >= 0 && bn !== s) { nodes = aStar(G, s, bn); fb = true; } }
+  /* Runde 308 (Nutzer: "egal wo in Deutschland" endless back and forth; Dortmund: every 24 s the plan switched between an 8.8 km detour
+     to the goal and a fallback the other way): the map holds only the tiles near the car - driving the detour took the car 2.6 km from
+     the tile at its far end, that tile was dropped, the way was gone and the fallback led back; there the tile came again ... A plan the
+     car is driving stays while a new one is worse (no way, or ending farther from the goal): its line is still a street even where the
+     map behind it is not loaded right now; the tiles come again as the car gets there */
+  { const R0 = DRV.route; if (R0 && DRV.routeFor === A && !A.onLine && A.endDist !== undefined) { const n0 = R0.length / 2, i0 = Math.min(n0 - 1, A.idx || 0);
+      const nd = nodes ? Math.hypot(G.xs[nodes[nodes.length - 1]] - A.x, G.zs[nodes[nodes.length - 1]] - A.z) : Infinity;
+      let rest = 0; for (let i = i0 + 1; i < n0; i++) rest += Math.hypot(R0[i * 2] - R0[i * 2 - 2], R0[i * 2 + 1] - R0[i * 2 - 1]);
+      if (rest > 60 && Math.hypot(R0[i0 * 2] - DV.x, R0[i0 * 2 + 1] - DV.z) < 25 && (!nodes || (fb && !A.fb) || nd > A.endDist + 100)) return; } }
   if ((!nodes || fb) && lineRoute(A)) return; // saved route: follow its planned street line
   if (!nodes) { if (!DRV.route) toast('Keine Straße dorthin gefunden', 2000); return; }
   // dense centre line (every 3 m), then the lane: right of the middle (1.8 m) where it is free; where cars are parked along
@@ -3401,7 +3410,7 @@ function makeRoute() {
   if (dt < 60 && !fb && pts.length >= 2) { const ex = pts[pts.length - 2], ez = pts[pts.length - 1], L = Math.hypot(A.x - ex, A.z - ez); let free = true;
     for (let s = 2; s < L && free; s += 2) { const x = ex + (A.x - ex) * s / L, z = ez + (A.z - ez) * s / L; if (buildingAt(x, z) || waterAt(x, z)) free = false; }
     if (free) pts.push(A.x, A.z); }
-  DRV.route = Float32Array.from(pts); DRV.routeFor = A; A.fb = fb; A.idx = 0; A.partial = dt > 150; // fb: only to the reachable point nearest the goal
+  DRV.route = Float32Array.from(pts); DRV.routeFor = A; A.fb = fb; A.idx = 0; A.partial = dt > 150; A.onLine = false; A.endDist = Math.hypot(G.xs[nodes[nodes.length - 1]] - A.x, G.zs[nodes[nodes.length - 1]] - A.z); // fb: only to the reachable point nearest the goal
 }
 function driveTo(x, z, label, next, line) { // next (Runde 139, saved routes): called at an intermediate goal instead of stopping there; line: the planned street line to it
   DRV.auto = { x, z, label: label || 'Ziel', idx: 0, t: 0, partial: false, next, line };
@@ -3617,7 +3626,7 @@ window.HXZ_API = { scene, P, DRV, tiles, LAYERS, clearCars(x, z, r) { let n = 0;
 window.HXWX_API = { scene, groundMat, bldMat, P, DV, DRV, store, get cam() { return cam; }, get iso() { return cam === iso; }, get isoZoom() { return isoZoom; }, get started() { return started; },
   terrainH: (x, z, y) => terrainH(x, z, y), underground: (x, z, y) => !!(TUN.segs.length && underground(x, z, y)), water: (x, z) => !!waterFloor(x, z), waterProbe, waterSurf: (x, z) => waterSurf(x, z), /* = the drawn water surface (measured: ray onto the water mesh) */ waterFloor: (x, z) => waterFloor(x, z), get camera() { return camera; }, remood: () => applyMood(cur), waterIce, get fogColor() { return scene.fog.color; } };
 window.HXTR = { inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
-window.HXD = { toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, CORR_APP, DZ_APP, dzH, terrainRaw, wakePts, waterAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
+window.HXD = { get h0() { return TER.h0; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, CORR_APP, DZ_APP, dzH, terrainRaw, wakePts, waterAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
 // route on the mini and big map
 function drawRouteMini(ctx, ms) {
   const R = DRV.route; if (!R || R.length < 4) return;
