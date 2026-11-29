@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=833'); importScripts('sonderbau.js?v=833'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=834'); importScripts('sonderbau.js?v=834'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -289,7 +289,10 @@ function hAt(x, z) { if (!TERRAIN_ON || H0 === null) return 0; const h = rawH(x,
 /* Runde 292 (Nutzer, Cologne Rhine bank: the water climbed the steep bank - water is level across a river, it only falls along it): the
    water lies on the LOWEST ground within 48 m (samples every 16 m), not on the ground right there - the coarse height model lifts the banks
    (trees, houses, blur). The same function in app.js (waterSurf), so figure, boats and rings stay on the drawn surface. */
-function hWater(x, z) { let m = Infinity; for (let a = -48; a <= 48; a += 16) for (let b = -48; b <= 48; b += 16) { if (a * a + b * b > 2304) continue; const h = hAt(x + a, z + b); if (h < m) m = h; } return Math.max(m, hAt(x, z) - 10); } /* at most 10 m below the ground there: the closing layer under the deepest bed (13 m) stays under the water */
+/* Runde 311 (Nutzer: "Wasserstand nochmal prüfen"; Heidelberg Neckar beside the Alte Brücke: the water fell 1.9 m towards the north bank,
+   100-102 m west of the bridge against 104 m in Google Earth - single deep pixels of the height model): the 5th lowest of the 37 samples,
+   not the lowest - a single pit does not pull the water down; a stream 8 m wide still fills enough samples. Same in app.js (waterGround). */
+function hWater(x, z) { const v = []; for (let a = -48; a <= 48; a += 16) for (let b = -48; b <= 48; b += 16) { if (a * a + b * b > 2304) continue; v.push(hAt(x + a, z + b)); } v.sort((p, q) => p - q); return Math.max(v[4], hAt(x, z) - 10); } /* at most 10 m below the ground there: the closing layer under the deepest bed (13 m) stays under the water */
 /* ------------------------------------------------------------ own OSM tiles (built offline from the Geofabrik extract, see werkzeuge/osm_kacheln.py) */
 const LAEA_INV = (() => { // EPSG:3035 -> lat/lon (Snyder)
   const a = 6378137, e2 = 0.0066943800229, e = Math.sqrt(e2), e4 = e2 * e2, e6 = e4 * e2;
