@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=937'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=937'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=938'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=938'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=937')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=938')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -795,11 +795,56 @@ const SHOPRX =/shop|store|grocery|clothing|restaurant|cafe|fast_food|bar|pub|ban
    taking every n-th column of terrain cells - every cell is cut, levelled and joined on its own, so the pieces are the same as in one
    worker (only their order differs). The inputs are frozen when the tile is built (terrain grid, height raster, troughs, water field),
    so the main worker can build the next tile meanwhile. No helpers (few cores, or a helper fails): laid here as before. */
+/* Runde 340: the settings of the start message, also for the helper that works out bridge pieces (it must work exactly like this worker) */
+let INITMSG = null;
+function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false;
+    { const v = Math.max(1, Math.min(3, m.view || 1)) - 1; MVT_RADIUS = [750, 1100, 1500][v]; MVT_DROP = [2600, 3000, 3400][v]; L2_RADIUS = WELT === 'heute' ? [450, 700, 950][v] : 0; L2_DROP = [1000, 1350, 1700][v]; } /* view distance setting */ const o = merc(m.lat, m.lon); O = { X0: o.X, Y0: o.Y, c: Math.cos(m.lat * Math.PI / 180) }; pos = { X: o.X, Y: o.Y }; }
+/* Runde 340 (Köln Deutz: the deck stood up to 1.8 m higher after a detour to the east - the bridge net took every piece entered in the
+   session so far): the net of a tile is the bridge structure it belongs to and nothing else. Which tiles that is follows from the map data
+   alone - a bridge line within 12 m of a shared edge (in the data of either tile) joins the two tiles, and so on (brKomp). The pieces of the
+   other tiles are worked out by a helper worker from their own data, the same way as here (buildMVT in 'pieces only' mode, in its own
+   memory, so nothing here changes). Every tile of a structure solves the same net: no seams, no rebuilding, the same in any order. */
+const BRP = new Map(), brpPend = new Map(), sthWait = new Map(); let STH = null, sthOk = null, sthSeq = 0;
+function sthStart() { if (sthOk !== null) return sthOk; sthOk = false; if (HELFER || !INITMSG || !tilesUrl) return false;
+  try { const w = new Worker(helferUrl()); w.onmessage = e => { const m = e.data, cb = sthWait.get(m.id); if (cb) { sthWait.delete(m.id); cb(m); } };
+    w.postMessage({ type: 'stinit', init: INITMSG, tilesUrl }); STH = w; sthOk = true; } catch (e) { sthOk = false; } return sthOk; }
+function brStuecke(k) { if (BRP.has(k)) return Promise.resolve(BRP.get(k)); if (brpPend.has(k)) return brpPend.get(k);
+  const ck = 'brp:938:' + k; /* worked out once per tile and kept (the version in the key: new rules, new pieces) */
+  const p = (async () => { const c = await cget(ck, 60 * 864e5); if (c) { const r = JSON.parse(c); BRP.set(k, r); return r; }
+    const r = await new Promise((res, rej) => { const id = ++sthSeq, [x, y] = k.split('/').map(Number), t = setTimeout(() => { sthWait.delete(id); rej(new Error('Brueckenstuecke ' + k + ': keine Antwort')); }, 90000);
+      sthWait.set(id, m => { clearTimeout(t); if (m.err) rej(new Error(m.err)); else res(m.r); }); STH.postMessage({ type: 'stuecke', id, tx: x, ty: y }); });
+    BRP.set(k, r); cput(ck, JSON.stringify(r)); return r; })();
+  brpPend.set(k, p); p.finally(() => brpPend.delete(k)).catch(() => { }); return p; }
+function tileMk(tx, ty, ext) { const n = 1 << Z; return (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; }; }
+function tileBoxL(k) { const [tx, ty] = k.split('/').map(Number), toL = tileMk(tx, ty, 1), a = toL(0, 0), b = toL(1, 1); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; }
+async function brKomp(tx, ty) { // the bridge structures of this tile: its pieces and every piece joined to them (an end within 12 m of the other's line), across tiles
+  const own = tx + '/' + ty, M = 12, T = new Map(), got = new Map(), sel = new Map(), q = [];
+  const load = async k => { if (!T.has(k)) T.set(k, (await brStuecke(k)).pcs); return T.get(k); };
+  const dSeg = (x, z, P) => { let m = Infinity; for (let i = 0; i + 1 < P.length; i++) { const ex = P[i + 1][0] - P[i][0], ez = P[i + 1][1] - P[i][1], l2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - P[i][0]) * ex + (z - P[i][1]) * ez) / l2)); m = Math.min(m, Math.hypot(P[i][0] + ex * u - x, P[i][1] + ez * u - z)); } return m; };
+  const joined = (r, o) => [r.a, r.b].some(q => dSeg(q[0], q[1], o.pts || [o.a, o.b]) < M) || [o.a, o.b].some(q => dSeg(q[0], q[1], r.pts || [r.a, r.b]) < M);
+  const add = (k, i, r) => { let s2 = sel.get(k); if (!s2) sel.set(k, s2 = new Set()); if (s2.has(i)) return; s2.add(i); q.push([k, r]); };
+  (await load(own)).forEach((r, i) => add(own, i, r));
+  while (q.length && sel.size <= 25) { const [k, r] = q.shift(), [tx0, ty0] = k.split('/').map(Number), tb = tileBoxL(k), P = r.pts || [r.a, r.b];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { if (!dx && !dy) continue; /* a piece near this edge or corner: the neighbour's pieces may join it */
+      if (!P.some(([x, z]) => (dx > 0 ? x >= tb[2] - M : dx < 0 ? x <= tb[0] + M : true) && (dy > 0 ? z >= tb[3] - M : dy < 0 ? z <= tb[1] + M : true))) continue;
+      const nk = (tx0 + dx) + '/' + (ty0 + dy), L = await load(nk); L.forEach((o, i) => { if (!(sel.get(nk) && sel.get(nk).has(i)) && joined(r, o)) add(nk, i, o); }); }
+    for (const [k2, L] of T) L.forEach((o, i) => { if (!(sel.get(k2) && sel.get(k2).has(i)) && joined(r, o)) add(k2, i, o); }); }
+  const out = new Map(); for (const k of [...sel.keys()].sort()) out.set(k, [...sel.get(k)].sort((a, b) => a - b)); return out; }
+async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a tile from its own data, as loadMVT gathers them
+  await quellen(); const url = tilesUrl.replace('{z}', Z).replace('{x}', tx).replace('{y}', ty); let buf = await cget(url); if (!buf) { buf = await (await fetchOk(url)).arrayBuffer(); cput(url, buf); }
+  const n = 1 << Z, cx = (tx + .5) / n * WORLD - HALF, cy = HALF - (ty + .5) / n * WORLD, half = WORLD / n / 2;
+  await ensureTerrain(lx(cx - half - 50), lz(cy + half + 50), lx(cx + half + 50), lz(cy - half - 50));
+  const osm = await osmFor(lx(cx - half), lz(cy + half), lx(cx + half), lz(cy - half));
+  try { osm.streets = await strFor(lx(cx - half), lz(cy + half), lx(cx + half), lz(cy - half)); } catch (e) { osm.streets = []; } osm.trees = [];
+  try { osm.daemme = TERRAIN_ON ? await dammFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)) : []; } catch (e) { osm.daemme = []; }
+  const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers)]);
+  const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=938') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
-    const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=937') + ');', url = n ? URL.createObjectURL(new Blob([src], { type: 'text/javascript' })) : null;
+    const url = n ? helferUrl() : null;
     for (let i = 0; i < n; i++) { const w = new Worker(url);
       w.onmessage = e => { const m = e.data, cb = helfWait.get(m.id); if (cb) { helfWait.delete(m.id); cb(m); } }; HELF.push(w); }
     helfOk = HELF.length > 0; } catch (e) { helfOk = false; } return helfOk; }
@@ -1869,7 +1914,7 @@ function weltBauten(items, roads, collide, map, plazas, box, wet) {
       if (lc % 23 === 0) put(lc % 46 ? 'c_ramen' : 'c_holo', x - dz * (o + 3) * -sd, z + dx * (o + 3) * -sd, Math.atan2(-dz * sd, dx * sd), lc % 46 ? 'RAMEN' : W_POOL[lc % W_POOL.length]); }); }
   }
 }
-function buildMVT(layers, tx, ty, l2tiles, osm) {
+function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stuecke: true } only the bridge pieces (helper); { komp: [keys] } the tiles of its bridge structures */
   /* Runde 330: OSM railway embankments of this tile - a 24 m grid of their segments; embTop(x, z, ux, uz) = the top of the embankment at a
      track point on it (within 7 m, running the same way): 3 m over the land beside it (mean of 25-35 m on both sides), at least the ground there */
   const EMBG = new Map(); if (TERRAIN_ON && osm && osm.daemme) for (const d of osm.daemme) { const P = d.pts; for (let i = 0; i + 3 < P.length; i += 2) { const x0 = P[i], z0 = P[i + 1], x1 = P[i + 2], z1 = P[i + 3];
@@ -2408,6 +2453,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
           la: !onEdge(e0) && landEnd(e0) && !OMITE.some(q => Math.hypot(q[0] - e0[0], q[1] - e0[1]) < 3), lb: !onEdge(e1) && landEnd(e1) && !OMITE.some(q => Math.hypot(q[0] - e1[0], q[1] - e1[1]) < 3), da: [d0[0] / l0, d0[1] / l0], db: [d1[0] / l1, d1[1] / l1], ea: onEdge(e0), eb: onEdge(e1) };
         for (const [ei, q, d] of [[0, e0, pc.reg.da], [1, e1, pc.reg.db]]) if (lift[ei] > .3 && (!pc.up || upEnd[ei])) upRamps.push({ p: [q[0], q[1]], dx: d[0], dz: d[1], got: 0, E: lift[ei] }); }
       BRG.set(tileKey, { pcs: PCS.map(pc => pc.reg), upf: UPF });
+      if (opt && opt.stuecke) return { stuecke: { pcs: PCS.map(pc => pc.reg), upf: UPF } }; /* Runde 340 */
       /* the net from every piece entered so far (the same order in every tile: the registry keeps its order) */
       /* kinds: tracks join tracks, carriageways join carriageways, footways join either (a road ending beside a tram that goes on stays a road end) */
       const NP = [], ND = [], NG = new Map(), nodeOf = (q, ly, kd, d) => { const gx = Math.floor(q[0] / 10), gz = Math.floor(q[1] / 10); let best = -1, bd = Infinity, alt = -1, ad = Infinity;
@@ -2415,7 +2461,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
             if (NP[k][3] === kd && (dq < 3 || (dq < 8 && ND[k].some(x => x[0] * d[0] + x[1] * d[1] < -.5))) && dq < bd) { bd = dq; best = k; } /* lines of one kind: where they meet - or go on from each other across a small gap of the data (up to 8 m) */
             if ((kd === 'p' || NP[k][3] === 'p') && ND[k].some(x => x[0] * d[0] + x[1] * d[1] > .5) && dq < ad) { ad = dq; alt = k; } } } /* a footway joins a road or tracks only where it ends alongside (same direction) */
         if (best >= 0) { ND[best].push(d); return best; } if (alt >= 0) { ND[alt].push(d); return alt; } NP.push([q[0], q[1], ly, kd]); ND.push([d]); const key = gx * 100003 + gz; let l = NG.get(key); if (!l) NG.set(key, l = []); l.push(NP.length - 1); return NP.length - 1; };
-      const BRGS = [...BRG.keys()].sort().map(k => BRG.get(k)); /* Runde 339: the net in a fixed order (by tile key), not in the order the tiles were built */
+      const BRGS = (opt && opt.komp ? [...opt.komp].map(([k, ix]) => { const R = k === tileKey ? BRG.get(k) : BRP.get(k); return R && { pcs: k === tileKey ? R.pcs : ix.map(i => R.pcs[i]).filter(Boolean), upf: R.upf }; }) : [...BRG.keys()].sort().map(k => BRG.get(k))).filter(Boolean); /* Runde 340: only its own bridge structures (komp: tile -> pieces joined to them, in key order) */ /* Runde 339: the net in a fixed order (by tile key), not in the order the tiles were built */
       const EA = []; for (const R of BRGS) if (R.pcs) for (const r of R.pcs) EA.push({ r, a: nodeOf(r.a, r.ly, r.kd, r.da), b: nodeOf(r.b, r.ly, r.kd, r.db) });
       const ends = NP.map(() => []); for (const e of EA) { ends[e.a].push([e.r.da, e.r.la, e.r.ga, e.r.na, e.r.path, e.r.ea]); ends[e.b].push([e.r.db, e.r.lb, e.r.gb, e.r.nb, e.r.path, e.r.eb]); }
       const fix = NP.map(() => null), lo = NP.map(() => -Infinity), H = NP.map(() => 0);
@@ -2441,7 +2487,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         for (let k = 0; k < NP.length; k++) if (fix[k] === null && W[k]) H[k] = Math.max(lo[k], S[k] / W[k]); }
       const byReg = new Map(EA.map(e => [e.r, e]));
       /* every tile that drew its pieces with other heights than the net now has (it was worked out without our pieces) is built once more */
-      for (const e of EA) if (e.r.hu && Math.max(Math.abs(e.r.hu[0] - H[e.a]), Math.abs(e.r.hu[1] - H[e.b])) > .02) /* Runde 339: 2 cm (was 30 cm - a tile built before its neighbour kept its first heights) */ for (const [k, R] of BRG) if (k !== tileKey && R.pcs && R.pcs.includes(e.r)) brRebuild(tileKey, k);
+      if (!(opt && opt.komp)) for (const e of EA) if (e.r.hu && Math.max(Math.abs(e.r.hu[0] - H[e.a]), Math.abs(e.r.hu[1] - H[e.b])) > .02) /* Runde 339: 2 cm (was 30 cm - a tile built before its neighbour kept its first heights) */ for (const [k, R] of BRG) if (k !== tileKey && R.pcs && R.pcs.includes(e.r)) brRebuild(tileKey, k);
       /* own pieces between the heights of their points */
       for (const pc of PCS) { const e = byReg.get(pc.reg), P = pc.pts, cm = pc.cum, T = pc.T; if (!e || T < .5) continue; const hA = H[e.a], hB = H[e.b], fA = fix[e.a] !== null, fB = fix[e.b] !== null, lin = sv => hA + (hB - hA) * sv / (T || 1); pc.reg.hu = [hA, hB];
         const g0 = P.map(q => hAt(q[0], q[1])), g = g0.map((_, i) => { const w = g0.slice(Math.max(0, i - 2), i + 3).sort((x, y) => x - y); return w[w.length >> 1]; }); /* median: single spikes of the height model (roofs) do not lift the deck */
@@ -2480,6 +2526,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         /* at the tile edge the band of the road runs on a little: the same height there (a foreign deck, used where no own one lies) */
         for (const [q, d, h, w, ed] of [[P[0], pc.reg.da, pc.hA, hw[0], pc.reg.ea], [P[P.length - 1], pc.reg.db, pc.hB, hw[hw.length - 1], pc.reg.eb]]) if (ed) { spanSegs.push(q[0], q[1], q[0] + d[0] * 14, q[1] + d[1] * 14, -w, h, h); spanKind.push(0); spanPc.push(pc); } } }
   }
+  if (opt && opt.stuecke) return { stuecke: { pcs: [], upf: [] } }; /* Runde 340: no bridge pieces in this tile */
   if (upRamps.length) rampChains(upRamps);
   if (self.RAISEDWHY && self.RAISEDWHY.length) { post({ type: 'info', msg: 'RAISED ' + JSON.stringify(self.RAISEDWHY) }); self.RAISEDWHY = []; }
   /* shared height raster for this tile (+-40 m), before houses, objects and sprites take their heights from it */
@@ -4936,8 +4983,9 @@ async function loadMVT(rec, key) {
   const layers = decodeMVT(buf); await Promise.all([dipsAround(rec.tx, rec.ty, layers), quaysAround(rec.tx, rec.ty, layers)]);
   if (WELT === 'mittel') await burgPrep(cx - half, cy - half, cx + half, cy + half); // Runde 154: castles and towns around this tile
   if (WELT === 'heute') await lhLoad(); /* Runde 244 */
+  let komp = null; if (TERRAIN_ON && WELT === 'heute' && sthStart()) { try { komp = await brKomp(rec.tx, rec.ty); } catch (e) { komp = null; post({ type: 'warn', msg: 'Brueckennetz ' + key + ': ' + e.message }); } } /* Runde 340 */
   const pn0 = PENDR.length; let out; const frei = await bauSperre(); /* Runde 338: one tile at a time, until its ground is laid (by this worker and the helpers together) */
-  try { out = buildMVT(layers, rec.tx, rec.ty, l2, osm); if (out.groundJob) out.ground = await out.groundJob; } finally { frei(); }
+  try { out = buildMVT(layers, rec.tx, rec.ty, l2, osm, komp ? { komp } : null); if (out.groundJob) out.ground = await out.groundJob; } finally { frei(); }
   rec.state = 'ready'; if (PENDR.length > pn0) pendRebuild(key, pn0); rec.buckets = out.buckets; rec.items = out.items;
   const g = out.ground, gl = out.glow; chunkify(g, g.det); chunkify(gl, gl.det); quant8(g); quant8(gl);
   /* Runde 286: thin faces (det 2) as a per-corner flag for the ground shader - their corners are never shared with other faces */
@@ -5197,13 +5245,14 @@ async function planRoute(via) { // via: [[x, z], ...] -> { pts: [[lat, lon, via 
 }
 self.onmessage = e => {
   const m = e.data;
-  if (HELFER) { if (m.type === 'drape') { try { const r = drapeTask(m); self.postMessage({ id: m.id, r }, [r.p.buffer, r.n.buffer, r.c.buffer, r.gf.buffer, r.dt.buffer, r.th.buffer]); } catch (er) { self.postMessage({ id: m.id, err: String(er && er.message || er) }); } } return; } /* Runde 338 */
+  if (HELFER) { if (m.type === 'stinit') { applyInit(m.init); tilesUrl = m.tilesUrl; return; } /* Runde 340: the helper for bridge pieces */
+    if (m.type === 'stuecke') { stueckeTask(m.tx, m.ty).then(r => self.postMessage({ id: m.id, r }), er => self.postMessage({ id: m.id, err: String(er && er.message || er) })); return; }
+    if (m.type === 'drape') { try { const r = drapeTask(m); self.postMessage({ id: m.id, r }, [r.p.buffer, r.n.buffer, r.c.buffer, r.gf.buffer, r.dt.buffer, r.th.buffer]); } catch (er) { self.postMessage({ id: m.id, err: String(er && er.message || er) }); } } return; } /* Runde 338 */
   if (m.type === 'dbg') { (async () => { let r; try { r = await eval(m.code); } catch (er) { r = String(er); } post({ type: 'dbg', r: JSON.stringify(r) }); })(); return; } // debug hook for test tools (werkzeuge/)
   if (m.type === 'route') { planRoute(m.via).then(r => post({ type: 'route', id: m.id, r }), er => post({ type: 'route', id: m.id, r: { err: 'fehler', msg: String(er), leg: 0 } })); return; }
   if (m.type === 'wo') { whereAmI(m.x, m.z).then(r => post({ type: 'wo', id: m.id, r }), () => post({ type: 'wo', id: m.id, r: null })); return; }
   if (m.type === 'maptile') { mapTile(m.z, m.x, m.y).catch(err => post({ type: 'maptile', key: m.z + '/' + m.x + '/' + m.y, z: m.z, map: null })); return; }
-  if (m.type === 'init') { if (m.terrain) setTimeout(helfStart, 0); /* Runde 338: helpers start (and warm up) while the data loads */ WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false;
-    { const v = Math.max(1, Math.min(3, m.view || 1)) - 1; MVT_RADIUS = [750, 1100, 1500][v]; MVT_DROP = [2600, 3000, 3400][v]; L2_RADIUS = WELT === 'heute' ? [450, 700, 950][v] : 0; L2_DROP = [1000, 1350, 1700][v]; } /* view distance setting */ const o = merc(m.lat, m.lon); O = { X0: o.X, Y0: o.Y, c: Math.cos(m.lat * Math.PI / 180) }; pos = { X: o.X, Y: o.Y }; update(); }
+  if (m.type === 'init') { if (m.terrain) setTimeout(helfStart, 0); /* Runde 338: helpers start (and warm up) while the data loads */ INITMSG = m; applyInit(m); update(); }
   else if (m.type === 'pos' && O) { pos = { X: m.x / O.c + O.X0, Y: -m.z / O.c + O.Y0, AX: (m.x + Math.max(-700, Math.min(700, (m.vx || 0) * 8))) / O.c + O.X0, AY: -(m.z + Math.max(-700, Math.min(700, (m.vz || 0) * 8))) / O.c + O.Y0 }; update(); } // AX/AY: where the player will be in ~8 s (Runde 56: load ahead at speed)
   else if (m.type === 'prefetch') { if (m.terrain) setTimeout(helfStart, 0); // warm the cache while the player is still in the profile screen
     TERRAIN_ON = !!m.terrain;
