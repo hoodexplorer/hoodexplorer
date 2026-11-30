@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=930'); importScripts('sonderbau.js?v=930'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=931'); importScripts('sonderbau.js?v=931'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=930')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=931')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -2331,7 +2331,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   /* Runde 83 (Ostwestfalendamm: on the dam the road dipped to street level at every underpass): a bridge follows the natural terrain only
      where the ground under it is not lower than the line between its two ends - over an underpass, a valley or a river the deck spans
      straight from abutment to abutment. Bridges of one chain (OSM splits them) count as one; lifted bridges keep their +5.5 m */
-  const spanSegs = [], spanKind = [], upRamps = [];
+  const spanSegs = [], spanKind = [], spanPc = [], upRamps = [];
   if (TERRAIN_ON && spanLines.length) { const rset = new Set(raised.map(b => b.line)), SL = spanLines, nr = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.5;
     const E = SL.map(b => [[b.line[0], b.line[1]], [b.line[b.line.length - 2], b.line[b.line.length - 1]]]), dirOut = (i, k) => { const L = SL[i].line; return k ? [L[L.length - 2] - L[L.length - 4], L[L.length - 1] - L[L.length - 3]] : [L[0] - L[2], L[1] - L[3]]; },
       nb = (i, k) => { const o = [], a = dirOut(i, k); for (let j = 0; j < SL.length; j++) if (j !== i) for (const kk of [0, 1]) if (nr(E[i][k], E[j][kk])) { const b = dirOut(j, kk); if (-(a[0] * b[0] + a[1] * b[1]) / ((Math.hypot(a[0], a[1]) * Math.hypot(b[0], b[1])) || 1) > .3) o.push([j, kk]); } return o; }; // Runde 84: only a bridge that goes ON (not two that merge from behind, a V) continues the chain
@@ -2507,9 +2507,9 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         pc.DH = Float64Array.from(pc.DH.map((h, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1; let sm = 0, c = 0;
           for (const o of DR) { if (o === pc || o.ly !== pc.ly || o.reg.kd === 'p') continue; const v = at(o, P[i], dx / L, dz / L); if (v !== null) { sm += v; c++; } } return c ? sm / c : h; })); }
       for (const pc of DR) { const P = pc.pts, DH = pc.DH, hw = pc.hw;
-        for (let i = 0; i + 1 < P.length; i++) { spanSegs.push(P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], Math.max(hw[i], hw[i + 1]), DH[i], DH[i + 1]); spanKind.push(pc.reg.kd === 'm' ? 3 : pc.reg.kd === 'r' ? 2 : 1); } /* Runde 325: kind of line (3 carriageway, 2 track, 1 path) */
+        for (let i = 0; i + 1 < P.length; i++) { spanSegs.push(P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], Math.max(hw[i], hw[i + 1]), DH[i], DH[i + 1]); spanKind.push(pc.reg.kd === 'm' ? 3 : pc.reg.kd === 'r' ? 2 : 1); spanPc.push(pc); } /* Runde 325: kind of line (3 carriageway, 2 track, 1 path) */
         /* at the tile edge the band of the road runs on a little: the same height there (a foreign deck, used where no own one lies) */
-        for (const [q, d, h, w, ed] of [[P[0], pc.reg.da, pc.hA, hw[0], pc.reg.ea], [P[P.length - 1], pc.reg.db, pc.hB, hw[hw.length - 1], pc.reg.eb]]) if (ed) { spanSegs.push(q[0], q[1], q[0] + d[0] * 14, q[1] + d[1] * 14, -w, h, h); spanKind.push(0); } } }
+        for (const [q, d, h, w, ed] of [[P[0], pc.reg.da, pc.hA, hw[0], pc.reg.ea], [P[P.length - 1], pc.reg.db, pc.hB, hw[hw.length - 1], pc.reg.eb]]) if (ed) { spanSegs.push(q[0], q[1], q[0] + d[0] * 14, q[1] + d[1] * 14, -w, h, h); spanKind.push(0); spanPc.push(pc); } } }
   }
   if (upRamps.length) rampChains(upRamps);
   if (self.RAISEDWHY && self.RAISEDWHY.length) { post({ type: 'info', msg: 'RAISED ' + JSON.stringify(self.RAISEDWHY) }); self.RAISEDWHY = []; }
@@ -2517,11 +2517,18 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   /* Runde 325: embankments under tracks on the ground beside raised track decks (see buildDZ) */
   const EMB = []; if (TERRAIN_ON && spanSegs.length) { const RS = []; for (let i = 0; i < spanSegs.length; i += 7) if (spanKind[i / 7] === 2) RS.push(i);
     const EG = new Map(); for (const i of RS) for (let gx = Math.floor((Math.min(spanSegs[i], spanSegs[i + 2]) - 10) / 24); gx <= Math.floor((Math.max(spanSegs[i], spanSegs[i + 2]) + 10) / 24); gx++) for (let gz = Math.floor((Math.min(spanSegs[i + 1], spanSegs[i + 3]) - 10) / 24); gz <= Math.floor((Math.max(spanSegs[i + 1], spanSegs[i + 3]) + 10) / 24); gz++) { const k = gx * 100003 + gz; let c = EG.get(k); if (!c) EG.set(k, c = []); c.push(i); }
+    /* Runde 332 (Ludwigshafen Hauptbahnhof, a flyover: one track crosses the others on bridges, the lower tracks ran alongside it and were lifted
+       3-4 m onto its deck - Google Earth: they stay on the ground): a track deck piece that crosses a track on the ground in plan is a flyover -
+       no track beside it is lifted to it (Köln: the viaduct decks cross the river and streets, no tracks on the ground) */
+    const FLY = new Set(); { const GL = allLines.filter(o => /^(rail|transit)$/.test(o.cls) && !o.tun).map(o => o.line);
+      for (const i of RS) { const pc = spanPc[i / 7]; if (FLY.has(pc)) continue; const ax = spanSegs[i], az = spanSegs[i + 1], fx = spanSegs[i + 2] - ax, fz = spanSegs[i + 3] - az;
+        for (const l of GL) { let hit = false; for (let k = 0; k + 3 < l.length; k += 2) { const ex = l[k + 2] - l[k], ez = l[k + 3] - l[k + 1], den = ex * fz - ez * fx; if (Math.abs(den) < 1e-9) continue; const t = ((ax - l[k]) * fz - (az - l[k + 1]) * fx) / den, u = ((ax - l[k]) * ez - (az - l[k + 1]) * ex) / den; if (t > .02 && t < .98 && u > .02 && u < .98) { hit = true; break; } } if (hit) { FLY.add(pc); break; } } } }
     if (RS.length) for (const o of allLines) { if (!/^(rail|transit)$/.test(o.cls) || o.line.length < 4) continue; const l = o.line, P = [l[0], l[1]];
+
       for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.max(1, Math.ceil(L / 4)); for (let k = 1; k <= n; k++) P.push(l[i] + (l[i + 2] - l[i]) * k / n, l[i + 1] + (l[i + 3] - l[i + 1]) * k / n); }
       const n = P.length / 2, tg = new Float64Array(n).fill(-Infinity), cum = new Float64Array(n); let hit = false;
       for (let k = 0; k < n; k++) { if (k) cum[k] = cum[k - 1] + Math.hypot(P[k * 2] - P[k * 2 - 2], P[k * 2 + 1] - P[k * 2 - 1]); const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1), dx = P[b * 2] - P[a * 2], dz = P[b * 2 + 1] - P[a * 2 + 1], Ld = Math.hypot(dx, dz) || 1, x = P[k * 2], z = P[k * 2 + 1];
-        let bd = 10, bh = null; for (const i of (EG.get(Math.floor(x / 24) * 100003 + Math.floor(z / 24)) || [])) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L = Math.hypot(ex, ez) || 1; if (Math.abs((ex * dx + ez * dz) / (L * Ld)) < .8) continue;
+        let bd = 10, bh = null; for (const i of (EG.get(Math.floor(x / 24) * 100003 + Math.floor(z / 24)) || [])) { if (FLY.has(spanPc[i / 7])) continue; const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L = Math.hypot(ex, ez) || 1; if (Math.abs((ex * dx + ez * dz) / (L * Ld)) < .8) continue;
           const q = ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / (L * L); if (q < 0 || q > 1) continue; const d = Math.hypot(spanSegs[i] + ex * q - x, spanSegs[i + 1] + ez * q - z); if (d < bd) { bd = d; bh = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } }
         if (bh !== null && bh - hAt(x, z) > 1.5) { tg[k] = bh; hit = true; } }
       if (!hit) continue; const H = []; let any = false;
@@ -3900,10 +3907,16 @@ function colourLod2(t) {
       const len = Math.sqrt(12 * l1), wid = Math.sqrt(12 * l2);
       if (len > 60 && len > 4 * wid && nw[g] / n > .3) wetG[g] = 1; } }
   const hasFp = new Uint8Array(t.ng || 0); if (t.ng) for (let b = 0; b < t.nb; b++) if (fpAt(t.cent[b * 2], t.cent[b * 2 + 1])) hasFp[t.grp[b]] = 1; // any part inside an OSM building outline
+  /* Runde 333 (Dortmund Nordstadt against Google Earth: big logistics halls drawn with rows of windows like housing blocks - the hall facade
+     came only from the map outline, which was not a hall there): a LoD2 group with >= 2500 m2 of roof, >= 60 % of it flat (rows of skylights), under 22 m, is a hall (60 %: rows of skylights) */
+  const roofA = new Float32Array(t.ng || 0), flatA = new Float32Array(t.ng || 0); if (t.ng && t.idx && t.kind) { const P = t.pos, I = t.idx;
+    for (let i = 0; i < I.length; i += 3) { const a = I[i], b2 = I[i + 1], c = I[i + 2]; if (t.kind[a] !== 2) continue; const ux = P[b2 * 3] - P[a * 3], uy = P[b2 * 3 + 1] - P[a * 3 + 1], uz = P[b2 * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz); if (l < 1e-6) continue; const g = t.grp[t.bid[a]], ar = Math.abs(ny) / 2; roofA[g] += ar; if (Math.abs(ny) / l > .97) flatA[g] += ar; } }
   for (let b = 0; b < t.nb; b++) {
     const s = t.seed[b], cx = t.cent[b * 2], cz = t.cent[b * 2 + 1], src = colourAt(cx, cz), fp = fpAt(cx, cz);
     own[b] = fp;
-    const era = fp && fp.hall && t.top[b] < 22 ? 6 : eraFromYear(fp && fp.year) || eraAt(cx, cz, s) || eraGuess(t.top[b], fp ? (fp.maxx - fp.minx) * (fp.maxz - fp.minz) : 200);
+    const gg = t.grp[b], lodHall = flatA[gg] >= .6 * roofA[gg] && ((roofA[gg] >= 2500 && t.top[b] < 22) || (roofA[gg] >= 1200 && t.top[b] < 16)) && /* like the map rule: > 1200 m2 under 16 m */ !(fp && ((fp.year && fp.year < 1950) || fp.btype || fp.levels > 3 || fp.landmark || fp.util));
+    const era = (fp && fp.hall || lodHall) && t.top[b] < 22 ? 6 : eraFromYear(fp && fp.year) || eraAt(cx, cz, s) || eraGuess(t.top[b], fp ? (fp.maxx - fp.minx) * (fp.maxz - fp.minz) : 200);
     code[b] = era + (fp && fp.shop ? 16 : 0) + (hashStr('v' + s) < 0.5 ? 32 : 0) + ((fp && fp.btype) || 0) * 512; // building type -> facade style (church, tower, castle, hall, glass, civic)
     const fArea = fp ? Math.abs(ringArea(fp.p)) : 999;
     if ((fp && fp.util) || (t.top[b] < 4.5 && fArea < 60)) code[b] += 8; // shed, garage, tiny annex: no windows (drawn like a party wall)
@@ -3912,7 +3925,7 @@ function colourLod2(t) {
     wallC[b] = src && src.wall ? src.wall : fp && fp.btype === 3 ? castleWall(era, s, cx, cz, 700) : fp && (fp.btype === 1 || fp.btype === 2) ? sacredWall(era, s, cx, cz) : fp && fp.btype === 6 ? civicWall(era, s, cx, cz) : wallFor(era, s, cx, cz);
     if (src && src.wall ? src.brick : wallC[b].brick) code[b] += 128;
     roofC[b] = m || (src && src.roof) || roofGuess(cx, cz, s, t.top[b], fp && fp.btype);
-    flatC[b] = m || (src && src.roof) || (fp && fp.hall ? hex('#c3c6c8') : FLATROOF); /* Runde 241: halls from LoD2 get a light roof too */
+    flatC[b] = m || (src && src.roof) || ((fp && fp.hall) || lodHall ? hex('#c3c6c8') : FLATROOF); /* Runde 241: halls from LoD2 get a light roof too */
     rT[b] = t.roofT ? t.roofT[b] : 255;
     if (wetG[t.grp[b]] && !hasFp[t.grp[b]] && t.top[b] > 3) { /* no OSM building on it: dams are man_made=dam, warehouses on a canal are buildings (Speicherstadt) */ wallC[b] = jitter(hex('#8f8d86'), s); code[b] = (code[b] & ~128) | 8; roofC[b] = flatC[b] = hex('#8a8880'); } // water structure: grey, no windows
     if (!m && !(src && src.roof)) { const g = flatGuess(era, fp && fp.util, s); if (g) { flatC[b] = g[0]; gT[b] = g[1]; } }
@@ -4743,7 +4756,7 @@ function detectDips(layers, tx, ty) {
           if (bsegs[j + 6] === 2) stnHit = true; const sin = Math.abs(den) / (sl * Math.hypot(fx, fz)); let need = Infinity;
           if (bsegs[j + 7] && bsegs[j + 6] === 1 && DMG.size) { const gl = Math.hypot(fx, fz), ux = fx / gl, uz = fz / gl; let top = null; for (const o of [-30, -20, 20, 30]) { const v = embTopG(cx + ux * o, cz + uz * o, ux, uz); if (v !== null) top = Math.max(top ?? -Infinity, v); }
             if (top !== null) { const lift = top - Math.max(hc, bsegs[j + 5]); if (lift > .3) need = Math.max(cut ? 1.5 : .8, D - lift); } } /* Runde 331 (Brackwede, railway over the A33 on its embankment against Google Earth: the bridge 6-7 m over the motorway, in the game 10 m - the motorway was dug 5.5 m and the embankment lifted the deck): under a track on an OSM embankment the road sinks only by what the embankment does not give */
-          if (bsegs[j + 7] && !cut && bsegs[j + 6] === 1) { need = Math.min(need, D - 3.5); const gl = Math.hypot(fx, fz); if (inSq(cx, cz)) dammAdd({ x: cx, z: cz, ux: fx / gl, uz: fz / gl, L: hc + 3.5, sx: ex / sl, sz: ez / sl, sw: hw }); } /* Runde 328: a track on its embankment - the street only sinks the rest */
+          if (bsegs[j + 7] && !cut && !path && cls !== 'service' && bsegs[j + 6] === 1) { need = Math.min(need, D - 3.5); /* Runde 332 (Ludwigshafen Hbf against Google Earth: the tracks lie on the ground, footways and service roads pass under them in troughs - in the game they were anchors and lifted the tracks 4 m): only a street (minor and up) makes an embankment anchor */ const gl = Math.hypot(fx, fz); if (inSq(cx, cz)) dammAdd({ x: cx, z: cz, ux: fx / gl, uz: fz / gl, L: hc + 3.5, sx: ex / sl, sz: ez / sl, sw: hw }); } /* Runde 328: a track on its embankment - the street only sinks the rest */
           cr.push(acc + sl * t, Math.min(40, bsegs[j + 4] / Math.max(.3, sin) + 2), need); }
         acc += sl; }
       if (!cr.length) return;
