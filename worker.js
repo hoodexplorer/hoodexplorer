@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=934'); importScripts('sonderbau.js?v=934'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=935'); importScripts('sonderbau.js?v=935'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=934')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=935')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -854,6 +854,9 @@ class Geo {
       const i = Math.floor(x / S), j = Math.floor(z / S), u = x / S - i, v = z / S - j;
       return (G(i, j) * (1 - u) + G(i + 1, j) * u) * (1 - v) + (G(i, j + 1) * (1 - u) + G(i + 1, j + 1) * u) * v; };
     const clip = (poly, a, b, c) => { // keep the part with a*x + b*z + c >= 0
+      /* Runde 337 (loading speed): most pieces lie wholly on one side of a cut line - then the piece itself (or nothing) without new arrays */
+      let pos = 0; for (let k = 0; k < poly.length; k++) if (a * poly[k][0] + b * poly[k][2] + c >= 0) pos++;
+      if (pos === poly.length) return poly; if (pos === 0) return [];
       const out = [];
       for (let k = 0; k < poly.length; k++) {
         const p = poly[k], q = poly[(k + 1) % poly.length], dp = a * p[0] + b * p[2] + c, dq = a * q[0] + b * q[2] + c;
@@ -863,6 +866,9 @@ class Geo {
       return out;
     };
     const DL = this.noDip ? [] : (this.dips || []);
+    /* Runde 337 (loading speed): troughs in a 32 m grid - a piece only looks at the troughs whose box reaches its cells (in the same order as before) */
+    const DLG = new Map(), DLC = 32; DL.forEach((d, k) => { const e = d.F + d.R + d.hw; for (let gx = Math.floor((d.x - e) / DLC); gx <= Math.floor((d.x + e) / DLC); gx++) for (let gz = Math.floor((d.z - e) / DLC); gz <= Math.floor((d.z + e) / DLC); gz++) { const q = gx * 100003 + gz; let l = DLG.get(q); if (!l) DLG.set(q, l = []); l.push(k); } });
+    const dlNear = (px0, pz0, px1, pz1) => { const out = []; for (let gx = Math.floor(px0 / DLC); gx <= Math.floor(px1 / DLC); gx++) for (let gz = Math.floor(pz0 / DLC); gz <= Math.floor(pz1 / DLC); gz++) { const l = DLG.get(gx * 100003 + gz); if (l) for (const k of l) if (!out.includes(k)) out.push(k); } return out.length > 1 ? out.sort((a, b) => a - b) : out; };
     const area2 = p => { let a = 0; for (let k = 0; k < p.length; k++) { const q = p[(k + 1) % p.length]; a += p[k][0] * q[2] - q[0] * p[k][2]; } return Math.abs(a); };
     const SHORE = this.shore, TB = this.tileBox;
     /* shared height raster: delta to this drape's terrain per 4 m node (W * (T - terrain)), cached */
@@ -894,13 +900,16 @@ class Geo {
       for (let b = Math.floor(pz0 / c) + 1; b * c < pz1; b++) cut(0, 1, -b * c);
       for (let d = Math.floor((px0 + pz0) / c) + 1; d * c < px1 + pz1; d++) cut(1, 1, -d * c);
       for (const p of pieces) { if (c <= DZC) out(p); else if (pieces.length === 1) dzRefine(p, c / 2, out); else dzRefine(p, c / 2, out); } };
+    let stC = null, stY = NaN, stS = NaN, stK = '', stI = 0; const SID = new Map(); /* last layer key and its number (Runde 337) */
+    const cnum = (t, i, j, h) => Math.abs(i) < 16384 && Math.abs(j) < 16384 ? ((t * 32768 + i + 16384) * 32768 + j + 16384) * 2 + h : (t ? 'd' : 's') + i + ',' + j + ',' + h; /* a cell as one number (string far out) */
     const emit = (poly, col, k0 = 0, sh = 0, dzd = 0) => {
       if (poly.length < 3) return;
       /* Runde 186 (phone test, pond in Bethel: a lawn lay over the lake): the vector tile's buffer reaches beyond the tile, and an area
          (park, lawn, forest) there was only cut where this tile's own water field knows water - the neighbour's lake was not in it.
          Areas end at the tile edge; the neighbour draws its own (with its water). */
-      if (TB && !sh && poly[0][1] <= .02 && poly[0][1] > -.05) { let p = clip(poly, 1, 0, -TB[0]); if (p.length >= 3) p = clip(p, -1, 0, TB[2]); if (p.length >= 3) p = clip(p, 0, 1, -TB[1]); if (p.length >= 3) p = clip(p, 0, -1, TB[3]);
-        if (p.length < 3 || area2(p) < 1e-4) return; poly = p; }
+      if (TB && !sh && poly[0][1] <= .02 && poly[0][1] > -.05) { let inside = true; for (const v of poly) if (v[0] < TB[0] || v[0] > TB[2] || v[2] < TB[1] || v[2] > TB[3]) { inside = false; break; }
+        if (inside) { if (area2(poly) < 1e-4) return; } else { /* Runde 337: most pieces lie wholly inside - no cutting needed */ let p = clip(poly, 1, 0, -TB[0]); if (p.length >= 3) p = clip(p, -1, 0, TB[2]); if (p.length >= 3) p = clip(p, 0, 1, -TB[1]); if (p.length >= 3) p = clip(p, 0, -1, TB[3]);
+        if (p.length < 3 || area2(p) < 1e-4) return; poly = p; } }
       if (SHORE && !sh && poly[0][1] <= .02 && poly[0][1] > -.05) { // area layers only (not the base meadow, not roads, paths, piers)
         let px0 = Infinity, px1 = -Infinity, pz0 = Infinity, pz1 = -Infinity; for (const v of poly) { px0 = Math.min(px0, v[0]); px1 = Math.max(px1, v[0]); pz0 = Math.min(pz0, v[2]); pz1 = Math.max(pz1, v[2]); }
         const segs = new Set(); for (let i = Math.floor(px0 / SHORE.K); i <= Math.floor(px1 / SHORE.K); i++) for (let j = Math.floor(pz0 / SHORE.K); j <= Math.floor(pz1 / SHORE.K); j++) { const l = SHORE.grid.get(i * 100003 + j); if (l) for (let q = 0; q < l.length; q += 4) segs.add(l[q] + ',' + l[q + 1] + ',' + l[q + 2] + ',' + l[q + 3]); }
@@ -916,7 +925,7 @@ class Geo {
       // (k0: troughs already handled for this piece - a piece lying on a cut line must not be cut again and again)
       if (k0 < DL.length) {
         let px0 = Infinity, px1 = -Infinity, pz0 = Infinity, pz1 = -Infinity; for (const v of poly) { px0 = Math.min(px0, v[0]); px1 = Math.max(px1, v[0]); pz0 = Math.min(pz0, v[2]); pz1 = Math.max(pz1, v[2]); }
-        for (let k = k0; k < DL.length; k++) { const d = DL[k], e = d.F + d.R + d.hw; if (px1 < d.x - e || px0 > d.x + e || pz1 < d.z - e || pz0 > d.z + e) continue;
+        for (const k of dlNear(px0, pz0, px1, pz1)) { if (k < k0) continue; const d = DL[k], e = d.F + d.R + d.hw; if (px1 < d.x - e || px0 > d.x + e || pz1 < d.z - e || pz0 > d.z + e) continue;
           const nx = -d.uz, nz = d.ux, cT = -(nx * d.x + nz * d.z), cS = -(d.ux * d.x + d.uz * d.z);
           let pieces = [poly];
           const cut = (a, b, c) => { const o = []; for (const p of pieces) { const A = clip(p, a, b, c), B = clip(p, -a, -b, -c); if (A.length >= 3 && area2(A) > 1e-4) o.push(A); if (B.length >= 3 && area2(B) > 1e-4) o.push(B); } pieces = o; };
@@ -931,17 +940,18 @@ class Geo {
       let sink = 0; // land areas lying on open water sink with the lowered water (tidal flats, beaches, reed in the river)
       if (this.sinkAt && poly[0][1] <= .02 && poly[0][1] > -.05) { let cx = 0, cz = 0; for (const v of poly) { cx += v[0]; cz += v[2]; } { const sk = this.sinkAt(cx / poly.length, cz / poly.length); if (sk) sink = typeof sk === 'number' ? sk : this.sinkAt.depth; } }
       let cxp = 0, czp = 0; for (const v of poly) { cxp += v[0]; czp += v[2]; } cxp /= poly.length; czp /= poly.length;
-      const inDip = DL.length ? DL.filter(d => Math.abs(dipT(d, cxp, czp)) < d.hw && Math.abs(dipS(d, cxp, czp)) < d.F + d.R) : DL;
+      const inDip = DL.length ? dlNear(cxp, czp, cxp, czp).map(k => DL[k]).filter(d => Math.abs(dipT(d, cxp, czp)) < d.hw && Math.abs(dipS(d, cxp, czp)) < d.F + d.R) : DL;
       const dipV = (x, z) => { let m = 0; for (const d of inDip) { const v = dipProfile(d, dipS(d, x, z)); if (v > m) m = v; } return m; };
       if (MG && !inDip.length) { const y0 = poly[0][1]; let same = true; for (const v of poly) if (Math.abs(v[1] - y0) > 1e-6) { same = false; break; }
-        if (same) { /* pieces of one layer and colour in one flat cell are collected and joined at the end (see mergeLoops) */ let key = null;
+        if (same) { /* pieces of one layer and colour in one flat cell are collected and joined at the end (see mergeLoops) */ let cell = null, par = null;
           if (dzd) { const a = Math.floor(cxp / DZC), b = Math.floor(czp / DZC), h2 = cxp / DZC - a + czp / DZC - b <= 1 ? 0 : 1; let ok = true;
             for (const v of poly) { const u = v[0] / DZC - a, w = v[2] / DZC - b; if (u < -1e-6 || w < -1e-6 || u > 1 + 1e-6 || w > 1 + 1e-6 || (h2 ? u + w < 1 - 1e-6 : u + w > 1 + 1e-6)) { ok = false; break; } }
-            if (ok) key = 'd' + a + ',' + b + ',' + h2; }
-          else { const i = Math.floor(cxp / S), j = Math.floor(czp / S); key = 's' + i + ',' + j + ',' + (cxp / S - i + czp / S - j <= 1 ? 0 : 1); }
-          if (key) { const cell = key, par = key[0] === 'd' ? (() => { const i = Math.floor(cxp / S), j = Math.floor(czp / S); return 's' + i + ',' + j + ',' + (cxp / S - i + czp / S - j <= 1 ? 0 : 1); })() : null;
-            key += '|' + y0.toFixed(4) + '|' + sink.toFixed(3) + '|' + col[0].toFixed(4) + ',' + col[1].toFixed(4) + ',' + col[2].toFixed(4);
-            let g = MG.get(key); if (!g) MG.set(key, g = { polys: [], y: y0, sink, col, cell, par }); g.polys.push(poly.map(v => [v[0], v[2]])); return; } } }
+            if (ok) { cell = cnum(1, a, b, h2); const i = Math.floor(cxp / S), j = Math.floor(czp / S); par = cnum(0, i, j, cxp / S - i + czp / S - j <= 1 ? 0 : 1); } }
+          else { const i = Math.floor(cxp / S), j = Math.floor(czp / S); cell = cnum(0, i, j, cxp / S - i + czp / S - j <= 1 ? 0 : 1); }
+          if (cell !== null) {
+            if (col !== stC || y0 !== stY || sink !== stS) { stC = col; stY = y0; stS = sink; stK = '|' + y0.toFixed(4) + '|' + sink.toFixed(3) + '|' + col[0].toFixed(4) + ',' + col[1].toFixed(4) + ',' + col[2].toFixed(4); stI = SID.get(stK); if (stI === undefined) SID.set(stK, stI = SID.size); } /* Runde 337: the layer part of the key once per source triangle, not per piece */
+            const key = typeof cell === 'number' && stI < 2097152 ? cell * 2097152 + stI : cell + stK; /* Runde 337: a number key (cell, layer) - same groups, same order, faster */
+            let g = MG.get(key); if (!g) MG.set(key, g = { polys: [], y: y0, sink, col, cell, par, isD: !!dzd }); g.polys.push(poly.map(v => [v[0], v[2]])); return; } } }
       const EL = this.elev, L = poly.map(v => [v[0], (EL ? EL(v[0], v[2]) : 0) + v[1] + tHz(v[0], v[2]) - sink - (inDip.length ? dipV(v[0], v[2]) : 0), v[2]]);
       // normal over all corners (Newell): clipped pieces often start with three corners on one line (phone test: holes in the ground)
       let nx = 0, ny = 0, nz = 0;
@@ -968,13 +978,10 @@ class Geo {
        raster leave many slivers: half of all ground triangles were smaller than 0.5 m^2). Inner edges cancel, the outline is traced,
        points on straight lines dropped, then triangulated again. Heights stay exact: inside one cell the ground is one plane. */
     const MG = MERGE && !this.noShade && !this.elev ? new Map() : null;
-    /* Runde 224: hill shade and ground height per corner remembered (key: position to 1/256 m) - the same corners come back many times */
-    const SHM = new Map(), THM = new Map(), mkK = (x, z) => (Math.round(x * 256) + 2097152) * 4194304 + (Math.round(z * 256) + 2097152);
-    const shadeM = (x, z) => { const k = mkK(x, z); let r = SHM.get(k); if (r) return r;
-      const d = S * .5, gx = sH(x + d, z) - sH(x - d, z), gz = sH(x, z + d) - sH(x, z - d), l2 = Math.hypot(gx, 2 * d, gz);
+    /* hill shade per corner (Runde 224 remembered it per position; Runde 337: computing it is cheaper than the lookup) */
+    const shadeM = (x, z) => { const d = S * .5, gx = sH(x + d, z) - sH(x - d, z), gz = sH(x, z + d) - sH(x, z - d), l2 = Math.hypot(gx, 2 * d, gz);
       const mx = -gx / l2, my = 2 * d / l2, mz = -gz / l2, lit = mx * SUN_L[0] + my * SUN_L[1] + mz * SUN_L[2] - SUN_L[1];
-      r = [Math.max(0.7, Math.min(1.15, 1 + lit * 2.6)), mx, my, mz]; SHM.set(k, r); return r; };
-    const tHzM = (x, z) => { const k = mkK(x, z); let h = THM.get(k); if (h === undefined) { h = tHz(x, z); THM.set(k, h); } return h; };
+      return [Math.max(0.7, Math.min(1.15, 1 + lit * 2.6)), mx, my, mz]; };
     /* Runde 224 (loading speed, ~3x faster here): number keys instead of strings - each corner (to 1 mm) gets a small index, an edge is
        index * 2^24 + index; insertion order and results exactly as before (checked against the old version on 4 tiles) */
     const mergeLoops = polys => { const E = new Map(), PI = new Map(), PTS = [];
@@ -992,10 +999,10 @@ class Geo {
         loops.push(lp); }
       return loops; };
     const putTri = (a, b, c, g) => { // one triangle of a joined group: exact height, smooth hill shade, facing up
-      let A = [a[0], g.y + tHzM(a[0], a[1]) - g.sink, a[1]], B = [b[0], g.y + tHzM(b[0], b[1]) - g.sink, b[1]], Cc = [c[0], g.y + tHzM(c[0], c[1]) - g.sink, c[1]];
+      let A = [a[0], g.y + tHz(a[0], a[1]) - g.sink, a[1]], B = [b[0], g.y + tHz(b[0], b[1]) - g.sink, b[1]], Cc = [c[0], g.y + tHz(c[0], c[1]) - g.sink, c[1]]; /* Runde 337: computed directly - the cache lookup cost more than the sum */
       if ((B[2] - A[2]) * (Cc[0] - A[0]) - (B[0] - A[0]) * (Cc[2] - A[2]) < 0) { const t = B; B = Cc; Cc = t; }
       const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = Cc[0] - A[0], vy = Cc[1] - A[1], vz = Cc[2] - A[2], cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, cl = Math.hypot(cx, cy, cz); if (cl < 1e-9) return;
-      np.push(...A, ...B, ...Cc); gf.push(1); if (g.y > -.05 && cl < 1) dt.push(gf.length - 1);
+      np.push(A[0], A[1], A[2], B[0], B[1], B[2], Cc[0], Cc[1], Cc[2]); gf.push(1); if (g.y > -.05 && cl < 1) dt.push(gf.length - 1);
       for (const v of [A, B, Cc]) { const sv = shadeM(v[0], v[2]), mx = sv[1], my = sv[2], mz = sv[3], q = sv[0];
         nn.push(mx, my, mz); { const s = g.col[2] > .005 && g.col[2] < .016 ? 1 : q; nc.push(g.col[0] * s, g.col[1] * s, g.col[2] * s); } } };
     for (let i = 0; i < P.length; i += 9) {
@@ -1020,10 +1027,10 @@ class Geo {
          layer in that cell - meadow under a residential area, area under the road. Exact test, so no holes can open. */
       const cover = new Map();
       for (const g of MG.values()) { g.loops = g.polys.length > 1 ? mergeLoops(g.polys) : g.polys.length === 1 ? [g.polys[0]] : null; if (g.sink) continue;
-        const L = g.loops; if (!L || L.length !== 1 || L[0].length !== 3) continue; const c = g.cell[0] === 'd' ? DZC : S, t = L[0];
+        const L = g.loops; if (!L || L.length !== 1 || L[0].length !== 3) continue; const c = g.isD ? DZC : S, t = L[0];
         if (Math.abs(Math.abs((t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0])) / 2 - c * c / 2) > 1e-3) continue;
         if (!(cover.get(g.cell) >= g.y)) cover.set(g.cell, g.y); }
-      for (const [k, g] of MG) if (!g.sink && (cover.get(g.cell) > g.y + 1e-6 || (g.par && cover.get(g.par) > g.y + 1e-6))) MG.delete(k);
+      for (const [k, g] of MG) if (!g.sink && (cover.get(g.cell) > g.y + 1e-6 || (g.par !== null && cover.get(g.par) > g.y + 1e-6))) MG.delete(k);
       for (const g of MG.values()) { const loops = g.polys.length > 1 ? g.loops : null;
         if (!loops) { for (const p of g.polys) for (let k = 1; k + 1 < p.length; k++) putTri(p[0], p[k], p[k + 1], g); continue; }
         const tris = [], ar = (a, b, c) => Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2; let A0 = 0, A1 = 0;
