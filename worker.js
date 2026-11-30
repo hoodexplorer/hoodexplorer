@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=926'); importScripts('sonderbau.js?v=926'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=927'); importScripts('sonderbau.js?v=927'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -736,6 +736,7 @@ function fpAt(x, z, not) {
 }
 // coarse grid of where streets and squares are (6 m cells): decides which side of a house faces the street
 const roadGrid = new Set(), rg = (x, z) => Math.floor(x / 6) * 100003 + Math.floor(z / 6);
+const DRVG = new Set(), rg4 = (x, z) => Math.floor(x / 4) * 100003 + Math.floor(z / 4); /* Runde 328c: 4 m cells on the axis of carriageways on the ground (no bridge, no tunnel) */
 /* Runde 250 (Earth, Polizei Muenster Moltkestrasse: the street lies 20 m away behind a parking strip): public buildings look up to 35 m for their street */
 function farStreet(cx, cz, nx, nz) { for (let d = 2.5; d <= 35; d += 2.5) { const x = cx + nx * d, z = cz + nz * d; if (roadGrid.has(rg(x, z))) return true; if (d > 3 && fpAt(x, z)) return false; } return false; }
 function facesStreet(cx, cz, nx, nz) {
@@ -2108,7 +2109,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
           if (cls !== 'rail' && cls !== 'transit') PARC.push([x0, z0, x1, z1, o, line, PAR]); /* railings: built after all lines are known (Runde 297), also solid in the game */
           if (!/^(path|track|bridleway)$/.test(cls)) obox(bridgeG, mx, -1.1, mz, L + .05, 1.1, w + (cls === 'rail' || cls === 'transit' ? 3 : .8), dx, dz, hex('#8e8b84'));
         }
-        if (!isBr && !/^(rail|transit|path|track|bridleway|pier)$/.test(cls)) { drvLines.push(line); drvA.push(w / 2 + (walk ? 2.3 : 0)); }
+        if (!isBr && !/^(rail|transit|path|track|bridleway|pier)$/.test(cls)) { drvLines.push(line); drvA.push(w / 2 + (walk ? 2.3 : 0)); if (f.props.brunnel !== 'tunnel' && (+f.props.layer || 0) >= 0) sampleLine(line, 2, (x, z) => DRVG.add(rg4(x, z))); } /* Runde 328c: carriageways on the ground */
         const lineSeg = []; // per segment of this line: index into corrSegs when the segment is levelled, else -1
         if (!isBr && w >= 3 && !/^(rail|transit|path|track|bridleway)$/.test(cls)) for (let i = 0; i + 3 < line.length; i += 2) { lineSeg[i / 2] = -1; // streets level across on slopes: segments with > 4 % cross slope
           const x0 = line[i], z0 = line[i + 1], x1 = line[i + 2], z1 = line[i + 3], L = Math.hypot(x1 - x0, z1 - z0); if (L < .5) continue;
@@ -2364,15 +2365,11 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         return { L, cum, bb: [x0, x1, z0, z1], c: /^(motorway|trunk|rail|transit)$/.test(o.cls) ? 4.7 : /^(path|track|bridleway)$/.test(o.cls) ? 2.6 : 4.2 }; }) : null;
       const PCS = [];
       for (const ch of chains) { if (ch.pts.length < 2) continue; const P = ch.pts, cm = cumOf(P), rqP = (ch.req || []).map(([sv, h]) => atS(P, cm, sv).concat([h])); let cur = null;
-        /* Runde 328 (Bielefeld Ostwestfalendamm at Brackwede against Google Earth: the 1 km viaduct begins at street level and climbs on its own
-           structure; in the game its end stood 5.5 m high - a slab hanging over the road before it): a long raised chain (>= 150 m) rises from
-           each land end at 6 % (4.7 m within 80 m) and gets no lift at those ends; short raised bridges as before */
-        const chL = cm[cm.length - 1], longUp = ch.up && chL >= 150, endIn = q => ownP(q, -1), eA = endIn(P[0]), eB = endIn(P[P.length - 1]);
-        if (ch.up) for (let i = 0; i < P.length; i++) { const se = longUp ? Math.min(eA ? cm[i] : Infinity, eB ? chL - cm[i] : Infinity) : Infinity; rqP.push([P[i][0], P[i][1], hAt(P[i][0], P[i][1]) + 4.7 * Math.min(1, se / 80)]); } /* raised: at least 4.7 m over the ground */
+        if (ch.up) for (let i = 0; i < P.length; i++) rqP.push([P[i][0], P[i][1], hAt(P[i][0], P[i][1]) + 4.7]); /* raised: at least 4.7 m over the ground */
         const flush = () => { if (cur && cur.pts.length > 1) PCS.push(cur); cur = null; };
         for (let i = 0; i + 1 < P.length; i++) { const a = P[i], b = P[i + 1], c = clip(a, b); if (!c) { flush(); continue; }
           const A = [a[0] + (b[0] - a[0]) * c[0], a[1] + (b[1] - a[1]) * c[0]], B = [a[0] + (b[0] - a[0]) * c[1], a[1] + (b[1] - a[1]) * c[1]];
-          if (!cur) cur = { pts: [A], ws: [ch.ws[i]], ly: ch.layer || 1, path: !!ch.path, rail: !!ch.rail, up: !!ch.up, longUp, rqP };
+          if (!cur) cur = { pts: [A], ws: [ch.ws[i]], ly: ch.layer || 1, path: !!ch.path, rail: !!ch.rail, up: !!ch.up, rqP };
           cur.pts.push(B); cur.ws.push(ch.ws[i]); if (c[1] < 1 - 1e-9) flush(); }
         flush(); }
       for (const pc of PCS) { const P = pc.pts, cm = pc.cum = cumOf(P), T = pc.T = cm[cm.length - 1];
@@ -2389,7 +2386,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
                 const cx = a[0] + (b[0] - a[0]) * t, cz = a[1] + (b[1] - a[1]) * t, um = U.cum[j / 2] + Math.hypot(cx - M[j], cz - M[j + 1]); if (um < 4 || U.cum[U.cum.length - 1] - um < 4) continue;
                 const h = hAt(cx, cz) - dipAtList(DLs, cx, cz) + U.c; pc.rq.push([sc, h]); need = Math.max(need, h); } } }
           if (need > -Infinity) lift[ei] = Math.max(0, Math.min(6, need - hAt(q[0], q[1]))); }
-        const upEnd = [false, false]; if (pc.up && !pc.longUp) for (const ei of [0, 1]) { const q = ei ? P[P.length - 1] : P[0]; if (onEdge(q) || !landEnd(q)) continue; lift[ei] = Math.max(lift[ei], RAISE); upEnd[ei] = !raised.some(b => { const L = b.line; return nr(q, [L[0], L[1]]) || nr(q, [L[L.length - 2], L[L.length - 1]]); }); }
+        const upEnd = [false, false]; if (pc.up) for (const ei of [0, 1]) { const q = ei ? P[P.length - 1] : P[0]; if (onEdge(q) || !landEnd(q)) continue; lift[ei] = Math.max(lift[ei], RAISE); upEnd[ei] = !raised.some(b => { const L = b.line; return nr(q, [L[0], L[1]]) || nr(q, [L[L.length - 2], L[L.length - 1]]); }); }
         if (lift[0] > .3 || lift[1] > .3) pc.need = sv => { let m = -Infinity; for (const [sc, hr] of pc.rq) m = Math.max(m, hr - .1 * Math.abs(sv - sc)); return m; };
         /* Runde 306 (Heidelberg Alte Bruecke against Google Earth: the end stood on the bank slope, 5 m below the bank road just beyond it -
            the deck dipped there): a land end stands on the top of the bank - the highest ground up to 8 m beyond it, along the line */
@@ -4207,6 +4204,15 @@ function blockGroups(d, prev) {
     for (let g = 0; g < d.ng; g++) if (upA[g] > 30 && upN[g] / upA[g] > .6) { if (!set.has(g) && !(prev && prev.has(g))) post({ type: 'info', msg: 'LoD2-Brücke durch Kartenbrücke ersetzt: ' + upA[g].toFixed(0) + ' m²' }); set.add(g); }
     if (bids.size && !(prev && prev.bids && prev.bids.size === bids.size)) post({ type: 'info', msg: 'LoD2-Brückenflächen ausgeblendet: ' + bids.size });
   }
+  /* Runde 328c (Bielefeld Ostwestfalendamm at Brackwede: a white slab 2 m high across the expressway - LoD2 holds the box of an underpass under
+     the road as a 'building' of 1000 m2): a low structure (roof below 3.5 m) standing on a carriageway on the ground is no house - a house over
+     a street (a gateway) is taller. Its footprint on the axis of such a road (4 m cells): a tenth or more */
+  if (DRVG.size) { const on = new Float32Array(d.ng), an = new Float32Array(d.ng), gt = new Float32Array(d.ng).fill(-1e9); /* every face (some hold only 'wall' faces), points spread over its footprint, weighted by area */
+    for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (P[k * 3 + 1] > gt[g]) gt[g] = P[k * 3 + 1]; }
+    for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], g = d.grp[d.bid[a]]; if (gt[g] >= 3.5) continue; const ax = P[a * 3], az = P[a * 3 + 2], bx = P[b * 3], bz = P[b * 3 + 2], cx = P[c * 3], cz = P[c * 3 + 2];
+      const ar = Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2; if (ar < .5) continue; const n = Math.min(6, Math.max(1, Math.ceil(Math.sqrt(ar) / 3)));
+      for (let u0 = 0; u0 < n; u0++) for (let v0 = 0; u0 + v0 < n; v0++) { const u = (u0 + 1 / 3) / n, v = (v0 + 1 / 3) / n, x = ax + (bx - ax) * u + (cx - ax) * v, z = az + (bz - az) * u + (cz - az) * v, w = ar / (n * (n + 1) / 2); an[g] += w; if (DRVG.has(rg4(x, z))) on[g] += w; } }
+    for (let g = 0; g < d.ng; g++) if (gt[g] < 3.5 && an[g] >= 20 && on[g] / an[g] >= .1 && !set.has(g)) { set.add(g); if (!prev || !prev.has(g)) { let sx = 0, sz = 0, sn = 0; for (let k = 0; k < P.length / 3; k++) if (d.grp[d.bid[k]] === g) { sx += P[k * 3]; sz += P[k * 3 + 2]; sn++; } post({ type: 'info', msg: 'LoD2 niedrig auf Fahrbahn ausgeblendet: ' + gt[g].toFixed(1) + ' m, ' + an[g].toFixed(0) + ' m2 bei ' + toLatLon(sx / sn, sz / sn).map(v => v.toFixed(5)) }); } } }
   // castle and town walls: LoD2 models bastions of hill fortresses as solid cylinders up to the height of the whole complex
   // (Sparrenburg: Kiekstattrondell 47 m). Where OSM maps the wall, it is drawn from OSM (retaining wall up to the courtyard).
   { const wn = new Uint32Array(d.ng), an = new Uint32Array(d.ng);
