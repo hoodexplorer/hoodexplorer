@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=929'); importScripts('sonderbau.js?v=929'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=930'); importScripts('sonderbau.js?v=930'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=929')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=930')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -433,12 +433,21 @@ function dammTile(k) {
   })());
   return dammFiles.get(k);
 }
+/* Runde 331: every embankment line loaded so far in a 24 m grid - for the troughs (detectDips runs synchronously; dipsAround loads the
+   lines of the 3 x 3 tiles first) */
+const DMG = new Map(), DMSEEN = new Set();
+function dmgAdd(list) { for (const d of list) { const P = d.pts, key = P[0].toFixed(1) + ',' + P[1].toFixed(1) + ',' + P.length; if (DMSEEN.has(key)) continue; DMSEEN.add(key);
+    for (let i = 0; i + 3 < P.length; i += 2) { const x0 = P[i], z0 = P[i + 1], x1 = P[i + 2], z1 = P[i + 3];
+      for (let gx = Math.floor((Math.min(x0, x1) - 8) / 24); gx <= Math.floor((Math.max(x0, x1) + 8) / 24); gx++) for (let gz = Math.floor((Math.min(z0, z1) - 8) / 24); gz <= Math.floor((Math.max(z0, z1) + 8) / 24); gz++) { const k = gx * 100003 + gz; let c = DMG.get(k); if (!c) DMG.set(k, c = []); c.push(x0, z0, x1, z1); } } } }
+function embTopG(x, z, ux, uz) { const c = DMG.get(Math.floor(x / 24) * 100003 + Math.floor(z / 24)); if (!c) return null; let on = false;
+  for (let i = 0; i < c.length && !on; i += 4) { const ex = c[i + 2] - c[i], ez = c[i + 3] - c[i + 1], L = Math.hypot(ex, ez) || 1; if (Math.abs((ex * ux + ez * uz) / L) < .7) continue; const q = Math.max(0, Math.min(1, ((x - c[i]) * ex + (z - c[i + 1]) * ez) / (L * L))); if (Math.hypot(c[i] + ex * q - x, c[i + 1] + ez * q - z) < 7) on = true; }
+  if (!on) return null; const nx = -uz, nz = ux; let sm = 0; for (const d of [25, 35]) sm += hAt(x + nx * d, z + nz * d) + hAt(x - nx * d, z - nz * d); return Math.max(hAt(x, z), sm / 4 + 3); }
 async function dammFor(x0, z0, x1, z1) {
   const q = QUELLEN && QUELLEN.basis && QUELLEN.basis.daemme; if (!q) return []; DMPFAD = q.pfad || DMPFAD;
   const keys = new Set(); for (let i = 0; i <= 3; i++) for (let j = 0; j <= 3; j++) { const ll = toLatLon(x0 + (x1 - x0) * i / 3, z0 + (z1 - z0) * j / 3), en = LAEA(ll[0], ll[1]); keys.add(Math.floor(en[0] / OSMT) + '_' + Math.floor(en[1] / OSMT)); }
   const res = await Promise.all([...keys].map(dammTile)), out = [], seen = new Set();
   for (const r of res) for (const s of r) { const key = s.pts[0].toFixed(1) + ',' + s.pts[1].toFixed(1) + ',' + s.pts.length; if (seen.has(key)) continue; seen.add(key); out.push(s); }
-  return out;
+  dmgAdd(out); return out;
 }
 /* cross-section of one street line from the OSM pieces along it: carriageway width, sidewalk per side (+1 = side of the ribbon normal
    (-dz, dx), -1 = the other), parking. Samples every 4 m; a piece counts when it lies within 8 m and runs the same way (|cos| > .85). */
@@ -4228,7 +4237,7 @@ function inTri(x, z, t, k) {
   return !(((d1 < 0) || (d2 < 0) || (d3 < 0)) && ((d1 > 0) || (d2 > 0) || (d3 > 0)));
 }
 function blockGroups(d, prev) {
-  const set = new Set(), tris = new Map(); set.bids = new Set(); if (!fpgrid.size) return { set, tris };
+  const set = new Set(), tris = new Map(); set.bids = new Set(); if (!fpgrid.size && !bridgeGrid.size && !DRVG.size) return { set, tris }; /* Runde 331 (Ludwigshafen: the map tiles held no building footprints there - the check stopped here, and the LoD2 Hochstrasse stayed as a white slab 3 m over the deck): the bridge and road rules need no footprints */
   const P = d.pos, I = d.idx, top = new Float32Array(d.ng).fill(-1e9), all = new Map();
   for (let i = 0; i < I.length; i += 3) {
     const a = I[i], b = I[i + 1], c = I[i + 2]; if (d.kind[a] !== 2) continue; // roof surfaces only
@@ -4732,7 +4741,9 @@ function detectDips(layers, tx, ty) {
           const cx = px + ex * t, cz = pz + ez * t, hc = hAt(cx, cz); if (bsegs[j + 5] - hc > 3) continue; // valley under a viaduct
           if (Math.hypot(cx - line[0], cz - line[1]) < 1.5 || Math.hypot(cx - line[line.length - 2], cz - line[line.length - 1]) < 1.5) continue; // Runde 87 (Bremen-Vegesack): a street that ENDS at the bridge goes on onto it - it does not pass under (it was dug 4.6 m)
           if (bsegs[j + 6] === 2) stnHit = true; const sin = Math.abs(den) / (sl * Math.hypot(fx, fz)); let need = Infinity;
-          if (bsegs[j + 7] && !cut && bsegs[j + 6] === 1) { need = D - 3.5; const gl = Math.hypot(fx, fz); if (inSq(cx, cz)) dammAdd({ x: cx, z: cz, ux: fx / gl, uz: fz / gl, L: hc + 3.5, sx: ex / sl, sz: ez / sl, sw: hw }); } /* Runde 328: a track on its embankment - the street only sinks the rest */
+          if (bsegs[j + 7] && bsegs[j + 6] === 1 && DMG.size) { const gl = Math.hypot(fx, fz), ux = fx / gl, uz = fz / gl; let top = null; for (const o of [-30, -20, 20, 30]) { const v = embTopG(cx + ux * o, cz + uz * o, ux, uz); if (v !== null) top = Math.max(top ?? -Infinity, v); }
+            if (top !== null) { const lift = top - Math.max(hc, bsegs[j + 5]); if (lift > .3) need = Math.max(cut ? 1.5 : .8, D - lift); } } /* Runde 331 (Brackwede, railway over the A33 on its embankment against Google Earth: the bridge 6-7 m over the motorway, in the game 10 m - the motorway was dug 5.5 m and the embankment lifted the deck): under a track on an OSM embankment the road sinks only by what the embankment does not give */
+          if (bsegs[j + 7] && !cut && bsegs[j + 6] === 1) { need = Math.min(need, D - 3.5); const gl = Math.hypot(fx, fz); if (inSq(cx, cz)) dammAdd({ x: cx, z: cz, ux: fx / gl, uz: fz / gl, L: hc + 3.5, sx: ex / sl, sz: ez / sl, sw: hw }); } /* Runde 328: a track on its embankment - the street only sinks the rest */
           cr.push(acc + sl * t, Math.min(40, bsegs[j + 4] / Math.max(.3, sin) + 2), need); }
         acc += sl; }
       if (!cr.length) return;
@@ -4870,6 +4881,7 @@ function aroundEach(tx, ty, ownLayers, done, pend, margin, work) { const jobs = 
     pend.set(k, job); jobs.push(job); }
   return Promise.all(jobs); }
 async function dipsAround(tx, ty, ownLayers) {
+  if (TERRAIN_ON) try { const n = 1 << Z, X0 = (tx - 1) / n * WORLD - HALF, X1 = (tx + 2) / n * WORLD - HALF, Y0 = HALF - (ty + 2) / n * WORLD, Y1 = HALF - (ty - 1) / n * WORLD; await ensureTerrain(lx(X0), lz(Y1), lx(X1), lz(Y0)); await dammFor(lx(X0), lz(Y1), lx(X1), lz(Y0)); } catch (e) { } /* Runde 331 */
   await aroundEach(tx, ty, ownLayers, dipsDone, dipsPend, 50, (layers, x, y) => { for (const d of detectDips(layers, x, y)) addDip(d); });
 }
 async function quaysAround(tx, ty, ownLayers) {
