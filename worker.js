@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=927'); importScripts('sonderbau.js?v=927'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=928'); importScripts('sonderbau.js?v=928'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -2261,7 +2261,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       if (goesOn(b, p, k)) continue; const dx = p[0] - q[0], dz = p[1] - q[1], l = Math.hypot(dx, dz) || 1;
       elevSegs.push(p[0], p[1], p[0] + dx / l * 3, p[1] + dz / l * 3, b.w / 2 + 1.6, RAISE); } }
     // embankment ramps on the roads that continue from a raised end (following connected lines, most aligned first, up to 92 m)
-    const Lr = RAISE / .06, rEnds = []; for (const b of raised) for (const [p, k] of [[ends(b)[0], 0], [ends(b)[1], 1]]) { if (goesOn(b, p, k)) continue; const L = b.line, i = k ? L.length - 4 : 2; rEnds.push({ p, dx: k ? L[L.length - 2] - L[L.length - 4] : L[0] - L[2], dz: k ? L[L.length - 1] - L[L.length - 3] : L[1] - L[3] }); }
+    const Lr = RAISE / .06, rEnds = []; for (const b of raised) for (const [p, k] of [[ends(b)[0], 0], [ends(b)[1], 1]]) { if (goesOn(b, p, k) || !ownP(p, -.5)) continue; /* Runde 329 (Bremen Hochstrasse Breitenweg at the Herdentor: a junction of the viaduct lies on a tile edge - the line cut there by the map tile looked like a free end and the streets below, cut at the same edge, were ramped 5.5 m up to the deck): only an end inside the tile's own square is an end; a ramp across the edge is handed over (PENDR) */ const L = b.line, i = k ? L.length - 4 : 2; rEnds.push({ p, dx: k ? L[L.length - 2] - L[L.length - 4] : L[0] - L[2], dz: k ? L[L.length - 1] - L[L.length - 3] : L[1] - L[3] }); }
     /* Runde 79 (systematic test of motorway interchanges): at the end of a raised bridge often several roads go on (slip roads branch
        off); only the best aligned one got a ramp, the others dropped 5.5 m. Now every road leaving the end forwards starts a ramp chain */
     { const extra = []; for (const e of rEnds) { const firsts = [];
