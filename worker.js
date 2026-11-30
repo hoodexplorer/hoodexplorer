@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=924'); importScripts('sonderbau.js?v=924'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=925'); importScripts('sonderbau.js?v=925'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -671,12 +671,13 @@ function buildDZ(lines, halfW, bx0, bz0, bx1, bz1, ramps, emb) { // ramps[li]: {
   /* Runde 325 (Nutzer, Köln Hohenzollernbrücke: "alles durcheinander" - the tracks mapped as bridge lay on their decks 53-56 m high, the
      tracks beside them followed the ground falling to the Rhine bank, 42-50 m): an embankment under a track on the ground that runs alongside
      a raised track deck, up to the deck, running out at 3 % - one level track field, as on the real viaduct */
-  if (emb) for (const E of emb) { const P = E.P, a = E.a; for (let k = 0; k + 3 < P.length; k += 2) { const h0e = E.H[k / 2], h1e = E.H[k / 2 + 1]; if (h0e === null || h1e === null) continue;
-      const x0 = P[k], z0 = P[k + 1], ex = P[k + 2] - x0, ez = P[k + 3] - z0, L2 = ex * ex + ez * ez; if (L2 < 1e-6) continue; const e = a + DZB;
+  if (emb) for (const E of emb) { const P = E.P, a = E.a, fb = E.fb || DZB; for (let k = 0; k + 3 < P.length; k += 2) { const h0e = E.H[k / 2], h1e = E.H[k / 2 + 1]; if (h0e === null || h1e === null) continue;
+      const x0 = P[k], z0 = P[k + 1], ex = P[k + 2] - x0, ez = P[k + 3] - z0, L2 = ex * ex + ez * ez; if (L2 < 1e-6) continue; const e = a + fb;
       const i0 = Math.max(0, Math.ceil((Math.min(x0, x0 + ex) - e) / DZC) - gx0), i1 = Math.min(nx - 1, Math.floor((Math.max(x0, x0 + ex) + e) / DZC) - gx0);
       const j0 = Math.max(0, Math.ceil((Math.min(z0, z0 + ez) - e) / DZC) - gz0), j1 = Math.min(nz - 1, Math.floor((Math.max(z0, z0 + ez) + e) / DZC) - gz0);
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const px = (i + gx0) * DZC, pz = (j + gz0) * DZC, q = Math.max(0, Math.min(1, ((px - x0) * ex + (pz - z0) * ez) / L2)), d = Math.hypot(px - x0 - ex * q, pz - z0 - ez * q); if (d >= e) continue;
-        const w = d <= a ? 1 : 1 - (d - a) / DZB, t = h0e + (h1e - h0e) * q, o = j * nx + i; if (w <= 0) continue;
+        const w = d <= a ? 1 : 1 - (d - a) / fb, t = h0e + (h1e - h0e) * q, o = j * nx + i; if (w <= 0) continue;
+        if (E.ex && E.ex.some(an => { const ax = px - an.x, az = pz - an.z; return Math.abs(ax * an.sz - az * an.sx) < an.sw + 1 && Math.abs(ax * an.sx + az * an.sz) < 18; })) continue; /* Runde 328: the street passing under the bridge */
         if (w > W[o] + .05 || (w > W[o] - .05 && t > TS[o] / (TN[o] || 1))) { W[o] = Math.max(w, W[o]); TS[o] = t; TN[o] = 1; any = true; } } } }
   /* Runde 325 (Nutzer, Lübeck Holstenbrücke in third person: "da ist alles voll mit Lücken" - the bank road sank 1 m towards the quay wall
      and the bridge rose out of that dip: the ground is drawn from 16/48 m triangles, whose corners in the water carry no bank lift, so the
@@ -693,6 +694,23 @@ function buildDZ(lines, halfW, bx0, bz0, bx1, bz1, ramps, emb) { // ramps[li]: {
   for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const o = j * nx + i; if (W[o] || W[o + 1] || W[o + nx] || W[o + nx + 1]) mod[o] = 1; }
   return { gx0, gz0, nx, nz, W, WT, T, mod };
 }
+/* Runde 328 (Nutzer, Bielefeld: "Gleise, die vom Bahnhof weggehen, verlaufen eigentlich auf einem Damm" - Brackwede against Google Earth:
+   the tracks lie 3 m over the land beside them, in the game 0.8 m; the height model (12 m pixels) blurs a 15 m wide embankment away, the
+   map data say nothing about it): a railway that crosses a street or path on a short bridge lies on an embankment - in the game the track
+   stayed on the ground and the street was dug 4.6 m deep. Every such crossing is an anchor: the track there lies 3.5 m over the street (the
+   street still sinks the rest of its clearance); from the anchors the embankment runs level 150 m along the line, then down at 1 %
+   (between near underpasses one dam); a level crossing holds the track to the ground (up at 1 % from it). A pure function of the anchors
+   (each tile enters those of its own square when its troughs are found - the 3 x 3 tiles around a tile are known before it is built, the
+   reach of 550 m stays inside them): the same in every tile. */
+const DAMG = new Map(), DAMK = 256;
+function dammAdd(o) { const k = Math.floor(o.x / DAMK) * 100003 + Math.floor(o.z / DAMK); let a = DAMG.get(k); if (!a) DAMG.set(k, a = []); for (const e of a) if (!!e.lc === !!o.lc && Math.hypot(e.x - o.x, e.z - o.z) < 2) return; a.push(o); }
+function dammNear(x0, z0, x1, z1, m) { const out = []; for (let gx = Math.floor((x0 - m) / DAMK); gx <= Math.floor((x1 + m) / DAMK); gx++) for (let gz = Math.floor((z0 - m) / DAMK); gz <= Math.floor((z1 + m) / DAMK); gz++) { const a = DAMG.get(gx * 100003 + gz); if (a) for (const o of a) out.push(o); } return out; }
+function dammLevel(x, z, ux, uz, list) { let env = -Infinity, cap = Infinity; const A = list || dammNear(x, z, x, z, 560);
+  for (const o of A) { const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz); if (d > 550) continue;
+    if (o.lc && A.some(b => !b.lc && Math.hypot(b.x - o.x, b.z - o.z) < 30)) continue; /* a "level crossing" right at an underpass is the street under the bridge, mapped a little off */
+    if (Math.abs(ux * o.ux + uz * o.uz) < .7) continue; const al = dx * o.ux + dz * o.uz, lat = Math.abs(dx * o.uz - dz * o.ux); if (lat > 15 + .25 * Math.abs(al)) continue; /* along the same line (curves allowed) */
+    if (o.lc) cap = Math.min(cap, o.L + .01 * d); else env = Math.max(env, o.L - .01 * Math.max(0, d - 150)); }
+  return env === -Infinity ? null : Math.min(env, cap); }
 const DIPS = new Map(), dipGrid = new Map(), dgk = (x, z) => Math.floor(x / 64) * 100003 + Math.floor(z / 64);
 function addDip(d) { const k = Math.round(d.x) + ',' + Math.round(d.z); if (DIPS.has(k)) return;
   // the same underpass seen from a neighbouring tile (clipped differently) must not make a second, shifted trough: the first one wins
@@ -2098,7 +2116,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
           const gs = (hAt(mx + nx * a, mz + nz * a) - hAt(mx - nx * a, mz - nz * a)) / (2 * a); if (LEVEL_ROADS && Math.abs(gs) > .08) lineSeg[i / 2] = -2; }
         if (lineSeg.includes(-2)) for (let i = 0; i + 3 < line.length; i += 2) { if (Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]) < .5) { lineSeg[i / 2] = -1; continue; } lineSeg[i / 2] = corrSegs.length; const a = w / 2 + (walk ? 2.3 : 0), L = Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]), nx = -(line[i + 3] - line[i + 1]) / L, nz = (line[i + 2] - line[i]) / L, mx = (line[i] + line[i + 2]) / 2, mz = (line[i + 1] + line[i + 3]) / 2;
           const gs = Math.abs(hAt(mx + nx * a, mz + nz * a) - hAt(mx - nx * a, mz - nz * a)) / (2 * a); corrSegs.push(line[i], line[i + 1], line[i + 2], line[i + 3], a, Math.min(1, 2.4 / Math.max(1e-3, gs * a))); } /* k: share of the cross slope taken out, so the edge stays below ~2.4 m (steep Rhine slopes) */ // the whole street level, not only the steep pieces: no steps where the slope crosses 4 % // gs: cross slope along the normal
-        if (isBr && !/^(path|track|bridleway|pier|rail|transit)$/.test(cls)) brLines.push({ line, w, cls, layer: +f.props.layer || 1 }); /* road bridges only: railway approaches get no ramp from the height raster */ else if (!isBr) allLines.push({ line, cls, w }); else if (/^(path|track|bridleway)$/.test(cls)) sideBr.push({ line, w, cls }); // footbridges: lifted with a raised road bridge they run along (Runde 79)
+        if (isBr && !/^(path|track|bridleway|pier|rail|transit)$/.test(cls)) brLines.push({ line, w, cls, layer: +f.props.layer || 1 }); /* road bridges only: railway approaches get no ramp from the height raster */ else if (!isBr) allLines.push({ line, cls, w, tun: f.props.brunnel === 'tunnel' }); else if (/^(path|track|bridleway)$/.test(cls)) sideBr.push({ line, w, cls }); // footbridges: lifted with a raised road bridge they run along (Runde 79)
         if (isBr && cls !== 'pier') spanLines.push({ line, w, cls, layer: +f.props.layer || 1 }); if (isBr && /^(path|track|bridleway)$/.test(cls)) pathBr.push({ line, w, cls, layer: +f.props.layer || 1 }); // Runde 83: deck spans, footbridges over expressways
         if (isBr) bridgeDry.push(line, w + 1); else dryLines.push(line, w + 1); // every street and path is walkable, also where OSM water lies underneath (promenades on flood walls, Baumwall); bridges: walkable, but the water flows on underneath
         if (f.props.brunnel === 'bridge') sampleLine(line, 2, (x, z) => { const k = bk(Math.floor(x / 8), Math.floor(z / 8)); let a = bridgeGrid.get(k); if (!a) bridgeGrid.set(k, a = []); a.push(x, z); }); // bridges: LoD2 decks over them are no houses
@@ -2373,7 +2391,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
            the deck dipped there): a land end stands on the top of the bank - the highest ground up to 8 m beyond it, along the line */
         const topAt = (q, d, l) => { let h = hAt(q[0], q[1]); if (!onEdge(q) && landEnd(q)) for (let k = 2; k <= 8; k += 2) h = Math.max(h, hAt(q[0] + d[0] / l * k, q[1] + d[1] / l * k)); return h; };
         const e0 = P[0], e1 = P[P.length - 1], n = P.length, d0 = [P[0][0] - P[1][0], P[0][1] - P[1][1]], d1 = [P[n - 1][0] - P[n - 2][0], P[n - 1][1] - P[n - 2][1]], l0 = Math.hypot(...d0) || 1, l1 = Math.hypot(...d1) || 1;
-        pc.reg = { a: [e0[0], e0[1]], b: [e1[0], e1[1]], pts: P.map(q => [q[0], q[1]]), T, ly: pc.ly, path: pc.path, kd: pc.path ? 'p' : pc.rail ? 'r' : 'm', na: pc.need(0), nb: pc.need(T), ga: topAt(e0, d0, l0) + lift[0], gb: topAt(e1, d1, l1) + lift[1],
+        pc.reg = { a: [e0[0], e0[1]], b: [e1[0], e1[1]], pts: P.map(q => [q[0], q[1]]), T, ly: pc.ly, path: pc.path, kd: pc.path ? 'p' : pc.rail ? 'r' : 'm', na: pc.need(0), nb: pc.need(T), ga: Math.max(topAt(e0, d0, l0) + lift[0], pc.rail && DAMG.size ? dammLevel(e0[0], e0[1], d0[0] / l0, d0[1] / l0) ?? -Infinity : -Infinity), gb: Math.max(topAt(e1, d1, l1) + lift[1], pc.rail && DAMG.size ? dammLevel(e1[0], e1[1], d1[0] / l1, d1[1] / l1) ?? -Infinity : -Infinity), /* Runde 328: a track bridge on its embankment */
           la: !onEdge(e0) && landEnd(e0) && !OMITE.some(q => Math.hypot(q[0] - e0[0], q[1] - e0[1]) < 3), lb: !onEdge(e1) && landEnd(e1) && !OMITE.some(q => Math.hypot(q[0] - e1[0], q[1] - e1[1]) < 3), da: [d0[0] / l0, d0[1] / l0], db: [d1[0] / l1, d1[1] / l1], ea: onEdge(e0), eb: onEdge(e1) };
         for (const [ei, q, d] of [[0, e0, pc.reg.da], [1, e1, pc.reg.db]]) if (lift[ei] > .3 && (!pc.up || upEnd[ei])) upRamps.push({ p: [q[0], q[1]], dx: d[0], dz: d[1], got: 0, E: lift[ei] }); }
       BRG.set(tileKey, { pcs: PCS.map(pc => pc.reg), upf: UPF });
@@ -2468,6 +2486,15 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       for (let k = 0; k < n; k++) { const a = prv[k], b = nxt[k]; let m; if (a >= 0 && b >= 0) m = a === b ? tg[a] : tg[a] + (tg[b] - tg[a]) * (cum[k] - cum[a]) / (cum[b] - cum[a]); else if (a >= 0) m = tg[a] - .03 * (cum[k] - cum[a]); else m = tg[b] - .03 * (cum[b] - cum[k]);
         const g = hAt(P[k * 2], P[k * 2 + 1]); if (m > g + .3) { H.push(m); any = true; } else H.push(null); }
       if (any) EMB.push({ P, H, a: (o.w || 3) / 2 + 3 }); } } /* 3 m beside each track: neighbouring tracks (4-5 m apart) join one plateau, no trenches between them */
+  /* Runde 328: railway embankments from the underpass anchors (see dammLevel); the street under the bridge keeps its own level (its trough) */
+  if (TERRAIN_ON && DAMG.size) for (const o of allLines) { if (o.cls !== 'rail' || o.tun || o.line.length < 4) continue; const l = o.line; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < l.length; i += 2) { x0 = Math.min(x0, l[i]); x1 = Math.max(x1, l[i]); z0 = Math.min(z0, l[i + 1]); z1 = Math.max(z1, l[i + 1]); }
+    const AN = dammNear(x0, z0, x1, z1, 560); if (!AN.some(a => !a.lc)) continue; const P = [l[0], l[1]];
+    for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.max(1, Math.ceil(L / 4)); for (let k = 1; k <= n; k++) P.push(l[i] + (l[i + 2] - l[i]) * k / n, l[i + 1] + (l[i + 3] - l[i + 1]) * k / n); }
+    const n = P.length / 2, H = []; let any = false;
+    for (let k = 0; k < n; k++) { const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1), dx = P[b * 2] - P[a * 2], dz = P[b * 2 + 1] - P[a * 2 + 1], Ld = Math.hypot(dx, dz) || 1, x = P[k * 2], z = P[k * 2 + 1];
+      const v = dammLevel(x, z, dx / Ld, dz / Ld, AN); if (v !== null && v > hAt(x, z) + .3) { H.push(v); any = true; } else H.push(null); }
+    if (any) EMB.push({ P, H, a: (o.w || 3) / 2 + 3, fb: 6, ex: AN.filter(a => !a.lc) }); } /* slopes about 1 : 1.5, like a real embankment */
   /* Runde 326 (Köln Hauptbahnhof: the streets under the station ran in open slots through the track field, the tracks sloped down into them -
      the height model is the bare ground, without the cover of a tunnel): over a tunnel the ground is closed - where the height model along
      a tunnel lies more than 1 m below the ground beside it (both sides, 6 m beyond its edge), it is filled up to that */
@@ -4584,6 +4611,16 @@ const dipsDone = new Set();
 function detectDips(layers, tx, ty) {
   const out = [], L = layers.transportation; if (!L) return out;
   const n = 1 << Z, mk = ext => (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; }, toL = mk(L.extent || 4096);
+  const sq0 = mk(4096)(0, 0), sq1 = mk(4096)(4096, 4096), inSq = (x, z) => x >= Math.min(sq0[0], sq1[0]) && x < Math.max(sq0[0], sq1[0]) && z >= Math.min(sq0[1], sq1[1]) && z < Math.max(sq0[1], sq1[1]);
+  if (TERRAIN_ON) { /* Runde 328: level crossings - a track and a street or path on the ground crossing each other: the track lies on the ground there */
+    const RL = [], SL = []; for (const rng of L.feats) { const f = readFeature(L, rng), cls = f.props.class; if (f.type !== 2 || f.props.brunnel || (+f.props.layer || 0) !== 0) continue;
+      const T = cls === 'rail' ? RL : /^(minor|service|tertiary|secondary|primary|path|track|busway|bridleway|trunk)$/.test(cls) ? SL : null; if (!T) continue;
+      for (const l of geomLines(f, toL)) { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < l.length; i += 2) { x0 = Math.min(x0, l[i]); x1 = Math.max(x1, l[i]); z0 = Math.min(z0, l[i + 1]); z1 = Math.max(z1, l[i + 1]); } T.push([l, x0, x1, z0, z1]); } }
+    for (const [r, a0, a1, b0, b1] of RL) for (const [q, c0, c1, d0, d1] of SL) { if (c0 > a1 || c1 < a0 || d0 > b1 || d1 < b0) continue;
+      for (let i = 0; i + 3 < r.length; i += 2) { const px = r[i], pz = r[i + 1], ex = r[i + 2] - px, ez = r[i + 3] - pz, el = Math.hypot(ex, ez); if (el < .1) continue;
+        for (let j = 0; j + 3 < q.length; j += 2) { const ax = q[j], az = q[j + 1], fx = q[j + 2] - ax, fz = q[j + 3] - az, den = ex * fz - ez * fx; if (Math.abs(den) < 1e-9) continue;
+          const t = ((ax - px) * fz - (az - pz) * fx) / den, u = ((ax - px) * ez - (az - pz) * ex) / den; if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+          const cx = px + ex * t, cz = pz + ez * t; if (inSq(cx, cz)) dammAdd({ x: cx, z: cz, ux: ex / el, uz: ez / el, L: hAt(cx, cz), lc: 1 }); } } } }
     // bridges that streets and paths can pass under: short road and rail bridges (footbridges stand on stairs, the road below stays level;
     // a bridge over ground that is already lower than its ends is a viaduct over a valley - nothing to dig)
     const bsegs = [];
@@ -4607,7 +4644,7 @@ function detectDips(layers, tx, ty) {
     for (const { f, cls, line, len, chain, whole } of bl) { { const stnB = chain > 150; if (stnB && !(chain <= 700 && /^(rail|transit)$/.test(cls) && nearStn(line))) continue;
         const hE = Math.min(hAt(line[0], line[1]), hAt(line[line.length - 2], line[line.length - 1]));
         const low = (cls !== 'motorway' && cls !== 'trunk') || (chain <= 30 && whole); /* Runde 87 (Bremen A27 over the Bultenweg, A27 over the railway at the Bremer Kreuz: 8 m motorway bridges on the dam were never lifted - every crossing is within 8 m of an end - and nothing was dug): under a short motorway bridge the street or railway below is dug in (lifting the motorway would put a 180 m hump into it) */ /* (bridges > 150 m never get here) a street bridge that stays at street level (Runde 52); Runde 83: railway bridges too - they are never lifted, so a motorway under one is dug in (Berlin A100 under the Ringbahn at Halensee lay on the tracks) */
-        for (let i = 0; i + 3 < line.length; i += 2) bsegs.push(line[i], line[i + 1], line[i + 2], line[i + 3], ROAD[cls][0] / 2 + 1, hE, stnB ? 2 : low ? 1 : 0); } } /* 2: long station bridge - the whole lower level under it sinks to the railway depth */
+        for (let i = 0; i + 3 < line.length; i += 2) bsegs.push(line[i], line[i + 1], line[i + 2], line[i + 3], ROAD[cls][0] / 2 + 1, hE, stnB ? 2 : low ? 1 : 0, cls === 'rail' ? 1 : 0); } } /* 2: long station bridge - the whole lower level under it sinks to the railway depth */
     const underpass = (line, cls, w, walk) => { // crossings of this street with the bridges -> one trough per group of neighbouring bridges
       if (!bsegs.length) return; const path = /^(path|track|bridleway)$/.test(cls), cut = /^(rail|transit|motorway|trunk)$/.test(cls);
       /* Runde 53: railways and motorways under a street bridge that stays at street level lie in a cutting (Hamburg Altmannbruecke,
@@ -4615,24 +4652,27 @@ function detectDips(layers, tx, ty) {
       let D = path ? 3.2 : cut ? 5.5 : 4.6, R = D / (path ? .14 : cut ? .04 : .1); const hw = w / 2 + (walk ? 2.6 : path ? .6 : cut ? 1.6 : 1);
       const cr = []; let acc = 0, stnHit = false;
       for (let i = 0; i + 3 < line.length; i += 2) { const px = line[i], pz = line[i + 1], qx = line[i + 2], qz = line[i + 3], ex = qx - px, ez = qz - pz, sl = Math.hypot(ex, ez); if (sl < 1e-6) continue;
-        for (let j = 0; j < bsegs.length; j += 7) { if (cut && !bsegs[j + 6]) continue; const ax = bsegs[j], az = bsegs[j + 1], fx = bsegs[j + 2] - ax, fz = bsegs[j + 3] - az, den = ex * fz - ez * fx; if (Math.abs(den) < 1e-9) continue;
+        for (let j = 0; j < bsegs.length; j += 8) { if (cut && !bsegs[j + 6]) continue; const ax = bsegs[j], az = bsegs[j + 1], fx = bsegs[j + 2] - ax, fz = bsegs[j + 3] - az, den = ex * fz - ez * fx; if (Math.abs(den) < 1e-9) continue;
           const t = ((ax - px) * fz - (az - pz) * fx) / den, u = ((ax - px) * ez - (az - pz) * ex) / den; if (t < 0 || t > 1 || u < 0 || u > 1) continue;
-          const cx = px + ex * t, cz = pz + ez * t; if (bsegs[j + 5] - hAt(cx, cz) > 3) continue; // valley under a viaduct
+          const cx = px + ex * t, cz = pz + ez * t, hc = hAt(cx, cz); if (bsegs[j + 5] - hc > 3) continue; // valley under a viaduct
           if (Math.hypot(cx - line[0], cz - line[1]) < 1.5 || Math.hypot(cx - line[line.length - 2], cz - line[line.length - 1]) < 1.5) continue; // Runde 87 (Bremen-Vegesack): a street that ENDS at the bridge goes on onto it - it does not pass under (it was dug 4.6 m)
-          if (bsegs[j + 6] === 2) stnHit = true; const sin = Math.abs(den) / (sl * Math.hypot(fx, fz)); cr.push(acc + sl * t, Math.min(40, bsegs[j + 4] / Math.max(.3, sin) + 2)); }
+          if (bsegs[j + 6] === 2) stnHit = true; const sin = Math.abs(den) / (sl * Math.hypot(fx, fz)); let need = Infinity;
+          if (bsegs[j + 7] && !cut && bsegs[j + 6] === 1) { need = D - 3.5; const gl = Math.hypot(fx, fz); if (inSq(cx, cz)) dammAdd({ x: cx, z: cz, ux: fx / gl, uz: fz / gl, L: hc + 3.5, sx: ex / sl, sz: ez / sl, sw: hw }); } /* Runde 328: a track on its embankment - the street only sinks the rest */
+          cr.push(acc + sl * t, Math.min(40, bsegs[j + 4] / Math.max(.3, sin) + 2), need); }
         acc += sl; }
       if (!cr.length) return;
       if (stnHit && D < 5.5) { D = 5.5; R = D / (path ? .14 : .1); } /* Runde 247: paths and streets on the lower level of a Kreuzbahnhof lie as deep as its tracks (no 2 m steps) */
       const at = s => { s = Math.max(0, Math.min(acc, s)); let a = 0; for (let i = 0; i + 3 < line.length; i += 2) { const sl = Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]); if (a + sl >= s || i + 4 >= line.length) { const t = sl > 0 ? Math.min(1, (s - a) / sl) : 0; return [line[i] + (line[i + 2] - line[i]) * t, line[i + 1] + (line[i + 3] - line[i + 1]) * t]; } a += sl; } return [line[0], line[1]]; };
-      const idx = []; for (let k = 0; k < cr.length; k += 2) idx.push(k); idx.sort((a, b) => cr[a] - cr[b]);
-      const groups = []; for (const k of idx) { const lo = cr[k] - cr[k + 1], hi = cr[k] + cr[k + 1], g = groups[groups.length - 1]; if (g && lo - g[1] < R) g[1] = Math.max(g[1], hi); else groups.push([lo, hi]); }
-      for (const [lo, hi] of groups) {
+      const idx = []; for (let k = 0; k < cr.length; k += 3) idx.push(k); idx.sort((a, b) => cr[a] - cr[b]);
+      const groups = []; for (const k of idx) { const lo = cr[k] - cr[k + 1], hi = cr[k] + cr[k + 1], g = groups[groups.length - 1]; if (g && lo - g[1] < R) { g[1] = Math.max(g[1], hi); g[2] = Math.max(g[2], cr[k + 2]); } else groups.push([lo, hi, cr[k + 2]]); }
+      const sl0 = path ? .14 : cut ? .04 : .1;
+      for (const [lo, hi, nd] of groups) { const Dg = Math.min(D, nd); if (Dg < .3) continue; const Rg = Dg / sl0; /* Runde 328: under a track on its embankment the street sinks less (paths not at all) */
         const A = at(lo - R * .5), B = at(hi + R * .5); let ux = B[0] - A[0], uz = B[1] - A[1]; const ul = Math.hypot(ux, uz); if (ul < 1) continue; ux /= ul; uz /= ul;
         const c = at((lo + hi) / 2), F = (hi - lo) / 2;
         // a bent street: widen the trough so the curve fits inside (up to 5 m), else a steeper ramp (16 %), else no trough
         const dev = RR => { let m = 0; for (let s = lo - RR; s <= hi + RR; s += 3) { if (s < 0 || s > acc) continue; const p = at(s); m = Math.max(m, Math.abs(-(p[0] - c[0]) * uz + (p[1] - c[1]) * ux)); } return m; };
-        let R2 = R, dv = dev(R2); if (dv > hw * .7 + 5) { R2 = D / .16; dv = dev(R2); }
-        if (dv <= hw * .7 + 5) out.push({ x: c[0], z: c[1], ux, uz, hw: hw + Math.max(0, dv - hw * .7), F, R: R2, D, cut: cut ? 1 : 0, cls, hw0: w / 2 + .5 }); } };
+        let R2 = Math.min(R, Rg), dv = dev(R2); if (dv > hw * .7 + 5) { R2 = Dg / .16; dv = dev(R2); }
+        if (dv <= hw * .7 + 5) out.push({ x: c[0], z: c[1], ux, uz, hw: hw + Math.max(0, dv - hw * .7), F, R: R2, D: Dg, cut: cut ? 1 : 0, cls, hw0: w / 2 + .5 }); } };
   for (const rng of L.feats) { const f = readFeature(L, rng), cls = f.props.class, sub = f.props.subclass;
     if (f.type !== 2 || f.props.brunnel === 'bridge' || f.props.brunnel === 'tunnel' || ((f.props.layer || 0) < 0 && !/^(rail|transit|motorway|trunk)$/.test(cls)) || !/^(minor|service|tertiary|secondary|primary|path|track|busway|bridleway|rail|transit|motorway|trunk)$/.test(cls)) continue; // Runde 83: motorways/railways in a cutting (layer < 0) are dug under bridges too - the terrain model fills the bridges in (Essen A40: the motorway climbed 7 m at every bridge)
     let w = ROAD[cls][0]; if ((cls === 'path' && (sub === 'pedestrian' || sub === 'living_street')) || (cls === 'minor' && sub === 'living_street')) w = 5;
