@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=936'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=936'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=937'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=937'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=936')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=937')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -293,7 +293,13 @@ function hRaw(x, z) { if (!TERRAIN_ON || H0 === null) return 0; const h = rawH(x
    the ground has 40 m from the water, behind the blur - at most 7 m over the water (a hillside does not become a terrace). Built from the
    tile's own water and houses and the height model only (the same whatever the order the tiles load in); the game adds the same raster. */
 const QUAYH = new Map(), quayDone = new Set(); let quayLast = null;
-function quayAt(x, z) { let q = quayLast; if (!q || x < q.x0 || z < q.z0 || x >= q.x0 + q.w * q.c || z >= q.z0 + q.h * q.c) { q = null; for (const v of QUAYH.values()) if (x >= v.x0 && z >= v.z0 && x < v.x0 + v.w * v.c && z < v.z0 + v.h * v.c) { q = v; break; } if (!q) return 0; quayLast = q; }
+/* Runde 339 (first visit and later visits built different ground at tile borders): the rasters of neighbouring tiles overlap at the
+   borders, and the lookup took the raster used last, else the first one loaded - the height depended on the order. Now: the raster of
+   the tile the point lies in (q.own = its tile box); without one, of the others covering the point the one with the smallest key. */
+function quayPick(x, z) { const inR = v => x >= v.x0 && z >= v.z0 && x < v.x0 + v.w * v.c && z < v.z0 + v.h * v.c;
+  for (const v of QUAYH.values()) if (v.own && x >= v.own[0] && x < v.own[1] && z >= v.own[2] && z < v.own[3]) { if (inR(v)) return v; break; }
+  let best = null, bk = null; for (const [k, v] of QUAYH) if (inR(v) && (bk === null || k < bk)) { best = v; bk = k; } return best; }
+function quayAt(x, z) { let q = quayLast; if (!q || !q.own || x < q.own[0] || x >= q.own[1] || z < q.own[2] || z >= q.own[3] || x < q.x0 || z < q.z0 || x >= q.x0 + q.w * q.c || z >= q.z0 + q.h * q.c) { q = quayPick(x, z); if (!q) return 0; quayLast = q; }
   const fx = (x - q.x0) / q.c - .5, fz = (z - q.z0) / q.c - .5, i = Math.max(0, Math.min(q.w - 2, Math.floor(fx))), j = Math.max(0, Math.min(q.h - 2, Math.floor(fz))), u = Math.max(0, Math.min(1, fx - i)), v = Math.max(0, Math.min(1, fz - j)), a = q.a;
   return (a[j * q.w + i] * (1 - u) + a[j * q.w + i + 1] * u) * (1 - v) + (a[(j + 1) * q.w + i] * (1 - u) + a[(j + 1) * q.w + i + 1] * u) * v; }
 /* Runde 292 (Nutzer, Cologne Rhine bank: the water climbed the steep bank - water is level across a river, it only falls along it): the
@@ -793,7 +799,7 @@ const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
-    const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=936') + ');', url = n ? URL.createObjectURL(new Blob([src], { type: 'text/javascript' })) : null;
+    const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=937') + ');', url = n ? URL.createObjectURL(new Blob([src], { type: 'text/javascript' })) : null;
     for (let i = 0; i < n; i++) { const w = new Worker(url);
       w.onmessage = e => { const m = e.data, cb = helfWait.get(m.id); if (cb) { helfWait.delete(m.id); cb(m); } }; HELF.push(w); }
     helfOk = HELF.length > 0; } catch (e) { helfOk = false; } return helfOk; }
@@ -2409,14 +2415,15 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
             if (NP[k][3] === kd && (dq < 3 || (dq < 8 && ND[k].some(x => x[0] * d[0] + x[1] * d[1] < -.5))) && dq < bd) { bd = dq; best = k; } /* lines of one kind: where they meet - or go on from each other across a small gap of the data (up to 8 m) */
             if ((kd === 'p' || NP[k][3] === 'p') && ND[k].some(x => x[0] * d[0] + x[1] * d[1] > .5) && dq < ad) { ad = dq; alt = k; } } } /* a footway joins a road or tracks only where it ends alongside (same direction) */
         if (best >= 0) { ND[best].push(d); return best; } if (alt >= 0) { ND[alt].push(d); return alt; } NP.push([q[0], q[1], ly, kd]); ND.push([d]); const key = gx * 100003 + gz; let l = NG.get(key); if (!l) NG.set(key, l = []); l.push(NP.length - 1); return NP.length - 1; };
-      const EA = []; for (const [, R] of BRG) if (R.pcs) for (const r of R.pcs) EA.push({ r, a: nodeOf(r.a, r.ly, r.kd, r.da), b: nodeOf(r.b, r.ly, r.kd, r.db) });
+      const BRGS = [...BRG.keys()].sort().map(k => BRG.get(k)); /* Runde 339: the net in a fixed order (by tile key), not in the order the tiles were built */
+      const EA = []; for (const R of BRGS) if (R.pcs) for (const r of R.pcs) EA.push({ r, a: nodeOf(r.a, r.ly, r.kd, r.da), b: nodeOf(r.b, r.ly, r.kd, r.db) });
       const ends = NP.map(() => []); for (const e of EA) { ends[e.a].push([e.r.da, e.r.la, e.r.ga, e.r.na, e.r.path, e.r.ea]); ends[e.b].push([e.r.db, e.r.lb, e.r.gb, e.r.nb, e.r.path, e.r.eb]); }
       const fix = NP.map(() => null), lo = NP.map(() => -Infinity), H = NP.map(() => 0);
       for (let k = 0; k < NP.length; k++) { const E = ends[k]; for (const x of E) lo[k] = Math.max(lo[k], x[3], x[5] ? -Infinity : x[2] - .3);
         const C = E.some(x => !x[4]) ? E.filter(x => !x[4]) : E, free = C.length > 0 && C.every(x => x[1]) && !C.some(x => C.some(y => x[0][0] * y[0][0] + x[0][1] * y[0][1] < -.5)); /* nothing goes on beyond it (no carriageway or track leaving the other way - footways count only where there is nothing else) */
         if (free) { const gs = E.filter(x => !x[4]).map(x => x[2]); fix[k] = Math.max(...(gs.length ? gs : E.map(x => x[2]))); H[k] = fix[k]; }
         else { const gs = E.filter(x => !x[5]).map(x => x[2]); H[k] = Math.max(lo[k], gs.length ? Math.max(...gs) : lo[k]); if (!isFinite(H[k])) H[k] = E.length ? E[0][2] : 0; } }
-      for (const [, R] of BRG) if (R.upf) for (const [x, z, h, ly] of R.upf) for (let k = 0; k < NP.length; k++) if (NP[k][2] === ly && Math.hypot(NP[k][0] - x, NP[k][1] - z) < 8) { fix[k] = h; H[k] = h; } /* the end of a raised bridge (within the 8 m a point may lie off its line ends) */
+      for (const R of BRGS) if (R.upf) for (const [x, z, h, ly] of R.upf) for (let k = 0; k < NP.length; k++) if (NP[k][2] === ly && Math.hypot(NP[k][0] - x, NP[k][1] - z) < 8) { fix[k] = h; H[k] = h; } /* the end of a raised bridge (within the 8 m a point may lie off its line ends) */
       /* Runde 326 (Köln Hauptbahnhof, folds in the track field: one track ended as a bridge on the ground 6 m below its neighbours and pulled
          all of them down into a V): a track end on the ground with another track deck running on past it (6 m beside, not ending there too) lies inside a raised track field -
          not held to the ground; where a whole field lands on the ground all its tracks end there and stay held */
@@ -2434,7 +2441,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         for (let k = 0; k < NP.length; k++) if (fix[k] === null && W[k]) H[k] = Math.max(lo[k], S[k] / W[k]); }
       const byReg = new Map(EA.map(e => [e.r, e]));
       /* every tile that drew its pieces with other heights than the net now has (it was worked out without our pieces) is built once more */
-      for (const e of EA) if (e.r.hu && Math.max(Math.abs(e.r.hu[0] - H[e.a]), Math.abs(e.r.hu[1] - H[e.b])) > .3) for (const [k, R] of BRG) if (k !== tileKey && R.pcs && R.pcs.includes(e.r)) brRebuild(tileKey, k);
+      for (const e of EA) if (e.r.hu && Math.max(Math.abs(e.r.hu[0] - H[e.a]), Math.abs(e.r.hu[1] - H[e.b])) > .02) /* Runde 339: 2 cm (was 30 cm - a tile built before its neighbour kept its first heights) */ for (const [k, R] of BRG) if (k !== tileKey && R.pcs && R.pcs.includes(e.r)) brRebuild(tileKey, k);
       /* own pieces between the heights of their points */
       for (const pc of PCS) { const e = byReg.get(pc.reg), P = pc.pts, cm = pc.cum, T = pc.T; if (!e || T < .5) continue; const hA = H[e.a], hB = H[e.b], fA = fix[e.a] !== null, fB = fix[e.b] !== null, lin = sv => hA + (hB - hA) * sv / (T || 1); pc.reg.hu = [hA, hB];
         const g0 = P.map(q => hAt(q[0], q[1])), g = g0.map((_, i) => { const w = g0.slice(Math.max(0, i - 2), i + 3).sort((x, y) => x - y); return w[w.length >> 1]; }); /* median: single spikes of the height model (roofs) do not lift the deck */
@@ -4843,10 +4850,21 @@ async function dipsAround(tx, ty, ownLayers) {
   if (TERRAIN_ON) try { const n = 1 << Z, X0 = (tx - 1) / n * WORLD - HALF, X1 = (tx + 2) / n * WORLD - HALF, Y0 = HALF - (ty + 2) / n * WORLD, Y1 = HALF - (ty - 1) / n * WORLD; await ensureTerrain(lx(X0), lz(Y1), lx(X1), lz(Y0)); await dammFor(lx(X0), lz(Y1), lx(X1), lz(Y0)); } catch (e) { } /* Runde 331 */
   await aroundEach(tx, ty, ownLayers, dipsDone, dipsPend, 50, (layers, x, y) => { for (const d of detectDips(layers, x, y)) addDip(d); });
 }
+function quayWork(layers, x, y, k) { const q = buildQuay(layers, x, y); if (q) { const n = 1 << Z, cx = (x + .5) / n * WORLD - HALF, cy = HALF - (y + .5) / n * WORLD, half = WORLD / n / 2; q.own = [lx(cx - half), lx(cx + half), lz(cy + half), lz(cy - half)]; /* Runde 339: its own tile box */ QUAYH.set(k, q); quayLast = null; post({ type: 'quay', key: 'm:' + k + ':quay', q: { x0: q.x0, z0: q.z0, c: q.c, w: q.w, h: q.h, a: q.a.slice(), own: q.own, k } }); } }
 async function quaysAround(tx, ty, ownLayers) {
   if (!TERRAIN_ON) return;
-  await aroundEach(tx, ty, ownLayers, quayDone, quayPend, 80, (layers, x, y, k) => { const q = buildQuay(layers, x, y); if (q) { QUAYH.set(k, q); quayLast = null; post({ type: 'quay', key: 'm:' + k + ':quay', q: { x0: q.x0, z0: q.z0, c: q.c, w: q.w, h: q.h, a: q.a.slice() } }); } });
+  await aroundEach(tx, ty, ownLayers, quayDone, quayPend, 80, quayWork);
 }
+/* Runde 339 (LoD2 houses stood 0.3-1 m higher or lower depending on the order of loading): a LoD2 tile takes the house bases from the
+   ground including the quay lift - the quay rasters of all map tiles under it are worked out first (else only those of map tiles built so far) */
+async function quaysCover(x0, z0, x1, z1) { if (!TERRAIN_ON || !O) return; const n = 1 << Z, jobs = [];
+  const X0 = x0 / O.c + O.X0, X1 = x1 / O.c + O.X0, Y0 = -z1 / O.c + O.Y0, Y1 = -z0 / O.c + O.Y0;
+  for (let tx = Math.floor((X0 + HALF) / WORLD * n); tx <= Math.floor((X1 + HALF) / WORLD * n); tx++) for (let ty = Math.floor((HALF - Y1) / WORLD * n); ty <= Math.floor((HALF - Y0) / WORLD * n); ty++) {
+    const k = tx + '/' + ty; if (quayDone.has(k)) continue; if (quayPend.has(k)) { jobs.push(quayPend.get(k)); continue; }
+    const job = (async () => { try { const layers = await nbLayers(tx, ty), cx = (tx + .5) / n * WORLD - HALF, cy = HALF - (ty + .5) / n * WORLD, half = WORLD / n / 2;
+        await ensureTerrain(lx(cx - half - 80), lz(cy + half + 80), lx(cx + half + 80), lz(cy - half - 80)); if (!quayDone.has(k)) { quayWork(layers, tx, ty, k); quayDone.add(k); } } catch (e) { } finally { quayPend.delete(k); } })();
+    quayPend.set(k, job); jobs.push(job); }
+  await Promise.all(jobs); }
 function buildQuay(layers, tx, ty) {
   const n = 1 << Z, mk = ext => (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; };
   const wp = [], bp = [], WA = layers.water, BL = layers.building;
@@ -4988,6 +5006,7 @@ async function loadLod2(rec) {
     }
   } catch (e) { }
   if (TERRAIN_ON) await ensureTerrain(lx(t.cx - 520), lz(t.cy + 520), lx(t.cx + 520), lz(t.cy - 520)); // heights needed by the plausibility checks
+  if (TERRAIN_ON) await quaysCover(lx(t.cx - 520), lz(t.cy + 520), lx(t.cx + 520), lz(t.cy - 520)); /* Runde 339: house bases with every quay lift under this tile */
   rec.idx0 = idx2.slice(); { const b = blockGroups(d); rec.block = b.set; rec.blockTris = b.tris; idx2 = blockIdx(rec); }
   if (TERRAIN_ON) { // every building (gml_id group) stands on the lowest terrain point under its ground floor
     await ensureTerrain(lx(t.cx - 520), lz(t.cy + 520), lx(t.cx + 520), lz(t.cy - 520));
