@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=933'); importScripts('sonderbau.js?v=933'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=934'); importScripts('sonderbau.js?v=934'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=933')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=934')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -2409,6 +2409,8 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   if (upRamps.length) rampChains(upRamps);
   if (self.RAISEDWHY && self.RAISEDWHY.length) { post({ type: 'info', msg: 'RAISED ' + JSON.stringify(self.RAISEDWHY) }); self.RAISEDWHY = []; }
   /* shared height raster for this tile (+-40 m), before houses, objects and sprites take their heights from it */
+  /* Runde 336: the lines that get an embankment or a filled tunnel are sampled every 4 m - one helper for all four sources (325, 326, 328, 330) */
+  const at4 = l => { const P = [l[0], l[1]]; for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.max(1, Math.ceil(L / 4)); for (let k = 1; k <= n; k++) P.push(l[i] + (l[i + 2] - l[i]) * k / n, l[i + 1] + (l[i + 3] - l[i + 1]) * k / n); } return P; };
   /* Runde 325: embankments under tracks on the ground beside raised track decks (see buildDZ) */
   const EMB = []; if (TERRAIN_ON && spanSegs.length) { const RS = []; for (let i = 0; i < spanSegs.length; i += 7) if (spanKind[i / 7] === 2) RS.push(i);
     const EG = new Map(); for (const i of RS) for (let gx = Math.floor((Math.min(spanSegs[i], spanSegs[i + 2]) - 10) / 24); gx <= Math.floor((Math.max(spanSegs[i], spanSegs[i + 2]) + 10) / 24); gx++) for (let gz = Math.floor((Math.min(spanSegs[i + 1], spanSegs[i + 3]) - 10) / 24); gz <= Math.floor((Math.max(spanSegs[i + 1], spanSegs[i + 3]) + 10) / 24); gz++) { const k = gx * 100003 + gz; let c = EG.get(k); if (!c) EG.set(k, c = []); c.push(i); }
@@ -2418,9 +2420,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
     const FLY = new Set(); { const GL = allLines.filter(o => /^(rail|transit)$/.test(o.cls) && !o.tun).map(o => o.line);
       for (const i of RS) { const pc = spanPc[i / 7]; if (FLY.has(pc)) continue; const ax = spanSegs[i], az = spanSegs[i + 1], fx = spanSegs[i + 2] - ax, fz = spanSegs[i + 3] - az;
         for (const l of GL) { let hit = false; for (let k = 0; k + 3 < l.length; k += 2) { const ex = l[k + 2] - l[k], ez = l[k + 3] - l[k + 1], den = ex * fz - ez * fx; if (Math.abs(den) < 1e-9) continue; const t = ((ax - l[k]) * fz - (az - l[k + 1]) * fx) / den, u = ((ax - l[k]) * ez - (az - l[k + 1]) * ex) / den; if (t > .02 && t < .98 && u > .02 && u < .98) { hit = true; break; } } if (hit) { FLY.add(pc); break; } } } }
-    if (RS.length) for (const o of allLines) { if (!/^(rail|transit)$/.test(o.cls) || o.line.length < 4) continue; const l = o.line, P = [l[0], l[1]];
-
-      for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.max(1, Math.ceil(L / 4)); for (let k = 1; k <= n; k++) P.push(l[i] + (l[i + 2] - l[i]) * k / n, l[i + 1] + (l[i + 3] - l[i + 1]) * k / n); }
+    if (RS.length) for (const o of allLines) { if (!/^(rail|transit)$/.test(o.cls) || o.line.length < 4) continue; const l = o.line, P = at4(l);
       const n = P.length / 2, tg = new Float64Array(n).fill(-Infinity), cum = new Float64Array(n); let hit = false;
       for (let k = 0; k < n; k++) { if (k) cum[k] = cum[k - 1] + Math.hypot(P[k * 2] - P[k * 2 - 2], P[k * 2 + 1] - P[k * 2 - 1]); const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1), dx = P[b * 2] - P[a * 2], dz = P[b * 2 + 1] - P[a * 2 + 1], Ld = Math.hypot(dx, dz) || 1, x = P[k * 2], z = P[k * 2 + 1];
         let bd = 10, bh = null; for (const i of (EG.get(Math.floor(x / 24) * 100003 + Math.floor(z / 24)) || [])) { if (FLY.has(spanPc[i / 7])) continue; const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L = Math.hypot(ex, ez) || 1; if (Math.abs((ex * dx + ez * dz) / (L * Ld)) < .8) continue;
@@ -2442,15 +2442,13 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   /* Runde 328: railway embankments from the underpass anchors (see dammLevel); the street under the bridge keeps its own level (its trough) */
   if (TERRAIN_ON && DAMG.size) for (const o of allLines) { if (o.cls !== 'rail' || o.tun || o.line.length < 4) continue; const l = o.line; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < l.length; i += 2) { x0 = Math.min(x0, l[i]); x1 = Math.max(x1, l[i]); z0 = Math.min(z0, l[i + 1]); z1 = Math.max(z1, l[i + 1]); }
-    const AN = dammNear(x0, z0, x1, z1, 560); if (!AN.some(a => !a.lc)) continue; const P = [l[0], l[1]];
-    for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.max(1, Math.ceil(L / 4)); for (let k = 1; k <= n; k++) P.push(l[i] + (l[i + 2] - l[i]) * k / n, l[i + 1] + (l[i + 3] - l[i + 1]) * k / n); }
+    const AN = dammNear(x0, z0, x1, z1, 560); if (!AN.some(a => !a.lc)) continue; const P = at4(l);
     const n = P.length / 2, H = []; let any = false;
     for (let k = 0; k < n; k++) { const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1), dx = P[b * 2] - P[a * 2], dz = P[b * 2 + 1] - P[a * 2 + 1], Ld = Math.hypot(dx, dz) || 1, x = P[k * 2], z = P[k * 2 + 1];
       const v = dammLevel(x, z, dx / Ld, dz / Ld, AN); if (v !== null && v > hAt(x, z) + .3) { H.push(v); any = true; } else H.push(null); }
     if (any) EMB.push({ P, H, a: (o.w || 3) / 2 + 3, fb: 6, ex: AN.filter(a => !a.lc) }); } /* slopes about 1 : 1.5, like a real embankment */
   /* Runde 330: tracks on an OSM embankment (embTop), smoothed along the line (mean over +-20 m), running out at 1 % beyond its ends */
-  if (EMBG.size) for (const o of allLines) { if (!/^(rail|transit)$/.test(o.cls) || o.tun || o.line.length < 4) continue; const l = o.line, P = [l[0], l[1]];
-    for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.max(1, Math.ceil(L / 4)); for (let k = 1; k <= n; k++) P.push(l[i] + (l[i + 2] - l[i]) * k / n, l[i + 1] + (l[i + 3] - l[i + 1]) * k / n); }
+  if (EMBG.size) for (const o of allLines) { if (!/^(rail|transit)$/.test(o.cls) || o.tun || o.line.length < 4) continue; const l = o.line, P = at4(l);
     const n = P.length / 2, T = new Array(n).fill(null), cum = new Float64Array(n); let hit = false;
     for (let k = 0; k < n; k++) { if (k) cum[k] = cum[k - 1] + Math.hypot(P[k * 2] - P[k * 2 - 2], P[k * 2 + 1] - P[k * 2 - 1]); const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1), dx = P[b * 2] - P[a * 2], dz = P[b * 2 + 1] - P[a * 2 + 1], Ld = Math.hypot(dx, dz) || 1;
       const v = embTop(P[k * 2], P[k * 2 + 1], dx / Ld, dz / Ld); if (v !== null) { T[k] = v; hit = true; } }
@@ -2461,8 +2459,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   /* Runde 326 (Köln Hauptbahnhof: the streets under the station ran in open slots through the track field, the tracks sloped down into them -
      the height model is the bare ground, without the cover of a tunnel): over a tunnel the ground is closed - where the height model along
      a tunnel lies more than 1 m below the ground beside it (both sides, 6 m beyond its edge), it is filled up to that */
-  if (TERRAIN_ON) for (const r of map.roads) { if (r.k !== 't') continue; const l = r.p, P = [l[0], l[1]], hw = (r.w || 4) / 2;
-    for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.max(1, Math.ceil(L / 4)); for (let k = 1; k <= n; k++) P.push(l[i] + (l[i + 2] - l[i]) * k / n, l[i + 1] + (l[i + 3] - l[i + 1]) * k / n); }
+  if (TERRAIN_ON) for (const r of map.roads) { if (r.k !== 't') continue; const l = r.p, P = at4(l), hw = (r.w || 4) / 2;
     const n = P.length / 2, H = []; let any = false;
     for (let k = 0; k < n; k++) { const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1), dx = P[b * 2] - P[a * 2], dz = P[b * 2 + 1] - P[a * 2 + 1], Ld = Math.hypot(dx, dz) || 1, nx = -dz / Ld, nz = dx / Ld, x = P[k * 2], z = P[k * 2 + 1], o = hw + 6;
       const s1 = hAt(x + nx * o, z + nz * o), s2 = hAt(x - nx * o, z - nz * o), t = Math.min(s1, s2); if (t > hAt(x, z) + 1) { H.push(t); any = true; } else H.push(null); }
