@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=925'); importScripts('sonderbau.js?v=925'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=926'); importScripts('sonderbau.js?v=926'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -2364,11 +2364,15 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         return { L, cum, bb: [x0, x1, z0, z1], c: /^(motorway|trunk|rail|transit)$/.test(o.cls) ? 4.7 : /^(path|track|bridleway)$/.test(o.cls) ? 2.6 : 4.2 }; }) : null;
       const PCS = [];
       for (const ch of chains) { if (ch.pts.length < 2) continue; const P = ch.pts, cm = cumOf(P), rqP = (ch.req || []).map(([sv, h]) => atS(P, cm, sv).concat([h])); let cur = null;
-        if (ch.up) for (let i = 0; i < P.length; i++) rqP.push([P[i][0], P[i][1], hAt(P[i][0], P[i][1]) + 4.7]); /* raised: at least 4.7 m over the ground */
+        /* Runde 328 (Bielefeld Ostwestfalendamm at Brackwede against Google Earth: the 1 km viaduct begins at street level and climbs on its own
+           structure; in the game its end stood 5.5 m high - a slab hanging over the road before it): a long raised chain (>= 150 m) rises from
+           each land end at 6 % (4.7 m within 80 m) and gets no lift at those ends; short raised bridges as before */
+        const chL = cm[cm.length - 1], longUp = ch.up && chL >= 150, endIn = q => ownP(q, -1), eA = endIn(P[0]), eB = endIn(P[P.length - 1]);
+        if (ch.up) for (let i = 0; i < P.length; i++) { const se = longUp ? Math.min(eA ? cm[i] : Infinity, eB ? chL - cm[i] : Infinity) : Infinity; rqP.push([P[i][0], P[i][1], hAt(P[i][0], P[i][1]) + 4.7 * Math.min(1, se / 80)]); } /* raised: at least 4.7 m over the ground */
         const flush = () => { if (cur && cur.pts.length > 1) PCS.push(cur); cur = null; };
         for (let i = 0; i + 1 < P.length; i++) { const a = P[i], b = P[i + 1], c = clip(a, b); if (!c) { flush(); continue; }
           const A = [a[0] + (b[0] - a[0]) * c[0], a[1] + (b[1] - a[1]) * c[0]], B = [a[0] + (b[0] - a[0]) * c[1], a[1] + (b[1] - a[1]) * c[1]];
-          if (!cur) cur = { pts: [A], ws: [ch.ws[i]], ly: ch.layer || 1, path: !!ch.path, rail: !!ch.rail, up: !!ch.up, rqP };
+          if (!cur) cur = { pts: [A], ws: [ch.ws[i]], ly: ch.layer || 1, path: !!ch.path, rail: !!ch.rail, up: !!ch.up, longUp, rqP };
           cur.pts.push(B); cur.ws.push(ch.ws[i]); if (c[1] < 1 - 1e-9) flush(); }
         flush(); }
       for (const pc of PCS) { const P = pc.pts, cm = pc.cum = cumOf(P), T = pc.T = cm[cm.length - 1];
@@ -2385,7 +2389,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
                 const cx = a[0] + (b[0] - a[0]) * t, cz = a[1] + (b[1] - a[1]) * t, um = U.cum[j / 2] + Math.hypot(cx - M[j], cz - M[j + 1]); if (um < 4 || U.cum[U.cum.length - 1] - um < 4) continue;
                 const h = hAt(cx, cz) - dipAtList(DLs, cx, cz) + U.c; pc.rq.push([sc, h]); need = Math.max(need, h); } } }
           if (need > -Infinity) lift[ei] = Math.max(0, Math.min(6, need - hAt(q[0], q[1]))); }
-        const upEnd = [false, false]; if (pc.up) for (const ei of [0, 1]) { const q = ei ? P[P.length - 1] : P[0]; if (onEdge(q) || !landEnd(q)) continue; lift[ei] = Math.max(lift[ei], RAISE); upEnd[ei] = !raised.some(b => { const L = b.line; return nr(q, [L[0], L[1]]) || nr(q, [L[L.length - 2], L[L.length - 1]]); }); }
+        const upEnd = [false, false]; if (pc.up && !pc.longUp) for (const ei of [0, 1]) { const q = ei ? P[P.length - 1] : P[0]; if (onEdge(q) || !landEnd(q)) continue; lift[ei] = Math.max(lift[ei], RAISE); upEnd[ei] = !raised.some(b => { const L = b.line; return nr(q, [L[0], L[1]]) || nr(q, [L[L.length - 2], L[L.length - 1]]); }); }
         if (lift[0] > .3 || lift[1] > .3) pc.need = sv => { let m = -Infinity; for (const [sc, hr] of pc.rq) m = Math.max(m, hr - .1 * Math.abs(sv - sc)); return m; };
         /* Runde 306 (Heidelberg Alte Bruecke against Google Earth: the end stood on the bank slope, 5 m below the bank road just beyond it -
            the deck dipped there): a land end stands on the top of the bank - the highest ground up to 8 m beyond it, along the line */
@@ -3463,7 +3467,13 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
     const freeEnd = (x, z, self) => Math.min(Math.abs(x - tb[0]), Math.abs(x - tb[2]), Math.abs(z - tb[1]), Math.abs(z - tb[3])) > .5 && (ENDC.get(Math.round(x * 2) + ',' + Math.round(z * 2)) || 0) <= 1; /* free: no other deck piece at all goes on there (Köln: a track going on outside the outline) */
     const mainH = (x, z) => { let best = null, bd = Infinity, out = false; for (const i of main) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q0 = ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2, q = Math.max(0, Math.min(1, q0)), dd = Math.hypot(spanSegs[i] + ex * q - x, spanSegs[i + 1] + ez * q - z); if (dd < bd) { bd = dd; best = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; out = (q0 < 0 && freeEnd(spanSegs[i], spanSegs[i + 1], i)) || (q0 > 1 && freeEnd(spanSegs[i + 2], spanSegs[i + 3], i)); } } return out && hAt(x, z) > best - 2 ? null : best; }; /* beyond a free end on low ground (> 2 m below the end: Köln Rhine bank) the outline keeps the end height */
     for (const i of inS) { if (main.includes(i)) continue; const h0 = mainH(spanSegs[i], spanSegs[i + 1]), h1 = mainH(spanSegs[i + 2], spanSegs[i + 3]); if (h0 !== null) spanSegs[i + 5] = h0; if (h1 !== null) spanSegs[i + 6] = h1; }
-    OUTL.push({ r, bb: [a, b, c, d], mainH }); }
+    /* Runde 328 (Bielefeld Ostwestfalendamm at Brackwede: the outline of the viaduct covers both carriageways, but where it begins only one of them
+       is on the bridge yet - the other runs on the ground inside the outline, and the outline hung over it as a slab at deck height): along a
+       street on the ground that runs alongside the main line (same direction) the outline lies on the ground; streets crossing under keep the deck */
+    const par = []; for (let li = 0; li < drvLines.length; li++) { const l = drvLines[li], hw = (drvA[li] || 3) + 1; for (let k = 0; k + 3 < l.length; k += 2) { const x0 = l[k], z0 = l[k + 1], x1 = l[k + 2], z1 = l[k + 3]; if (Math.max(x0, x1) < a - hw || Math.min(x0, x1) > b + hw || Math.max(z0, z1) < c - hw || Math.min(z0, z1) > d + hw) continue;
+        const ex = x1 - x0, ez = z1 - z0, sl = Math.hypot(ex, ez); if (sl < .5) continue; const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+        if (main.some(i => { const fx = spanSegs[i + 2] - spanSegs[i], fz = spanSegs[i + 3] - spanSegs[i + 1], fl = Math.hypot(fx, fz) || 1; if (Math.abs((ex * fx + ez * fz) / (sl * fl)) < .85) return false; const q = Math.max(0, Math.min(1, ((mx - spanSegs[i]) * fx + (mz - spanSegs[i + 1]) * fz) / (fl * fl))); return Math.hypot(spanSegs[i] + fx * q - mx, spanSegs[i + 1] + fz * q - mz) < 40; })) par.push(x0, z0, x1, z1, hw); } }
+    OUTL.push({ r, bb: [a, b, c, d], mainH, par }); }
   ground.drape(hAt);
   /* Runde 288 (Nutzer, Munich Corneliusbruecke: a pale patch on the road where it becomes a bridge): the levelled street ends in a round
      cap of the height raster that reached 10 m onto the bridge and lifted the bank there to street height - 0.6 m above the deck, which runs
@@ -3510,7 +3520,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
     brAreaG.noDip = true; brAreaG.tileBox = ground.tileBox; brAreaG.elev = (x, z) => hDeck(x, z) - brAreaG._tHz(x, z); brAreaG.forceS = ground.S; brAreaG.drape(hAt); ground.p = ground.p.concat(brAreaG.p); ground.n = ground.n.concat(brAreaG.n); ground.c = ground.c.concat(brAreaG.c); if (ground.gf) ground.gf = ground.gf.concat(new Array(brAreaG.p.length / 9).fill(0)); }
   /* Runde 325: the outline of a whole bridge on the deck of its main line (across from it; beyond its ends the height at the end) - one plane
      with the lines on it, just below them */
-  if (brOutG.p.length) { const hOut = (x, z) => { for (const o of OUTL) if (x >= o.bb[0] - 1 && x <= o.bb[1] + 1 && z >= o.bb[2] - 1 && z <= o.bb[3] + 1 && (inPoly(x, z, o.r) || nearRing(x, z, o.r, 1.5))) { const h = o.mainH(x, z); if (h !== null) return h; } return hAt(x, z) - .6; }; /* off the deck (beyond the ends of its main line, on land): under the ground, hidden by road and square */
+  if (brOutG.p.length) { const hOut = (x, z) => { for (const o of OUTL) if (x >= o.bb[0] - 1 && x <= o.bb[1] + 1 && z >= o.bb[2] - 1 && z <= o.bb[3] + 1 && (inPoly(x, z, o.r) || nearRing(x, z, o.r, 1.5))) { const P = o.par; let onRoad = false; for (let k = 0; k < P.length && !onRoad; k += 5) { const ex = P[k + 2] - P[k], ez = P[k + 3] - P[k + 1], q = Math.max(0, Math.min(1, ((x - P[k]) * ex + (z - P[k + 1]) * ez) / (ex * ex + ez * ez || 1))); if (Math.hypot(P[k] + ex * q - x, P[k + 1] + ez * q - z) < P[k + 4]) onRoad = true; } if (onRoad) break; const h = o.mainH(x, z); if (h !== null) return h; } return hAt(x, z) - .6; }; /* off the deck (beyond the ends of its main line, on land): under the ground, hidden by road and square */
     brOutG.noDip = true; brOutG.tileBox = ground.tileBox; /* Runde 325: ends at the tile edge like the ground (Dresden: the neighbour's outline lay 2 cm over this tile's road) */ brOutG.elev = (x, z) => hOut(x, z) - brOutG._tHz(x, z); brOutG.forceS = ground.S; brOutG.drape(hAt); ground.p = ground.p.concat(brOutG.p); ground.n = ground.n.concat(brOutG.n); ground.c = ground.c.concat(brOutG.c); if (ground.gf) ground.gf = ground.gf.concat(new Array(brOutG.p.length / 9).fill(0)); }
   if (pierG.p.length) { pierG.forceS = ground.S; pierG.drape(hWT); ground.p = ground.p.concat(pierG.p); ground.n = ground.n.concat(pierG.n); ground.c = ground.c.concat(pierG.c); if (ground.gf && pierG.gf) ground.gf = ground.gf.concat(pierG.gf); }
   if (bridgeG.p.length) { ground.p = ground.p.concat(bridgeG.p); ground.n = ground.n.concat(bridgeG.n); ground.c = ground.c.concat(bridgeG.c); if (ground.gf && bridgeG.gf) ground.gf = ground.gf.concat(bridgeG.gf); }
