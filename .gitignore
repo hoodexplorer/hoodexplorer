@@ -5,6 +5,7 @@ daten/osm/*.bin
 daten/strassen/*.bin
 daten/baeume/*.bin
 daten/zensus/*.bin
+daten/daemme/*.bin
 *.bak
 Thumbs.db
 .DS_Store

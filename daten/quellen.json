@@ -27,6 +27,11 @@
    "lizenz": "Terrain Tiles (Mapzen, AWS Open Data): SRTM, EU-DEM, GMTED u. a.; Quellen siehe registry.opendata.aws/terrain-tiles",
    "hinweis": "Hoehen im Terrarium-PNG (R*256+G+B/256-32768 m); abschaltbar im Spiel, ohne Quelle bleibt alles flach"
   },
+  "daemme": {
+   "pfad": "daten/daemme/",
+   "lizenz": "abgeleitet aus OpenStreetMap (ODbL)",
+   "hinweis": "Gleise mit embankment=yes (Bahndaemme), erzeugt mit werkzeuge/daemme_kacheln.py; fehlt die Quelle, gilt nur die Unterfuehrungs-Regel"
+  },
   "strassen": {
    "pfad": "daten/strassen/",
    "lizenz": "abgeleitet aus OpenStreetMap (ODbL)",
