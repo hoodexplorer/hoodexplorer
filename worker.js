@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=931'); importScripts('sonderbau.js?v=931'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=932'); importScripts('sonderbau.js?v=932'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=931')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=932')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -243,7 +243,7 @@ function eraAt(x, z, seed) {
 /* ------------------------------------------------------------ terrain (switchable, registry 'gelaende', default: Terrarium tiles on AWS, world-wide)
    Heights are relative to the start point. Without a source or with the switch off everything stays flat (fallback). */
 const SUN_L = (() => { const v = [-0.55, 0.7, -0.45], l = Math.hypot(...v); return v.map(a => a / l); })(); // light from the upper left of the map, like the sprites
-let TERRAIN_ON = false, WELD = false, H0 = null; /* WELD: test variant 'shared corners' for the ground (&ecken=geteilt) */ const TZ = 13, tFiles = new Map(), tReady = new Map();
+let TERRAIN_ON = false, H0 = null; const TZ = 13, tFiles = new Map(), tReady = new Map();
 function terrTile(tx, ty, z) {
   z = z || TZ; const k = (z === TZ ? '' : z + ':') + tx + '_' + ty;
   if (!tFiles.has(k)) tFiles.set(k, (async () => {
@@ -643,7 +643,6 @@ function eraWall(era, s) { const a = ERA_WALLS[era] || ERA_WALLS[3]; return jitt
    centre x/z, axis ux/uz along the street, half width hw, flat half length F, ramp length R, depth D. Shared by all tiles. */
 /* Level-across streets (Runde 34) switched off: in bends and at junctions the corridors of several segments with different cross slopes
    overlap and road, sidewalk and lawn disagree again (phone test, Rheinstrasse). Needs a shared, finer height raster instead. */
-let LEVEL_ROADS = false; // Runde 35 corridors - replaced by the shared height raster (Runde 40, see buildDZ)
 /* Shared height raster (Runde 40): one 4 m grid per tile that says how much the ground is moved for level streets.
    Per node: W (0..1, how much of the street rule applies) and T (street axis height there). Height everywhere =
    terrain * (1 - W) + W * T, interpolated on the 4 m cells split along the same diagonal as the terrain grid. Ground, streets,
@@ -865,7 +864,7 @@ class Geo {
     };
     const DL = this.noDip ? [] : (this.dips || []);
     const area2 = p => { let a = 0; for (let k = 0; k < p.length; k++) { const q = p[(k + 1) % p.length]; a += p[k][0] * q[2] - q[0] * p[k][2]; } return Math.abs(a); };
-    const SHORE = this.shore, CORR = this.noDip ? null : this.corr, TB = this.tileBox;
+    const SHORE = this.shore, TB = this.tileBox;
     /* shared height raster: delta to this drape's terrain per 4 m node (W * (T - terrain)), cached */
     const DZ = this.noDip || this.noShade ? null : DZF, dzc = DZ ? new Float32Array(DZ.nx * DZ.nz).fill(NaN) : null;
     const dzN = o => { let v = dzc[o]; if (v !== v) { const w = DZ.W[o]; if (!w) v = 0; else { const i = o % DZ.nx, j = (o - i) / DZ.nx; v = w * (DZ.T[o] - tH((i + DZ.gx0) * DZC, (j + DZ.gz0) * DZC)); if (Math.abs(v) < .01) v = 0; } dzc[o] = v; } return v; };
@@ -895,54 +894,13 @@ class Geo {
       for (let b = Math.floor(pz0 / c) + 1; b * c < pz1; b++) cut(0, 1, -b * c);
       for (let d = Math.floor((px0 + pz0) / c) + 1; d * c < px1 + pz1; d++) cut(1, 1, -d * c);
       for (const p of pieces) { if (c <= DZC) out(p); else if (pieces.length === 1) dzRefine(p, c / 2, out); else dzRefine(p, c / 2, out); } };
-    // streets on slopes are level across (Runde 35): every street surface (road, sidewalk, curb, markings, lamps) was tagged with its own
-    // street segment and takes its height only from that segment's axis (linear between the axis ends - same in every piece, so the layers of
-    // one street never disagree). Everything else is cut away inside the street area (lv: index into CORR.segs, stride 6).
-    const LV = this.lv, segD = (i, x, z) => { const S = CORR.segs, x0 = S[i], z0 = S[i + 1], ex = S[i + 2] - x0, ez = S[i + 3] - z0, q = Math.max(0, Math.min(1, ((x - x0) * ex + (z - z0) * ez) / (ex * ex + ez * ez))); return [Math.hypot(x - x0 - ex * q, z - z0 - ez * q), q]; };
-    // continuous along the street: a point beyond the end of its own segment takes the neighbouring segment of the same line
-    // (consecutive in corrSegs, joined end to start) - else every layer clamped differently at the joints (specks, broken curbs)
-    // one height function for all street surfaces: the nearest levelled segment at this point (any street, any line) - joints between
-    // segments, between two ways of one road and at junctions all agree (Rheinstrasse: one way's sidewalk stood above the other's road)
-    const lvSeg = (i, x, z) => { const S = CORR.segs, l = CORR.grid.get(Math.floor(x / CORR.K) * 100003 + Math.floor(z / CORR.K)); let best = i, bd = segD(i, x, z)[0];
-      if (l) for (const j of l) { if (j === i) continue; const ex = S[j + 2] - S[j], ez = S[j + 3] - S[j + 1], q = ((x - S[j]) * ex + (z - S[j + 1]) * ez) / (ex * ex + ez * ez); if (q < -.02 || q > 1.02) continue;
-        const d = segD(j, x, z)[0]; if (d < bd - 1e-6) { bd = d; best = j; } } return best; };
-    const lvH = (i0, x, z) => { const S = CORR.segs, i = lvSeg(i0, x, z), q = segD(i, x, z)[1], h0 = tH(S[i], S[i + 1]), ax = h0 + (tH(S[i + 2], S[i + 3]) - h0) * q, k = S[i + 5]; return k >= 1 ? ax : ax * k + tH(x, z) * (1 - k); }; // k < 1: only part of the cross slope taken out
-    const inCorr = (x, z, skip = -1, m = 0) => { if (!CORR) return false; const l = CORR.grid.get(Math.floor(x / CORR.K) * 100003 + Math.floor(z / CORR.K)); if (!l) return false;
-      for (const i of l) { if (i === skip || CORR.segs[i + 5] < .02) continue; const S = CORR.segs, ex = S[i + 2] - S[i], ez = S[i + 3] - S[i + 1], q = ((x - S[i]) * ex + (z - S[i + 1]) * ez) / (ex * ex + ez * ez);
-        if (q > -.02 && q < 1.02 && segD(i, x, z)[0] < S[i + 4] - m) return true; } return false; }; // a box along the segment, no round caps beyond the street's end
-    const corrAt = (x, z, skip = -1) => { if (!CORR) return -1; const l = CORR.grid.get(Math.floor(x / CORR.K) * 100003 + Math.floor(z / CORR.K)); if (!l) return -1;
-      for (const i of l) { if (i === skip || CORR.segs[i + 5] < .02) continue; if (segD(i, x, z)[0] < CORR.segs[i + 4]) return i; } return -1; }; // round ends (clamped distance)
-    const emit = (poly, col, k0 = 0, sh = 0, cr = 0, lv = -1, off = 0, dzd = 0) => {
+    const emit = (poly, col, k0 = 0, sh = 0, dzd = 0) => {
       if (poly.length < 3) return;
       /* Runde 186 (phone test, pond in Bethel: a lawn lay over the lake): the vector tile's buffer reaches beyond the tile, and an area
          (park, lawn, forest) there was only cut where this tile's own water field knows water - the neighbour's lake was not in it.
          Areas end at the tile edge; the neighbour draws its own (with its water). */
       if (TB && !sh && poly[0][1] <= .02 && poly[0][1] > -.05) { let p = clip(poly, 1, 0, -TB[0]); if (p.length >= 3) p = clip(p, -1, 0, TB[2]); if (p.length >= 3) p = clip(p, 0, 1, -TB[1]); if (p.length >= 3) p = clip(p, 0, -1, TB[3]);
         if (p.length < 3 || area2(p) < 1e-4) return; poly = p; }
-      if (CORR && !cr && lv >= 0) { // a street surface: cut at the station lines (ends of the nearby levelled segments), so the height is linear in every piece
-        let px0 = Infinity, px1 = -Infinity, pz0 = Infinity, pz1 = -Infinity; for (const v of poly) { px0 = Math.min(px0, v[0]); px1 = Math.max(px1, v[0]); pz0 = Math.min(pz0, v[2]); pz1 = Math.max(pz1, v[2]); }
-        const ids = new Set(); for (let i = Math.floor(px0 / CORR.K); i <= Math.floor(px1 / CORR.K); i++) for (let j = Math.floor(pz0 / CORR.K); j <= Math.floor(pz1 / CORR.K); j++) { const l = CORR.grid.get(i * 100003 + j); if (l) for (const q of l) ids.add(q); }
-        let pieces = [poly]; const S = CORR.segs;
-        for (const i of ids) { if (S[i + 5] < .02) continue; const ex = S[i + 2] - S[i], ez = S[i + 3] - S[i + 1], L = Math.hypot(ex, ez); if (L < .1) continue; const ux = ex / L, uz = ez / L;
-          for (const [qx, qz] of [[S[i], S[i + 1]], [S[i + 2], S[i + 3]]]) { const c = -(ux * qx + uz * qz); let mn = Infinity, mx = -Infinity; for (const v of poly) { const t = ux * v[0] + uz * v[2] + c; mn = Math.min(mn, t); mx = Math.max(mx, t); } if (mn >= 0 || mx <= 0) continue;
-            if (Math.hypot(qx - Math.max(px0, Math.min(px1, qx)), qz - Math.max(pz0, Math.min(pz1, qz))) > S[i + 4] + 2) continue; // station line only near its station
-            const o = []; for (const p of pieces) { const A = clip(p, ux, uz, c), B = clip(p, -ux, -uz, -c); if (A.length >= 3 && area2(A) > 1e-4) o.push(A); if (B.length >= 3 && area2(B) > 1e-4) o.push(B); } pieces = o; }
-          if (pieces.length > 40) break; }
-        for (const p of pieces) emit(p, col, k0, sh, 1, lv, off); return; }
-      if (CORR && !cr && lv === -1) { // not a street surface: cut along the edges of nearby level streets and drop what lies inside them
-        let px0 = Infinity, px1 = -Infinity, pz0 = Infinity, pz1 = -Infinity; for (const v of poly) { px0 = Math.min(px0, v[0]); px1 = Math.max(px1, v[0]); pz0 = Math.min(pz0, v[2]); pz1 = Math.max(pz1, v[2]); }
-        const ids = new Set(); for (let i = Math.floor(px0 / CORR.K); i <= Math.floor(px1 / CORR.K); i++) for (let j = Math.floor(pz0 / CORR.K); j <= Math.floor(pz1 / CORR.K); j++) { const l = CORR.grid.get(i * 100003 + j); if (l) for (const q of l) ids.add(q); }
-        if (ids.size) { let pieces = [poly]; const S = CORR.segs;
-          let whole = false;
-          for (const i of ids) { if (S[i + 5] < .02) continue; /* not levelled here (junction): nothing to cut */ const x0 = S[i], z0 = S[i + 1], ex = S[i + 2] - x0, ez = S[i + 3] - z0, L = Math.hypot(ex, ez), nx = -ez / L, nz = ex / L, c0 = -(nx * x0 + nz * z0), a = S[i + 4];
-            // only cut where the piece really crosses this street's edge: wholly outside -> skip, wholly inside -> drop without cutting
-            let tMin = Infinity, tMax = -Infinity, qMin = Infinity, qMax = -Infinity; for (const v of poly) { const t = nx * v[0] + nz * v[2] + c0, q = ((v[0] - x0) * ex + (v[2] - z0) * ez) / (L * L); tMin = Math.min(tMin, t); tMax = Math.max(tMax, t); qMin = Math.min(qMin, q); qMax = Math.max(qMax, q); }
-            const qm = a / L; if (tMin >= a || tMax <= -a || qMax <= -qm || qMin >= 1 + qm) continue; // round ends: the outer side of a bend is covered too (Wuppertal: grass on the road)
-            if (tMin > -a && tMax < a && qMin > -.02 && qMax < 1.02) { whole = true; break; }
-            for (const off of [a, -a]) { if (off > tMin && off < tMax) {} else continue; const o = []; for (const p of pieces) { const A = clip(p, nx, nz, c0 - off), Bp = clip(p, -nx, -nz, -(c0 - off)); if (A.length >= 3 && area2(A) > 1e-4) o.push(A); if (Bp.length >= 3 && area2(Bp) > 1e-4) o.push(Bp); } pieces = o; }
-            if (pieces.length > 48) break; }
-          if (whole) { let cx = 0, cz = 0; for (const v of poly) { cx += v[0]; cz += v[2]; } const ci = corrAt(cx / poly.length, cz / poly.length); emit(poly, col, k0, sh, 1, ci, ci >= 0 ? .15 : 0); return; }
-          for (const p of pieces) { let cx = 0, cz = 0; for (const v of p) { cx += v[0]; cz += v[2]; } const ci = corrAt(cx / p.length, cz / p.length); emit(p, col, k0, sh, 1, ci, ci >= 0 ? .15 : 0); } return; } } // inside a street: 15 cm under it instead of cut away (where the street bands leave a gap, ground shows instead of sky)
       if (SHORE && !sh && poly[0][1] <= .02 && poly[0][1] > -.05) { // area layers only (not the base meadow, not roads, paths, piers)
         let px0 = Infinity, px1 = -Infinity, pz0 = Infinity, pz1 = -Infinity; for (const v of poly) { px0 = Math.min(px0, v[0]); px1 = Math.max(px1, v[0]); pz0 = Math.min(pz0, v[2]); pz1 = Math.max(pz1, v[2]); }
         const segs = new Set(); for (let i = Math.floor(px0 / SHORE.K); i <= Math.floor(px1 / SHORE.K); i++) for (let j = Math.floor(pz0 / SHORE.K); j <= Math.floor(pz1 / SHORE.K); j++) { const l = SHORE.grid.get(i * 100003 + j); if (l) for (let q = 0; q < l.length; q += 4) segs.add(l[q] + ',' + l[q + 1] + ',' + l[q + 2] + ',' + l[q + 3]); }
@@ -952,7 +910,7 @@ class Geo {
           const nx = -ez / l, nz = ex / l, c = -(nx * ax + nz * az), o = [];
           for (const p of pieces) { const A = clip(p, nx, nz, c), B = clip(p, -nx, -nz, -c); if (A.length >= 3 && area2(A) > 1e-4) o.push(A); if (B.length >= 3 && area2(B) > 1e-4) o.push(B); }
           pieces = o; if (pieces.length > 64) break; }
-        for (const p of pieces) { let cx = 0, cz = 0; for (const v of p) { cx += v[0]; cz += v[2]; } if (SHORE.wet(cx / p.length, cz / p.length)) continue; emit(p, col, k0, 1, cr, lv, off); }
+        for (const p of pieces) { let cx = 0, cz = 0; for (const v of p) { cx += v[0]; cz += v[2]; } if (SHORE.wet(cx / p.length, cz / p.length)) continue; emit(p, col, k0, 1); }
         return; }
       // cut the piece along the trough edges and the ramp breaks, so every piece lies wholly inside or outside and sinks linearly
       // (k0: troughs already handled for this piece - a piece lying on a cut line must not be cut again and again)
@@ -964,18 +922,18 @@ class Geo {
           const cut = (a, b, c) => { const o = []; for (const p of pieces) { const A = clip(p, a, b, c), B = clip(p, -a, -b, -c); if (A.length >= 3 && area2(A) > 1e-4) o.push(A); if (B.length >= 3 && area2(B) > 1e-4) o.push(B); } pieces = o; };
           cut(nx, nz, cT - d.hw); cut(nx, nz, cT + d.hw);
           for (const s of [-d.F - d.R, -d.F, d.F, d.F + d.R]) cut(d.ux, d.uz, cS - s);
-          for (const p of pieces) emit(p, col, k + 1, sh, cr, lv, off); return;
+          for (const p of pieces) emit(p, col, k + 1, sh); return;
         }
       }
       if (DZ && !dzd) { /* (the bed under the water too: where a street is cut deeper than 1.55 m into the slope it stuck out above it - phone test Rheinstrasse) piece over moved raster cells: cut along the 4 m cells and their diagonals, so it stays flat in every piece */
         let px0 = Infinity, px1 = -Infinity, pz0 = Infinity, pz1 = -Infinity; for (const v of poly) { px0 = Math.min(px0, v[0]); px1 = Math.max(px1, v[0]); pz0 = Math.min(pz0, v[2]); pz1 = Math.max(pz1, v[2]); }
-        if (dzTouch(px0, pz0, px1, pz1)) { dzTol = poly[0][1] < -1 ? .3 : poly[0][1] < -.05 ? .05 : .02; /* the base meadow lies 11 cm below the next layer */ dzRefine(poly, 16, p => emit(p, col, k0, sh, cr, lv, off, 1)); return; } }
+        if (dzTouch(px0, pz0, px1, pz1)) { dzTol = poly[0][1] < -1 ? .3 : poly[0][1] < -.05 ? .05 : .02; /* the base meadow lies 11 cm below the next layer */ dzRefine(poly, 16, p => emit(p, col, k0, sh, 1)); return; } }
       let sink = 0; // land areas lying on open water sink with the lowered water (tidal flats, beaches, reed in the river)
       if (this.sinkAt && poly[0][1] <= .02 && poly[0][1] > -.05) { let cx = 0, cz = 0; for (const v of poly) { cx += v[0]; cz += v[2]; } { const sk = this.sinkAt(cx / poly.length, cz / poly.length); if (sk) sink = typeof sk === 'number' ? sk : this.sinkAt.depth; } }
       let cxp = 0, czp = 0; for (const v of poly) { cxp += v[0]; czp += v[2]; } cxp /= poly.length; czp /= poly.length;
       const inDip = DL.length ? DL.filter(d => Math.abs(dipT(d, cxp, czp)) < d.hw && Math.abs(dipS(d, cxp, czp)) < d.F + d.R) : DL;
       const dipV = (x, z) => { let m = 0; for (const d of inDip) { const v = dipProfile(d, dipS(d, x, z)); if (v > m) m = v; } return m; };
-      if (MG && !inDip.length && lv < 0 && !off) { const y0 = poly[0][1]; let same = true; for (const v of poly) if (Math.abs(v[1] - y0) > 1e-6) { same = false; break; }
+      if (MG && !inDip.length) { const y0 = poly[0][1]; let same = true; for (const v of poly) if (Math.abs(v[1] - y0) > 1e-6) { same = false; break; }
         if (same) { /* pieces of one layer and colour in one flat cell are collected and joined at the end (see mergeLoops) */ let key = null;
           if (dzd) { const a = Math.floor(cxp / DZC), b = Math.floor(czp / DZC), h2 = cxp / DZC - a + czp / DZC - b <= 1 ? 0 : 1; let ok = true;
             for (const v of poly) { const u = v[0] / DZC - a, w = v[2] / DZC - b; if (u < -1e-6 || w < -1e-6 || u > 1 + 1e-6 || w > 1 + 1e-6 || (h2 ? u + w < 1 - 1e-6 : u + w > 1 + 1e-6)) { ok = false; break; } }
@@ -984,7 +942,7 @@ class Geo {
           if (key) { const cell = key, par = key[0] === 'd' ? (() => { const i = Math.floor(cxp / S), j = Math.floor(czp / S); return 's' + i + ',' + j + ',' + (cxp / S - i + czp / S - j <= 1 ? 0 : 1); })() : null;
             key += '|' + y0.toFixed(4) + '|' + sink.toFixed(3) + '|' + col[0].toFixed(4) + ',' + col[1].toFixed(4) + ',' + col[2].toFixed(4);
             let g = MG.get(key); if (!g) MG.set(key, g = { polys: [], y: y0, sink, col, cell, par }); g.polys.push(poly.map(v => [v[0], v[2]])); return; } } }
-      const EL = this.elev, L = poly.map(v => [v[0], (EL ? EL(v[0], v[2]) : 0) + v[1] + (lv >= 0 ? (off > 0 ? Math.min(lvH(lv, v[0], v[2]), tH(v[0], v[2])) : lvH(lv, v[0], v[2])) - off : tHz(v[0], v[2])) - sink - (inDip.length ? dipV(v[0], v[2]) : 0), v[2]]);
+      const EL = this.elev, L = poly.map(v => [v[0], (EL ? EL(v[0], v[2]) : 0) + v[1] + tHz(v[0], v[2]) - sink - (inDip.length ? dipV(v[0], v[2]) : 0), v[2]]);
       // normal over all corners (Newell): clipped pieces often start with three corners on one line (phone test: holes in the ground)
       let nx = 0, ny = 0, nz = 0;
       for (let k = 0; k < L.length; k++) { const p = L[k], q = L[(k + 1) % L.length]; nx += (p[1] - q[1]) * (p[2] + q[2]); ny += (p[2] - q[2]) * (p[0] + q[0]); nz += (p[0] - q[0]) * (p[1] + q[1]); }
@@ -1048,13 +1006,11 @@ class Geo {
         for (let ci = ci0; ci <= ci1; ci++) for (let cj = cj0; cj <= cj1; cj++) {
           const gx = ci * S, gz = cj * S;
           let cell = clip(clip(clip(clip([a, b, c], 1, 0, -gx), -1, 0, gx + S), 0, 1, -gz), 0, -1, gz + S); if (cell.length < 3) continue;
-          const lvT = LV && CORR ? LV.get(i / 9) : undefined, lv0 = lvT === undefined ? -1 : lvT;
-          emit(clip(cell, -1, -1, gx + gz + S), col, 0, 0, 0, lv0); // lower-left half of the cell
-          emit(clip(cell, 1, 1, -(gx + gz + S)), col, 0, 0, 0, lv0); // upper-right half
+          emit(clip(cell, -1, -1, gx + gz + S), col); // lower-left half of the cell
+          emit(clip(cell, 1, 1, -(gx + gz + S)), col); // upper-right half
         }
       } else { // objects (poles, crowns, boxes): each vertex lifted by the terrain at its own x/z (corners shared by faces stay together)
-        const lvO = LV && CORR ? LV.get(i / 9) : undefined;
-        for (const v of [a, b, c]) np.push(v[0], v[1] + (lvO !== undefined && lvO >= 0 ? lvH(lvO, v[0], v[2]) : tHz(v[0], v[2])) - (DL.length ? dipAtList(DL, v[0], v[2]) : 0) + (this.elev ? this.elev(v[0], v[2]) : 0), v[2]); gf.push(0);
+        for (const v of [a, b, c]) np.push(v[0], v[1] + tHz(v[0], v[2]) - (DL.length ? dipAtList(DL, v[0], v[2]) : 0) + (this.elev ? this.elev(v[0], v[2]) : 0), v[2]); gf.push(0);
         { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
           if (thinTri(a, b, c)) th.push(gf.length - 1); else if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1) dt.push(gf.length - 1); } /* small object faces; Runde 286: thin ones (rails, wires, posts, laths) apart */
         for (let k = 0; k < 3; k++) { nn.push(N[i + k * 3], N[i + k * 3 + 1], N[i + k * 3 + 2]); nc.push(col[0], col[1], col[2]); }
@@ -1076,37 +1032,6 @@ class Geo {
           for (let k = 0; k < ix.length; k += 3) { const t = [lp[ix[k]], lp[ix[k + 1]], lp[ix[k + 2]]]; tris.push(t); A1 += ar(t[0], t[1], t[2]); } }
         if (Math.abs(A1 - A0) > 1e-3 + A0 * 1e-4) { for (const p of g.polys) for (let k = 1; k + 1 < p.length; k++) putTri(p[0], p[k], p[k + 1], g); continue; } // triangulation lost area: keep the pieces
         for (const t of tris) putTri(t[0], t[1], t[2], g); } }
-    // low retaining edges along level streets: from the street edge down/up to the terrain beside it (both faces, no culling gaps)
-    if (this.walls && CORR) { const S = CORR.segs, ED = [.5, .46, .4], BX0 = x0, BX1 = x1, BZ0 = z0, BZ1 = z1;
-      for (let i = 0; i < S.length; i += 6) { const x0 = S[i], z0 = S[i + 1], ex = S[i + 2] - x0, ez = S[i + 3] - z0, L = Math.hypot(ex, ez); if (L < .5) continue; const nx = -ez / L, nz = ex / L, a = S[i + 4];
-        for (const sd of [-1, 1]) for (let u = 0; u < L - .01; u += 5) { const u2 = Math.min(L, u + 5), ax = x0 + ex * u / L + nx * a * sd, az = z0 + ez * u / L + nz * a * sd, bx = x0 + ex * u2 / L + nx * a * sd, bz = z0 + ez * u2 / L + nz * a * sd, mx = (ax + bx) / 2, mz = (az + bz) / 2;
-          if (mx < BX0 || mx > BX1 || mz < BZ0 || mz > BZ1) continue;
-          // the edge reaches down/up to whatever lies beside: another level street (junction) or the terrain - no gap to the sky
-          const oth = (px, pz) => { const o = corrAt(px + nx * .3 * sd, pz + nz * .3 * sd, i); return o >= 0 ? lvH(o, px, pz) : tH(px, pz); };
-          const la = lvH(i, ax, az), lb = lvH(i, bx, bz), ta = oth(ax, az), tb = oth(bx, bz); if (Math.max(Math.abs(la - ta), Math.abs(lb - tb)) < .1) continue;
-          const q = [[ax, la + .03, az], [bx, lb + .03, bz], [bx, tb - .05, bz], [ax, ta - .05, az]];
-          // one face, turned to where it can be seen: a cut (terrain above the street) faces the street, a fill (street above) faces outwards
-          const out = (la + lb) > (ta + tb), fx = out ? nx * sd : -nx * sd, fz = out ? nz * sd : -nz * sd;
-          if (out && Math.min(la - ta, lb - tb) > 1) { // street more than 1 m above the slope: a railing on the valley side (Stuttgart Neue Weinsteige)
-            const RL = [.3, .32, .34], rail = (y0, y1, x0r, z0r, x1r, z1r) => { const v = [[x0r, y0, z0r], [x1r, y0, z1r], [x1r, y1, z1r], [x0r, y1, z0r]];
-              for (const tri of [[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]]) { np.push(...v[tri[0]], ...v[tri[1]], ...v[tri[2]]); gf.push(0); for (let k = 0; k < 3; k++) { nn.push(fx, 0, fz); nc.push(RL[0], RL[1], RL[2]); } } };
-            const ix = -nx * sd * .15, iz = -nz * sd * .15; // 15 cm inside the edge
-            rail(la + .85, la + .97, ax + ix, az + iz, bx + ix, bz + iz);
-            for (const t of [0, .5]) { const px = ax + (bx - ax) * t + ix, pz = az + (bz - az) * t + iz, ph = la + (lb - la) * t, ex2 = (bx - ax) / Math.hypot(bx - ax, bz - az) * .05, ez2 = (bz - az) / Math.hypot(bx - ax, bz - az) * .05;
-              rail(ph, ph + .9, px - ex2, pz - ez2, px + ex2, pz + ez2); } }
-          const P1 = q[0], P2 = q[1], P3 = q[2], cr = ((P2[1] - P1[1]) * (P3[2] - P1[2]) - (P2[2] - P1[2]) * (P3[1] - P1[1])) * fx + ((P2[2] - P1[2]) * (P3[0] - P1[0]) - (P2[0] - P1[0]) * (P3[2] - P1[2])) * fz;
-          for (const tri of cr > 0 ? [[0, 1, 2], [0, 2, 3]] : [[0, 2, 1], [0, 3, 2]]) { np.push(...q[tri[0]], ...q[tri[1]], ...q[tri[2]]); gf.push(0); for (let k = 0; k < 3; k++) { nn.push(fx, 0, fz); nc.push(ED[0], ED[1], ED[2]); } } } } }
-    // end caps: where a levelled stretch ends (no levelled segment continues at that end), a wall across the corridor from the street
-    // height to the terrain - else the step stayed open and the sky showed through (Heidelberg)
-    if (this.walls && CORR) { const S = CORR.segs, ED = [.5, .46, .4], ends = new Map(), ek = (x, z) => Math.round(x * 10) + ',' + Math.round(z * 10);
-      for (let i = 0; i < S.length; i += 6) if (S[i + 5] >= .02) for (const e of [0, 2]) { const k = ek(S[i + e], S[i + e + 1]); ends.set(k, (ends.get(k) || 0) + 1); }
-      for (let i = 0; i < S.length; i += 6) { if (S[i + 5] < .02) continue; const ex = S[i + 2] - S[i], ez = S[i + 3] - S[i + 1], L = Math.hypot(ex, ez); if (L < .1) continue; const nx = -ez / L, nz = ex / L, a = S[i + 4];
-        for (const e of [0, 2]) { const cx = S[i + e], cz = S[i + e + 1]; if (ends.get(ek(cx, cz)) > 1 || cx < x0 || cx > x1 || cz < z0 || cz > z1) continue;
-          const pts = []; for (let t = -a; t <= a + 1e-6; t += a / 2) pts.push([cx + nx * t, cz + nz * t]);
-          const fx = e ? ex / L : -ex / L, fz = e ? ez / L : -ez / L;
-          for (let q = 0; q + 1 < pts.length; q++) { const [ax, az] = pts[q], [bx, bz] = pts[q + 1], la = lvH(i, ax, az), lb = lvH(i, bx, bz), ta = tH(ax, az), tb = tH(bx, bz); if (Math.max(Math.abs(la - ta), Math.abs(lb - tb)) < .1) continue;
-            const v = [[ax, la + .03, az], [bx, lb + .03, bz], [bx, tb - .05, bz], [ax, ta - .05, az]];
-            for (const tri of [[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]]) { np.push(...v[tri[0]], ...v[tri[1]], ...v[tri[2]]); gf.push(0); for (let k = 0; k < 3; k++) { nn.push(fx, 0, fz); nc.push(ED[0], ED[1], ED[2]); } } } } } }
     // retaining walls along both edges of every trough (only the stretches whose middle lies on this tile)
     if (this.walls) for (const d of DL) { const WALL = [.47, .42, .36], e = d.F + d.R;
       for (const sd of [-1, 1]) for (let s = -e; s < e - .01; s += 4) { const s2 = Math.min(e, s + 4), ox = -d.uz * d.hw * sd, oz = d.ux * d.hw * sd;
@@ -1117,23 +1042,6 @@ class Geo {
         const q = [[ax, ta - da, az], [bx, tb - db, bz], [bx, tb + .25, bz], [ax, ta + .25, az]], hx = -ox, hz = -oz; // faces into the trough
         for (const [i0, i1, i2] of (sd > 0 ? [[0, 2, 1], [0, 3, 2]] : [[0, 1, 2], [0, 2, 3]])) { /* winding so the face looks into the trough on both sides (one side was culled: sky showed through) */ const P1 = q[i0], P2 = q[i1], P3 = q[i2]; np.push(...P1, ...P2, ...P3); gf.push(0); const l = Math.hypot(hx, hz) || 1; for (let k = 0; k < 3; k++) { nn.push(hx / l, 0, hz / l); nc.push(WALL[0], WALL[1], WALL[2]); } } } }
     this.p = np; this.n = nn; this.c = nc; this.gf = gf; this.dt = dt; this.th = th;
-  }
-  // test variant: ground triangles share corners (same position and colour -> one vertex, normals averaged = soft slopes);
-  // objects keep their own corners so poles and benches stay crisp. Returns indexed arrays.
-  outWelded() {
-    const P = this.p, N = this.n, C = this.c, nt = P.length / 9, gf = this.gf;
-    const map = new Map(), pos = [], nor = [], col = [], idx = [];
-    for (let t = 0; t < nt; t++) {
-      const i = t * 9, ground = gf ? gf[t] === 1 : (N[i + 1] > 0.9 && P[i + 1] < 0.3 && P[i + 4] < 0.3 && P[i + 7] < 0.3);
-      for (let k = 0; k < 3; k++) {
-        const o = i + k * 3, key = Math.round(P[o] * 100) + ',' + Math.round(P[o + 1] * 100) + ',' + Math.round(P[o + 2] * 100) + ',' + Math.round(C[o] * 255) + ',' + Math.round(C[o + 1] * 255) + ',' + Math.round(C[o + 2] * 255) + (ground ? '' : ',' + t);
-        let v = map.get(key);
-        if (v === undefined) { v = pos.length / 3; map.set(key, v); pos.push(P[o], P[o + 1], P[o + 2]); nor.push(0, 0, 0); col.push(C[o], C[o + 1], C[o + 2]); }
-        nor[v * 3] += N[o]; nor[v * 3 + 1] += N[o + 1]; nor[v * 3 + 2] += N[o + 2]; idx.push(v);
-      }
-    }
-    for (let v = 0; v < nor.length; v += 3) { const l = Math.hypot(nor[v], nor[v + 1], nor[v + 2]) || 1; nor[v] /= l; nor[v + 1] /= l; nor[v + 2] /= l; }
-    return { pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Float32Array(col), idx: new Uint32Array(idx) };
   }
 }
 
@@ -1942,7 +1850,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   const cars = []; // parked cars as baked sprites: x, z, heading, type, colour, seed
   const rnd = mulberry(tx * 7919 + ty);
   let fpItems = [];
-  const PARC = [], BRB = [], passSegs = [], spanLines = [], pathBr = [], sideBr = [], hallPolys = [], lowLines = [], brLines = [], allLines = [], drvA = [], drvLines = [], corrSegs = [], bridgeDry = [], railSegs = [], dryLines = [], dryPolys = [], greenPolys = [], pierLines = [], playPolys = [], stadPolys = [], trackPolys = [], cemPolys = [], meadowPolys = [], fieldPolys = [], tallFields = new Set(), pitchPolys = [], plazaPolys = [], waterPolys = [], waterLines = [], parkRings = [], forestRings = [], waterRings = [], walkLines = [], indPolys = [], resPolys = [], hedgeCand = [], treeCand = [], roadCells = new Set(), rc = (x, z) => Math.floor(x / 3) * 100003 + Math.floor(z / 3); // trees are planted last, away from roads and houses
+  const PARC = [], BRB = [], passSegs = [], spanLines = [], pathBr = [], sideBr = [], hallPolys = [], lowLines = [], brLines = [], allLines = [], drvA = [], drvLines = [], bridgeDry = [], railSegs = [], dryLines = [], dryPolys = [], greenPolys = [], pierLines = [], playPolys = [], stadPolys = [], trackPolys = [], cemPolys = [], meadowPolys = [], fieldPolys = [], tallFields = new Set(), pitchPolys = [], plazaPolys = [], waterPolys = [], waterLines = [], parkRings = [], forestRings = [], waterRings = [], walkLines = [], indPolys = [], resPolys = [], hedgeCand = [], treeCand = [], roadCells = new Set(), rc = (x, z) => Math.floor(x / 3) * 100003 + Math.floor(z / 3); // trees are planted last, away from roads and houses
 
   /* Runde 248 (Freibad Gadderbaum, Naturbad Brackwede looked like ponds): water in an outdoor pool area (OSM leisure=water_park) or mapped as
      swimming pool is a pool - clear turquoise, tiled deck, no bank shrubs, no trees at the edge */
@@ -2139,12 +2047,6 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
           if (xs.src) { STS.wset++; STS.dw += xs.w - w0; w = xs.w; }
           if (xs.sideP !== null && !isBr && cls !== 'motorway' && cls !== 'trunk') { STS.swset++; walk = xs.sideP || xs.sideM; swSide = xs.sideP && xs.sideM ? 0 : xs.sideP ? 1 : xs.sideM ? -1 : 0; } }
         if (WELT !== 'heute') walk = false;
-        if (LEVEL_ROADS && !isBr && w >= 3 && !/^(rail|transit|path|track|bridleway)$/.test(cls)) { // a street that gets levelled: points every 10 m, so it follows the terrain along
-          const a = w / 2 + (walk ? 2.3 : 0); let steep = false, gmax = 0;
-          for (let i = 0; i + 3 < line.length; i += 2) { const L = Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]); if (L < .5) continue; const nx = -(line[i + 3] - line[i + 1]) / L, nz = (line[i + 2] - line[i]) / L;
-            for (const t of [.25, .5, .75]) { const mx = line[i] + (line[i + 2] - line[i]) * t, mz = line[i + 1] + (line[i + 3] - line[i + 1]) * t; const g = Math.abs(hAt(mx + nx * a, mz + nz * a) - hAt(mx - nx * a, mz - nz * a)) / (2 * a); gmax = Math.max(gmax, g); if (g > .08) steep = true; } }
-          // (narrowing steep roads to 75 % was dropped: neighbouring OSM ways of one road got different widths, notches at the joints) // are narrower than their class suggests (Heidelberg Neue Schlossstrasse: one lane)
-          if (steep) { const d = [line[0], line[1]]; for (let i = 0; i + 3 < line.length; i += 2) { const L = Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]), n = Math.max(1, Math.ceil(L / 10)); for (let k = 1; k <= n; k++) d.push(line[i] + (line[i + 2] - line[i]) * k / n, line[i + 1] + (line[i + 3] - line[i + 1]) * k / n); } line = d; } }
         if (isBr) BRB.push(line, w / 2);
         if (isBr) for (let i = 0; i + 3 < line.length; i += 2) { // bridge: stone parapets on both sides (not on railway bridges), deck slab underneath
           const x0 = line[i], z0 = line[i + 1], x1 = line[i + 2], z1 = line[i + 3], L = Math.hypot(x1 - x0, z1 - z0); if (L < .3) continue;
@@ -2153,13 +2055,6 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
           if (!/^(path|track|bridleway)$/.test(cls)) obox(bridgeG, mx, -1.1, mz, L + .05, 1.1, w + (cls === 'rail' || cls === 'transit' ? 3 : .8), dx, dz, hex('#8e8b84'));
         }
         if (!isBr && !/^(rail|transit|path|track|bridleway|pier)$/.test(cls)) { drvLines.push(line); drvA.push(w / 2 + (walk ? 2.3 : 0)); if (f.props.brunnel !== 'tunnel' && (+f.props.layer || 0) >= 0) sampleLine(line, 2, (x, z) => DRVG.add(rg4(x, z))); } /* Runde 328c: carriageways on the ground */
-        const lineSeg = []; // per segment of this line: index into corrSegs when the segment is levelled, else -1
-        if (!isBr && w >= 3 && !/^(rail|transit|path|track|bridleway)$/.test(cls)) for (let i = 0; i + 3 < line.length; i += 2) { lineSeg[i / 2] = -1; // streets level across on slopes: segments with > 4 % cross slope
-          const x0 = line[i], z0 = line[i + 1], x1 = line[i + 2], z1 = line[i + 3], L = Math.hypot(x1 - x0, z1 - z0); if (L < .5) continue;
-          const a = w / 2 + (walk ? 2.3 : 0), nx = -(z1 - z0) / L, nz = (x1 - x0) / L, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-          const gs = (hAt(mx + nx * a, mz + nz * a) - hAt(mx - nx * a, mz - nz * a)) / (2 * a); if (LEVEL_ROADS && Math.abs(gs) > .08) lineSeg[i / 2] = -2; }
-        if (lineSeg.includes(-2)) for (let i = 0; i + 3 < line.length; i += 2) { if (Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]) < .5) { lineSeg[i / 2] = -1; continue; } lineSeg[i / 2] = corrSegs.length; const a = w / 2 + (walk ? 2.3 : 0), L = Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]), nx = -(line[i + 3] - line[i + 1]) / L, nz = (line[i + 2] - line[i]) / L, mx = (line[i] + line[i + 2]) / 2, mz = (line[i + 1] + line[i + 3]) / 2;
-          const gs = Math.abs(hAt(mx + nx * a, mz + nz * a) - hAt(mx - nx * a, mz - nz * a)) / (2 * a); corrSegs.push(line[i], line[i + 1], line[i + 2], line[i + 3], a, Math.min(1, 2.4 / Math.max(1e-3, gs * a))); } /* k: share of the cross slope taken out, so the edge stays below ~2.4 m (steep Rhine slopes) */ // the whole street level, not only the steep pieces: no steps where the slope crosses 4 % // gs: cross slope along the normal
         if (isBr && !/^(path|track|bridleway|pier|rail|transit)$/.test(cls)) brLines.push({ line, w, cls, layer: +f.props.layer || 1 }); /* road bridges only: railway approaches get no ramp from the height raster */ else if (!isBr) allLines.push({ line, cls, w, tun: f.props.brunnel === 'tunnel' }); else if (/^(path|track|bridleway)$/.test(cls)) sideBr.push({ line, w, cls }); // footbridges: lifted with a raised road bridge they run along (Runde 79)
         if (isBr && cls !== 'pier') spanLines.push({ line, w, cls, layer: +f.props.layer || 1 }); if (isBr && /^(path|track|bridleway)$/.test(cls)) pathBr.push({ line, w, cls, layer: +f.props.layer || 1 }); // Runde 83: deck spans, footbridges over expressways
         if (isBr) bridgeDry.push(line, w + 1); else dryLines.push(line, w + 1); // every street and path is walkable, also where OSM water lies underneath (promenades on flood walls, Baumwall); bridges: walkable, but the water flows on underneath
@@ -2185,8 +2080,6 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         else ribbon(RG, line, w, y, col);
         { const rr = (cls === 'path' || cls === 'track') ? 0 : Math.ceil((w / 2 + 1.5) / 3); /* footpaths: trees may stand right next to them */ sampleLine(line, 2.5, (x, z) => { const ix = Math.floor(x / 3), iz = Math.floor(z / 3); for (let a = -rr; a <= rr; a++) for (let b = -rr; b <= rr; b++) roadCells.add((ix + a) * 100003 + iz + b); if (cls !== 'rail' && cls !== 'transit') roadGrid.add(rg(x, z)); }); }
         if (w >= 7 && cls !== 'rail' && (WELT === 'heute' || WELT === 'cyber')) dashes(RG, line, y + .012);
-        if (lineSeg.some(v => v >= 0)) { tagStreet(ground, tg0, line, lineSeg); tagStreet(glow, tw0, line, lineSeg); }
-        else if (!isBr) for (const [G, t0] of [[ground, tg0], [glow, tw0]]) { if (!G.lv) G.lv = new Map(); for (let t = t0; t < G.p.length / 9; t++) G.lv.set(t, -2); } // street that is not levelled: never cut or lowered (it forms the junction)
         map.roads.push({ w, k: cls === 'rail' || cls === 'transit' ? 'r' : (cls === 'path' || cls === 'track' ? 'p' : 'm'), p: Float32Array.from(line), o: +f.props.oneway || 0, a: cls === 'motorway' ? 1 : 0, t: cls === 'trunk' ? 1 : 0, r: +f.props.ramp || 0, b: f.props.brunnel ? 1 : 0, rk: cls === 'transit' ? (sub === 'tram' ? 1 : 2) : cls === 'rail' ? (f.props.service ? 4 : 3) : 0 }); // rk (Runde 91): 1 tram, 2 U-/Stadtbahn, 3 main line, 4 siding/yard // o: one-way; t: trunk road (Kraftfahrstrasse), r: ramp (Runde 83) (1 along, -1 against the line), a: motorway (Runde 76)
         if (cls === 'minor' || cls === 'service' || cls === 'path' || cls === 'tertiary') sampleLine(line, 22, (x, z) => spawn.push(x, z));
         if ((/^(minor|tertiary|secondary|primary)$/.test(cls) || (cls === 'path' && sub === 'pedestrian')) && f.props.brunnel !== 'bridge') sampleLine(line, 8, (x, z) => start.push(x, z)); // start points: middle of real streets only
@@ -3514,18 +3407,6 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       const fr = hex('#9c9a94'), H = 5.2; // Runde 80: a frame - the tunnel tube behind it is drawn and driven by the game
       obox(ground, d.x + d.ux * .5, -d.D + H, d.z + d.uz * .5, 1.0, d.D - H + .05, d.hw * 2 + 1.2, d.ux, d.uz, fr); // header above the opening
       for (const sd of [-1, 1]) obox(ground, d.x + d.ux * .5 - d.uz * sd * (d.hw + .3), -d.D - .2, d.z + d.uz * .5 + d.ux * sd * (d.hw + .3), 1.0, d.D + .2, .6, d.ux, d.uz, fr); } }
-  if (corrSegs.length) { // junctions: nodes shared by different streets (interior node of one, or 3+ ends) - levelling fades out 12..27 m around them
-    const nodes = new Map(), nk = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2), J = [];
-    drvLines.forEach((l, li) => { const n = l.length / 2; for (let v = 0; v < n; v++) { const k = nk(l[v * 2], l[v * 2 + 1]); let e = nodes.get(k); if (!e) nodes.set(k, e = { x: l[v * 2], z: l[v * 2 + 1], lines: new Set(), inner: false, ends: 0 }); if (!e.lines.has(li)) { e.lines.add(li); if (v > 0 && v < n - 1) e.inner = true; else e.ends++; } } });
-    for (const e of nodes.values()) if (e.ends > 0 || (e.lines.size >= 2 && e.inner)) J.push(e.x, e.z); // every end of a street piece too: a levelled piece next to an unlevelled one left an open step (sky showed through)
-    const jg = new Map(); for (let i = 0; i < J.length; i += 2) { const k = Math.floor(J[i] / 32) * 100003 + Math.floor(J[i + 1] / 32); let a = jg.get(k); if (!a) jg.set(k, a = []); a.push(J[i], J[i + 1]); }
-    const jd = (x, z) => { let m = 1e9; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = jg.get((Math.floor(x / 32) + a) * 100003 + Math.floor(z / 32) + b); if (l) for (let i = 0; i < l.length; i += 2) m = Math.min(m, Math.hypot(l[i] - x, l[i + 1] - z)); } return m; };
-    for (let i = 0; i < corrSegs.length; i += 6) { const d = Math.min(jd(corrSegs[i], corrSegs[i + 1]), jd(corrSegs[i + 2], corrSegs[i + 3]), jd((corrSegs[i] + corrSegs[i + 2]) / 2, (corrSegs[i + 1] + corrSegs[i + 3]) / 2));
-      corrSegs[i + 5] *= Math.max(0, Math.min(1, (d - 12) / 15)); } }
-  if (corrSegs.length) { const grid = new Map(), K = 24, B = 3; // street corridors (level across), indexed by 24 m cells incl. the 3 m embankment
-    for (let i = 0; i < corrSegs.length; i += 6) { const x0 = corrSegs[i], z0 = corrSegs[i + 1], x1 = corrSegs[i + 2], z1 = corrSegs[i + 3], e = corrSegs[i + 4] + B;
-      for (let gx = Math.floor((Math.min(x0, x1) - e) / K); gx <= Math.floor((Math.max(x0, x1) + e) / K); gx++) for (let gz = Math.floor((Math.min(z0, z1) - e) / K); gz <= Math.floor((Math.max(z0, z1) + e) / K); gz++) { const k = gx * 100003 + gz; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(i); } }
-    ground.corr = glow.corr = { segs: corrSegs, grid, K, B }; }
   if (STS.lines) post({ type: 'info', msg: 'STRBREITE ' + JSON.stringify(STS) });
   /* Runde 325 (Nutzer, Lübeck Holstenbrücke: the bridge's surface lay at another angle than its other parts and cut the carriageway): the lines
      of one bridge (carriageway, cycle path, footways) each had their own deck profile; the outline of the whole bridge (man_made=bridge) took
@@ -3646,7 +3527,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
         for (const [x, z] of pointsOf(f, toP)) add(k, x, z, nm); } }
     if (LHS) for (const Lh of LHS) add('L', lx(Lh.X), lz(Lh.Y), ''); /* Runde 253: lighthouses (own list; names from the map where it has one) */
     for (const a of (osm && osm.areas) || []) { if (a.kind !== 7 && a.kind !== 8) continue; let x = 0, z = 0; const n = a.ring.length / 2; for (let i = 0; i < a.ring.length; i += 2) { x += a.ring[i]; z += a.ring[i + 1]; } add(a.kind === 7 ? 'S' : 'W', x / n, z / n, ''); } }
-  return { pools: [...poolRings].map(r => Array.from(r, v => Math.round(v * 10) / 10)), poolF: [...poolRings].map(r => freiRings.has(r) ? 1 : 0), facs, einr, pass: new Float32Array(passSegs), span: new Float32Array(spanSegs), elev: new Float32Array(elevSegs), dz: dzOut, corr: new Float32Array(corrSegs), waterS: waterG.S || 16, rails: new Float32Array(railSegs), dips: new Float32Array(dipsOut), refl: new Float32Array(refl), water: waterG.p.length ? Object.assign(waterG.out(), { field: wfield }) : null, poolw: poolG.p.length ? poolG.out() : null, bedg: bedG.p.length ? bedG.out() : null, welt: WOUT, items: fpItems, parts: partsGeo.p.length ? partsGeo.out() : null, sights, lights, cars: new Float32Array(WELT === 'west' || WELT === 'mittel' ? [] : cars), spr: new Float32Array(ground.spr), ground: Object.assign(WELD ? ground.outWelded() : ground.out(), { det: detOut(ground, ground.p.length / 9) }), glow: Object.assign(glow.out(), { det: detOut(glow, glow.p.length / 9) }), buckets, collide: new Float32Array(collide), names, samples: new Float32Array(samples), sqNames: new Float32Array(sqNames), pedNames: [...pedNames], spawn: new Float32Array(spawn), start: new Float32Array(start), map };
+  return { pools: [...poolRings].map(r => Array.from(r, v => Math.round(v * 10) / 10)), poolF: [...poolRings].map(r => freiRings.has(r) ? 1 : 0), facs, einr, pass: new Float32Array(passSegs), span: new Float32Array(spanSegs), elev: new Float32Array(elevSegs), dz: dzOut, waterS: waterG.S || 16, rails: new Float32Array(railSegs), dips: new Float32Array(dipsOut), refl: new Float32Array(refl), water: waterG.p.length ? Object.assign(waterG.out(), { field: wfield }) : null, poolw: poolG.p.length ? poolG.out() : null, bedg: bedG.p.length ? bedG.out() : null, welt: WOUT, items: fpItems, parts: partsGeo.p.length ? partsGeo.out() : null, sights, lights, cars: new Float32Array(WELT === 'west' || WELT === 'mittel' ? [] : cars), spr: new Float32Array(ground.spr), ground: Object.assign(ground.out(), { det: detOut(ground, ground.p.length / 9) }), glow: Object.assign(glow.out(), { det: detOut(glow, glow.p.length / 9) }), buckets, collide: new Float32Array(collide), names, samples: new Float32Array(samples), sqNames: new Float32Array(sqNames), pedNames: [...pedNames], spawn: new Float32Array(spawn), start: new Float32Array(start), map };
 }
 /* Runde 204: an oriented box whose sides face outwards (obox below winds them inwards - seen from outside they were culled) and with a lid */
 /* Runde 286 (smoother far view): a thin face - one side of a long box under 0.2 m thick (rail, wire, post, lath, kerb side). Its short
@@ -3702,12 +3583,6 @@ function tree(G, x, z, s, rnd, conifer) {
   const leaf = LEAF[Math.floor(rnd() * LEAF.length)];
   if (rnd() < .3) G.crown(x, 1.6 * s, z, 1.9 * s, 6 * s, leaf);
   else G.crown(x, 2.0 * s, z, 2.4 * s, 4.2 * s, leaf);
-}
-function tagStreet(G, t0, line, lineSeg) { // triangles from t0 on: nearest segment of this line; levelled segments tag them (G.lv: triangle -> corr index)
-  if (!G.lv) G.lv = new Map(); const P = G.p;
-  for (let t = t0; t < P.length / 9; t++) { const cx = (P[t * 9] + P[t * 9 + 3] + P[t * 9 + 6]) / 3, cz = (P[t * 9 + 2] + P[t * 9 + 5] + P[t * 9 + 8]) / 3; let bi = -1, bd = Infinity;
-    for (let i = 0; i + 3 < line.length; i += 2) { const x0 = line[i], z0 = line[i + 1], ex = line[i + 2] - x0, ez = line[i + 3] - z0, q = Math.max(0, Math.min(1, ((cx - x0) * ex + (cz - z0) * ez) / (ex * ex + ez * ez || 1))), d = Math.hypot(cx - x0 - ex * q, cz - z0 - ez * q); if (d < bd) { bd = d; bi = i / 2; } }
-    const ci = lineSeg[bi]; if (ci !== undefined && ci >= 0) G.lv.set(t, ci); }
 }
 function offsetLine(l, d) { // polyline moved sideways by d along the ribbon normal (-dz, dx), corners on the bisector
   const out = []; const n = l.length / 2;
@@ -4976,7 +4851,7 @@ async function loadMVT(rec, key) {
   const g = out.ground, gl = out.glow; chunkify(g, g.det); chunkify(gl, gl.det); quant8(g); quant8(gl);
   /* Runde 286: thin faces (det 2) as a per-corner flag for the ground shader - their corners are never shared with other faces */
   if (g.det) { const nv = g.pos.length / 3, th = new Uint8Array(nv), ix = g.idx; let any = 0; for (let t = 0; t < g.det.length; t++) if (g.det[t] === 2) { any = 1; for (let k = 0; k < 3; k++) th[ix ? ix[t * 3 + k] : t * 3 + k] = 255; } g.thin = any ? th : null; }
-  post({ type: 'ground', key: 'm:' + key, pos: g.pos, nor: g.nor, col: g.col, idx: g.idx || null, det: g.det, thin: g.thin || null, cidx: g.cidx, cinfo: g.cinfo, glow: gl, collide: out.collide, names: out.names, samples: out.samples, sqNames: out.sqNames, pedNames: out.pedNames, spawn: out.spawn, start: out.start, welt: out.welt, map: out.map, spr: out.spr, refl: out.refl, cars: out.cars, dips: out.dips, pass: out.pass, einr: out.einr, pools: out.pools, poolF: out.poolF, rails: out.rails, corr: out.corr, dz: out.dz, span: out.span, elev: out.elev }, [g.pos.buffer, g.nor.buffer, g.col.buffer, g.cidx.buffer, g.cinfo.buffer, gl.pos.buffer, gl.nor.buffer, gl.col.buffer, gl.cidx.buffer, gl.cinfo.buffer, out.spr.buffer, out.refl.buffer, out.cars.buffer]);
+  post({ type: 'ground', key: 'm:' + key, pos: g.pos, nor: g.nor, col: g.col, idx: g.idx || null, det: g.det, thin: g.thin || null, cidx: g.cidx, cinfo: g.cinfo, glow: gl, collide: out.collide, names: out.names, samples: out.samples, sqNames: out.sqNames, pedNames: out.pedNames, spawn: out.spawn, start: out.start, welt: out.welt, map: out.map, spr: out.spr, refl: out.refl, cars: out.cars, dips: out.dips, pass: out.pass, einr: out.einr, pools: out.pools, poolF: out.poolF, rails: out.rails, dz: out.dz, span: out.span, elev: out.elev }, [g.pos.buffer, g.nor.buffer, g.col.buffer, g.cidx.buffer, g.cinfo.buffer, gl.pos.buffer, gl.nor.buffer, gl.col.buffer, gl.cidx.buffer, gl.cinfo.buffer, out.spr.buffer, out.refl.buffer, out.cars.buffer]);
   if (out.water) { const w = out.water, f = w.field; if (f) f.S = out.waterS;
     { const tr = [w.pos.buffer, w.nor.buffer, w.col.buffer]; if (f) { tr.push(f.data.buffer); if (f.bed) tr.push(f.bed.buffer); if (f.flow) tr.push(f.flow.buffer); if (f.dry) tr.push(f.dry.buffer); }
     post({ type: 'water', key: 'm:' + key + ':water', pos: w.pos, nor: w.nor, col: w.col, field: f }, tr); } }
@@ -5234,11 +5109,11 @@ self.onmessage = e => {
   if (m.type === 'route') { planRoute(m.via).then(r => post({ type: 'route', id: m.id, r }), er => post({ type: 'route', id: m.id, r: { err: 'fehler', msg: String(er), leg: 0 } })); return; }
   if (m.type === 'wo') { whereAmI(m.x, m.z).then(r => post({ type: 'wo', id: m.id, r }), () => post({ type: 'wo', id: m.id, r: null })); return; }
   if (m.type === 'maptile') { mapTile(m.z, m.x, m.y).catch(err => post({ type: 'maptile', key: m.z + '/' + m.x + '/' + m.y, z: m.z, map: null })); return; }
-  if (m.type === 'init') { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; TERRAIN_ON = !!m.terrain; WELD = !!m.weld; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false;
+  if (m.type === 'init') { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false;
     { const v = Math.max(1, Math.min(3, m.view || 1)) - 1; MVT_RADIUS = [750, 1100, 1500][v]; MVT_DROP = [2600, 3000, 3400][v]; L2_RADIUS = WELT === 'heute' ? [450, 700, 950][v] : 0; L2_DROP = [1000, 1350, 1700][v]; } /* view distance setting */ const o = merc(m.lat, m.lon); O = { X0: o.X, Y0: o.Y, c: Math.cos(m.lat * Math.PI / 180) }; pos = { X: o.X, Y: o.Y }; update(); }
   else if (m.type === 'pos' && O) { pos = { X: m.x / O.c + O.X0, Y: -m.z / O.c + O.Y0, AX: (m.x + Math.max(-700, Math.min(700, (m.vx || 0) * 8))) / O.c + O.X0, AY: -(m.z + Math.max(-700, Math.min(700, (m.vz || 0) * 8))) / O.c + O.Y0 }; update(); } // AX/AY: where the player will be in ~8 s (Runde 56: load ahead at speed)
   else if (m.type === 'prefetch') { // warm the cache while the player is still in the profile screen
-    TERRAIN_ON = !!m.terrain; WELD = !!m.weld;
+    TERRAIN_ON = !!m.terrain;
     const o = merc(m.lat, m.lon); if (!O) { O = { X0: o.X, Y0: o.Y, c: Math.cos(m.lat * Math.PI / 180) }; pos = { X: o.X, Y: o.Y }; update(); }
   }
 };

@@ -167,7 +167,7 @@ function audio() {
   const len = ac.sampleRate * 2; noiseBuf = ac.createBuffer(1, len, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
   const loop = (type, f, q) => { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ac.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect((window.HXSND ? HXSND.node(ac, 'wetter') : ac.destination)); s.start(); return [g, fl]; };
   [rainG, rainF] = loop('lowpass', 2400, .4); [hissG] = loop('highpass', 2600, .3);
-  if (window.HXSTEP) for (const k of HXSTEP.kinds) STEPB[k] = HXSTEP.bank(k, ac.sampleRate, /^(brook|rainwater|shore)$/.test(k) ? 1 : 6).map(a => { const b = ac.createBuffer(1, a.length, ac.sampleRate); b.getChannelData(0).set(a); return b; }); // Runde 179: footsteps (schritte.js)
+  if (window.HXSTEP) for (const k of HXSTEP.kinds) STEPB[k] = HXSTEP.bank(k, ac.sampleRate, /^(brook|rainwater)$/.test(k) ? 1 : 6).map(a => { const b = ac.createBuffer(1, a.length, ac.sampleRate); b.getChannelData(0).set(a); return b; }); // Runde 179: footsteps (schritte.js)
   return ac;
 }
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, () => { audio(); if (ac && ac.state !== 'running') ac.resume(); }, { passive: true })); // Runde 181: always - water sounds also in fine weather
@@ -213,7 +213,7 @@ window.WX = {
 /* Runde 181: water ambience around the figure (or the car), checked every 0.4 s on rings of 4-30 m: a running brook/river as a
    seamless bubble loop (louder the nearer), still water at natural banks: single low gluggs now and then, quay walls: soft slaps,
    rain on water: a quiet loop of small bubbles. All through the 3 kHz lowpass - dark like the steps. */
-const WAMB = { t: 0, brook: null, rain: null, shore: null, next: 0 };
+const WAMB = { t: 0, brook: null, rain: null, next: 0 };
 function ambLoop(kind) { const s = ac.createBufferSource(), g = ac.createGain(), lp = ac.createBiquadFilter(); s.buffer = STEPB[kind][0]; s.loop = true; lp.type = 'lowpass'; lp.frequency.value = 3000; lp.Q.value = .5;
   g.gain.value = 0; s.connect(lp); lp.connect(g); g.connect((window.HXSND ? HXSND.node(ac, 'wasser') : ac.destination)); s.start(0, Math.random() * s.buffer.duration); return g; }
 function waterAmb(dt, x, z, swimming) {
@@ -222,10 +222,9 @@ function waterAmb(dt, x, z, swimming) {
   for (const r of [0, 4, 9, 16, 24, 32]) for (let k = 0; k < (r ? 12 : 1); k++) { const a = k / 12 * 6.283, w = A.waterProbe(x + Math.cos(a) * r, z + Math.sin(a) * r); if (!w) continue;
     wide = Math.max(wide, w.d); if (w.flow) flowD = Math.min(flowD, r); else if (r < stillD) { stillD = r; hard = w.hard; } }
   if (wide > 12) flowD = 99; /* Runde 191: a brook only babbles where the water is narrow - not on a pond a stream runs through, a lake or a wide river */
-  if (!WAMB.brook) { WAMB.brook = ambLoop('brook'); WAMB.rain = ambLoop('rainwater'); WAMB.shore = ambLoop('shore'); }
+  if (!WAMB.brook) { WAMB.brook = ambLoop('brook'); WAMB.rain = ambLoop('rainwater'); }
   const t = ac.currentTime, near = Math.min(flowD, stillD);
   WAMB.brook.gain.setTargetAtTime(flowD < 16 ? .07 * Math.pow(1 - flowD / 18, 2) : 0, t, .5); /* Runde 192: half as loud, only within 16 m */
-  WAMB.shore.gain.setTargetAtTime(0, t, .6); /* Runde 190: the steady lapping loop is off (overlapped with the gluggs) */
   WAMB.rain.gain.setTargetAtTime(W.rain > .08 && near < 26 ? .1 * W.rain * Math.pow(1 - near / 28, 1.5) : 0, t, .5);
   /* Runde 190 (phone test: still far too much - the steady lapping loop and the gluggs overlapped): no steady loop any more (gain 0),
      single gluggs only within 12 m of the bank, every 8-18 s, never two at once (the next waits until the last has died away) */

@@ -9,7 +9,6 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } cat
 /* ================================================================ worker */
 let worker = null, workerOrigin = null;
 // terrain switch (settings): on by default; switching rebuilds the world
-const WELD = new URLSearchParams(location.search).get('ecken') === 'geteilt'; // test variant: shared ground corners
 // view distance (settings): 1 normal, 2 far, 3 very far - thinner fog and larger load radii in the worker (more data, more work on the phone)
 const VIEW = (() => { try { const v = +localStorage.getItem('hx.view'); return v >= 1 && v <= 3 ? v : 1; } catch (e) { return 1; } })(), VIEW_FOG = [1, .62, .42][VIEW - 1];
 const WELT = (() => { const q = new URLSearchParams(location.search).get('welt'); if (/^(heute|west|cyber|mittel)$/.test(q)) return q; // Runde 93: world switch (welten.js)
@@ -47,20 +46,6 @@ function dipInfo(x, z) { // depth of the trough here and whether a bridge deck m
     if (t > a[i + 4] || s >= Math.max(0, F) + a[i + 6]) continue; const v = s <= F ? a[i + 7] : a[i + 7] * (1 - (s - Math.max(0, F)) / a[i + 6]); if (v > m) { m = v; flat = s <= F; } }
   return m > 0 ? { d: m, flat } : null;
 }
-// sloped streets are level across (worker: corrSegs): same rule for walking and driving - corridor height = street axis height,
-// 3 m embankment back to the terrain. Per tile a 24 m grid of segment indices.
-const CORR_APP = new Map();
-function corrIndex(a) { const grid = new Map(); for (let i = 0; i < a.length; i += 6) { const e = a[i + 4] + 3;
-    for (let gx = Math.floor((Math.min(a[i], a[i + 2]) - e) / 24); gx <= Math.floor((Math.max(a[i], a[i + 2]) + e) / 24); gx++) for (let gz = Math.floor((Math.min(a[i + 1], a[i + 3]) - e) / 24); gz <= Math.floor((Math.max(a[i + 1], a[i + 3]) + e) / 24); gz++) { const k = gx * 100003 + gz; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(i); } }
-  return { a, grid }; }
-function corrH(x, z) { // inside a levelled street: height of its axis, linear between the segment ends (same rule as the worker)
-  if (!CORR_APP.size) return terrainRaw(x, z); const k = Math.floor(x / 24) * 100003 + Math.floor(z / 24); let best = null, bd = Infinity;
-  for (const c of CORR_APP.values()) { const l = c.grid.get(k); if (!l) continue; const S = c.a;
-    for (const i of l) { const x0 = S[i], z0 = S[i + 1], ex = S[i + 2] - x0, ez = S[i + 3] - z0, q = Math.max(0, Math.min(1, ((x - x0) * ex + (z - z0) * ez) / (ex * ex + ez * ez))), d = Math.hypot(x - x0 - ex * q, z - z0 - ez * q);
-      if (d < S[i + 4] && d < bd && q > -.02 && q < 1.02) { bd = d; best = [x0, z0, S[i + 2], S[i + 3], Math.max(0, Math.min(1, q)), S[i + 5]]; } } }
-  if (!best) return terrainRaw(x, z); const h0 = terrainRaw(best[0], best[1]), ax = h0 + (terrainRaw(best[2], best[3]) - h0) * best[4], kk = best[5];
-  return kk >= 1 ? ax : ax * kk + terrainRaw(x, z) * (1 - kk);
-}
 // ground height; yRef = height of whoever stands there: under a bridge deck it picks the deck when coming from above, the trough below otherwise
 /* shared height raster (worker buildDZ): height = terrain * (1 - W) + W * T on 4 m cells - the same function the ground is built from */
 const DZ_APP = new Map();
@@ -93,7 +78,7 @@ function onBridgeLine(x, z) {
    In the diorama the tube and the car show through the ground while one is inside. */
 const TUN = { segs: [], g: new Map(), ver: -1, meshes: new Map(), xray: false };
 const TUN_D = 6, TUN_H = 5.2;
-function tunGround(x, z) { return DZ_APP.size ? dzH(x, z) : corrH(x, z); }
+function tunGround(x, z) { return DZ_APP.size ? dzH(x, z) : terrainRaw(x, z); }
 function tunRebuild() { if (TUN.ver === TILEVER) return; TUN.ver = TILEVER; TUN.segs = []; TUN.g.clear();
   for (const [key, t] of tiles) for (const r of t.roads || []) { if (r.k !== 't' || r.rail) continue; const p0 = r.p, n = p0.length / 2; if (n < 2) continue;
     // both ends 10 m longer: the tube reaches into the approach trough (also where the portal moved back behind a street, Runde 79 R5)
@@ -153,7 +138,7 @@ function tunXray() { const yy = DRV.on ? DV.y : P.y, xx = DRV.on ? DV.x : P.x, z
 setInterval(() => { if (started) { tunRebuild(); tunXray(); } }, 250);
 function terrainH(x, z, yRef) {
   if (yRef !== undefined && TUN.segs.length) { const tf = tunnelFloor(x, z); if (tf !== null && yRef < tf + TUN_H - .5) return tf; } // in a tunnel tube: its floor (Runde 80)
-  const h0 = DZ_APP.size ? dzH(x, z) : corrH(x, z), el = ELEV_APP.size && yRef !== undefined ? bridgeElev(x, z) : 0;
+  const h0 = DZ_APP.size ? dzH(x, z) : terrainRaw(x, z), el = ELEV_APP.size && yRef !== undefined ? bridgeElev(x, z) : 0;
   { let best = null; if (el > 0) { const deck = terrainRaw(x, z) + el; if (yRef > deck - 2) best = deck; } // Runde 87: end deck and spanning deck both here (a bridge end inside a longer structure): the one nearest to the car
     if (yRef !== undefined && SPAN_APP.size) { const sd = spanDeck(x, z); if (sd !== null && yRef > sd - 2 && (best === null || Math.abs(sd - yRef) < Math.abs(best - yRef))) best = sd; }
     if (best !== null) return best; } // on a spanning deck (Runde 83) // on the raised deck when coming from above (the ramp), the street below otherwise; deck = natural terrain + 5.5 m (Runde 79)
@@ -240,10 +225,10 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=931' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=932' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
-  worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN, weld: WELD });
+  worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
 }
 
 /* ================================================================ profile */
@@ -1622,7 +1607,6 @@ function onData(e) {
     if (m.pools && m.pools.length) { m.pools.f = m.poolF; POOLS_APP.set(m.key, m.pools); } else POOLS_APP.delete(m.key);
     if (m.einr && m.einr.length) EINR.set(m.key, m.einr); else EINR.delete(m.key); /* Runde 252 */
     if (m.rails && m.rails.length) RAILS.set(m.key, m.rails); else RAILS.delete(m.key);
-    if (m.corr && m.corr.length) CORR_APP.set(m.key, corrIndex(m.corr)); else CORR_APP.delete(m.key);
     if (m.dz) DZ_APP.set(m.key, m.dz); else DZ_APP.delete(m.key);
     if (m.elev && m.elev.length) ELEV_APP.set(m.key, m.elev); else ELEV_APP.delete(m.key);
     if (m.span && m.span.length) SPAN_APP.set(m.key, m.span); else SPAN_APP.delete(m.key);
@@ -1663,7 +1647,6 @@ function onData(e) {
     for (const k of [...POOLS_APP.keys()]) if (k.startsWith(m.prefix)) POOLS_APP.delete(k);
     for (const k of [...EINR.keys()]) if (k.startsWith(m.prefix)) EINR.delete(k);
     for (const k of [...RAILS.keys()]) if (k.startsWith(m.prefix)) RAILS.delete(k);
-    for (const k of [...CORR_APP.keys()]) if (k.startsWith(m.prefix)) CORR_APP.delete(k);
     for (const k of [...DZ_APP.keys()]) if (k.startsWith(m.prefix)) DZ_APP.delete(k);
     for (const k of [...ELEV_APP.keys()]) if (k.startsWith(m.prefix)) ELEV_APP.delete(k);
     for (const k of [...SPAN_APP.keys()]) if (k.startsWith(m.prefix)) SPAN_APP.delete(k);
@@ -2243,7 +2226,7 @@ function start() {
   started = true; $('stick').closest('.hud').classList.add('laden'); // Runde 125: no steering while the world builds
   const org = LASTPOS || profile;
   makeWorker(org.lat, org.lon);
-  worker.postMessage({ type: 'init', welt: WELT, lat: org.lat, lon: org.lon, terrain: TERRAIN, weld: WELD, view: VIEW, eben: new URLSearchParams(location.search).get('eben') !== '0', verbinden: new URLSearchParams(location.search).get('verbinden') !== '0', breiten: new URLSearchParams(location.search).get('breiten') !== '0', kerboff: new URLSearchParams(location.search).get('kerb') === '0', reprio: new URLSearchParams(location.search).get('reprio') !== '0' }); // ?eben=0: streets follow the slope (comparison)
+  worker.postMessage({ type: 'init', welt: WELT, lat: org.lat, lon: org.lon, terrain: TERRAIN, view: VIEW, eben: new URLSearchParams(location.search).get('eben') !== '0', verbinden: new URLSearchParams(location.search).get('verbinden') !== '0', breiten: new URLSearchParams(location.search).get('breiten') !== '0', kerboff: new URLSearchParams(location.search).get('kerb') === '0', reprio: new URLSearchParams(location.search).get('reprio') !== '0' }); // ?eben=0: streets follow the slope (comparison)
   const o = merc(org.lat, org.lon); O = { X0: o.X, Y0: o.Y, c: Math.cos(org.lat * Math.PI / 180) };
   const spar = { lat: 52.01436, lon: 8.52763 };
   const s = toLocal(spar.lat, spar.lon), home = toLocal(profile.lat, profile.lon);
@@ -2335,7 +2318,7 @@ let CAP30 = !!store.get('hx.cap30');
 function step(now) {
   requestAnimationFrame(step);
   if (CAP30 && now - last < 1000 / 30 - 4) return;
-  let dt = Math.min(.05, (now - last) / 1000); last = now; if (HITSTOP > 0) { HITSTOP -= dt; dt *= .15; } /* impact: a short hit-stop */ time += dt; frame++; waterTime.value = time; waterRain.value = window.WX && WX.state ? WX.state.rain || 0 : 0;
+  let dt = Math.min(.05, (now - last) / 1000); last = now; time += dt; frame++; waterTime.value = time; waterRain.value = window.WX && WX.state ? WX.state.rain || 0 : 0;
   updateWrecks(dt);
   if (!rt) makeRT();
   if (started && P.placed && $('profile').hidden) {
@@ -2840,7 +2823,6 @@ function driveStep(dt, ix, iy) {
    gets a super-low-poly damage model (body dented on the side that was hit, roof squashed, paint darker), flies for ~3 s and
    disappears (geometry freed). Impact: short hit-stop, camera shake, debris and sparks, a crunch; the driven car loses some speed. */
 const RAMG = { ver: -1, g: new Map() }, WRECKS = [], WRECK_MAX = 9;
-let HITSTOP = 0;
 function ramGrid() { if (RAMG.ver === carVer) return; RAMG.ver = carVer; RAMG.g.clear();
   for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { if (a[i + 3] < 0 || a[i + 3] >= 8) continue; const k = Math.floor(a[i] / 8) * 100003 + Math.floor(a[i + 1] / 8); let l = RAMG.g.get(k); if (!l) RAMG.g.set(k, l = []); l.push(a, i); } }
 const DEB_N = 90; let debMesh = null; const DEB = [];
@@ -3653,7 +3635,7 @@ window.HXZ_API = { scene, P, DRV, tiles, LAYERS, clearCars(x, z, r) { let n = 0;
 window.HXWX_API = { scene, groundMat, bldMat, P, DV, DRV, store, get cam() { return cam; }, get iso() { return cam === iso; }, get isoZoom() { return isoZoom; }, get started() { return started; },
   terrainH: (x, z, y) => terrainH(x, z, y), underground: (x, z, y) => !!(TUN.segs.length && underground(x, z, y)), water: (x, z) => !!waterFloor(x, z), waterProbe, waterSurf: (x, z) => waterSurf(x, z), /* = the drawn water surface (measured: ray onto the water mesh) */ waterFloor: (x, z) => waterFloor(x, z), get camera() { return camera; }, remood: () => applyMood(cur), waterIce, get fogColor() { return scene.fog.color; } };
 window.HXTR = { inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
-window.HXD = { get h0() { return TER.h0; }, quayApp: (x, z) => quayApp(x, z), get QUAY_APP() { return QUAY_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, CORR_APP, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
+window.HXD = { get h0() { return TER.h0; }, quayApp: (x, z) => quayApp(x, z), get QUAY_APP() { return QUAY_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
 // route on the mini and big map
 function drawRouteMini(ctx, ms) {
   const R = DRV.route; if (!R || R.length < 4) return;
