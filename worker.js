@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts('lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-importScripts('ausfall.js?v=932'); importScripts('sonderbau.js?v=932'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+importScripts('ausfall.js?v=933'); importScripts('sonderbau.js?v=933'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=932')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=933')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1826,6 +1826,8 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   const mk = ext => (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; };
   const brRings = [] /* Runde 320 */, brOutG = new Geo(), OUTL = [] /* Runde 325: outlines of whole bridges and their main line */, ground = new Geo(), brAreaG = new Geo() /* Runde 299: walking areas on bridges, laid on the nearest deck */, pierG = new Geo() /* Runde 294: jetties and pontoons, laid on the water level (hWater), not the ground */, bridgeG = new Geo(), waterG = new Geo(), poolG = new Geo() /* Runde 263: see-through surface of outdoor pools */, bedG = new Geo() /* Runde 264: bed of rivers and lakes */, glow = new Geo(), buckets = new Map(), collide = [], names = [], nameIdx = new Map(), samples = [], spawn = [], start = [], sqNames = [], pedNames = new Set();
   { const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0); ground.tileBox = [Math.min(c0[0], c1[0]), Math.min(c0[1], c1[1]), Math.max(c0[0], c1[0]), Math.max(c0[1], c1[1])]; } // Runde 186: areas end at the tile edge
+  /* Runde 335: one tile-edge test for everything a tile builds alone (areas, signs, lighthouses, playgrounds, graves, memorials, markers) */
+  const TBX = ground.tileBox, inTB = (x, z) => x >= TBX[0] && x <= TBX[2] && z >= TBX[1] && z <= TBX[3];
   const map = { areas: [], roads: [], blds: [] };
   /* Runde 165: medieval countryside - streets only where people live (towns, farmsteads, hamlets) plus the through roads that join
      the settlements; the land between becomes forest with clearings, real brooks and lakes stay */
@@ -2531,7 +2533,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
     // own OSM records: colours, material and year of construction attached to the footprint they fall into
     /* Runde 242: ruins mapped in OSM without a footprint in the base map (castle remains in the woods, wall squares): a small open wall
        square with a broken crown at the point, as ground geometry */
-    for (const r of osm.blds) { if (r.btype !== 7 || fpAt(r.x, r.z)) continue; const TBr = ground.tileBox; if (TBr && (r.x < TBr[0] || r.x > TBr[2] || r.z < TBr[1] || r.z > TBr[3])) continue;
+    for (const r of osm.blds) { if (r.btype !== 7 || fpAt(r.x, r.z)) continue; if (!inTB(r.x, r.z)) continue;
       const sd = hashStr('rq' + Math.round(r.x) + ',' + Math.round(r.z)), s2 = 4 + sd * 5, a = sd * 6.283, c = Math.cos(a), sn = Math.sin(a), sq = [];
       for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) sq.push(r.x + (u * c - v * sn) * s2, r.z + (u * sn + v * c) * s2);
       fallbackBuilding(ground, [sq], 2.5 + sd * 3, 0, stoneWall(sd, r.x, r.z), roofGuess(r.x, r.z, sd, 3), sd, 'yes', 8, { btype: 7 }); }
@@ -2903,10 +2905,10 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
      police: blue band with a white line, fire brigade: red band with a white line. The map POI is matched to the building under it (or the
      nearest one within 25 m); the band sits at three quarters of the wall height, as ground geometry (lifted with the terrain). */
   const facs = [];
-  if (WELT === 'heute') { const L = layers.poi; if (L) { const toP = mk(L.extent || ext0), done = new Set(), TBs = ground.tileBox;
+  if (WELT === 'heute') { const L = layers.poi; if (L) { const toP = mk(L.extent || ext0), done = new Set();
     for (const rng of L.feats) { const f = readFeature(L, rng); if (f.type !== 1) continue; const cls = (f.props.class || '') + ' ' + (f.props.subclass || '');
       const sub = f.props.subclass || f.props.class || '', kind = sub === 'hospital' ? 'H' : sub === 'police' ? 'P' : sub === 'fire_station' ? 'F' : null; if (!kind) continue; /* Runde 250: only the exact kinds - clinics and doctors' practices are no hospital */
-      for (const [px, pz] of pointsOf(f, toP)) { if (TBs && (px < TBs[0] || px > TBs[2] || pz < TBs[1] || pz > TBs[3])) continue;
+      for (const [px, pz] of pointsOf(f, toP)) { if (!inTB(px, pz)) continue;
         let fp = fpAt(px, pz); if (!fp) { let bd = 25; for (let a = 0; a < 16 && !fp; a++) for (const d of [6, 12, 18, 24]) { const q = fpAt(px + Math.cos(a / 16 * 6.283) * d, pz + Math.sin(a / 16 * 6.283) * d); if (q && d < bd) { fp = q; bd = d; break; } } }
         if (!fp || done.has(fp) || !fp.p || fp.h < 4) continue; done.add(fp);
         const r = fp.p, sg = ringArea(r) > 0 ? 1 : -1; let best = null, bs = -1; const cand = [];
@@ -2943,8 +2945,8 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   /* Runde 244: lighthouses - a tower (colours from OSM, otherwise red/white bands, white with a red top or brick on old ones) and a light
      record for the app (rotating beam, sector fans, real character). A small footprint at the spot is wrapped by the tower. */
   const lights = [];
-  if (WELT === 'heute' && LHS) { const TBl = ground.tileBox;
-    for (const L of LHS) { const x = lx(L.X), z = lz(L.Y); if (TBl && (x < TBl[0] || x > TBl[2] || z < TBl[1] || z > TBl[3])) continue;
+  if (WELT === 'heute' && LHS) {
+    for (const L of LHS) { const x = lx(L.X), z = lz(L.Y); if (!inTB(x, z)) continue;
       let fp = lhFp(x, z), fa = 0, x0 = x, z0 = z; const big = fp ? null : fpAt(x, z), onRoof = !!big, base = onRoof ? (big.h || 0) : 0;
       if (fp) { fa = Math.abs(ringArea(fp.p)); let sx = 0, sz = 0; for (let i = 0; i < fp.p.length; i += 2) { sx += fp.p[i]; sz += fp.p[i + 1]; } x0 = sx / (fp.p.length / 2); z0 = sz / (fp.p.length / 2); }
       const H = onRoof ? Math.min(L.H, 12) : fp ? Math.max(L.H, Math.min(70, (fp.h || 0) - 3)) : L.H;
@@ -2987,12 +2989,12 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   /* Runde 196 (phone: the climbing frame / swing looked wrong from every side): the same playground often comes twice (two map layers,
      or a polygon over the tile edge) and each copy set its own swing - two frames 0.4-2.5 m apart, turned differently, read as one
      tangled frame. Now every playground item keeps 4 m from the others, and stands only inside its own tile. */
-  const pgAt = [], TBp = ground.tileBox;
+  const pgAt = [];
   for (const q of playPolys) {
     let ax = Infinity, bx = -Infinity, az = Infinity, bz = -Infinity; for (let i = 0; i < q.length; i += 2) { ax = Math.min(ax, q[i]); bx = Math.max(bx, q[i]); az = Math.min(az, q[i + 1]); bz = Math.max(bz, q[i + 1]); }
     const n = Math.min(4, 1 + Math.floor(Math.abs(ringArea(q)) / 250));
     for (let i = 0, tries = 0; i < n && tries < 20; tries++) { const x = ax + rnd() * (bx - ax), z = az + rnd() * (bz - az); if (!inPoly(x, z, q) || fpAt(x, z)) continue;
-      if (TBp && (x < TBp[0] || x > TBp[2] || z < TBp[1] || z > TBp[3])) continue; if (pgAt.some(o => (o[0] - x) ** 2 + (o[1] - z) ** 2 < 16)) continue; pgAt.push([x, z]);
+      if (!inTB(x, z)) continue; if (pgAt.some(o => (o[0] - x) ** 2 + (o[1] - z) ** 2 < 16)) continue; pgAt.push([x, z]);
       const t = i % 2 ? 27 : 26; ground.spr.push(x, z, 3.2, 3.2, t, sprY(x, z, hashStr('pg' + x.toFixed(1)))); i++; }
   }
   /* Runde 204/209: fantasy cemeteries - the inside of a cemetery is filled with made-up graves: rows of plots in the cemetery's own
@@ -3008,7 +3010,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
      beds near (45 m), stones further (85 m), nothing beyond. So a big cemetery can be filled: up to 30 000 graves per tile. Vaults,
      chapel, paths and hedges stay geometry; plants and lights stay sprites (fewer per grave). */
   const GR = [], HG = [], pack = c => (Math.round(c[0] * 255) << 16) + (Math.round(c[1] * 255) << 8) + Math.round(c[2] * 255);
-  { const TBc = ground.tileBox, CAP = 20000; let used = 0; map.friedhoefe = [];
+  { const CAP = 20000; let used = 0; map.friedhoefe = [];
     const GRAN = ['#7d7f84', '#5d6066', '#9a9ca0', '#3a3b40', '#b8a789', '#2a2b30', '#d9d7d0', '#8a8274', '#6e5a4e'].map(hex), BED = ['#4f7a3a', '#5f8a40', '#6a8f45', '#6b4e36', '#a9a69c', '#3f6a34', '#7a9a50'].map(hex),
       CURB = ['#9a9890', '#b4b0a6', '#7c7a74', '#c8c2b4'].map(hex), FL = ['#c43a3a', '#e8c24a', '#e6e2da', '#b04ab0', '#e88a3a', '#d65a8a'].map(hex), WOOD = hex('#6b4a2e'), LIGHTC = [1, .3, .16], LBODY = hex('#5a2422'),
       GRAVEL = hex('#c2baa8'), HEDGE = hex('#3d5f34'), SHRUB = ['#2f5a34', '#3f6e3a', '#4c7a3e'].map(hex), ROOFD = hex('#4a5058'), CH_W = ['#e8e2d4', '#cdbb94', '#b88a6a'].map(hex), DOOR = hex('#3a2a20'), WIN = hex('#3d4a66'), FIG = hex('#e2e0da');
@@ -3026,7 +3028,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       for (const r of map.roads) { const p = r.p; for (let i = 0; i + 3 < p.length; i += 2) { if (Math.max(p[i], p[i + 2]) < bb.minx - 3 || Math.min(p[i], p[i + 2]) > bb.maxx + 3 || Math.max(p[i + 1], p[i + 3]) < bb.minz - 3 || Math.min(p[i + 1], p[i + 3]) > bb.maxz + 3) continue;
         const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], L = Math.hypot(dx, dz) || 1; for (let t = 0; t <= L; t += 1) rc2.add(ck(p[i] + dx * t / L, p[i + 1] + dz * t / L)); } }
       const nearRoad = (x, z) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (rc2.has(ck(x + a * 2, z + b * 2))) return true; return false; };
-      const inside = (x, z) => (!TBc || (x >= TBc[0] && x <= TBc[2] && z >= TBc[1] && z <= TBc[3])) && inPoly(x, z, q) && !fpAt(x, z);
+      const inside = (x, z) => inTB(x, z) && inPoly(x, z, q) && !fpAt(x, z);
       const PW = 3.9, RW = 8.0, BU = 8, BV = 5, /* Runde 217/218: graves at the scale of the figure; 221: rows 8 m apart (room for a hedge between) */ bw = BU * PW + 5, bd = BV * RW + 6, ux = o.c, uz = o.s, vx = -o.s, vz = o.c, W2 = (u, v) => [o.cx + u * ux + v * vx, o.cz + u * uz + v * vz];
       /* Runde 221: solid things on the cemetery (hedges, vaults, mausoleums) collide like walls: an oriented rectangle in the collide list */
       const solid = (x, z, len, wid, h, au, av, low) => { const y = TERRAIN_ON ? dzLift(x, z, hAt(x, z)) : 0, ring = [];
@@ -3122,9 +3124,9 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
      (a cluster centre every ~15-40 m, 4-12 plants of one kind within 2.5 m around it), and flower strips along field edges (poppy /
      cornflower / grass on the inner 2.5 m of farmland). Single plant sprites 43/45/46/47; the sprite shader thins them out with
      distance (none beyond 80 m). Hard cap per tile 650; never on roads, paths, buildings, only inside the own tile. */
-  { const TBm = ground.tileBox, CAPM = 650; let nm = 0;
+  { const CAPM = 650; let nm = 0;
     const h2 = (a, b) => { let x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
-    const ok = (x, z, q) => (!TBm || (x >= TBm[0] && x <= TBm[2] && z >= TBm[1] && z <= TBm[3])) && inPoly(x, z, q) && !fpAt(x, z) && !roadCells.has(rc(x, z));
+    const ok = (x, z, q) => inTB(x, z) && inPoly(x, z, q) && !fpAt(x, z) && !roadCells.has(rc(x, z));
     const plant = (x, z, kind) => { const s = (kind === 46 ? .75 : .8) + h2(x, z) * .45; /* Runde 214: oversized like the other props, else invisible at pixel size 2 */ ground.spr.push(x, z, s, s * (.85 + h2(z, x) * .3), kind, sprY(x, z, h2(x * 3, z))); nm++; };
     for (const q of meadowPolys) { if (nm >= CAPM) break; const bb = bbox(q), ar = Math.abs(ringArea(q)); if (ar < 120) continue;
       let nc = Math.max(1, Math.round(ar / (h2(bb.minx, bb.minz) < .5 ? 300 : 700)));                       // some parks lusher than others
@@ -3356,11 +3358,13 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
       const S = ground.spr, out = []; for (let i = 0; i < S.length; i += 6) if (!near(S[i], S[i + 1])) for (let k = 0; k < 6; k++) out.push(S[i + k]); ground.spr = out; } /* Runde 248: no trees or shrubs on the pool deck */
   }
   const wfield = waterPolys.length || waterLines.length ? waterField(waterPolys, waterLines, mk(ext0), { green: greenPolys, urban: resPolys.concat(indPolys, plazaPolys).map(p => [p]), blds: fpItems.map(it => [it.p]), paved: (x, z) => paved.has(rc(x, z)) || nearRoad(x, z), dryLines, dryPolys, bridgeDry, frei: [...freiRings], bedG }, ground) : null;
+  /* Runde 335: one lookup into the 2 m water raster (value > 0: water; deeper values further from the bank) - was written out six times */
+  const wfD = (x, z) => { const f = wfield; if (!f) return 0; const gx = Math.floor((x - f.x0) / f.c), gz = Math.floor((z - f.z0) / f.c); return gx >= 0 && gz >= 0 && gx < f.w && gz < f.h ? f.data[(gz * f.w + gx) * 2] : 0; };
   const hWT = (x, z) => hWater(x, z) - exField(wfield, x, z); /* Runde 313: the water of a walled channel lies deeper (see waterField) */
   if (TERRAIN_ON) meadow(ground, mk(ext0), wfield); // base ground of the tile, cut out where the (lowered) water is
   /* Runde 267 (Nutzer, Bethel: a tree on the water): a tree or bush whose spot lies in a water cell of the 2 m raster stood at land height over the
      lowered water (the map outline of the pond and the raster shore differ by up to a cell) - such plants go */
-  if (wfield && TERRAIN_ON) { const f = wfield, S = ground.spr, out = [], wc = (x, z) => { const gx = Math.floor((x - f.x0) / f.c), gz = Math.floor((z - f.z0) / f.c); return gx >= 0 && gz >= 0 && gx < f.w && gz < f.h && f.data[(gz * f.w + gx) * 2] > 0; };
+  if (wfield && TERRAIN_ON) { const f = wfield, S = ground.spr, out = [], wc = (x, z) => wfD(x, z) > 0;
     /* Runde 269 (still one at the Gadderbaum pond): also within 1.2 m of a water cell - the smoothed bank ends there and the tree stood over the water */
     for (let i = 0; i < S.length; i += 6) { const x = S[i], z = S[i + 1]; if (wc(x, z) || wc(x + 1.2, z) || wc(x - 1.2, z) || wc(x, z + 1.2) || wc(x, z - 1.2)) continue; for (let k = 0; k < 6; k++) out.push(S[i + k]); } ground.spr = out; }
   // land areas lying on open water (tidal flats, reed, beaches in the river - phone test Hamburg: boats in a meadow) sink to the water
@@ -3369,13 +3373,13 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
     const f = wfield, grid = new Map(), K = 24;
     for (const { ring: r } of f.loops) for (let a = 0, n = r.length / 2; a < n; a++) { const b = (a + 1) % n, ax = r[a * 2], az = r[a * 2 + 1], bx = r[b * 2], bz = r[b * 2 + 1];
       for (let i = Math.floor(Math.min(ax, bx) / K); i <= Math.floor(Math.max(ax, bx) / K); i++) for (let j = Math.floor(Math.min(az, bz) / K); j <= Math.floor(Math.max(az, bz) / K); j++) { const k = i * 100003 + j; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(ax, az, bx, bz); } }
-    ground.shore = { grid, K, wet: (x, z) => { const gx = Math.floor((x - f.x0) / f.c), gz = Math.floor((z - f.z0) / f.c); return gx >= 0 && gz >= 0 && gx < f.w && gz < f.h && f.data[(gz * f.w + gx) * 2] > 0; } }; }
-  if (wfield && WL() > 0) { const f = wfield; ground.sinkAt = (x, z) => { const gx = Math.floor((x - f.x0) / f.c), gz = Math.floor((z - f.z0) / f.c); return gx >= 0 && gz >= 0 && gx < f.w && gz < f.h && f.data[(gz * f.w + gx) * 2] > 4 ? WL() + .05 + exField(f, x, z) /* Runde 313: below a deeper channel */ : 0; }; ground.sinkAt.depth = WL() + .05; }
+    ground.shore = { grid, K, wet: (x, z) => wfD(x, z) > 0 }; }
+  if (wfield && WL() > 0) { const f = wfield; ground.sinkAt = (x, z) => wfD(x, z) > 4 ? WL() + .05 + exField(f, x, z) /* Runde 313: below a deeper channel */ : 0; ground.sinkAt.depth = WL() + .05; }
   if (wfield) { const f = wfield; for (let z = 0; z < f.h; z += 2) for (let x = 0; x < f.w; x += 2) if (f.m[z * f.w + x] & 1) wetCells.add(wk(f.x0 + (x + .5) * f.c, f.z0 + (z + .5) * f.c)); delete wfield.m; }
   // boats: along both sides of jetties and at quays with open water in front (harbours, marinas, city rivers)
   { const BCOL = [3, 3, 3, 3, 4, 6, 1, 12]; let nb = 0;
-    const PL = [...poolRings], nearPool = (x, z) => PL.some(r => nearRing(x, z, r, 8)), boatType = r => r < .45 ? 8 : r < .85 ? 9 : 10, isWater = (x, z) => { if (!wfield) return false; const f = wfield, cx = Math.floor((x - f.x0) / f.c), cz = Math.floor((z - f.z0) / f.c); return cx >= 0 && cz >= 0 && cx < f.w && cz < f.h && f.data[(cz * f.w + cx) * 2] > 6; };
-    const isWet = (x, z) => { if (!wfield) return false; const f = wfield, cx = Math.floor((x - f.x0) / f.c), cz = Math.floor((z - f.z0) / f.c); return cx >= 0 && cz >= 0 && cx < f.w && cz < f.h && f.data[(cz * f.w + cx) * 2] > 0; };
+    const PL = [...poolRings], nearPool = (x, z) => PL.some(r => nearRing(x, z, r, 8)), boatType = r => r < .45 ? 8 : r < .85 ? 9 : 10, isWater = (x, z) => wfD(x, z) > 6;
+    const isWet = (x, z) => wfD(x, z) > 0;
     const onDeck = (px, pz) => { for (let q = 0; q < pierLines.length; q += 2) { const l = pierLines[q], ww = pierLines[q + 1];
         if (!(ww > 0)) { if (inPoly(px, pz, l)) return true; continue; }
         for (let i = 0; i + 3 < l.length; i += 2) { const ax = l[i], az = l[i + 1], ex = l[i + 2] - ax, ez = l[i + 3] - az, qq = Math.max(0, Math.min(1, ((px - ax) * ex + (pz - az) * ez) / (ex * ex + ez * ez || 1))); if (Math.hypot(ax + ex * qq - px, az + ez * qq - pz) < ww / 2 + .1) return true; } }
@@ -3494,7 +3498,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   // the water lies between the tree and the camera. A few hundred extra sprites per tile, no second render pass.
   if (BURG_CLR.length) { const S = ground.spr, out = []; for (let i = 0; i < S.length; i += 6) { let ok = true; for (let k = 0; k < BURG_CLR.length; k += 2) if (Math.abs(S[i] - BURG_CLR[k]) < 26 && Math.abs(S[i + 1] - BURG_CLR[k + 1]) < 26) ok = false; if (ok) for (let k = 0; k < 6; k++) out.push(S[i + k]); } ground.spr = out; } // Runde 154: the castle stands in a clearing
   const refl = [];
-  if (wfield) { const f = wfield, wat = (x, z) => { const gx = Math.floor((x - f.x0) / f.c), gz = Math.floor((z - f.z0) / f.c); return gx >= 0 && gz >= 0 && gx < f.w && gz < f.h && f.data[(gz * f.w + gx) * 2] > 4; };
+  if (wfield) { const f = wfield, wat = (x, z) => wfD(x, z) > 4;
     const S = ground.spr;
     for (let i = 0; i < S.length && refl.length < 4000 * 6; i += 6) { if (S[i + 4] >= 16 || S[i + 3] < 3 || S[i + 4] === 6 || S[i + 4] === 7 || S[i + 4] === 14) continue; const x = S[i], z = S[i + 1]; /* trees only: bushes barely show */
       for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, dx = Math.cos(a), dz = Math.sin(a);
@@ -3520,7 +3524,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm) {
   /* Runde 252 (Nutzer: police, hospital, fire brigade, station, stadium ... as a map layer like the castles): one list per map tile -
      [kind, x, z, name]; kinds P police, H hospital, F fire station, B railway station, S stadium, W outdoor pool */
   const einr = [];
-  if (WELT === 'heute') { const L = layers.poi, TB = ground.tileBox, seen = [], inT = (x, z) => !TB || (x >= TB[0] && x <= TB[2] && z >= TB[1] && z <= TB[3]);
+  if (WELT === 'heute') { const L = layers.poi, TB = ground.tileBox, seen = [], inT = inTB;
     const add = (k, x, z, nm) => { if (!inT(x, z)) return; if (seen.some(q => q[0] === k && Math.abs(q[1] - x) < 60 && Math.abs(q[2] - z) < 60)) return; seen.push([k, x, z]); einr.push([k, Math.round(x * 10) / 10, Math.round(z * 10) / 10, nm || '']); };
     if (L) { const toP = mk(L.extent || ext0); for (const rng of L.feats) { const f = readFeature(L, rng); if (f.type !== 1) continue; const cls = f.props.class || '', sub = f.props.subclass || cls, nm = f.props.name || f.props['name:de'] || '';
         const k = sub === 'police' ? 'P' : sub === 'hospital' ? 'H' : sub === 'fire_station' ? 'F' : (cls === 'railway' && /^(station|halt)$/.test(sub)) ? 'B' : sub === 'stadium' ? 'S' : sub === 'water_park' ? 'W' : sub === 'lighthouse' ? 'L' : null; if (!k) continue;
