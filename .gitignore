@@ -6,6 +6,7 @@ daten/strassen/*.bin
 daten/baeume/*.bin
 daten/zensus/*.bin
 daten/daemme/*.bin
+daten/hoehen/*.bin
 *.bak
 Thumbs.db
 .DS_Store

@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=939'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=939'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=940'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=940'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=939')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=940')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -431,10 +431,12 @@ async function strFor(x0, z0, x1, z1) {
 /* Runde 330: railway embankments from OSM (embankment=yes, werkzeuge/daemme_kacheln.py) - the height model blurs them, the map tiles do
    not know them (Bielefeld-Brackwede south: 3 m embankments without an underpass nearby lay flat). Lines in local coordinates. */
 const dammFiles = new Map(); let DMPFAD = 'daten/daemme/';
-function dammTile(k) {
-  if (!dammFiles.has(k)) dammFiles.set(k, (async () => {
+function dammTile(k) { return linTile(dammFiles, DMPFAD, 'dm1:', k); }
+/* line tiles in the 2 km EPSG:3035 grid (embankments R330, clearance heights R342): u8 kind/value, u16 points, i16 E/N per point */
+function linTile(files, pfad, pre, k) {
+  if (!files.has(k)) files.set(k, (async () => {
     let buf = null;
-    try { buf = await cget('dm1:' + k, 30 * 864e5); if (!buf) { const r = await tileGet(DMPFAD, k, DMPFAD + k + '.bin?v=1'); buf = r.ok ? r.buf : new ArrayBuffer(0); if (r.ok || r.status === 404) cput('dm1:' + k, buf); } } catch (e) { buf = new ArrayBuffer(0); }
+    try { buf = await cget(pre + k, 30 * 864e5); if (!buf) { const r = await tileGet(pfad, k, pfad + k + '.bin?v=1'); buf = r.ok ? r.buf : new ArrayBuffer(0); if (r.ok || r.status === 404) cput(pre + k, buf); } } catch (e) { buf = new ArrayBuffer(0); }
     const out = []; if (buf.byteLength < 8) return out;
     const dv = new DataView(buf), [tx, ty] = k.split('_').map(Number);
     const P = (E, N) => { const ll = LAEA_INV(E, N), m = merc(ll[0], ll[1]); return [lx(m.X), lz(m.Y)]; };
@@ -446,7 +448,7 @@ function dammTile(k) {
       out.push({ kind, pts }); }
     return out;
   })());
-  return dammFiles.get(k);
+  return files.get(k);
 }
 /* Runde 331: every embankment line loaded so far in a 24 m grid - for the troughs (detectDips runs synchronously; dipsAround loads the
    lines of the 3 x 3 tiles first) */
@@ -457,6 +459,19 @@ function dmgAdd(list) { for (const d of list) { const P = d.pts, key = P[0].toFi
 function embTopG(x, z, ux, uz) { const c = DMG.get(Math.floor(x / 24) * 100003 + Math.floor(z / 24)); if (!c) return null; let on = false;
   for (let i = 0; i < c.length && !on; i += 4) { const ex = c[i + 2] - c[i], ez = c[i + 3] - c[i + 1], L = Math.hypot(ex, ez) || 1; if (Math.abs((ex * ux + ez * uz) / L) < .7) continue; const q = Math.max(0, Math.min(1, ((x - c[i]) * ex + (z - c[i + 1]) * ez) / (L * L))); if (Math.hypot(c[i] + ex * q - x, c[i + 1] + ez * q - z) < 7) on = true; }
   if (!on) return null; const nx = -uz, nz = ux; let sm = 0; for (const d of [25, 35]) sm += hAt(x + nx * d, z + nz * d) + hAt(x - nx * d, z - nz * d); return Math.max(hAt(x, z), sm / 4 + 3); }
+/* Runde 342: clearance heights of streets from OSM (maxheight / maxheight:physical, werkzeuge/hoehen_kacheln.py, value in dm) - in a 24 m
+   grid; hoeheAt gives the signposted height of a street passing within 6 m of a point (null: none known) */
+const hoeFiles = new Map(), HHG = new Map(), HHSEEN = new Set(); let HHPFAD = 'daten/hoehen/';
+async function hoehenFor(x0, z0, x1, z1) {
+  const q = QUELLEN && QUELLEN.basis && QUELLEN.basis.hoehen; if (!q) return; HHPFAD = q.pfad || HHPFAD;
+  const keys = new Set(); for (let i = 0; i <= 3; i++) for (let j = 0; j <= 3; j++) { const ll = toLatLon(x0 + (x1 - x0) * i / 3, z0 + (z1 - z0) * j / 3), en = LAEA(ll[0], ll[1]); keys.add(Math.floor(en[0] / OSMT) + '_' + Math.floor(en[1] / OSMT)); }
+  for (const r of await Promise.all([...keys].map(k => linTile(hoeFiles, HHPFAD, 'hh1:', k)))) for (const d of r) { const P = d.pts, key = P[0].toFixed(1) + ',' + P[1].toFixed(1) + ',' + P.length; if (HHSEEN.has(key)) continue; HHSEEN.add(key);
+    for (let i = 0; i + 3 < P.length; i += 2) { const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3];
+      for (let gx = Math.floor((Math.min(ax, bx) - 6) / 24); gx <= Math.floor((Math.max(ax, bx) + 6) / 24); gx++) for (let gz = Math.floor((Math.min(az, bz) - 6) / 24); gz <= Math.floor((Math.max(az, bz) + 6) / 24); gz++) { const k = gx * 100003 + gz; let c = HHG.get(k); if (!c) HHG.set(k, c = []); c.push(ax, az, bx, bz, d.kind / 10); } } }
+}
+function hoeheAt(x, z) { const c = HHG.get(Math.floor(x / 24) * 100003 + Math.floor(z / 24)); if (!c) return null; let h = null;
+  for (let i = 0; i < c.length; i += 5) { const ex = c[i + 2] - c[i], ez = c[i + 3] - c[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - c[i]) * ex + (z - c[i + 1]) * ez) / L2));
+    if (Math.hypot(c[i] + ex * q - x, c[i + 1] + ez * q - z) < 6 && (h === null || c[i + 4] < h)) h = c[i + 4]; } return h; }
 async function dammFor(x0, z0, x1, z1) {
   const q = QUELLEN && QUELLEN.basis && QUELLEN.basis.daemme; if (!q) return []; DMPFAD = q.pfad || DMPFAD;
   const keys = new Set(); for (let i = 0; i <= 3; i++) for (let j = 0; j <= 3; j++) { const ll = toLatLon(x0 + (x1 - x0) * i / 3, z0 + (z1 - z0) * j / 3), en = LAEA(ll[0], ll[1]); keys.add(Math.floor(en[0] / OSMT) + '_' + Math.floor(en[1] / OSMT)); }
@@ -818,7 +833,7 @@ function sthStart() { if (sthOk !== null) return sthOk; sthOk = false; if (HELFE
   try { const w = new Worker(helferUrl()); w.onmessage = e => { const m = e.data, cb = sthWait.get(m.id); if (cb) { sthWait.delete(m.id); cb(m); } };
     w.postMessage({ type: 'stinit', init: INITMSG, tilesUrl }); STH = w; sthOk = true; } catch (e) { sthOk = false; } return sthOk; }
 function brStuecke(k) { if (BRP.has(k)) return Promise.resolve(BRP.get(k)); if (brpPend.has(k)) return brpPend.get(k);
-  const ck = 'brp:939:' + k; /* worked out once per tile and kept (the version in the key: new rules, new pieces) */
+  const ck = 'brp:940:' + k; /* worked out once per tile and kept (the version in the key: new rules, new pieces) */
   const p = (async () => { const c = await cget(ck, 60 * 864e5); if (c) { const r = JSON.parse(c); BRP.set(k, r); return r; }
     const r = await new Promise((res, rej) => { const id = ++sthSeq, [x, y] = k.split('/').map(Number), t = setTimeout(() => { sthWait.delete(id); rej(new Error('Brueckenstuecke ' + k + ': keine Antwort')); }, 90000);
       sthWait.set(id, m => { clearTimeout(t); if (m.err) rej(new Error(m.err)); else res(m.r); }); STH.postMessage({ type: 'stuecke', id, tx: x, ty: y }); });
@@ -846,10 +861,11 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const osm = await osmFor(lx(cx - half), lz(cy + half), lx(cx + half), lz(cy - half));
   try { osm.streets = await strFor(lx(cx - half), lz(cy + half), lx(cx + half), lz(cy - half)); } catch (e) { osm.streets = []; } osm.trees = [];
   try { osm.daemme = TERRAIN_ON ? await dammFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)) : []; } catch (e) { osm.daemme = []; }
-  const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers)]);
+  try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
+  const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=939') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=940') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -1611,6 +1627,13 @@ function burgSite(i, j) {
    where one stands or stood (Sparrenburg above Bielefeld); invented castles only where no real one lies within 6 km. The list is
    fixed, so every tile knows the same castles. Near-duplicates (several OSM objects of one castle) within 400 m count once. */
 /* Runde 244: lighthouses (daten/leuchttuerme.json from OSM seamarks, werkzeuge/leuchttuerme.py): loaded once, kept as Mercator points */
+/* Runde 342: bridge clearances of the federal waterways (WSV Inland ENC, werkzeuge/wsv_bruecken.py -> daten/wsv_bruecken.json:
+   [lat, lon, clearance m, kind, name]) - loaded once, kept in a 200 m grid of Mercator cells */
+let WSVB = null, WSVP = null; const WSVG = new Map(), wsvK = (X, Y) => Math.floor(X / 200) * 100003 + Math.floor(Y / 200);
+function wsvLoad() { if (WSVP) return WSVP; WSVP = (async () => { try { const r = await fetch('daten/wsv_bruecken.json?v=1'); const A = r.ok ? await r.json() : []; WSVB = A;
+    for (const a of A) { if (a[3] === 'o') continue; const m = merc(a[0], a[1]), k = wsvK(m.X, m.Y); let l = WSVG.get(k); if (!l) WSVG.set(k, l = []); l.push([m.X, m.Y, a[2]]); } } catch (e) { WSVB = []; } })(); return WSVP; }
+function wsvAt(x, z, r) { if (!O || !WSVG.size) return null; const X = x / O.c + O.X0, Y = -z / O.c + O.Y0, R = r / O.c; let best = null; /* the highest clearance within r m (a fixed bridge, or a lift bridge when closed) */
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = WSVG.get(wsvK(X, Y) + a * 100003 + b); if (l) for (const q of l) if (Math.hypot(q[0] - X, q[1] - Y) < R && (best === null || q[2] > best)) best = q[2]; } return best; }
 let LHS = null, LHP = null;
 if (!HELFER) setTimeout(() => lhLoad(), 0);
 function lhLoad() { if (LHP) return LHP; LHP = (async () => { try { const r = await fetch('daten/leuchttuerme.json?v=2'); const A = r.ok ? await r.json() : [];
@@ -2381,7 +2404,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       for (let i = 0; i + 1 < P0.length; i++) { const sl = Math.hypot(P0[i + 1][0] - P0[i][0], P0[i + 1][1] - P0[i][1]), n = Math.max(1, Math.ceil(sl / 6));
         for (let q = 0; q < n; q++) { const x = P0[i][0] + (P0[i + 1][0] - P0[i][0]) * (q + .5) / n, z = P0[i][1] + (P0[i + 1][1] - P0[i][1]) * (q + .5) / n; if (inWater(x, z)) wq.push([acc + sl * (q + .5) / n, x, z, sl / n]); }
         acc += sl; }
-      if (wq.length) { const wl = wq.reduce((a, q) => a + q[3], 0), C = Math.min(14, 3 + wl * .03); ch.wreq = wq.map(([sv, x, z]) => [sv, hWater(x, z) - WL() + C]); } }
+      if (wq.length) { const wl = wq.reduce((a, q) => a + q[3], 0); let C = Math.min(14, 3 + wl * .03); /* Runde 342: where the WSV gives the clearance of this bridge, at least that plus 1 m for the deck */ for (const q of wq) { const w = wsvAt(q[1], q[2], 60); if (w !== null) C = Math.max(C, w + 1); } ch.wreq = wq.map(([sv, x, z]) => [sv, hWater(x, z) - WL() + C]); } }
     for (const ch of chains) { const P0 = ch.pts; if (P0.length < 2) continue; const req = ch.wreq ? ch.wreq.slice() : []; let acc = 0; // railway bridges: the line below is dug in instead (Runde 83)
       if (!ch.rail) for (let i = 0; i + 1 < P0.length; i++) { const sl = Math.hypot(P0[i + 1][0] - P0[i][0], P0[i + 1][1] - P0[i][1]);
         for (const M of UNDER) for (let j = 0; j + 3 < M.length; j += 2) { const t = sX(P0[i], P0[i + 1], [M[j], M[j + 1]], [M[j + 2], M[j + 3]]); if (t === null) continue;
@@ -2449,7 +2472,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
             for (const U of UNDL) { const bb = U.bb; if (bb[0] > x1 || bb[1] < x0 || bb[2] > z1 || bb[3] < z0) continue; const M = U.L;
               for (let j = 0; j + 3 < M.length; j += 2) { const t = sX(a, b, [M[j], M[j + 1]], [M[j + 2], M[j + 3]]); if (t === null) continue; const sc = cm[i] + sl * t; if ((ei ? T - sc : sc) > 25) continue;
                 const cx = a[0] + (b[0] - a[0]) * t, cz = a[1] + (b[1] - a[1]) * t, um = U.cum[j / 2] + Math.hypot(cx - M[j], cz - M[j + 1]); if (um < 4 || U.cum[U.cum.length - 1] - um < 4) continue;
-                const h = hAt(cx, cz) - dipAtList(DLs, cx, cz) + U.c; pc.rq.push([sc, h]); need = Math.max(need, h); } } }
+                const mh = U.c < 4.7 ? hoeheAt(cx, cz) : null, h = hAt(cx, cz) - dipAtList(DLs, cx, cz) + (mh !== null ? mh + .2 : U.c); /* Runde 342: a signposted height (OSM maxheight) instead of the rule value; signs stay ~0.2 m below the real clearance */ pc.rq.push([sc, h]); need = Math.max(need, h); } } }
           if (need > -Infinity) lift[ei] = Math.max(0, Math.min(6, need - hAt(q[0], q[1]))); }
         const upEnd = [false, false]; if (pc.up) for (const ei of [0, 1]) { const q = ei ? P[P.length - 1] : P[0]; if (onEdge(q) || !landEnd(q)) continue; lift[ei] = Math.max(lift[ei], RAISE); upEnd[ei] = !raised.some(b => { const L = b.line; return nr(q, [L[0], L[1]]) || nr(q, [L[L.length - 2], L[L.length - 1]]); }); }
         if (lift[0] > .3 || lift[1] > .3) pc.need = sv => { let m = -Infinity; for (const [sc, hr] of pc.rq) m = Math.max(m, hr - .1 * Math.abs(sv - sc)); return m; };
@@ -4903,7 +4926,7 @@ function aroundEach(tx, ty, ownLayers, done, pend, margin, work) { const jobs = 
     pend.set(k, job); jobs.push(job); }
   return Promise.all(jobs); }
 async function dipsAround(tx, ty, ownLayers) {
-  if (TERRAIN_ON) try { const n = 1 << Z, X0 = (tx - 1) / n * WORLD - HALF, X1 = (tx + 2) / n * WORLD - HALF, Y0 = HALF - (ty + 2) / n * WORLD, Y1 = HALF - (ty - 1) / n * WORLD; await ensureTerrain(lx(X0), lz(Y1), lx(X1), lz(Y0)); await dammFor(lx(X0), lz(Y1), lx(X1), lz(Y0)); } catch (e) { } /* Runde 331 */
+  if (TERRAIN_ON) try { const n = 1 << Z, X0 = (tx - 1) / n * WORLD - HALF, X1 = (tx + 2) / n * WORLD - HALF, Y0 = HALF - (ty + 2) / n * WORLD, Y1 = HALF - (ty - 1) / n * WORLD; await ensureTerrain(lx(X0), lz(Y1), lx(X1), lz(Y0)); await Promise.all([dammFor(lx(X0), lz(Y1), lx(X1), lz(Y0)), hoehenFor(lx(X0), lz(Y1), lx(X1), lz(Y0))]); } catch (e) { } /* Runde 331 */
   await aroundEach(tx, ty, ownLayers, dipsDone, dipsPend, 50, (layers, x, y) => { for (const d of detectDips(layers, x, y)) addDip(d); });
 }
 function quayWork(layers, x, y, k) { const q = buildQuay(layers, x, y); if (q) { const n = 1 << Z, cx = (x + .5) / n * WORLD - HALF, cy = HALF - (y + .5) / n * WORLD, half = WORLD / n / 2; q.own = [lx(cx - half), lx(cx + half), lz(cy + half), lz(cy - half)]; /* Runde 339: its own tile box */ QUAYH.set(k, q); quayLast = null; post({ type: 'quay', key: 'm:' + k + ':quay', q: { x0: q.x0, z0: q.z0, c: q.c, w: q.w, h: q.h, a: q.a.slice(), own: q.own, k } }); } }
@@ -4987,11 +5010,12 @@ async function loadMVT(rec, key) {
   const osm = await osmFor(lx(cx - half), lz(cy + half), lx(cx + half), lz(cy - half));
   try { osm.streets = await strFor(lx(cx - half), lz(cy + half), lx(cx + half), lz(cy - half)); } catch (e) { osm.streets = []; }
   osm.trees = await baumFor(lx(cx - half), lz(cy + half), lx(cx + half), lz(cy - half), mulberry(rec.tx * 31 + rec.ty));
-  try { osm.daemme = TERRAIN_ON ? await dammFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)) : []; } catch (e) { osm.daemme = []; } /* Runde 330 */
+  try { osm.daemme = TERRAIN_ON ? await dammFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)) : []; } catch (e) { osm.daemme = []; }
+  try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */ /* Runde 330 */
   post({ type: 'info', msg: 'Baumkarte ' + key + ': ' + (osm.trees ? osm.trees.length / 2 + ' Baeume' : 'nicht verfuegbar') });
   const layers = decodeMVT(buf); await Promise.all([dipsAround(rec.tx, rec.ty, layers), quaysAround(rec.tx, rec.ty, layers)]);
   if (WELT === 'mittel') await burgPrep(cx - half, cy - half, cx + half, cy + half); // Runde 154: castles and towns around this tile
-  if (WELT === 'heute') await lhLoad(); /* Runde 244 */
+  if (WELT === 'heute') await Promise.all([lhLoad(), wsvLoad()]); /* Runde 244, 342 */
   let komp = null; if (TERRAIN_ON && WELT === 'heute' && sthStart()) { try { komp = await brKomp(rec.tx, rec.ty); } catch (e) { komp = null; post({ type: 'warn', msg: 'Brueckennetz ' + key + ': ' + e.message }); } } /* Runde 340 */
   const pn0 = PENDR.length; let out; const frei = await bauSperre(); /* Runde 338: one tile at a time, until its ground is laid (by this worker and the helpers together) */
   try { out = buildMVT(layers, rec.tx, rec.ty, l2, osm, komp ? { komp } : null); if (out.groundJob) out.ground = await out.groundJob; } finally { frei(); }

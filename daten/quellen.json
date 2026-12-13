@@ -34,6 +34,16 @@
    "lizenz": "abgeleitet aus OpenStreetMap (ODbL)",
    "hinweis": "Gleise mit embankment=yes (Bahndaemme), erzeugt mit werkzeuge/daemme_kacheln.py; fehlt die Quelle, gilt nur die Unterfuehrungs-Regel"
   },
+  "hoehen": {
+   "pfad": "daten/hoehen/",
+   "lizenz": "abgeleitet aus OpenStreetMap (ODbL)",
+   "hinweis": "Runde 342: Strassen mit maxheight / maxheight:physical als Zahl (Durchfahrtshoehe in dm), erzeugt mit werkzeuge/hoehen_kacheln.py"
+  },
+  "wsv_bruecken": {
+   "pfad": "daten/wsv_bruecken.json",
+   "lizenz": "Wasserstrassen- und Schifffahrtsverwaltung des Bundes (WSV), Inland ENC, GeoNutzV",
+   "hinweis": "Runde 342: lichte Durchfahrtshoehen der Bruecken ueber Bundeswasserstrassen (bezogen auf den hoechsten Schifffahrtswasserstand), erzeugt mit werkzeuge/wsv_bruecken.py"
+  },
   "strassen": {
    "pfad": "daten/strassen/",
    "lizenz": "abgeleitet aus OpenStreetMap (ODbL)",
