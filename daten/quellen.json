@@ -22,10 +22,12 @@
    "hinweis": "Backstein-/Putz-Anteile je 0,5-Grad-Zelle, erzeugt mit werkzeuge/material_statistik.py aus jedem OSM-Auszug"
   },
   "gelaende": {
-   "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+   "url": "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp",
    "zoom": 13,
-   "lizenz": "Terrain Tiles (Mapzen, AWS Open Data): SRTM, EU-DEM, GMTED u. a.; Quellen siehe registry.opendata.aws/terrain-tiles",
-   "hinweis": "Hoehen im Terrarium-PNG (R*256+G+B/256-32768 m); abschaltbar im Spiel, ohne Quelle bleibt alles flach"
+   "kachel": 512,
+   "ersatz": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+   "lizenz": "Mapterhorn (mapterhorn.com): DGM1 der Landesvermessungen (GeoBasis-DE / Bayerische Vermessungsverwaltung, SenStadt Berlin, LGB Brandenburg, LGeo Bremen, LGV Hamburg, HVBG Hessen, GeoBasis-DE/M-V, LGLN Niedersachsen, Geobasis NRW, LVermGeoRP, LVGL Saarland, GeoSN, LVermGeo Sachsen-Anhalt, LVermGeo SH, TLBG Thueringen, LGL BW; dl-de/by-2-0, dl-de/zero-2-0, CC BY 4.0), ausserhalb Deutschlands Copernicus u. a.; Ersatz: Terrain Tiles (Mapzen, AWS Open Data)",
+   "hinweis": "Runde 341: Laser-Gelaendemodell (1 m, hier als 512-px-Kacheln Zoom 13 = ~6 m/Pixel, im Spiel als 256-px-Kacheln Zoom 14); Hoehen Terrarium (R*256+G+B/256-32768 m); faellt die Quelle aus, nimmt das Spiel 'ersatz' (Zoom 14, 256 px). Nicht selbst gehostet: ganz Deutschland waeren ~8 GB, Mapterhorn erlaubt direkte Nutzung und Zwischenspeichern."
   },
   "daemme": {
    "pfad": "daten/daemme/",

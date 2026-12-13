@@ -15,7 +15,7 @@ const WELT = (() => { const q = new URLSearchParams(location.search).get('welt')
   try { const v = JSON.parse(localStorage.getItem('hx.welt')); return /^(west|cyber|mittel)$/.test(v) ? v : 'heute'; } catch (e) { return 'heute'; } })(); window.HX_WELT = WELT;
 const TERRAIN = (() => { try { const v = JSON.parse(localStorage.getItem('hx.terrain')); return v === null ? true : !!v; } catch (e) { return true; } })();
 // terrain heights, sent by the worker per Terrarium tile (zoom 13); heights relative to the start point, 0 without terrain
-const TER = { tiles: new Map(), far: new Map(), h0: null, z: 13 };
+const TER = { tiles: new Map(), far: new Map(), h0: null, z: 14 }; /* Runde 341: zoom 14 (laser terrain, ~6 m per pixel) */
 // underpass troughs from the worker (see worker.js DIPS): [x, z, ux, uz, hw, F, R, D] each; keyed by tile, deduplicated on use
 const DIPS_APP = new Map(), PASS_APP = new Map(), POOLS_APP = new Map(); /* Runde 259: pool basins per map tile (no fish there) */
 /* Runde 271 (Nutzer: 'I sink in at the pool edge'): the 2 m water raster sees outdoor-pool basins 2.2 m larger (Runde 263, the bank lies under the deck) -
@@ -228,7 +228,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=938' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=939' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });

@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=938'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=938'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=939'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=939'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=938')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=939')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -243,17 +243,26 @@ function eraAt(x, z, seed) {
 /* ------------------------------------------------------------ terrain (switchable, registry 'gelaende', default: Terrarium tiles on AWS, world-wide)
    Heights are relative to the start point. Without a source or with the switch off everything stays flat (fallback). */
 const SUN_L = (() => { const v = [-0.55, 0.7, -0.45], l = Math.hypot(...v); return v.map(a => a / l); })(); // light from the upper left of the map, like the sprites
-let TERRAIN_ON = false, H0 = null; const TZ = 13, tFiles = new Map(), tReady = new Map();
+let TERRAIN_ON = false, H0 = null; const TZ = 14, tFiles = new Map(), tReady = new Map(), tBig = new Map(); /* Runde 341: zoom 14 (256 px tiles, ~6 m per pixel) */
+/* Runde 341 (terrain from laser data): the source (quellen.json basis.gelaende) gives 512 px tiles one zoom lower (Mapterhorn: DGM1 of the
+   German states, Terrarium in WebP) - each is cut into the four 256 px tiles of zoom 14 the game works with. If it fails, the 'ersatz'
+   source (AWS Terrain Tiles, 256 px) is taken for that tile. The far view (zoom 11) keeps the old source. */
+/* Runde 341: with the laser terrain the embankments, cuttings and quays are in the ground itself - the rules that made up for the blurred
+   12 m model (embankment anchors R328, OSM embankment lines R330, bridge ends on the dam top, quay lift R316) are left out */
+const LASER = () => { const q = QUELLEN && QUELLEN.basis && QUELLEN.basis.gelaende; return !!(q && q.kachel === 512); };
+async function terrDecode(buf, type) { const bmp = await createImageBitmap(new Blob([buf], { type })), w = bmp.width, cv = new OffscreenCanvas(w, bmp.height), g = cv.getContext('2d');
+  g.drawImage(bmp, 0, 0); const px = g.getImageData(0, 0, w, bmp.height).data, h = new Float32Array(w * bmp.height);
+  for (let i = 0; i < h.length; i++) h[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768; return { h, w }; } // Terrarium encoding
+async function terrFetch(url) { let buf = await cget(url); if (!buf) { buf = await (await fetchOk(url)).arrayBuffer(); cput(url, buf); } return buf; }
+function terrBig(z, x, y, url) { const k = z + '/' + x + '/' + y; if (!tBig.has(k)) { const p = terrFetch(url.replace('{z}', z).replace('{x}', x).replace('{y}', y)).then(b => terrDecode(b, 'image/webp')); tBig.set(k, p); p.catch(() => tBig.delete(k)); setTimeout(() => tBig.delete(k), 120000); } return tBig.get(k); }
 function terrTile(tx, ty, z) {
   z = z || TZ; const k = (z === TZ ? '' : z + ':') + tx + '_' + ty;
   if (!tFiles.has(k)) tFiles.set(k, (async () => {
     const q = QUELLEN && QUELLEN.basis && QUELLEN.basis.gelaende; if (!q || typeof OffscreenCanvas === 'undefined') return null;
-    const url = q.url.replace('{z}', z).replace('{x}', tx).replace('{y}', ty);
-    let buf = await cget(url);
-    if (!buf) { buf = await (await fetchOk(url)).arrayBuffer(); cput(url, buf); }
-    const bmp = await createImageBitmap(new Blob([buf], { type: 'image/png' })), cv = new OffscreenCanvas(256, 256), g = cv.getContext('2d');
-    g.drawImage(bmp, 0, 0); const px = g.getImageData(0, 0, 256, 256).data, h = new Float32Array(65536);
-    for (let i = 0; i < 65536; i++) h[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768; // Terrarium encoding
+    let h = null;
+    if (z === TZ && q.kachel === 512) { try { const B = await terrBig(z - 1, tx >> 1, ty >> 1, q.url); if (B.w !== 512) throw new Error('Kachelgroesse ' + B.w); h = new Float32Array(65536); const ox = (tx & 1) * 256, oy = (ty & 1) * 256;
+        for (let r = 0; r < 256; r++) h.set(B.h.subarray((oy + r) * 512 + ox, (oy + r) * 512 + ox + 256), r * 256); } catch (e) { h = null; } }
+    if (!h) { const u = q.kachel === 512 && q.ersatz ? q.ersatz : q.url; const D = await terrDecode(await terrFetch(u.replace('{z}', z).replace('{x}', tx).replace('{y}', ty)), 'image/png'); h = D.h; }
     tReady.set(k, h);
     post({ type: 'terrain', tx, ty, z, h: h.slice() });
     return h;
@@ -809,7 +818,7 @@ function sthStart() { if (sthOk !== null) return sthOk; sthOk = false; if (HELFE
   try { const w = new Worker(helferUrl()); w.onmessage = e => { const m = e.data, cb = sthWait.get(m.id); if (cb) { sthWait.delete(m.id); cb(m); } };
     w.postMessage({ type: 'stinit', init: INITMSG, tilesUrl }); STH = w; sthOk = true; } catch (e) { sthOk = false; } return sthOk; }
 function brStuecke(k) { if (BRP.has(k)) return Promise.resolve(BRP.get(k)); if (brpPend.has(k)) return brpPend.get(k);
-  const ck = 'brp:938:' + k; /* worked out once per tile and kept (the version in the key: new rules, new pieces) */
+  const ck = 'brp:939:' + k; /* worked out once per tile and kept (the version in the key: new rules, new pieces) */
   const p = (async () => { const c = await cget(ck, 60 * 864e5); if (c) { const r = JSON.parse(c); BRP.set(k, r); return r; }
     const r = await new Promise((res, rej) => { const id = ++sthSeq, [x, y] = k.split('/').map(Number), t = setTimeout(() => { sthWait.delete(id); rej(new Error('Brueckenstuecke ' + k + ': keine Antwort')); }, 90000);
       sthWait.set(id, m => { clearTimeout(t); if (m.err) rej(new Error(m.err)); else res(m.r); }); STH.postMessage({ type: 'stuecke', id, tx: x, ty: y }); });
@@ -840,7 +849,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers)]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=938') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=939') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -1917,7 +1926,7 @@ function weltBauten(items, roads, collide, map, plazas, box, wet) {
 function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stuecke: true } only the bridge pieces (helper); { komp: [keys] } the tiles of its bridge structures */
   /* Runde 330: OSM railway embankments of this tile - a 24 m grid of their segments; embTop(x, z, ux, uz) = the top of the embankment at a
      track point on it (within 7 m, running the same way): 3 m over the land beside it (mean of 25-35 m on both sides), at least the ground there */
-  const EMBG = new Map(); if (TERRAIN_ON && osm && osm.daemme) for (const d of osm.daemme) { const P = d.pts; for (let i = 0; i + 3 < P.length; i += 2) { const x0 = P[i], z0 = P[i + 1], x1 = P[i + 2], z1 = P[i + 3];
+  const EMBG = new Map(); if (TERRAIN_ON && osm && osm.daemme && !LASER()) for (const d of osm.daemme) { const P = d.pts; for (let i = 0; i + 3 < P.length; i += 2) { const x0 = P[i], z0 = P[i + 1], x1 = P[i + 2], z1 = P[i + 3];
       for (let gx = Math.floor((Math.min(x0, x1) - 8) / 24); gx <= Math.floor((Math.max(x0, x1) + 8) / 24); gx++) for (let gz = Math.floor((Math.min(z0, z1) - 8) / 24); gz <= Math.floor((Math.max(z0, z1) + 8) / 24); gz++) { const k = gx * 100003 + gz; let c = EMBG.get(k); if (!c) EMBG.set(k, c = []); c.push(x0, z0, x1, z1); } } }
   const onEmb = (x, z, ux, uz) => { const c = EMBG.get(Math.floor(x / 24) * 100003 + Math.floor(z / 24)); if (!c) return false;
     for (let i = 0; i < c.length; i += 4) { const ex = c[i + 2] - c[i], ez = c[i + 3] - c[i + 1], L = Math.hypot(ex, ez) || 1; if (Math.abs((ex * ux + ez * uz) / L) < .7) continue; const q = Math.max(0, Math.min(1, ((x - c[i]) * ex + (z - c[i + 1]) * ez) / (L * L))); if (Math.hypot(c[i] + ex * q - x, c[i + 1] + ez * q - z) < 7) return true; } return false; }; /* 7 m: the map tiles simplify the lines */
@@ -2449,7 +2458,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         const embEnd = (q, d, l) => { const v = embTop(q[0] + d[0] / l * 6, q[1] + d[1] / l * 6, d[0] / l, d[1] / l); return v === null ? -Infinity : v; }; /* Runde 330: a track bridge between embankments: its end on the embankment top (6 m beyond it, on the dam) */
         const topAt = (q, d, l) => { let h = hAt(q[0], q[1]); if (!onEdge(q) && landEnd(q)) for (let k = 2; k <= 8; k += 2) h = Math.max(h, hAt(q[0] + d[0] / l * k, q[1] + d[1] / l * k)); return h; };
         const e0 = P[0], e1 = P[P.length - 1], n = P.length, d0 = [P[0][0] - P[1][0], P[0][1] - P[1][1]], d1 = [P[n - 1][0] - P[n - 2][0], P[n - 1][1] - P[n - 2][1]], l0 = Math.hypot(...d0) || 1, l1 = Math.hypot(...d1) || 1;
-        pc.reg = { a: [e0[0], e0[1]], b: [e1[0], e1[1]], pts: P.map(q => [q[0], q[1]]), T, ly: pc.ly, path: pc.path, kd: pc.path ? 'p' : pc.rail ? 'r' : 'm', na: pc.need(0), nb: pc.need(T), ga: Math.max(topAt(e0, d0, l0) + lift[0], pc.rail && DAMG.size ? dammLevel(e0[0], e0[1], d0[0] / l0, d0[1] / l0) ?? -Infinity : -Infinity, pc.rail && !onEdge(e0) ? embEnd(e0, d0, l0) : -Infinity), gb: Math.max(topAt(e1, d1, l1) + lift[1], pc.rail && DAMG.size ? dammLevel(e1[0], e1[1], d1[0] / l1, d1[1] / l1) ?? -Infinity : -Infinity, pc.rail && !onEdge(e1) ? embEnd(e1, d1, l1) : -Infinity), /* Runde 328: a track bridge on its embankment */
+        pc.reg = { a: [e0[0], e0[1]], b: [e1[0], e1[1]], pts: P.map(q => [q[0], q[1]]), T, ly: pc.ly, path: pc.path, kd: pc.path ? 'p' : pc.rail ? 'r' : 'm', na: pc.need(0), nb: pc.need(T), ga: Math.max(topAt(e0, d0, l0) + lift[0], pc.rail && DAMG.size && !LASER() ? dammLevel(e0[0], e0[1], d0[0] / l0, d0[1] / l0) ?? -Infinity : -Infinity, pc.rail && !onEdge(e0) ? embEnd(e0, d0, l0) : -Infinity), gb: Math.max(topAt(e1, d1, l1) + lift[1], pc.rail && DAMG.size && !LASER() ? dammLevel(e1[0], e1[1], d1[0] / l1, d1[1] / l1) ?? -Infinity : -Infinity, pc.rail && !onEdge(e1) ? embEnd(e1, d1, l1) : -Infinity), /* Runde 328: a track bridge on its embankment */
           la: !onEdge(e0) && landEnd(e0) && !OMITE.some(q => Math.hypot(q[0] - e0[0], q[1] - e0[1]) < 3), lb: !onEdge(e1) && landEnd(e1) && !OMITE.some(q => Math.hypot(q[0] - e1[0], q[1] - e1[1]) < 3), da: [d0[0] / l0, d0[1] / l0], db: [d1[0] / l1, d1[1] / l1], ea: onEdge(e0), eb: onEdge(e1) };
         for (const [ei, q, d] of [[0, e0, pc.reg.da], [1, e1, pc.reg.db]]) if (lift[ei] > .3 && (!pc.up || upEnd[ei])) upRamps.push({ p: [q[0], q[1]], dx: d[0], dz: d[1], got: 0, E: lift[ei] }); }
       BRG.set(tileKey, { pcs: PCS.map(pc => pc.reg), upf: UPF });
@@ -2561,7 +2570,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
   for (let i = 0; i < elevSegs.length; i += 6) gAdd(EVG, i, elevSegs[i], elevSegs[i + 1], elevSegs[i + 2], elevSegs[i + 3], elevSegs[i + 4] + .5);
   const gCell = (G, x, z) => G.get(Math.floor(x / SGC) * 100003 + Math.floor(z / SGC)) || NOI;
   /* Runde 328: railway embankments from the underpass anchors (see dammLevel); the street under the bridge keeps its own level (its trough) */
-  if (TERRAIN_ON && DAMG.size) for (const o of allLines) { if (o.cls !== 'rail' || o.tun || o.line.length < 4) continue; const l = o.line; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  if (TERRAIN_ON && DAMG.size && !LASER()) for (const o of allLines) { if (o.cls !== 'rail' || o.tun || o.line.length < 4) continue; const l = o.line; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < l.length; i += 2) { x0 = Math.min(x0, l[i]); x1 = Math.max(x1, l[i]); z0 = Math.min(z0, l[i + 1]); z1 = Math.max(z1, l[i + 1]); }
     const AN = dammNear(x0, z0, x1, z1, 560); if (!AN.some(a => !a.lc)) continue; const P = at4(l);
     const n = P.length / 2, H = []; let any = false;
@@ -4717,7 +4726,7 @@ function detectDips(layers, tx, ty) {
       for (let i = 0; i + 3 < r.length; i += 2) { const px = r[i], pz = r[i + 1], ex = r[i + 2] - px, ez = r[i + 3] - pz, el = Math.hypot(ex, ez); if (el < .1) continue;
         for (let j = 0; j + 3 < q.length; j += 2) { const ax = q[j], az = q[j + 1], fx = q[j + 2] - ax, fz = q[j + 3] - az, den = ex * fz - ez * fx; if (Math.abs(den) < 1e-9) continue;
           const t = ((ax - px) * fz - (az - pz) * fx) / den, u = ((ax - px) * ez - (az - pz) * ex) / den; if (t < 0 || t > 1 || u < 0 || u > 1) continue;
-          const cx = px + ex * t, cz = pz + ez * t; if (inSq(cx, cz)) dammAdd({ x: cx, z: cz, ux: ex / el, uz: ez / el, L: hAt(cx, cz), lc: 1 }); } } } }
+          const cx = px + ex * t, cz = pz + ez * t; if (inSq(cx, cz) && !LASER()) dammAdd({ x: cx, z: cz, ux: ex / el, uz: ez / el, L: hAt(cx, cz), lc: 1 }); } } } }
     // bridges that streets and paths can pass under: short road and rail bridges (footbridges stand on stairs, the road below stays level;
     // a bridge over ground that is already lower than its ends is a viaduct over a valley - nothing to dig)
     const bsegs = [];
@@ -4756,7 +4765,7 @@ function detectDips(layers, tx, ty) {
           if (bsegs[j + 6] === 2) stnHit = true; const sin = Math.abs(den) / (sl * Math.hypot(fx, fz)); let need = Infinity;
           if (bsegs[j + 7] && bsegs[j + 6] === 1 && DMG.size) { const gl = Math.hypot(fx, fz), ux = fx / gl, uz = fz / gl; let top = null; for (const o of [-30, -20, 20, 30]) { const v = embTopG(cx + ux * o, cz + uz * o, ux, uz); if (v !== null) top = Math.max(top ?? -Infinity, v); }
             if (top !== null) { const lift = top - Math.max(hc, bsegs[j + 5]); if (lift > .3) need = Math.max(cut ? 1.5 : .8, D - lift); } } /* Runde 331 (Brackwede, railway over the A33 on its embankment against Google Earth: the bridge 6-7 m over the motorway, in the game 10 m - the motorway was dug 5.5 m and the embankment lifted the deck): under a track on an OSM embankment the road sinks only by what the embankment does not give */
-          if (bsegs[j + 7] && !cut && !path && cls !== 'service' && bsegs[j + 6] === 1) { need = Math.min(need, D - 3.5); /* Runde 332 (Ludwigshafen Hbf against Google Earth: the tracks lie on the ground, footways and service roads pass under them in troughs - in the game they were anchors and lifted the tracks 4 m): only a street (minor and up) makes an embankment anchor */ const gl = Math.hypot(fx, fz); if (inSq(cx, cz)) dammAdd({ x: cx, z: cz, ux: fx / gl, uz: fz / gl, L: hc + 3.5, sx: ex / sl, sz: ez / sl, sw: hw }); } /* Runde 328: a track on its embankment - the street only sinks the rest */
+          if (bsegs[j + 7] && !cut && !path && cls !== 'service' && bsegs[j + 6] === 1 && !LASER()) { need = Math.min(need, D - 3.5); /* Runde 332 (Ludwigshafen Hbf against Google Earth: the tracks lie on the ground, footways and service roads pass under them in troughs - in the game they were anchors and lifted the tracks 4 m): only a street (minor and up) makes an embankment anchor */ const gl = Math.hypot(fx, fz); if (inSq(cx, cz) && !LASER()) dammAdd({ x: cx, z: cz, ux: fx / gl, uz: fz / gl, L: hc + 3.5, sx: ex / sl, sz: ez / sl, sw: hw }); } /* Runde 328: a track on its embankment - the street only sinks the rest */
           cr.push(acc + sl * t, Math.min(40, bsegs[j + 4] / Math.max(.3, sin) + 2), need); }
         acc += sl; }
       if (!cr.length) return;
@@ -4912,7 +4921,7 @@ async function quaysCover(x0, z0, x1, z1) { if (!TERRAIN_ON || !O) return; const
         await ensureTerrain(lx(cx - half - 80), lz(cy + half + 80), lx(cx + half + 80), lz(cy - half - 80)); if (!quayDone.has(k)) { quayWork(layers, tx, ty, k); quayDone.add(k); } } catch (e) { } finally { quayPend.delete(k); } })();
     quayPend.set(k, job); jobs.push(job); }
   await Promise.all(jobs); }
-function buildQuay(layers, tx, ty) {
+function buildQuay(layers, tx, ty) { if (LASER()) return null; /* Runde 341 */
   const n = 1 << Z, mk = ext => (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; };
   const wp = [], bp = [], WA = layers.water, BL = layers.building;
   if (WA) { const tw = mk(WA.extent || 4096); for (const rng of WA.feats) { const f = readFeature(WA, rng); if (f.type !== 3 || f.props.brunnel === 'tunnel' || f.props.class === 'swimming_pool') continue; for (const poly of polygons(geomLines(f, tw))) wp.push(poly); } }
