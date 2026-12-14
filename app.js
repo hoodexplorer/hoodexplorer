@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1000' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1001' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1129,7 +1129,7 @@ function setItem(id) {
   for (const b of document.querySelectorAll('#itemSeg button')) b.setAttribute('aria-pressed', b.dataset.item === id ? 'true' : 'false'); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1000" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1001" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1907,9 +1907,15 @@ function passFrame() { const now = performance.now(), A = bldUniforms.uPassA.val
          collision outline for its low parts, and the map outline there is a ghost (Runde 258) - for the gateway it still marks house */
       const inB = (x, z) => { for (const it of bgrid.get(gk(Math.floor(x / CELL), Math.floor(z / CELL))) || []) if (x >= it.minx && x <= it.maxx && z >= it.minz && z <= it.maxz && it.h - it.base > 2.5 && inPoly(x, z, it.p)) return true; return false; };
       let t0 = null, t1 = null; for (let t = -2.5; t <= l0 + 2.5; t += .25) if (inB(ax0 + ux * t, az0 + uz * t)) { if (t0 === null) t0 = t; t1 = t; } if (t0 === null) continue; if (t0 <= -2.25) while (t0 > -25 && inB(ax0 + ux * (t0 - .25), az0 + uz * (t0 - .25))) t0 -= .25; /* Runde 356: a gate part in front of the mapped passage (Oberes Tor: a low annex on the bridge side) is opened too - the run of house is followed back */ const shut = t1 >= l0 + 2.4; if (shut) t1 = l0; if (t1 - t0 < 1.5) continue;
-      let both = 0, n = 0; for (let t = t0; t <= t1; t += .5) { n++; const x = ax0 + ux * t, z = az0 + uz * t; if (auto ? sameHouse(x - uz * hw * .9, z + ux * hw * .9, x + uz * hw * .9, z - ux * hw * .9) : inB(x - uz * hw * .9, z + ux * hw * .9) && inB(x + uz * hw * .9, z - ux * hw * .9)) both++; /* mapped passages (OSM) keep the edge test: their house is often several LoD2 parts */ } if (both < n * .6) continue;
-      const ax = ax0 + ux * t0, az = az0 + uz * t0, bx = ax0 + ux * t1, bz = az0 + uz * t1, b = rawBuildingAt((ax + bx) / 2, (az + bz) / 2), hh = b ? b.h - b.base : 8, top = Math.max(2.6, Math.min(3.8, hh * .6));
-      L.push([ax, az, bx, bz, hw, top, shut]); }
+      let both = 0, n = 0; for (let t = t0; t <= t1; t += .5) { n++; const x = ax0 + ux * t, z = az0 + uz * t; if (auto ? sameHouse(x - uz * hw * .9, z + ux * hw * .9, x + uz * hw * .9, z - ux * hw * .9) : inB(x, z)) both++; /* Runde 359 (Ornbau Unteres Tor: the mapped line runs along the east wall of the gate tower): a mapped passage only needs its middle in the house - its house is often several LoD2 parts and the line off centre */ } if (both < n * .6) continue;
+      /* Runde 359 (Nutzer + Street View, Ornbau Unteres Tor: the mapped line runs along the east wall of the gate tower, the real arch is in its
+         middle, where the bridge arrives): the house is measured across the run (up to 6 m past the opening). A compact house gets the
+         gateway in its middle, a long row just far enough in that the opening fits (at most 4 m); the lining's walls stop at the house edge */
+      const R = auto ? hw : hw + 6, DL = [], DR = []; for (let t = t0; t <= t1; t += .5) { const x = ax0 + ux * t, z = az0 + uz * t; if (!inB(x, z)) continue; let d = 0; while (d < R && inB(x - uz * (d + .25), z + ux * (d + .25))) d += .25; DL.push(d); d = 0; while (d < R && inB(x + uz * (d + .25), z - ux * (d + .25))) d += .25; DR.push(d); }
+      const q25 = A => A.length ? A.sort((u, v) => u - v)[Math.floor(A.length * .25)] : R; let hl = q25(DL), hr = q25(DR); /* lower quartile: the ends of a house are often slanted */
+      let sh = 0; if (!auto && Math.min(hl, hr) < hw) sh = Math.max(hl, hr) < R ? (hl - hr) / 2 : hl < hw ? -(hw - hl) : hw - hr; sh = Math.max(-4, Math.min(4, sh)); hl = Math.min(hw, Math.max(.6, hl - sh)); hr = Math.min(hw, Math.max(.6, hr + sh));
+      const ox = -uz * sh, oz = ux * sh, ax = ax0 + ux * t0 + ox, az = az0 + uz * t0 + oz, bx = ax0 + ux * t1 + ox, bz = az0 + uz * t1 + oz, b = rawBuildingAt((ax + bx) / 2, (az + bz) / 2), hh = b ? b.h - b.base : 8, top = Math.max(2.6, Math.min(3.8, hh * .6));
+      L.push([ax, az, bx, bz, hw, top, shut, hl, hr]); }
     const key = L.map(v => v.slice(0, 4).map(n => n.toFixed(1)).join()).join(';');
     if (key !== PASSV.key) { PASSV.key = key; PASSV.list = L; passLining(L); } }
   /* Runde 356 (Nutzer: "the house above turns see-through, this tunnel not"): while the figure is in a gateway (or 2 m before it) the lining
@@ -1919,12 +1925,12 @@ function passFrame() { const now = performance.now(), A = bldUniforms.uPassA.val
   const L = PASSV.list; for (let i = 0; i < 8; i++) { const v = L[i]; if (v) { A[i].set(v[0] - P.x, v[1] - P.z, v[2] - P.x, v[3] - P.z); B[i].set(v[4], v[5]); } else B[i].set(0, 0); } }
 function passLining(L) { if (PASSV.mesh) { scene.remove(PASSV.mesh); PASSV.mesh.geometry.dispose(); PASSV.mesh = null; } if (!L.length) return;
   const pos = [], Q = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
-  for (const [ax, az, bx, bz, hw, top, shut] of L) { const l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l * hw, nz = (bx - ax) / l * hw, ya = terrainH(ax, az), yb = terrainH(bx, bz);
+  for (const [ax, az, bx, bz, hw, top, shut, hl = hw, hr = hw] of L) { const kL = hl / hw, kR = hr / hw; const l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l * hw, nz = (bx - ax) / l * hw, ya = terrainH(ax, az), yb = terrainH(bx, bz);
     const pt = (x, z, y0, k, h) => [x + nx * k, y0 + h, z + nz * k];
-    for (const k of [-1, 1]) Q(pt(ax, az, ya, k, -.3), pt(bx, bz, yb, k, -.3), pt(bx, bz, yb, k, top), pt(ax, az, ya, k, top)); /* side walls */
-    const n = 6; for (let j = 0; j < n; j++) { const f0 = -1 + 2 * j / n, f1 = -1 + 2 * (j + 1) / n, h0 = top + .45 * (1 - f0 * f0), h1 = top + .45 * (1 - f1 * f1); /* a flat vault */
-      Q(pt(ax, az, ya, f0, h0), pt(bx, bz, yb, f0, h0), pt(bx, bz, yb, f1, h1), pt(ax, az, ya, f1, h1)); }
-    if (shut) Q(pt(bx, bz, yb, -1, -.3), pt(bx, bz, yb, 1, -.3), pt(bx, bz, yb, 1, top + .45), pt(bx, bz, yb, -1, top + .45)); }
+    for (const k of [-kR, kL]) Q(pt(ax, az, ya, k, -.3), pt(bx, bz, yb, k, -.3), pt(bx, bz, yb, k, top), pt(ax, az, ya, k, top)); /* side walls (Runde 359: at the house edge at most) */
+    const n = 6, mid = (kL - kR) / 2, half = (kL + kR) / 2; for (let j = 0; j < n; j++) { const f0 = -1 + 2 * j / n, f1 = -1 + 2 * (j + 1) / n, h0 = top + .45 * (1 - f0 * f0), h1 = top + .45 * (1 - f1 * f1); /* a flat vault */
+      Q(pt(ax, az, ya, mid + f0 * half, h0), pt(bx, bz, yb, mid + f0 * half, h0), pt(bx, bz, yb, mid + f1 * half, h1), pt(ax, az, ya, mid + f1 * half, h1)); }
+    if (shut) Q(pt(bx, bz, yb, -kR, -.3), pt(bx, bz, yb, kL, -.3), pt(bx, bz, yb, kL, top + .45), pt(bx, bz, yb, -kR, top + .45)); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
   PASSV.mesh = new THREE.Mesh(g, PASSMAT); PASSV.mesh.frustumCulled = false; scene.add(PASSV.mesh); }
 function buildingAt(x, z) {
