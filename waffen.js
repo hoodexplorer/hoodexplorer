@@ -3,7 +3,7 @@
    Everything that can be held and used up is ONE entry here - the game (app.js) only reads these tables:
    - WAFFEN: guns. rate (ms between shots), auto (keeps firing while held), kugeln (projectiles per shot), streu (cone, rad),
      bloom (extra spread per shot in a burst, decays), weite (m), treffer (hits a zombie needs) and erster (chance the first hit kills),
-     ziel (auto-aim cone, rad), blitz (muzzle flash size), klang (sound layers, see snd.shot in app.js), bild (pixel art, 16 high).
+     magazin (shots before a reload, optional) and lade (s per shell pushed in), ziel (auto-aim cone, rad), blitz (muzzle flash size), klang (sound layers, see snd.shot in app.js), bild (pixel art, 16 high).
    - DINGE: other items that are used up (thrown, placed, triggered) - name, label of the use button, picture.
    - VORRAT: how many of each are left. Infinity for now; take() uses one up, add() refills (shop, traders, pick-ups later).
    Research (Splice, designingsound, PC Gamer "An ode to the shotgun", Battlefield 1 balance notes): a shotgun is damage per pellet in a cone
@@ -16,7 +16,7 @@ const WAFFEN = {
     klang: { pitch: 1, mech: [4500, .006, .35], crack: [900, .012, 1.6], body: [2200, 180, .09, 1.3], punch: [120, 38, .14, 1.1], tail: [2900, 700, .7, .5], echo: .32 } },
   uzi: { name: 'Uzi', knopf: 'Feuer', rate: 58, auto: true, kugeln: 1, streu: .05, bloom: .012, bloomMax: .14, weite: 45, treffer: 2, erster: 0, ziel: .3, blitz: .7, breite: 20, groesse: .62, achse: { gu: .3, gv: .45, up: .08 },
     klang: { pitch: 1.12, mech: [5200, .005, .55], crack: [1500, .009, 1.5], body: [3200, 380, .055, 1.15], punch: [170, 62, .07, .85], tail: [3600, 1100, .32, .32], echo: .22 } },
-  schrot: { name: 'Schrotflinte', knopf: 'Schuss', rate: 820, auto: false, kugeln: 12, streu: .2, bloom: 0, weite: 14, treffer: 1, erster: 1, ziel: .35, blitz: 1.7, breite: 30, groesse: .9, achse: { gu: .25, gv: .4, up: .1 },
+  schrot: { name: 'Schrotflinte', knopf: 'Schuss', rate: 820, auto: false, magazin: 6, lade: .4, kugeln: 12, streu: .2, bloom: 0, weite: 14, treffer: 1, erster: 1, ziel: .35, blitz: 1.7, breite: 30, groesse: .9, achse: { gu: .25, gv: .4, up: .1 },
     klang: { pitch: .88, mech: [3800, .008, .3], crack: [650, .02, 1.9], body: [1600, 90, .19, 1.8], punch: [92, 27, .3, 1.6], tail: [2300, 420, 1.05, .72], echo: .45, pumpe: .42 } } };
 const DINGE = {
   molotow: { name: 'Molotow-Cocktail', knopf: 'Werfen' },

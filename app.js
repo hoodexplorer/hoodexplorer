@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1018' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1019' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1114,7 +1114,14 @@ const LAMP = { on: false, l: null };
 const ITEMS = { nichts: null, lupe: 'Lupe', brief: 'Brief', karte: 'Karte', lampe: 'Taschenlampe', gewehr: 'Gewehr', molotow: 'Molotow-Cocktail' };
 /* Runde 378: guns and things that get used up are entries in waffen.js (HXWAFFEN) - name, button label, size, picture, sound, supply */
 if (window.HXWAFFEN) for (const T of [HXWAFFEN.WAFFEN, HXWAFFEN.DINGE]) for (const id in T) { if (!(id in ITEMS)) ITEMS[id] = T[id].name; if (T[id].knopf) USE_LBL[id] = T[id].knopf; }
-const useLabel = id => (USE_LBL[id] || 'Benutzen') + (window.HXWAFFEN && HXWAFFEN.zahl(id) ? ' · ' + HXWAFFEN.zahl(id) : '');
+const useLabel = id => { const Wf = window.HXWAFFEN && HXWAFFEN.WAFFEN[id], M = FIRE.mag || {};
+  if (Wf && Wf.magazin && performance.now() < ((FIRE.rl || {})[id] || 0)) return 'Lädt nach …';
+  return (USE_LBL[id] || 'Benutzen') + (Wf && Wf.magazin ? ' ' + (M[id] === undefined ? Wf.magazin : M[id]) + '/' + Wf.magazin : '') + (window.HXWAFFEN && HXWAFFEN.zahl(id) ? ' · ' + HXWAFFEN.zahl(id) : ''); };
+/* Runde 380 (Nutzer: "Nachladesound bei der Shotgun"): guns with a magazine (waffen.js magazin, lade) reload by themselves when it is empty -
+   shell by shell (lade s each) and a pump at the end, the button says "Lädt nach …" meanwhile */
+function reloadGun(id, Wf, now) { const M = FIRE.mag || (FIRE.mag = {}), RL = FIRE.rl || (FIRE.rl = {}), pre = .55, dur = pre + Wf.magazin * Wf.lade + .45;
+  RL[id] = now + dur * 1000; snd.reload(Wf.magazin, Wf.lade, pre); if ($('bUse') && HAND.id === id) $('bUse').textContent = useLabel(id);
+  setTimeout(() => { M[id] = Wf.magazin; if ($('bUse') && HAND.id === id) $('bUse').textContent = useLabel(id); }, dur * 1000 + 20); }
 function itemTex(id) { // pixel art, 16 px (the rifle 32 px wide)
   const W = id === 'gewehr' ? 32 : window.HXWAFFEN ? HXWAFFEN.breite(id) : 16, c = document.createElement('canvas'); c.width = W; c.height = 16; const g = c.getContext('2d'), px = (x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
   if (id === 'lupe') { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.hypot(x - 6, y - 6); if (d < 4.1) px(x, y, (x < 6 && y < 5 && d > 2) ? '#ffffff' : '#a9d8f5'); else if (d < 5.6) px(x, y, '#3a2a1a'); }
@@ -1192,7 +1199,10 @@ function aimYaw(cone, range) { cone = cone || .245; range = range || 45; const Z
    has 9) runs its own ray inside the gun's cone (+ bloom while an SMG keeps firing), up to the gun's range; a zombie counts its hits and
    dies at the gun's 'treffer' (or at once with chance 'erster'); one zombie is hit once per shot, so a shotgun blast kills every zombie
    in its cone. A hit that does not kill: a spray of blood, the zombie staggers back. */
-function shoot() { const now = performance.now(), Wf = window.HXWAFFEN && HXWAFFEN.WAFFEN[HAND.id]; if (!Wf || now - shotT < Wf.rate) return; if (!HXWAFFEN.take(HAND.id)) { FIRE.on = false; return; } shotT = now;
+function shoot() { const now = performance.now(), Wf = window.HXWAFFEN && HXWAFFEN.WAFFEN[HAND.id]; if (!Wf || now - shotT < Wf.rate) return; const MG = FIRE.mag || (FIRE.mag = {});
+  if (Wf.magazin) { if (now < ((FIRE.rl || {})[HAND.id] || 0)) return; if (MG[HAND.id] === undefined) MG[HAND.id] = Wf.magazin; if (MG[HAND.id] <= 0) { reloadGun(HAND.id, Wf, now); return; } }
+  if (!HXWAFFEN.take(HAND.id)) { FIRE.on = false; return; } shotT = now;
+  if (Wf.magazin) { MG[HAND.id]--; if (MG[HAND.id] <= 0) reloadGun(HAND.id, Wf, now); else if ($('bUse')) $('bUse').textContent = useLabel(HAND.id); }
   const ay = aimYaw(Wf.ziel, Wf.weite), fx0 = Math.sin(ay), fz0 = Math.cos(ay), m = new THREE.Vector3(P.x + fx0 * .9, P.y + 1.25, P.z + fz0 * .9);
   if (HAND.spr && HAND.spr.userData.anchor) { HAND.spr.userData.anchor.getWorldPosition(m); m.x += fx0 * .8; m.z += fz0 * .8; m.y += .05; }
   ramGrid(); const ZL = window.HXZOMBIES && HXZOMBIES.on ? HXZOMBIES.list : null, hitZ = new Set(); let carHit = false;
@@ -1229,7 +1239,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1018" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1019" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3236,7 +3246,7 @@ function explode(x, y, z, pw) { pw *= BOOMCFG.power;
     m.rotation.x = -Math.PI / 2; m.position.set(x, terrainH(x, z) + .15, z); m.renderOrder = 6; scene.add(m); FX.R.push({ m, t: 0, L: .45 + Math.random() * .2, r: (7 + Math.random() * 5) * pw }); }
   const dP = Math.hypot(x - (DRV.on ? DV.x : P.x), z - (DRV.on ? DV.z : P.z));
   if (DRV.on && dP < 40) DV.shake = Math.min(1, DV.shake + (1 - dP / 40) * .8);
-  snd.boom(pw, dP);
+  if (!FX.mute) snd.boom(pw, dP); /* Runde 380: TNT brings its own, deeper bang */
   // the blast pushes parked cars close by away (they roll their own chance to blow up too)
   if (!BOOMCFG.chain) return; const BR = 5.5 * Math.sqrt(BOOMCFG.power); ramGrid(); const ix = Math.floor(x / 8), iz = Math.floor(z / 8);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = RAMG.g.get((ix + a) * 100003 + iz + b); if (!l) continue;
@@ -3251,7 +3261,7 @@ BOOMCFG.explode = (x, z, pw) => explode(x, terrainH(x, z), z, pw || 1); /* test 
 /* Runde 378: the blast for other modules (TNT in tnt.js): the car explosion's sprites and sound, and every parked car within r flung away
    (wrecks with the car's own chance to burn); carAt finds a parked car to put something on */
 window.HXBOOM = {
-  explode: (x, y, z, pw) => explode(x, y, z, pw),
+  explode: (x, y, z, pw, mute) => { FX.mute = !!mute; try { explode(x, y, z, pw); } finally { FX.mute = false; } },
   knockNear(x, z, r, pw) { ramGrid(); const ix = Math.floor(x / 8), iz = Math.floor(z / 8), n = Math.ceil(r / 8); let k = 0;
     for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) { const l = RAMG.g.get((ix + a) * 100003 + iz + b); if (!l) continue;
       for (let q = 0; q < l.length; q += 2) { const arr = l[q], i = l[q + 1]; if (arr[i + 3] < 0) continue; const d = Math.hypot(arr[i] - x, arr[i + 1] - z); if (d > r) continue; const dd = d || .1;
@@ -3534,6 +3544,21 @@ const snd = (() => {
       const rv = A.createConvolver(); rv.buffer = S._ir; const rg = A.createGain(); rg.gain.value = .22; rv.connect(rg); rg.connect(bus);
       nz(t + .008, K.tail[2], 'bandpass', K.tail[0], K.tail[1], .9, K.tail[3], rv);                 /* 5 tail */
       for (const d of echo || []) { if (!(d > .02 && d < .5)) continue; nz(t + d, .16, 'lowpass', 1600, 300, .7, K.echo * Math.min(1, .06 / d + .3), bus); } /* 6 street echo */ },
+    reload(n, gap, pre) { /* Runde 380: shotgun reload - each shell: a scrape into the tube, a click as it seats, a low knock of the gun;
+         then the pump: back (metal slide, ringing) and forward (heavier clack) */
+      if (!ac) return; const A = ac, sr = A.sampleRate, out = window.HXSND ? HXSND.node(A, 'effekte') : A.destination, t0 = A.currentTime + pre;
+      if (!this._rn || this._rn.sampleRate !== sr) { const b = A.createBuffer(1, sr / 2, sr), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this._rn = b; }
+      const nz = (t, dur, type, f0, f1, q, g0) => { const s = A.createBufferSource(), f = A.createBiquadFilter(), g = A.createGain(); s.buffer = this._rn; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+        g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(.0005, t + dur); s.connect(f); f.connect(g); g.connect(out); s.start(t, Math.random() * .3); s.stop(t + dur + .02); };
+      const knock = (t, f0, f1, dur, g0) => { const o = A.createOscillator(), g = A.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(.0005, t + dur); o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + .02); };
+      for (let k = 0; k < n; k++) { const t = t0 + k * gap + (Math.random() - .5) * .04;
+        nz(t, .07, 'bandpass', 2600, 1500, 1.5, .22);      /* shell scrapes in */
+        nz(t + .07, .012, 'highpass', 3000, 3000, .7, .55); /* click */
+        nz(t + .07, .025, 'bandpass', 2100, 2100, 9, .35);  /* metal ring */
+        knock(t + .07, 240, 110, .05, .4); }               /* knock */
+      const tp = t0 + n * gap + .08;
+      nz(tp, .05, 'bandpass', 1900, 1300, 3, .7); nz(tp + .005, .04, 'bandpass', 3200, 3200, 10, .35); knock(tp, 170, 80, .08, .55);            /* pump back */
+      nz(tp + .17, .045, 'bandpass', 1400, 950, 3, .85); nz(tp + .175, .05, 'bandpass', 2400, 2400, 10, .4); knock(tp + .17, 140, 60, .1, .75); }, /* pump forward */
     bump(v) {
       if (!ac) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
       o.type = 'triangle'; o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(35, t + .25);
