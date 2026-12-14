@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1006'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1006'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1007'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1007'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1006')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1007')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -869,7 +869,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1006') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1007') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -4071,10 +4071,10 @@ function parseB3dm(buf, tile) {
    at least 60 m round (towers and gables stay houses) is a wall: every vertex is pushed out along the wall normals at its ground position until the
    band is 1.6 m wide, and colourLod2 draws it in grey stone without windows, a roofed wall walk with tiles (wallG) */
 function thickWalls(d) { if (!d || !d.ng || !d.idx || !d.kind) return; const P = d.pos, I = d.idx, N = d.nor, ng = d.ng;
-  const roofA = new Float64Array(ng), slopeA = new Float64Array(ng), wallA = new Float64Array(ng), lo = new Float32Array(ng).fill(1e9), hi = new Float32Array(ng).fill(-1e9);
+  const roofA = new Float64Array(ng), upA = new Float64Array(ng), slopeA = new Float64Array(ng), wallA = new Float64Array(ng), lo = new Float32Array(ng).fill(1e9), hi = new Float32Array(ng).fill(-1e9);
   for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]], y = P[k * 3 + 1]; if (y < lo[g]) lo[g] = y; if (y > hi[g]) hi[g] = y; }
   for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], g = d.grp[d.bid[a]]; const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
-    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz); if (l < 1e-6) continue; if (d.kind[a] === 2 || Math.abs(ny) / l > .7) { roofA[g] += Math.abs(ny) / 2; if (Math.abs(ny) / l < .95) slopeA[g] += Math.abs(ny) / 2; } else if (Math.abs(ny) / l < .3) wallA[g] += l / 2; } /* ground area = every roof face projected (steep gables too: Rothenburg houses passed as walls) */
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz); if (l < 1e-6) continue; if (ny > 0) { upA[g] += ny / 2; } if (d.kind[a] === 2 || Math.abs(ny) / l > .7) { roofA[g] += Math.abs(ny) / 2; if (Math.abs(ny) / l < .95) slopeA[g] += Math.abs(ny) / 2; } else if (Math.abs(ny) / l < .3) wallA[g] += l / 2; } /* ground area = every roof face projected (steep gables too: Rothenburg houses passed as walls) */
   /* columns: vertices at the same ground position; a wall's height is the median column (a wall running down a slope has a huge hi - lo) */
   const cols = new Map(), ck = (g, x, z) => g + ':' + Math.round(x * 2) + ',' + Math.round(z * 2);
   for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]], kk = ck(g, P[k * 3], P[k * 3 + 2]), y = P[k * 3 + 1], c = cols.get(kk); if (c) { if (y < c[0]) c[0] = y; if (y > c[1]) c[1] = y; } else cols.set(kk, [y, y, g]); }
@@ -4082,7 +4082,9 @@ function thickWalls(d) { if (!d || !d.ng || !d.idx || !d.kind) return; const P =
   const wallG = new Uint8Array(ng), off = new Float32Array(ng); let nw = 0;
   const hr = new Float32Array(ng);
   for (let g = 0; g < ng; g++) { const a = spans.get(g); if (!a || a.length < 6 || !roofA[g]) continue; a.sort((u, v) => u - v); const H = a[a.length >> 1], lowH = a[Math.floor(a.length * .1)]; if (H < 2) continue;
-    const per = wallA[g] / H, wid = 2 * roofA[g] / per; if (per >= 60 && wid < 2 && wid > .05) { wallG[g] = 1; hr[g] = Math.max(2, Math.min(H, lowH, 9)); off[g] = Math.max(.15, Math.min(.75, (1.6 - wid) / 2)); nw++; } }
+    const per = wallA[g] / H, fp = Math.max(roofA[g], upA[g]), wid = 2 * fp / per; /* v1006 (Nutzer, Ornbau: "merkwürdige Struktur"): ~50 ordinary houses passed as walls - their steep roof faces
+      were not counted, the ground area came out 6-30 m2 for a 15 x 15 m house. The ground area is now everything facing up (projected) */
+    if (per >= 60 && wid < 2 && wid > .05) { wallG[g] = 1; hr[g] = Math.max(2, Math.min(H, lowH, 9)); off[g] = Math.max(.15, Math.min(.75, (1.6 - wid) / 2)); nw++; } }
   if (!nw) return; d.wallG = wallG; for (let g = 0; g < ng; g++) if (wallG[g] && slopeA[g] > roofA[g] / 2) wallG[g] = 2; /* 2: a roofed wall walk (tiles) */
   /* every wall vertex keeps its height above its own column foot: loadLod2 stands the wall on the terrain point by point */
   /* LoD2 extrudes a wall from one flat foot (its lowest point) up to a top that follows the slope, so the foot says nothing: each column
