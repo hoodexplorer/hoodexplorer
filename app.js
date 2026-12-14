@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1051' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1052' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -941,6 +941,9 @@ bldMat.onBeforeCompile = sh => {
           // pixel-art kit (like the tree sprites): every window gets a 1-px light frame, a reflection pixel top left
           // and a dark shadow pixel row under the lintel; storeys of old houses get a light cornice
           vec2 f = fract(vec2(u, v)), pw = max(fwidth(vec2(u, v)), vec2(1e-4));
+          /* Runde 400 (Nutzer: Schimmern/Moiré beim Drehen und Laufen in der Diorama-Ansicht): 1-px frames, reflections, sills and cornices crawl
+             once a bay is only a few pixels wide - below ~12 px per bay they are left out, below ~5 px the window becomes its average share of glass */
+          float pmx = max(pw.x, pw.y); bool det = pmx < .085; float farW = smoothstep(.13, .24, pmx);
           tx = vec4(0.0, 0.5, 0.0, 1.0);
           if (colI < 0.5 || (colI > 0.5 && colI < 1.5) || (colI > 3.5 && colI < 5.5)) {
             float hw = era < 1.5 ? 0.17 : era < 2.5 ? 0.2 : era < 3.5 ? 0.24 : era < 4.5 ? 0.28 : 0.36;
@@ -948,12 +951,14 @@ bldMat.onBeforeCompile = sh => {
             float ax = abs(f.x - 0.5);
             if (ax < hw && f.y > y0 && f.y < y1) {
               tx.r = 1.0;
-              if (ax > hw - pw.x * 1.1 || f.y < y0 + pw.y * 1.1) { tx.r = 0.0; tx.b = 0.85; }                 // frame
+              if (!det) { }
+              else if (ax > hw - pw.x * 1.1 || f.y < y0 + pw.y * 1.1) { tx.r = 0.0; tx.b = 0.85; }                 // frame
               else if (f.y > y1 - pw.y * 1.1) { tx.r = 0.0; tx.g = 0.3; }                                       // shadow under the lintel
               else if (f.x - 0.5 + hw < pw.x * 2.2 && y1 - f.y < pw.y * 2.6) refl = 1.0;                       // reflection
             }
-            else if (ax < hw + pw.x && f.y > y0 - pw.y * 1.2 && f.y <= y0) tx.b = 1.0;                         // sill
-            else if (ax < hw + pw.x && f.y >= y1 && f.y < y1 + pw.y * 1.2 && era < 2.5) tx.b = 0.7;            // lintel
+            else if (det && ax < hw + pw.x && f.y > y0 - pw.y * 1.2 && f.y <= y0) tx.b = 1.0;                         // sill
+            else if (det && ax < hw + pw.x && f.y >= y1 && f.y < y1 + pw.y * 1.2 && era < 2.5) tx.b = 0.7;            // lintel
+            if (farW > 0.0) tx.r = mix(tx.r, 2.0 * hw * (y1 - y0), farW);
             if (colI > 3.5 && era > 2.5 && f.y < 0.26) { tx.r = 0.0; tx.b = 0.55; tx.g = 0.55; } // balcony parapet
           } else if (colI > 5.5) {
             if (abs(f.x - 0.5) < 0.17 && f.y < 0.72) tx.g = 0.33; // front door
@@ -961,7 +966,7 @@ bldMat.onBeforeCompile = sh => {
             if (f.x > 0.06 && f.x < 0.94 && f.y > 0.04 && f.y < 0.62) tx.r = 1.0;                  // shop window
           }
           if (cell.y < 0.5 && f.y < 0.07) tx.g = 0.42;                                              // plinth
-          if (era < 2.5 && cell.y > 0.5 && f.y > 1.0 - pw.y * 1.2) tx = vec4(0.0, 0.5, 0.6, 1.0);   // storey cornice
+          if (det && era < 2.5 && cell.y > 0.5 && f.y > 1.0 - pw.y * 1.2) tx = vec4(0.0, 0.5, 0.6, 1.0);   // storey cornice
         } else tx = texture2D(uAtlas, (vec2(colI, 8.0 - era) + fract(vec2(u, v))) / 8.0);
         // facades by building type (OSM building/amenity/historic): no residential window grid on churches, towers, castles …
         if (style > 0.5 && era < 5.5) {
@@ -1058,7 +1063,7 @@ bldMat.onBeforeCompile = sh => {
         vec2 sd = length(nn.xz) > 0.05 ? normalize(nn.xz) : vec2(0.0, 1.0);
         vec2 uv = vRoof;
         float rT = vFac.y < 7.5 ? vFac.y : 2.0; /* Runde 247 (Berlin Ostkreuz: the hall roof comes as wall faces and carries the wall code 2003 - the atlas was read far outside and the roof turned black): flat faces with a wall code get the flat-roof tile */
-        vec4 tx = uSimple > 0.5 ? vec4(0.0, (rT < 0.5 || rT > 4.5) ? (mod(floor(uv.y * 3.0), 2.0) > 0.5 ? 0.5 : 0.46) : 0.5, 0.0, 1.0) // calm tile rows
+        vec4 tx = uSimple > 0.5 ? vec4(0.0, (rT < 0.5 || rT > 4.5) ? mix(mod(floor(uv.y * 3.0), 2.0) > 0.5 ? 0.5 : 0.46, 0.48, smoothstep(.3, .55, fwidth(uv.y * 3.0))) : 0.5, 0.0, 1.0) // calm tile rows (Runde 400: blend to their mean once a row is under ~2 px - they made moiré)
                                 : texture2D(uAtlas, (vec2(rT, 0.0) + fract(uv)) / 8.0);
         vec3 rc = diffuseColor.rgb * (tx.g * 2.0);
         rc = mix(rc, mix(diffuseColor.rgb, vec3(0.85), 0.5), tx.b);
@@ -1244,7 +1249,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1051" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1052" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
