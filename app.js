@@ -244,7 +244,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=993' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=994' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -682,6 +682,7 @@ function makeAtlas() {
   return t;
 }
 const bldUniforms = { uGlass: { value: new THREE.Color('#46566a') }, uGlow: { value: new THREE.Color(0, 0, 0) }, uAtlas: { value: makeAtlas() },
+  uPassA: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uPassB: { value: Array.from({ length: 8 }, () => new THREE.Vector2(0, 0)) }, /* Runde 353: gateways */
   uPlayer: { value: new THREE.Vector3() }, uOrg: { value: new THREE.Vector3() }, uOrgCell: { value: new THREE.Vector2() }, uCamRel: { value: new THREE.Vector3() }, uFocusRel: { value: new THREE.Vector3() }, uToCam: { value: new THREE.Vector3(0, 1, 0) }, uCamDist: { value: 1 }, uFocus: { value: new THREE.Vector3() }, uSeeR: { value: 0 }, uSimple: { value: 0 }, uOccFull: { value: 0 },
   uOccA: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uOccB: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uOccG: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector2(0, 0)) } };
 /* Cutaway like in The Sims: buildings between camera and player (plus the parts built onto them) are lowered
@@ -826,9 +827,13 @@ bldMat.onBeforeCompile = sh => {
   // then only works with small numbers, which also stays exact on phone GPUs with reduced precision
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aFac;\nattribute vec3 aWall;\nattribute float aBase;\nvarying float vBase;\nvarying vec2 vFac;\nvarying vec3 vWall;\nvarying vec3 vWNor;\nvarying vec3 vRel;\nvarying float vAlong;\nvarying vec2 vCell29;\nvarying vec2 vRoof;\nuniform vec3 uPlayer;\nuniform vec3 uOrg;\nattribute float aGid;\nuniform vec2 uOccG[8];\nvarying float vGo;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBase=aBase;\nvFac=aFac;\nvWall=aWall;\nvec3 vWPos=(modelMatrix*vec4(transformed,1.0)).xyz;\nvRel=vWPos-uPlayer;\nvWNor=normalize(mat3(modelMatrix)*objectNormal);\nvec2 hxT=normalize(vec2(-vWNor.z,vWNor.x)+1e-5);\nvAlong=dot(vWPos.xz,hxT)-aWall.x;\nvCell29=(vWPos.xz-uOrg.xz)/29.0;\nvec2 hxS=length(vWNor.xz)>0.05?normalize(vWNor.xz):vec2(0.0,1.0);\nvec3 hxL=vWPos-uOrg;\nvRoof=vec2(dot(hxL.xz,vec2(-hxS.y,hxS.x)),dot(hxL.xz,hxS))/1.6;\nvGo=0.0;\nif(aGid>0.5){for(int i=0;i<8;i++){if(abs(aGid-uOccG[i].x)<0.5)vGo=max(vGo,uOccG[i].y);}}');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uPlayer;\nvarying float vGo;\nvarying float vAlong;\nvarying vec2 vCell29;\nuniform vec2 uOrgCell;\nvarying vec2 vRoof;\nuniform vec3 uCamRel;\nuniform vec3 uFocusRel;\nvarying float vBase;\nvarying vec2 vFac;\nvarying vec3 vWall;\nvarying vec3 vWNor;\nvarying vec3 vRel;\nuniform vec3 uGlass;\nuniform vec3 uGlow;\nuniform sampler2D uAtlas;\nuniform vec3 uToCam;\nuniform float uCamDist;\nuniform vec3 uFocus;\nuniform float uSeeR;\nuniform float uSimple;\nuniform float uOccFull;\nuniform vec4 uOccA[8];\nuniform vec4 uOccB[8];\nfloat hxB2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);}\nfloat hxBayer(vec2 a){return hxB2(0.5*a)*0.25+hxB2(a);}')
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uPlayer;\nvarying float vGo;\nvarying float vAlong;\nvarying vec2 vCell29;\nuniform vec2 uOrgCell;\nvarying vec2 vRoof;\nuniform vec3 uCamRel;\nuniform vec3 uFocusRel;\nvarying float vBase;\nvarying vec2 vFac;\nvarying vec3 vWall;\nvarying vec3 vWNor;\nvarying vec3 vRel;\nuniform vec3 uGlass;\nuniform vec3 uGlow;\nuniform sampler2D uAtlas;\nuniform vec3 uToCam;\nuniform float uCamDist;\nuniform vec3 uFocus;\nuniform float uSeeR;\nuniform float uSimple;\nuniform float uOccFull;\nuniform vec4 uOccA[8];\nuniform vec4 uOccB[8];\nuniform vec4 uPassA[8];\nuniform vec2 uPassB[8];\nfloat hxB2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);}\nfloat hxBayer(vec2 a){return hxB2(0.5*a)*0.25+hxB2(a);}')
     .replace('#include <color_fragment>', `#include <color_fragment>
       float wy = vRel.y + uPlayer.y - vBase; // (Runde 64: no world position varying any more) // height above the house's own ground (terrain)
+      /* Runde 353 (Nutzer, Ornbau Oberes Tor: a house across the street): where a street passes through a building the walls open as a gateway -
+         a box along the passage (half width x, height y, relative to the player) cuts the building away; passage.js-like lining in passMesh */
+      for (int i = 0; i < 8; i++) { if (uPassB[i].y <= 0.0) continue; vec2 a = uPassA[i].xy, e = uPassA[i].zw - a; float l2 = max(dot(e, e), 1e-4), t = dot(vRel.xz - a, e) / l2;
+        if (t < 0.0 || t > 1.0) continue; vec2 q = a + e * t - vRel.xz; if (dot(q, q) < uPassB[i].x * uPassB[i].x && wy < uPassB[i].y && wy > -2.0) discard; }
       // buildings hiding the player (rotated box around each footprint, whole connected block)
       float occ = 0.0;
       for (int i = 0; i < 8; i++) {
@@ -1121,7 +1126,7 @@ function setItem(id) {
   for (const b of document.querySelectorAll('#itemSeg button')) b.setAttribute('aria-pressed', b.dataset.item === id ? 'true' : 'false'); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=993" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=994" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1875,6 +1880,30 @@ function updPassages() { const now = performance.now(); if (now - PASSC.t < 2000
         if (inB) { if (!run) run = [x, z]; } else { if (run && seenOut) { const L = Math.hypot(x - run[0], z - run[1]); if (L >= 2 && L <= 40) out.push(run[0], run[1], x, z, hw); } run = null; seenOut = true; } } }
     if (run && seenOut) { const ex = p[p.length - 2], ez = p[p.length - 1], L = Math.hypot(ex - run[0], ez - run[1]); if (L >= 6 && L <= 40) out.push(run[0], run[1], ex, ez, hw); } } /* Runde 249 (Earth: Alsterarkaden, Hofeinfahrten in Bielefeld, Bruecke in ein Hamburger Kontorhaus): a street that runs 6-40 m into a building and ends there is a passage too */
   if (out.length) PASS_APP.set('auto', Float32Array.from(out)); else PASS_APP.delete('auto'); }
+/* Runde 353 (Nutzer, Ornbau: "ein Haus quer über der Straße" - the Oberes Tor, mapped as tunnel=building_passage): passages were open to walk
+   through but drawn shut. Now the nearest 8 within 150 m open as a gateway: the building shader cuts a box (road half width + .3 m, height
+   min(3.8 m, 60 % of the house)) reaching 1.5 m out past both ends, and a lining of side walls and a vault ceiling is drawn inside.
+   A passage that ends inside the house (court entrance) gets a back wall. */
+const PASSV = window.HX_PASS = { list: [], key: '', t: 0, mesh: null }, PASSMAT = new THREE.MeshLambertMaterial({ color: 0x7a7066, side: THREE.DoubleSide });
+function passFrame() { const now = performance.now(), A = bldUniforms.uPassA.value, B = bldUniforms.uPassB.value;
+  if (now - PASSV.t > 1000) { PASSV.t = now; const c = [];
+    for (const a of PASS_APP.values()) for (let i = 0; i + 4 < a.length; i += 5) { const mx = (a[i] + a[i + 2]) / 2, mz = (a[i + 1] + a[i + 3]) / 2, d = Math.hypot(mx - P.x, mz - P.z); if (d < 150) c.push([d, a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4]]); }
+    c.sort((u, v) => u[0] - v[0]); const L = c.slice(0, 8).map(([, ax, az, bx, bz, hw]) => { const l = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / l, uz = (bz - az) / l;
+      const b = rawBuildingAt((ax + bx) / 2, (az + bz) / 2) || rawBuildingAt(ax + ux * 1, az + uz * 1), hh = b ? b.h - b.base : 8, top = Math.max(2.6, Math.min(3.8, hh * .6));
+      const shut = !!rawBuildingAt(bx + ux * 2.5, bz + uz * 2.5); return [ax - ux * 1.5, az - uz * 1.5, bx + ux * (shut ? 0 : 1.5), bz + uz * (shut ? 0 : 1.5), Math.min(hw - .3, 4.5), top, shut]; });
+    const key = L.map(v => v.slice(0, 4).map(n => n.toFixed(1)).join()).join(';');
+    if (key !== PASSV.key) { PASSV.key = key; PASSV.list = L; passLining(L); } }
+  const L = PASSV.list; for (let i = 0; i < 8; i++) { const v = L[i]; if (v) { A[i].set(v[0] - P.x, v[1] - P.z, v[2] - P.x, v[3] - P.z); B[i].set(v[4], v[5]); } else B[i].set(0, 0); } }
+function passLining(L) { if (PASSV.mesh) { scene.remove(PASSV.mesh); PASSV.mesh.geometry.dispose(); PASSV.mesh = null; } if (!L.length) return;
+  const pos = [], Q = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+  for (const [ax, az, bx, bz, hw, top, shut] of L) { const l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l * hw, nz = (bx - ax) / l * hw, ya = terrainH(ax, az), yb = terrainH(bx, bz);
+    const pt = (x, z, y0, k, h) => [x + nx * k, y0 + h, z + nz * k];
+    for (const k of [-1, 1]) Q(pt(ax, az, ya, k, -.3), pt(bx, bz, yb, k, -.3), pt(bx, bz, yb, k, top), pt(ax, az, ya, k, top)); /* side walls */
+    const n = 6; for (let j = 0; j < n; j++) { const f0 = -1 + 2 * j / n, f1 = -1 + 2 * (j + 1) / n, h0 = top + .45 * (1 - f0 * f0), h1 = top + .45 * (1 - f1 * f1); /* a flat vault */
+      Q(pt(ax, az, ya, f0, h0), pt(bx, bz, yb, f0, h0), pt(bx, bz, yb, f1, h1), pt(ax, az, ya, f1, h1)); }
+    if (shut) Q(pt(bx, bz, yb, -1, -.3), pt(bx, bz, yb, 1, -.3), pt(bx, bz, yb, 1, top + .45), pt(bx, bz, yb, -1, top + .45)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  PASSV.mesh = new THREE.Mesh(g, PASSMAT); PASSV.mesh.frustumCulled = false; scene.add(PASSV.mesh); }
 function buildingAt(x, z) {
   if (PASS_APP.size && inPassage(x, z)) return null; /* Runde 248: through a building passage */
   return rawBuildingAt(x, z);
@@ -2451,6 +2480,7 @@ function step(now) {
   }
   // buildings in front of the player dissolve (radius in metres; larger in the isometric view)
   bldUniforms.uPlayer.value.set(P.x, P.y, P.z);
+  passFrame();
   { const tc = bldUniforms.uToCam.value.set(cam.position.x - P.x, cam.position.y - P.y - 1, cam.position.z - P.z); bldUniforms.uCamDist.value = tc.length(); tc.normalize(); }
   bldUniforms.uSeeR.value = 0; /* Runde 68: no hole any more ("no hole, whole buildings away") - LoD2 buildings go by their number, OSM ones by their footprint */ // a car needs a bigger hole than the figure (Runde 67) // isometric view too (phone test Koblenz: figure hidden behind LoD2 roofs, which have no footprint occluder)
   updateOccluders(dt);
