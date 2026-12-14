@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1067'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1067'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1068'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1068'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1067')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1068')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -869,7 +869,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1067') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1068') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -2700,7 +2700,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
             let cell = null; for (let j = S.indexOf(a); j <= S.indexOf(b); j++) { const q = S[j], c = Math.floor((q[1] * ux + q[2] * uz) / ul / SP); if (cell === null) { cell = c; continue; } if (c === cell) continue; cell = c;
               if (q[0] < 6 || q[0] > T - 6 || q[3] - q[4] < 3 || onGround(q[1], q[2]) || fpAt(q[1], q[2])) continue;
               const i = q[5], dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], dl = Math.hypot(dx, dz) || 1, w = Math.max(2, 2 * (hw[Math.min(i, hw.length - 1)] || 3) - .4);
-              obox(ground, q[1], -.5, q[2], 2.2, q[3] - 1 - q[4] + .5, w, dx / dl, dz / dl, PIERC); } } } }
+              obox(bridgeG, q[1], -(q[3] - q[4]) - 6, q[2], 2.2, q[3] - q[4] + 5, w, dx / dl, dz / dl, PIERC); } } } } /* Runde 416 (Nutzer, Miltenberg Mainbruecke: "die Bruecke schwebt ueber den Pfeilern"): the pier stood on the drawn ground, its height counted from the raw terrain - where the ground lies lower (river bed, levelled meadow) it ended metres under the deck. Now with the deck (heights there count from the deck): its top 1 m under the deck, its foot 6 m under the raw terrain */
       for (const pc of DR) { const P = pc.pts, DH = pc.DH, hw = pc.hw;
         for (let i = 0; i + 1 < P.length; i++) { spanSegs.push(P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], Math.max(hw[i], hw[i + 1]), DH[i], DH[i + 1]); spanKind.push(pc.reg.kd === 'm' ? 3 : pc.reg.kd === 'r' ? 2 : 1); spanPc.push(pc); } /* Runde 325: kind of line (3 carriageway, 2 track, 1 path) */
         /* at the tile edge the band of the road runs on a little: the same height there (a foreign deck, used where no own one lies) */
