@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1057'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1057'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1058'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1058'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1057')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1058')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -869,7 +869,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1057') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1058') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -5313,7 +5313,11 @@ async function loadLod2(rec) {
        slope) had no ground-floor points and stood at the terrain height of its centre - up to 3 m in the air on the low side. Its own
        lowest points count as its ground floor now; higher structures (bridges, skyways) stay as they are */
     const gm = new Float32Array(d.ng).fill(Infinity); for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (P[k * 3 + 1] < gm[g]) gm[g] = P[k * 3 + 1]; }
-    const g0 = g => gm[g] > 1.5 && gm[g] <= 6 ? gm[g] : 0;
+    /* Runde 405 (Nutzer, Koeln Heumarkt: a hotel 60 m in the air, its ground plan an empty square): a group lying high above the zero of the
+       data but at least 18 m wide both ways is no skyway or bridge between houses (those are narrow) - a data error: it stands on the ground too */
+    const bx0 = new Float32Array(d.ng).fill(Infinity), bx1 = new Float32Array(d.ng).fill(-Infinity), bz0 = new Float32Array(d.ng).fill(Infinity), bz1 = new Float32Array(d.ng).fill(-Infinity);
+    for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]], x = P[k * 3], z = P[k * 3 + 2]; if (x < bx0[g]) bx0[g] = x; if (x > bx1[g]) bx1[g] = x; if (z < bz0[g]) bz0[g] = z; if (z > bz1[g]) bz1[g] = z; }
+    const g0 = g => gm[g] > 1.5 && (gm[g] <= 6 || Math.min(bx1[g] - bx0[g], bz1[g] - bz0[g]) >= 18) ? gm[g] : 0;
     for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (P[k * 3 + 1] > g0(g) + 1.5) continue; const h = hAt(P[k * 3], P[k * 3 + 2]); if (h < gb[g]) gb[g] = h; }
     for (let g = 0; g < d.ng; g++) if (isFinite(gb[g])) gb[g] -= g0(g);
     /* Runde 362 (Nutzer, Rothenburg: "die Mauer scheint zu hoch", Google Earth: a 7 m wall with a roofed walk): the whole town wall is one
