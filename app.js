@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1009' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1010' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -743,6 +743,7 @@ function updateOccluders(dt) {
     // Runde 67 (phone, delivery van in the diorama: hidden under roofs): the rays start from the whole vehicle - centre, bonnet and tail,
     // across its width - not only from the figure's 1.2 m
     const hl2 = DRV.on && DRV.car ? DRV.car.len / 2 : 0, hx = Math.sin(P.yaw), hz = Math.cos(P.yaw), W = DRV.on ? 1.1 : .6;
+    if (COVER && !found.has(COVER)) { found.add(COVER); hits.add(COVER); } if (COVERG) foundG.add(COVERG); /* Runde 371 */
     for (const along of hl2 ? [0, hl2, -hl2] : [0]) { const ox0 = P.x + hx * along, oz0 = P.z + hz * along;
     const sMax = Math.min(220, bldUniforms.uCamDist.value - .4); // only up to the camera: what lies behind it hides nothing (Runde 108, phone test Beckhausstrasse: +2 m reached into the wall the camera leans against - that wall and its whole block, the house in front of the figure included, went see-through)
     for (let s = 0.5; s < sMax && found.size < 3 && !window.HXNOCUT /* Runde 321: test switch for view comparisons - no cutaway */; s += s < 20 ? 0.4 : 1.2) {
@@ -1179,7 +1180,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1009" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1010" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2265,6 +2266,14 @@ function drawBig() {
   if (LAYERS.burgen) { const d = W / bigCv.clientWidth; for (const b of burgList()) { const [sx, sy] = toScr(b.x, b.z); burgIcon(g, sx, sy, 9 * d); // Runde 154: castles with their names
       if (bm.s >= .08 && b.t) { g.font = '600 ' + (12 * d) + 'px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3 * d; g.strokeStyle = '#1a1206'; g.fillStyle = '#f3ead6'; g.strokeText(b.t, sx, sy + 22 * d); g.fillText(b.t, sx, sy + 22 * d); g.textAlign = 'start'; } } }
   if (bm.s >= .05 && LAYERS.sights) { const r = 6 * Math.max(.5, Math.min(1, bm.s / .25)); for (const list of SIGHTS.values()) for (const s of list) if (!s.quiet) mark(s.x, s.z, seen.has(s.name) ? '#9ea6b8' : '#7fd3ff', r); } // Runde 162: visible far out too, smaller dots
+  /* Runde 371 (Nutzer: "die Position vom Pfeil passt nicht ganz" - in a building passage the arrow sat inside the house, the path under it was
+     painted over): passages are drawn over the houses, light with dashed edges, so the position reads as "under the house, on the path" */
+  if (PASS_APP.size) { const [ax, az] = toScr(0, 0), [bx] = toScr(1, 0), mpx = Math.abs(bx - ax) || 1; g.save(); g.lineCap = 'butt';
+    for (const a of PASS_APP.values()) for (let i = 0; i + 4 < a.length; i += 5) { const [x0, y0] = toScr(a[i], a[i + 1]), [x1, y1] = toScr(a[i + 2], a[i + 3]), w = Math.max(2, a[i + 4] * 2 * mpx);
+      g.setLineDash([]); g.strokeStyle = 'rgba(232,219,180,.82)'; g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      if (w > 8) { g.setLineDash([w * .3, w * .25]); g.strokeStyle = 'rgba(60,45,30,.55)'; g.lineWidth = Math.max(1, w * .08); const dx = (y1 - y0), dy = -(x1 - x0), l = Math.hypot(dx, dy) || 1, ox = dx / l * w / 2, oy = dy / l * w / 2;
+        for (const sgn of [1, -1]) { g.beginPath(); g.moveTo(x0 + ox * sgn, y0 + oy * sgn); g.lineTo(x1 + ox * sgn, y1 + oy * sgn); g.stroke(); } } }
+    g.restore(); }
   drawRouteBig(g, toScr); if (window.HXORT && HXORT.draw) HXORT.draw(g, toScr, W / bigCv.clientWidth);
   { const [sx, sy] = toScr(P.x, P.z), d = W / bigCv.clientWidth, ph = (performance.now() / 1200) % 1; // own position: pulsing ring, arrow, label
     g.strokeStyle = 'rgba(' + T.ring + ',' + (1 - ph).toFixed(2) + ')'; g.lineWidth = 3 * d; g.beginPath(); g.arc(sx, sy, (14 + ph * 26) * d, 0, 7); g.stroke();
@@ -2452,9 +2461,14 @@ function spawnOrbs() {
 
 /* camera with collision ("spring arm"): never let a building sit between camera and player */
 function freeDistance(px, py, pz, dx, dy, dz, maxD) {
-  for (let s = 1.2; s < maxD; s += .7) { const x = px + dx * s, y = py + dy * s, z = pz + dz * s; const b = buildingAt(x, z); if (b && b.h + 0.8 > y) return Math.max(1.5, s - 1.2); }
+  for (let s = 1.2; s < maxD; s += .7) { const x = px + dx * s, y = py + dy * s, z = pz + dz * s; const b = buildingAt(x, z); if (b && b !== COVER && b.h + 0.8 > y) return Math.max(1.5, s - 1.2); }
   return maxD;
 }
+/* Runde 371 (Nutzer, Ornbau Altstadt 5: "durch eine Unterführung, das Gebäude müsste ausgeblendet sein"): while the figure walks through a
+   building passage, the house over it is hidden like a house in front of the camera, and the camera arm does not collide with it */
+let COVER = null, COVERG = 0;
+function coverUpdate() { COVER = null; COVERG = 0; if (DRV.on || !PASS_APP.size || !inPassage(P.x, P.z)) return; const b = rawBuildingAt(P.x, P.z); if (b && b.h > P.y + 2) COVER = b;
+  const r = lod2At(Math.floor(P.x / 2) * 100003 + Math.floor(P.z / 2)); if (r && r[1] && r[0] > P.y + 2) COVERG = r[1]; }
 let armD = 16, armPitch = .42, armHold = .42, armLowT = 0, look = 0; // look: -1 (down onto the street) … 0 (normal) … 1 (up at the sky)
 function tilt(d) { // positive = look up
   if (camMode === 'dio') isoPitch = Math.max(0.3, Math.min(1.45, isoPitch - d * 0.9));
@@ -2586,7 +2600,7 @@ function step(now) {
   if (camMode === 'chase' && DRV.on) { vyaw = driveCam(dt); camYaw = DV.camYaw; }
   else if (camMode === 'chase') {
     camYaw = lerpA(camYaw, P.yaw, Math.min(1, dt * 3.5)); vyaw = camYaw;
-    const fx = Math.sin(camYaw), fz = Math.cos(camYaw), want = 16;
+    const fx = Math.sin(camYaw), fz = Math.cos(camYaw), want = 16; coverUpdate();
     const py = P.y + 1.6;
     // try normal angle, then a steeper one if a building is in the way
     const tryArm = pitch => { const ch = Math.cos(pitch), dx = -fx * ch, dy = Math.sin(pitch), dz = -fz * ch; return freeDistance(P.x, py, P.z, dx, dy, dz, want); };
