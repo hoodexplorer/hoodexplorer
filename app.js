@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1053' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1054' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1249,7 +1249,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1053" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1054" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3489,6 +3489,20 @@ function skid() {
 }
 
 /* ------------------------------------------------------------ sound (WebAudio, generated) */
+/* Runde 402: modal sounds of the pump gun's metal (see snd.mech) - each a list of [frequency, decay s, level] resonances plus a noise
+   transient and an optional scrape before the hit; filtered noise by one-pole filters, all in plain JS */
+function mkMech(sr) { const mk = (dur, hitAt, modes, tr, scrape) => { const n = Math.floor(sr * dur), d = new Float32Array(n), h0 = Math.floor(sr * hitAt); let lp = 0, lp2 = 0, hp = 0, prev = 0;
+    for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; lp += (w - lp) * .35; lp2 += (w - lp2) * .08; hp = .9 * (hp + w - prev); prev = w; let v = 0;
+      if (scrape && i < h0) { const u = i / Math.max(1, h0); v += (scrape[1] ? lp - lp2 : hp) * scrape[0] * Math.sin(Math.PI * Math.min(1, u * 1.2)) * (.6 + .4 * Math.random()); }
+      if (i >= h0) { const tt = (i - h0) / sr; for (const [f, dc, a] of modes) v += Math.sin(6.2832 * f * tt + f) * a * Math.exp(-tt / dc); v += hp * tr * Math.exp(-tt / .0025); }
+      d[i] = v; }
+    let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); const b = new AudioBuffer({ length: n, sampleRate: sr }); b.copyToChannel(d.map(v => v / (m || 1) * .9), 0); return b; };
+  return { sr,
+    zurueck: mk(.16, .06, [[1850, .03, .5], [3350, .022, .45], [5150, .015, .35], [7400, .009, .2], [210, .025, .35]], .7, [.35, 0]),
+    vor: mk(.22, .035, [[1220, .05, .55], [2480, .038, .5], [3900, .026, .4], [5700, .016, .22], [96, .08, .9], [165, .05, .45]], .9, [.3, 1]),
+    patrone: mk(.16, .07, [[2950, .01, .45], [4750, .007, .35], [6900, .005, .25], [185, .035, .5]], .5, [.28, 1]),
+    huelse: mk(.1, .002, [[1650, .018, .5], [2850, .012, .35], [4300, .008, .2]], .4, null) }; }
+window.HXSNDFX = () => snd; /* for listening tests (offline rendering) */
 const snd = (() => {
   let ac = null, eng = null, eng2 = null, eg = null, lp = null, nz = null, ng = null, bp = null;
   return {
@@ -3555,25 +3569,20 @@ const snd = (() => {
       nz(t, K.body[2], 'lowpass', K.body[0], K.body[1], .8, K.body[3], dry);                       /* 3 body */
       { const o = A.createOscillator(), g = A.createGain(); o.frequency.setValueAtTime(K.punch[0] * v, t); o.frequency.exponentialRampToValueAtTime(K.punch[1], t + K.punch[2]);
         g.gain.setValueAtTime(K.punch[3], t); g.gain.exponentialRampToValueAtTime(.0005, t + K.punch[2] + .02); o.connect(g); g.connect(dry); o.start(t); o.stop(t + K.punch[2] + .04); } /* 4 punch */
-      if (K.pumpe) { const tp = t + K.pumpe; nz(tp, .035, 'bandpass', 1900, 1500, 2.5, .55, bus); nz(tp + .005, .05, 'lowpass', 500, 200, .8, .4, bus); nz(tp + .14, .04, 'bandpass', 1300, 1000, 2.5, .65, bus); nz(tp + .145, .06, 'lowpass', 420, 160, .8, .5, bus); } /* pump: back, forward */
+      if (K.pumpe) { const tp = t + K.pumpe; S.mech(A, 'zurueck', tp, .3, bus); S.mech(A, 'vor', tp + .16, .36, bus); S.mech(A, 'huelse', tp + .62, .09, bus); S.mech(A, 'huelse', tp + .76, .04, bus); } /* Runde 402: pump after each shot - back (spent shell out), forward, the hull bounces on the ground */
       const rv = A.createConvolver(); rv.buffer = S._ir; const rg = A.createGain(); rg.gain.value = .22; rv.connect(rg); rg.connect(bus);
       nz(t + .008, K.tail[2], 'bandpass', K.tail[0], K.tail[1], .9, K.tail[3], rv);                 /* 5 tail */
       for (const d of echo || []) { if (!(d > .02 && d < .5)) continue; nz(t + d, .16, 'lowpass', 1600, 300, .7, K.echo * Math.min(1, .06 / d + .3), bus); } /* 6 street echo */ },
-    reload(n, gap, pre) { /* Runde 380: shotgun reload - each shell: a scrape into the tube, a click as it seats, a low knock of the gun;
-         then the pump: back (metal slide, ringing) and forward (heavier clack) */
-      if (!ac) return; const A = ac, sr = A.sampleRate, out = window.HXSND ? HXSND.node(A, 'effekte') : A.destination, t0 = A.currentTime + pre;
-      if (!this._rn || this._rn.sampleRate !== sr) { const b = A.createBuffer(1, sr / 2, sr), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this._rn = b; }
-      const nz = (t, dur, type, f0, f1, q, g0) => { const s = A.createBufferSource(), f = A.createBiquadFilter(), g = A.createGain(); s.buffer = this._rn; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
-        g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(.0005, t + dur); s.connect(f); f.connect(g); g.connect(out); s.start(t, Math.random() * .3); s.stop(t + dur + .02); };
-      const knock = (t, f0, f1, dur, g0) => { const o = A.createOscillator(), g = A.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(.0005, t + dur); o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + .02); };
-      for (let k = 0; k < n; k++) { const t = t0 + k * gap + (Math.random() - .5) * .04;
-        nz(t, .07, 'bandpass', 2600, 1500, 1.5, .22);      /* shell scrapes in */
-        nz(t + .07, .012, 'highpass', 3000, 3000, .7, .55); /* click */
-        nz(t + .07, .025, 'bandpass', 2100, 2100, 9, .35);  /* metal ring */
-        knock(t + .07, 240, 110, .05, .4); }               /* knock */
-      const tp = t0 + n * gap + .08;
-      nz(tp, .05, 'bandpass', 1900, 1300, 3, .7); nz(tp + .005, .04, 'bandpass', 3200, 3200, 10, .35); knock(tp, 170, 80, .08, .55);            /* pump back */
-      nz(tp + .17, .045, 'bandpass', 1400, 950, 3, .85); nz(tp + .175, .05, 'bandpass', 2400, 2400, 10, .4); knock(tp + .17, 140, 60, .1, .75); }, /* pump forward */
+    /* Runde 402 (Nutzer: Nachladegeräusch der Pumpgun schlecht, eher ein letztes Klacken; Durchrepetieren nach jedem Schuss klingt anders).
+       Metal parts as modal sounds instead of filtered noise: a few inharmonic resonances that ring out within 5-70 ms, over a short noise
+       transient, made once per sample rate. zurueck: the slide rubs back and hits its stop ("tschk"); vor: it slams home, heavier and lower
+       ("klack"); patrone: a shell pushed into the tube - plastic scrape, the shell latch snaps; huelse: the empty plastic hull on the ground. */
+    mech(A, name, t, g0, to) { const sr = A.sampleRate; if (!this._mb || this._mb.sr !== sr) this._mb = mkMech(sr);
+      const s = A.createBufferSource(), g = A.createGain(); s.buffer = this._mb[name]; s.playbackRate.value = .95 + Math.random() * .1; g.gain.value = g0; s.connect(g); g.connect(to); s.start(t); },
+    reload(n, gap, pre, ctx) { /* Runde 402: shell after shell into the tube (quiet clicks), then one loud rack that chambers a shell - the last "klack" (ctx: render offline) */
+      const A = ctx || ac; if (!A) return; const out = ctx ? ctx.destination : window.HXSND ? HXSND.node(A, 'effekte') : A.destination, t0 = A.currentTime + pre;
+      for (let k = 0; k < n; k++) this.mech(A, 'patrone', t0 + k * gap + (Math.random() - .5) * .05, .28 + Math.random() * .06, out);
+      const tp = t0 + n * gap + .12; this.mech(A, 'zurueck', tp, .5, out); this.mech(A, 'vor', tp + .14, .62, out); },
     bump(v) {
       if (!ac) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
       o.type = 'triangle'; o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(35, t + .25);
