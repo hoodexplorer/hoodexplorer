@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1063' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1064' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1211,7 +1211,7 @@ function aimYaw(cone, range) { cone = cone || .245; range = range || 45; const Z
    in its cone. A hit that does not kill: a spray of blood, the zombie staggers back. */
 function shoot() { const now = performance.now(), Wf = window.HXWAFFEN && HXWAFFEN.WAFFEN[HAND.id]; if (!Wf || now - shotT < Wf.rate) return; const MG = FIRE.mag || (FIRE.mag = {});
   if (Wf.magazin) { if (now < ((FIRE.rl || {})[HAND.id] || 0)) { if (now - (FIRE.leerT || 0) > 400) { FIRE.leerT = now; snd.probe('leer', .35); } return; } /* Runde 406: an empty click while the shells go in */ if (MG[HAND.id] === undefined) MG[HAND.id] = Wf.magazin; if (MG[HAND.id] <= 0) { reloadGun(HAND.id, Wf, now); return; } }
-  if (!HXWAFFEN.take(HAND.id)) { FIRE.on = false; return; } shotT = now;
+  if (!HXWAFFEN.take(HAND.id)) { FIRE.on = false; return; } shotT = now; window.HXSTAT && HXSTAT.add('schuss');
   if (Wf.magazin) { MG[HAND.id]--; if (MG[HAND.id] <= 0) reloadGun(HAND.id, Wf, now); else if ($('bUse')) $('bUse').innerHTML = useLabel(HAND.id); }
   const ay = aimYaw(Wf.ziel, Wf.weite), fx0 = Math.sin(ay), fz0 = Math.cos(ay), m = new THREE.Vector3(P.x + fx0 * .9, P.y + 1.25, P.z + fz0 * .9);
   if (HAND.spr && HAND.spr.userData.anchor) { HAND.spr.userData.anchor.getWorldPosition(m); m.x += fx0 * .8; m.z += fz0 * .8; m.y += .05; }
@@ -1250,7 +1250,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1063" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1064" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2888,7 +2888,7 @@ function fleeDriver(x, z) { // the driver: a figure from the kit that runs away 
     HXFIG.pose(J, { walk: 1, run: t < .35 ? 0 : 1, phase: ph, air: 0, tuck: 0, crouch: 0 });
     g.position.set(x, y, z); g.rotation.y = h; requestAnimationFrame(step); };
   requestAnimationFrame(step); }
-function enterCar(pick) {
+function enterCar(pick) { window.HXSTAT && HXSTAT.add('autos');
   if (!(pick && pick.a) && !DRV.near && DRV.jack && !DRV.on) { const c = DRV.jack; DRV.jack = null; jackCar(c); return; }
   const n = (pick && pick.a ? pick : null) || DRV.near || nearestParked(5); if (!n) return; stopGoCar();
   const a = n.a, i = n.i, type = a[i + 3] | 0, colour = a[i + 4] | 0;
@@ -3252,7 +3252,7 @@ function blast(x, y, z, pw, pal, smokeC) {
     fxPart(true, { x, y: y + 1, z, vx: Math.cos(a) * s, vy: 4 + Math.random() * 9, vz: Math.sin(a) * s, s0: .25, s1: .12, L: .6 + Math.random() * .9, t: 0, rot: 0, wr: 0, tex: 6, pal: [[1, .95, .6], [1, .6, .2], [.8, .2, .05]], g: -18, drag: .4, a0: 1 }); }
   debris(x, y, z, 0, 0, null, Math.round(10 * pw), true); debris(x, y, z, 0, 0, [.08, .07, .07], Math.round(8 * pw), false);
 }
-function explode(x, y, z, pw) { pw *= BOOMCFG.power;
+function explode(x, y, z, pw) { pw *= BOOMCFG.power; window.HXSTAT && HXSTAT.add('explosion');
   if (!FX.fire) { FX.fire = fxMesh(FX_F, true); FX.smoke = fxMesh(FX_S, false); }
   const pal = FIREPAL[Math.floor(Math.random() * FIREPAL.length)], sm = Math.random() < .5 ? [.16, .15, .15] : Math.random() < .5 ? [.22, .19, .16] : [.11, .11, .12];
   blast(x, y, z, pw, pal, sm);

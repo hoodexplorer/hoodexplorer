@@ -41,7 +41,7 @@
     const p = { x, z, y, h: Math.random() * 6.283, v: rr(.35, .7), chase: fast ? rr(2.4, 3.1) : rr(.95, 1.7), var: (Math.random() * NZV) | 0, step: Math.random() * 4, turn: rr(1, 4), hy: 1, hx: x, hz: z, wob: Math.random() * 6, own: A, tt: Math.random() * .5, tg: null, far: 0 };
     A.list.push(p); A.peak = Math.max(A.peak, A.list.length); return p; }
   function burst(p, vx, vz) { if (window.HXGORE && HXGORE.burst && ZC) HXGORE.burst({ x: p.x, y: p.y, z: p.z, var: 0, cols: ZC.cols[p.var % ZC.cols.length], blut: .55 }, vx, vz, 9); }
-  A.shot = (p, vx, vz) => { const i = A.list.indexOf(p); if (i < 0) return; A.list.splice(i, 1); A.killed++; burst(p, vx, vz); };
+  A.shot = (p, vx, vz) => { const i = A.list.indexOf(p); if (i < 0) return; A.list.splice(i, 1); A.killed++; window.HXSTAT && HXSTAT.add('zombies'); burst(p, vx, vz); };
   function retarget(p) { const P = X.P, D = X.DRV; let best = null, bd = 1e9;
     if (!D.on && P.placed) { const d = Math.hypot(P.x - p.x, P.z - p.z); if (d < 35) { bd = d; best = { k: 'p', o: P }; } }
     for (const u of A.units) { if (u.rope) continue; const d = Math.hypot(u.x - p.x, u.z - p.z); if (d < 30 && d < bd) { bd = d; best = { k: 'u', o: u }; } }
@@ -68,7 +68,7 @@
     const sp = Math.hypot(V.vx, V.vz), fx = Math.sin(V.h), fz = Math.cos(V.h), rx = Math.cos(V.h), rz = -Math.sin(V.h), L = D.car.len / 2 + .6, W = 1.3;
     for (let i = A.list.length - 1; i >= 0; i--) { const p = A.list[i], dx = p.x - V.x, dz = p.z - V.z; if (dx * dx + dz * dz > 400 || Math.abs(p.y - V.y) > 2) continue;
       const al = dx * fx + dz * fz, la = dx * rx + dz * rz; if (Math.abs(al) >= L || Math.abs(la) >= W) continue;
-      if (sp >= 2.5) { A.list.splice(i, 1); A.killed++; burst(p, V.vx, V.vz); continue; }
+      if (sp >= 2.5) { A.list.splice(i, 1); A.killed++; window.HXSTAT && HXSTAT.add('zombies'); burst(p, V.vx, V.vz); continue; }
       if (sp > .3) { const na = (al >= 0 ? 1 : -1) * (L + .15); p.x = V.x + fx * na + rx * la; p.z = V.z + fz * na + rz * la; p.hx = 1e9; } } }
 
   /* ---------------- the forces on foot ---------------- */
@@ -237,7 +237,7 @@
   function stop(quiet) { const TR = window.TR; for (const e of A.cars) if (e.c && TR) TR.release(e.c); for (const h of A.helis) dropHeli(h);
     Object.assign(A, { on: false, list: [], units: [], helis: [], cars: [], sperren: [] }); if (SP) SP.count = 0; ROPE.visible = false; if (ZC) ZC.draw([], X.camera.position); if (UC) UC.draw([], X.camera.position);
     tPos.fill(0); fPos.fill(-1e4); tGeo.attributes.position.needsUpdate = true; fGeo.attributes.position.needsUpdate = true; if (rotor) { try { rotor.n.stop(); rotor.lfo.stop(); } catch (e) { } rotor = null; } showStatus(); if (!quiet) ui(); }
-  A.start = start; A.stop = stop;
+  A.start = y => { const ok = start(y); if (ok !== false) window.HXSTAT && HXSTAT.add('ausbruch'); return ok; }; A.stop = stop;
   A.callMil = () => { if (!A.on) return; let k = 0; for (const e of A.plan) if (e[1] === 'mil' || e[1] === 'heli') e[0] = A.t + .5 + (k++) * 1.5; A.plan.sort((a, b) => a[0] - b[0]); }; /* Runde 405: called from a phone booth - the army (and the helicopters) come now */
   let last = performance.now(), sec = 0, frame = 0;
   /* Runde 407 (Nutzer: nachts sollen Militär und Feuerwehr die Szene mit Scheinwerfern ausleuchten, oben auf den Wagen montiert): every
@@ -300,7 +300,7 @@
   const bS = document.getElementById('bAusbruch'), sS = document.getElementById('sAusbruch');
   function ui() { if (bS) bS.textContent = A.on ? 'Ausbruch beenden' : 'Ausbruch starten'; if (sS) { sS.value = A.stufe; sS.disabled = A.on; } showStatus(); }
   if (sS) sS.addEventListener('change', () => { A.stufe = sS.value; try { localStorage.setItem('hx.ausbruchStufe', A.stufe); } catch (e) { } });
-  if (bS) bS.addEventListener('click', () => { if (A.on) stop(); else if (!start()) { bS.textContent = 'Erst die Welt laden'; setTimeout(ui, 1500); } });
+  if (bS) bS.addEventListener('click', () => { if (A.on) stop(); else if (A.start() === false) { bS.textContent = 'Erst die Welt laden'; setTimeout(ui, 1500); } });
   ui();
   window.HXAUSBRUCH = A;
 })();

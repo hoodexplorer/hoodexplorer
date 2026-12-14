@@ -117,7 +117,7 @@ function hits() {
     if (p.unit) continue;
     const al = dx * fx + dz * fz, la = dx * rx + dz * rz; if (Math.abs(p.y - V.y) > 2) continue;
     if (Math.abs(al) < L && Math.abs(la) < W) {
-      if (G.on && sp >= 3.5) { S.list.splice(i, 1); G.vict++; curSc = G.eins > 0 && G.vict >= G.eins ? maybeScene(p.x, p.z) : null; if (curSc) G.vict = 0; burst(p, V.vx, V.vz, sp); curSc = null; if (hunted === p) hunted = null; G.count = (G.count || 0) + 1; continue; }
+      if (G.on && sp >= 3.5) { S.list.splice(i, 1); G.vict++; window.HXSTAT && HXSTAT.add('passanten'); curSc = G.eins > 0 && G.vict >= G.eins ? maybeScene(p.x, p.z) : null; if (curSc) G.vict = 0; burst(p, V.vx, V.vz, sp); curSc = null; if (hunted === p) hunted = null; G.count = (G.count || 0) + 1; continue; }
       /* Runde 203: too slow to run someone over (or gore off): the car pushes them ahead of it, and they start to run */
       if (sp > .3) { const na = (al >= 0 ? 1 : -1) * (L + .15); p.x = V.x + fx * na + rx * la; p.z = V.z + fz * na + rz * la; p.hy = 0; flee(p, la, al >= 0 ? 1 : -1); }
       continue; }

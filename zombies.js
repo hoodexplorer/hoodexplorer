@@ -43,9 +43,9 @@
   const badge = document.createElement('div'); badge.id = 'zombieZaehler';
   badge.style.cssText = 'position:fixed;left:10px;top:76px;z-index:5;padding:3px 9px;border-radius:12px;background:rgba(20,28,18,.82);color:#b9d98a;font:600 12px/1.4 sans-serif;pointer-events:none;display:none';
   document.body.appendChild(badge);
-  const showCount = () => { badge.style.display = Z.on ? 'block' : 'none'; badge.textContent = 'Zombies erledigt: ' + Z.count; };
+  const showCount = () => { badge.style.display = 'none'; }; /* Runde 411: the counter is the small pill of statistik.js now */
   /* Runde 367 (Nutzer: "die Zombies abschießen können, die dann zerplatzen"): a hit from the rifle bursts the zombie like a car does */
-  Z.shot = (p, vx, vz) => { const i = Z.list.indexOf(p); if (i < 0) return; Z.list.splice(i, 1); Z.count++; showCount();
+  Z.shot = (p, vx, vz) => { const i = Z.list.indexOf(p); if (i < 0) return; Z.list.splice(i, 1); Z.count++; showCount(); window.HXSTAT && HXSTAT.add('zombies');
     if (window.HXGORE && HXGORE.burst) HXGORE.burst({ x: p.x, y: p.y, z: p.z, var: 0, cols: Z.cols[p.var], blut: .55 }, vx, vz, 9); };
 
   function hits() {
@@ -53,7 +53,7 @@
     const sp = Math.hypot(V.vx, V.vz), fx = Math.sin(V.h), fz = Math.cos(V.h), rx = Math.cos(V.h), rz = -Math.sin(V.h), L = D.car.len / 2 + .6, W = 1.3;
     for (let i = Z.list.length - 1; i >= 0; i--) { const p = Z.list[i], dx = p.x - V.x, dz = p.z - V.z; if (dx * dx + dz * dz > 400 || Math.abs(p.y - V.y) > 2) continue;
       const al = dx * fx + dz * fz, la = dx * rx + dz * rz; if (Math.abs(al) >= L || Math.abs(la) >= W) continue;
-      if (sp >= 2.5) { Z.list.splice(i, 1); Z.count++; showCount();
+      if (sp >= 2.5) { Z.list.splice(i, 1); Z.count++; showCount(); window.HXSTAT && HXSTAT.add('zombies');
         if (window.HXGORE && HXGORE.burst) HXGORE.burst({ x: p.x, y: p.y, z: p.z, var: 0, cols: Z.cols[p.var], blut: .55 }, V.vx, V.vz, sp);
         continue; }
       if (sp > .3) { const na = (al >= 0 ? 1 : -1) * (L + .15); p.x = V.x + fx * na + rx * la; p.z = V.z + fz * na + rz * la; p.hy = 0; } } /* slow: pushed ahead */

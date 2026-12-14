@@ -184,7 +184,7 @@ let lastThrow = 0;
 function wallAt(x, y, z) { const b = X.buildingAt(x, z); if (b && y < b.h + .2 && y > b.base - 1) return true;
   const L = window.HXD && HXD.lod2Top; if (L) { const t = L(x, z); if (t > y && t - X.terrainH(x, z) > 2) return true; } return false; }
 F.wallAt = wallAt;
-F.throw = (x, y, z, yaw) => { const now = performance.now(); if (now - lastThrow < 900) return false; lastThrow = now; ac(); if (AC && AC.state === 'suspended') AC.resume();
+F.throw = (x, y, z, yaw) => { const now = performance.now(); if (now - lastThrow < 900) return false; lastThrow = now; window.HXSTAT && HXSTAT.add('wurf'); ac(); if (AC && AC.state === 'suspended') AC.resume();
   const x0 = x + Math.sin(yaw) * .5, y0 = y + 1.5, z0 = z + Math.cos(yaw) * .5; let best = null, bs = 1e9;
   for (let k = -11; k <= 11; k++) { const a = yaw + k * .035, fx = Math.sin(a), fz = Math.cos(a);
     for (let d = 1.5; d <= 24; d += .5) { const px = x0 + fx * d, pz = z0 + fz * d, gy = X.terrainH(px, pz); if (wallAt(px, gy + 2, pz)) { const sc = d + Math.abs(k) * 1.6; if (sc < bs) { bs = sc; best = { d: d - .2, fx, fz, gy }; } break; } } }
@@ -256,7 +256,7 @@ function collapse(h, now) { const it = h.it, hh = Math.max(3, it.h - it.base), n
 function rubble(h) { const o = h.obb, COL = [[.55, .5, .45], [.5, .26, .18], [.27, .25, .23], [.42, .42, .42], [.12, .11, .1]], n = Math.min(70, Math.round(o.hu * o.hv * .5) + 12); /* a heap of lying pieces over the footprint (they cost one sprite each, nothing to move) */
   for (let i = 0; i < n; i++) { const u = rr(-1, 1) * o.hu * .95, v = rr(-1, 1) * o.hv * .95, x = o.cx + o.c * u - o.s * v, z = o.cz + o.s * u + o.c * v, c = COL[(R() * COL.length) | 0], dk = rr(.75, 1);
     PT.push({ k: 'db', x, y: X.terrainH(x, z) + rr(.2, .9), z, vx: 0, vy: 0, vz: 0, s: rr(.6, 1.5), life: 0, max: rr(80, 140), r: c[0] * dk, g: c[1] * dk, b: c[2] * dk, rot: R() * 6.28, spin: 0, rest: true }); } }
-function startFall(h, d) { const it = h.it, hh = Math.max(3, it.h - it.base); h.fall = 1; h.fallV = 0; h.lean = rr(-.1, .1) * (R() < .6 ? 1 : 0); if (h.cut > 1e3) { h.cut = hh + .4; h.cutS = h.cut; }
+function startFall(h, d) { window.HXSTAT && HXSTAT.add('einsturz'); const it = h.it, hh = Math.max(3, it.h - it.base); h.fall = 1; h.fallV = 0; h.lean = rr(-.1, .1) * (R() < .6 ? 1 : 0); if (h.cut > 1e3) { h.cut = hh + .4; h.cutS = h.cut; }
   dustAt(h, it.base + 1, 18, 9); debrisAt(h, it.base + h.cut * .6, 16); shake = Math.max(shake, Math.max(0, .9 - d / 160)); sndRumble(d, 1);
   for (const c of h.cells) { if (c.gone) continue; if (R() < .4) { c.gone = 1; c.st = 2; c.heat = 0; continue; } c.y = it.base + rr(.6, 1.6); c.st = 1; c.heat = 1.6; c.fuel = Math.min(c.fuel, rr(.3, .6)); } h.roofDown = 1; }
 function sndRumble(d, k) { if (!ac() || AC.state !== 'running' || d > 400) return; const t = AC.currentTime + Math.min(.4, d / 343), v = Math.max(.05, 1 - d / 400) * k;
@@ -274,7 +274,7 @@ function simStep(dt) { const now = performance.now() / 1000;
       else { nbt++; c.heat = Math.max(0, c.heat - dt * .05); } }
     if (h.ign) { let R = 0; for (const c of h.cells) if (c.st && !c.gone && !c.roof) R = Math.max(R, Math.hypot(c.x - h.ign.x, (c.y - h.ign.y) * .55, c.z - h.ign.z)); h.R = R + 1.2; } /* Runde 376: how far the front has come (shader) */
     if (!h.roofDown && h.char > .8) { h.roofDown = 1; const it = h.it; for (const c of h.cells) if (c.roof) c.y = Math.max(it.base + 1.2, it.h - 2.6); } /* the roof burnt away: its fire now burns inside the open house */
-    h.burn = nb; h.burnt = nbt; h.char = Math.min(1, (nbt + nb * .45) / Math.max(1, n) * 1.25 + (h.boom ? 1 : 0));
+    if (nb && !h.counted) { h.counted = 1; window.HXSTAT && HXSTAT.add('brand'); } h.burn = nb; h.burnt = nbt; h.char = Math.min(1, (nbt + nb * .45) / Math.max(1, n) * 1.25 + (h.boom ? 1 : 0));
     if (nb >= 3) h.hot += dt; if (h.hot > 5 && !h.crew && !h.crewDone && nb) crewStart(h);
     if (h.gas && !h.boom && n && nb / n > F.boomShare && h.tIgn && now - h.tIgn > F.boomT) explode(h);
     if (!h.boom) collapse(h, now); }
