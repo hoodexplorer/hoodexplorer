@@ -45,7 +45,7 @@
     const loop = t => { rot += .012; grp.rotation.y = Math.sin(rot) * .9 + .35; if (grp.userData.neck) HXFIG.pose(grp.userData, { walk: 0, run: 0, phase: 0, air: 0, tuck: 0, crouch: 0 }); R.render(scene, cam); raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop); }
   function stopPrev() { cancelAnimationFrame(raf); if (R) { R.dispose(); R.forceContextLoss && R.forceContextLoss(); R.domElement.remove(); R = null; } }
-  function rebuild() { if (grp) HXFIG.make(def, grp); sync(); }
+  function rebuild() { if (grp) (window.HXFS ? HXFS.make : HXFIG.make)(def, grp); sync(); }
 
   // ---- state <-> controls
   function sync() {
@@ -67,7 +67,7 @@
     else if (t.id === 'feTarnOn' || t.id === 'feTarn') def.tarn = $('feTarnOn').checked ? $('feTarn').value : null;
     else if (t.id === 'feTxt') def.schrift = t.value.trim().toUpperCase() || null;
     else if (t.id === 'feKopf') def.kopf = t.value;
-    if (grp) HXFIG.make(def, grp); });
+    if (grp) (window.HXFS ? HXFS.make : HXFIG.make)(def, grp); });
   $('feKopf').addEventListener('change', e => { def.kopf = e.target.value; rebuild(); });
   $('feBase').addEventListener('change', e => { def = Object.assign({}, HXFIG.byId(e.target.value)); rebuild(); });
   const pick = a => a[(Math.random() * a.length) | 0], rc = () => '#' + [0, 0, 0].map(() => ((40 + Math.random() * 190) | 0).toString(16).padStart(2, '0')).join('');

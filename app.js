@@ -228,7 +228,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=988' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=990' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1043,8 +1043,9 @@ function person(coat, hatCol) {
   return g;
 }
 const player = new THREE.Group(); player.rotation.order = 'YXZ'; scene.add(player); // Runde 106: jointed figure from figur.js (role catalog)
-HXFIG.make(HXFIG.byId(store.get('hx.figur') || 'wanderer'), player);
-function setFigur(id) { const d = HXFIG.byId(id); store.set('hx.figur', d.id); HXFIG.make(d, player); if (!store.get('hx.itemSet')) HAND.id = d.item || 'nichts'; setItem(HAND.id); for (const b of document.querySelectorAll('#figSeg .fzcard')) b.setAttribute('aria-pressed', b.dataset.id === d.id ? 'true' : 'false'); }
+const FMAKE = window.HXFS ? HXFS.make : HXFIG.make, PLIVE = window.HXFS ? HXFS.live(player) : null; /* Runde 349: the player is built from the new figure kit and drawn as a live pixel sprite */
+FMAKE(HXFIG.byId(store.get('hx.figur') || 'wanderer'), player);
+function setFigur(id) { const d = HXFIG.byId(id); store.set('hx.figur', d.id); FMAKE(d, player); if (!store.get('hx.itemSet')) HAND.id = d.item || 'nichts'; setItem(HAND.id); for (const b of document.querySelectorAll('#figSeg .fzcard')) b.setAttribute('aria-pressed', b.dataset.id === d.id ? 'true' : 'false'); }
 
 /* Runde 105: standing is never frozen, and the figure can hold things.
    Like most games: (1) a base idle that always runs - breathing, a slow weight shift, the head looking around now and then;
@@ -2465,6 +2466,7 @@ function step(now) {
   if (post.uniforms.uMx.value > 0.001) { const pu = post.uniforms; cam.updateMatrixWorld(); pu.uInvProj.value.copy(cam.projectionMatrixInverse); pu.uCamWorld.value.copy(cam.matrixWorld); pu.uCamPos.value.setFromMatrixPosition(cam.matrixWorld);
     const fw = new THREE.Vector3(); cam.getWorldDirection(fw); const ax = Math.abs(fw.x) > Math.abs(fw.z); pu.uFlow.value.set(ax ? Math.sign(fw.x) : 0, ax ? 0 : Math.sign(fw.z)); // floor streams: along the main axis nearest to the view (stable while turning)
     if (cam.isPerspectiveCamera) pu.uPxW.value = 2 * Math.tan(cam.fov * Math.PI / 360) / rt.height; else pu.uPxO.value = (cam.top - cam.bottom) / cam.zoom / rt.height; }
+  if (PLIVE) PLIVE.render(renderer, cam);
   renderer.setRenderTarget(rt); renderer.render(scene, cam);
   renderer.setRenderTarget(null); renderer.render(postScene, postCam);
 
@@ -2583,7 +2585,7 @@ function jackCar(c) {
   toast('Auto gekapert! Der Fahrer rennt davon.', 2200); }
 function fleeDriver(x, z) { // the driver: a figure from the kit that runs away from the player for ~4 s, then is gone
   if (!window.HXFIG) return; const pool = ['taxifahrer', 'touristin', 'paketbote', 'journalistin', 'gaertner', 'diva', 'koechin', 'detektiv'];
-  const g = new THREE.Group(), J = HXFIG.make(Object.assign({}, HXFIG.byId(pool[(Math.random() * pool.length) | 0]), { item: null }), g); scene.add(g);
+  const g = new THREE.Group(), J = FMAKE(Object.assign({}, HXFIG.byId(pool[(Math.random() * pool.length) | 0]), { item: null }), g); scene.add(g);
   let dx = x - P.x, dz = z - P.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; let ph = 0, t = 0, y = terrainH(x, z), last = performance.now(), h = Math.atan2(dx, dz);
   const step = now => { const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
     if (t > 4.5 || !started) { scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); return; }

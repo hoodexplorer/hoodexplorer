@@ -76,7 +76,8 @@ function splat(k) { // Runde 153: a squelchy burst instead of a thump - a wet sp
 // ------------------------------------------------------------------ the burst
 const colCache = new Map();
 function coloursOf(p) { // the pedestrian's own colours: sampled from its baked figure
-  const S = window.HXPASS; let c = colCache.get(p.var); if (c) return c; c = [];
+  const S = window.HXPASS; if (p.cols) return p.cols; if (S && S.cols && S.cols[p.var]) return S.cols[p.var]; /* Runde 349: sprite figures know their colours */
+  let c = colCache.get(p.var); if (c) return c; c = [];
   const m = S && S.meshes[p.var] && S.meshes[p.var][0]; const a = m && m.geometry.attributes.color;
   if (a) for (let i = 0; i < 40; i++) { const j = (R() * a.count) | 0; c.push([a.getX(j), a.getY(j), a.getZ(j)]); }
   if (!c.length) c.push([.6, .5, .4]); colCache.set(p.var, c); return c;

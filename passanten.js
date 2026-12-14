@@ -23,8 +23,16 @@
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return geo;
   }
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true }); if (X.withLamp) X.withLamp(mat);
+  /* Runde 349: in today's world the passers-by are pixel sprites from figursprite.js (new mix every run, some at work) */
+  function buildSprites() {
+    const FS = window.HXFS, L = [], sd = (Date.now() % 99991) + 1, NS = PHONE ? 10 : 16, A = { art: 'gehen', stand: 'stehen' };
+    for (let v = 0; v < NS; v++) L.push(Object.assign(FS.passant(sd + v * 31), A));
+    S.nv = L.length; S.fig = {}; const r = FS.rng(sd + 977);
+    S.fig.polizist = L.length; L.push(Object.assign(FS.beruf('Polizei', r, { weib: 0 }), A)); S.fig.polizistin = L.length; L.push(Object.assign(FS.beruf('Polizei', r, { weib: 1 }), A));
+    S.fig.notaerztin = L.length; L.push(Object.assign(FS.beruf('Sanitäter', r, { weib: 1 }), A));
+    S.sprite = FS.crowd(L, MAXN + 12, X.scene); S.cols = S.sprite.cols; }
   function build() {
-    S.built = true; if (!POOL.length) return;
+    S.built = true; if (W === 'heute' && window.HXFS) return buildSprites(); if (!POOL.length) return;
     for (let v = 0; v < NV; v++) {
       const d = Object.assign({}, F.byId(POOL[v % POOL.length])); d.item = null; d.schrift = null;
       if (W === 'heute' || v >= POOL.length) { d.oben = tint(d.oben, 1); d.hose = tint(d.hose, .7); d.haar = pick(['#1a1410', '#3a2a1a', '#7a4a22', '#b07a3a', '#d9b05a', '#9a9a9a', d.haar]); d.haut = pick(['#f0c8a8', '#e2b08c', '#d8a27a', '#c98d66', '#8d5a3a', d.haut]); }
@@ -71,6 +79,7 @@
   }
   const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V3 = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
   function draw() {
+    if (S.sprite) { for (const p of S.list) p.stand = p.wait > 0 || !p.v; S.sprite.draw(S.list, X.camera.position, 1.9); return; } /* step: one per .45 m; a walk cycle of 6 frames is ~1.4 m */
     const cnt = S.meshes.map(() => new Array(FR).fill(0));
     for (const p of S.list) { const f = p.wait > 0 ? 0 : (p.step | 0) % FR, m = S.meshes[p.var][f]; Q.setFromEuler(E.set(0, p.h, 0)); M4.compose(V3.set(p.x, p.y, p.z), Q, ONE); m.setMatrixAt(cnt[p.var][f]++, M4); }
     S.meshes.forEach((fr, v) => fr.forEach((m, f) => { m.count = cnt[v][f]; m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }));
@@ -89,7 +98,7 @@
   const el = document.getElementById('tPass');
   if (el) { el.checked = S.on; el.addEventListener('change', e => { S.on = e.target.checked; try { localStorage.setItem('hx.passanten', S.on); } catch (x) {} }); }
   /* Runde 170: a pedestrian placed by someone else (gore ambush): o = { x, z, h, v, stop } - v 0 = standing */
-  S.add = o => { if (!S.on || !S.built || !S.meshes.length || X.buildingAt(o.x, o.z)) return null;
+  S.add = o => { if (!S.on || !S.built || !(S.meshes.length || S.sprite) || X.buildingAt(o.x, o.z)) return null;
     const p = Object.assign({ r: null, free: true, gore: true, dir: 1, side: 0, u: 0, L: 1, step: rnd() * 4, wait: 0, var: (rnd() * (S.nv || S.meshes.length)) | 0, sx: o.x, sz: o.z, life: 0 }, o);
     p.y = X.terrainH(o.x, o.z); if (!p.v) p.wait = 1e9; S.list.push(p); return p; };
   window.HXPASS = S;
