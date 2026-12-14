@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1003' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1004' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1129,7 +1129,7 @@ function setItem(id) {
   for (const b of document.querySelectorAll('#itemSeg button')) b.setAttribute('aria-pressed', b.dataset.item === id ? 'true' : 'false'); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1003" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1004" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1519,12 +1519,13 @@ $('bRotR').addEventListener('click', () => rotateIso(1));
   view.addEventListener('pointerdown', e => { did = e.pointerId; x0 = tx0 = e.clientX; y0 = ty0 = e.clientY; tt0 = performance.now(); try { view.setPointerCapture(did); } catch (err) { } });
   /* Runde 361 (Nutzer: "pinch zoom mit zwei Fingern" in the view from above): two fingers on the picture zoom the diorama like the buttons;
      while two are down the one-finger turning pauses */
-  const PIN = new Map(); let pinD = 0;
+  const PIN = new Map(); let pinD = 0, pinA = null;
   const pinDist = () => { const v = [...PIN.values()]; return Math.hypot(v[0][0] - v[1][0], v[0][1] - v[1][1]); };
-  view.addEventListener('pointerdown', e => { PIN.set(e.pointerId, [e.clientX, e.clientY]); if (PIN.size === 2) pinD = pinDist(); });
+  view.addEventListener('pointerdown', e => { PIN.set(e.pointerId, [e.clientX, e.clientY]); if (PIN.size === 2) { pinD = pinDist(); pinA = null; } });
   view.addEventListener('pointermove', e => { if (!PIN.has(e.pointerId)) return; PIN.set(e.pointerId, [e.clientX, e.clientY]); if (PIN.size !== 2 || camMode !== 'dio') return;
-    const d = pinDist(); if (pinD > 20 && d > 20) { isoZoom = Math.max(14, Math.min(150, isoZoom * pinD / d)); fitIso(); } pinD = d; });
-  const pinUp = e => { PIN.delete(e.pointerId); if (PIN.size < 2 && camMode === 'dio') store.set('hx.zoom', isoZoom); };
+    const d = pinDist(); if (pinD > 20 && d > 20) { isoZoom = Math.max(14, Math.min(150, isoZoom * pinD / d)); fitIso(); } pinD = d;
+    const v = [...PIN.values()], an = Math.atan2(v[1][1] - v[0][1], v[1][0] - v[0][0]); if (pinA !== null) { let da = an - pinA; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; dioTarget -= da; } pinA = an; }); /* Runde 361 (Nutzer): two fingers also turn the view */
+  const pinUp = e => { PIN.delete(e.pointerId); if (PIN.size < 2) { pinA = null; if (camMode === 'dio') store.set('hx.zoom', isoZoom); } };
   view.addEventListener('pointerup', pinUp); view.addEventListener('pointercancel', pinUp);
   view.addEventListener('pointermove', e => { if (e.pointerId !== did || PIN.size >= 2) return;
     if (camMode === 'dio') dioTarget -= (e.clientX - x0) * 0.008;

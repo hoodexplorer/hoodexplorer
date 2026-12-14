@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1003'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1003'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1004'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1004'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1003')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1004')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -869,7 +869,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1003') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1004') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -4065,6 +4065,37 @@ function parseB3dm(buf, tile) {
   return { pos, nor, idx, bid, kind, cent, seed, top, nb, grp, ng: gIndex.size, roofM: null, roofT: null };
 }
 /* per-building traits -> vertex colour + facade code (aFac: x = era + 8*party wall + 16*shop, y = roof type) */
+/* Runde 362 (Nutzer, Ornbau Stadtmauer: "hat keine wirkliche Dicke" und "Fenster - ist das korrekt?"): LoD2 carries town walls as buildings
+   with a footprint of about half a metre, drawn as a paper-thin house front with windows. OSM has only barrier=city_wall lines without
+   width. A LoD2 group whose walls (perimeter = wall area / height) enclose a band under 2 m wide (width = 2 x ground area / perimeter),
+   at least 60 m round (towers and gables stay houses) is a wall: every vertex is pushed out along the wall normals at its ground position until the
+   band is 1.6 m wide, and colourLod2 draws it in grey stone without windows, a roofed wall walk with tiles (wallG) */
+function thickWalls(d) { if (!d || !d.ng || !d.idx || !d.kind) return; const P = d.pos, I = d.idx, N = d.nor, ng = d.ng;
+  const roofA = new Float64Array(ng), slopeA = new Float64Array(ng), wallA = new Float64Array(ng), lo = new Float32Array(ng).fill(1e9), hi = new Float32Array(ng).fill(-1e9);
+  for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]], y = P[k * 3 + 1]; if (y < lo[g]) lo[g] = y; if (y > hi[g]) hi[g] = y; }
+  for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], g = d.grp[d.bid[a]]; const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz); if (l < 1e-6) continue; if (d.kind[a] === 2 || Math.abs(ny) / l > .7) { roofA[g] += Math.abs(ny) / 2; if (Math.abs(ny) / l < .95) slopeA[g] += Math.abs(ny) / 2; } else if (Math.abs(ny) / l < .3) wallA[g] += l / 2; } /* ground area = every roof face projected (steep gables too: Rothenburg houses passed as walls) */
+  /* columns: vertices at the same ground position; a wall's height is the median column (a wall running down a slope has a huge hi - lo) */
+  const cols = new Map(), ck = (g, x, z) => g + ':' + Math.round(x * 2) + ',' + Math.round(z * 2);
+  for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]], kk = ck(g, P[k * 3], P[k * 3 + 2]), y = P[k * 3 + 1], c = cols.get(kk); if (c) { if (y < c[0]) c[0] = y; if (y > c[1]) c[1] = y; } else cols.set(kk, [y, y, g]); }
+  const spans = new Map(); for (const c of cols.values()) { if (c[1] - c[0] < .5) continue; let a = spans.get(c[2]); if (!a) spans.set(c[2], a = []); a.push(c[1] - c[0]); }
+  const wallG = new Uint8Array(ng), off = new Float32Array(ng); let nw = 0;
+  const hr = new Float32Array(ng);
+  for (let g = 0; g < ng; g++) { const a = spans.get(g); if (!a || a.length < 6 || !roofA[g]) continue; a.sort((u, v) => u - v); const H = a[a.length >> 1], lowH = a[Math.floor(a.length * .1)]; if (H < 2) continue;
+    const per = wallA[g] / H, wid = 2 * roofA[g] / per; if (per >= 60 && wid < 2 && wid > .05) { wallG[g] = 1; hr[g] = Math.max(2, Math.min(H, lowH, 9)); off[g] = Math.max(.15, Math.min(.75, (1.6 - wid) / 2)); nw++; } }
+  if (!nw) return; d.wallG = wallG; for (let g = 0; g < ng; g++) if (wallG[g] && slopeA[g] > roofA[g] / 2) wallG[g] = 2; /* 2: a roofed wall walk (tiles) */
+  /* every wall vertex keeps its height above its own column foot: loadLod2 stands the wall on the terrain point by point */
+  /* LoD2 extrudes a wall from one flat foot (its lowest point) up to a top that follows the slope, so the foot says nothing: each column
+     gets the wall's height above our terrain - the low tenth of its columns (where foot and ground meet), at most 9 m (town walls are 6-9 m, Rothenburg 7 m), the walk on top keeps its shape */
+  const vb = new Float32Array(P.length / 3).fill(NaN); for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (!wallG[g]) continue; const c = cols.get(ck(g, P[k * 3], P[k * 3 + 2])); if (!c) continue;
+    const y = P[k * 3 + 1]; vb[k] = y - c[0] < .3 ? 0 : Math.max(0, hr[g] - (c[1] - y)); } d.wallFoot = vb;
+  const key = (g, x, z) => g + ':' + Math.round(x * 10) + ',' + Math.round(z * 10), acc = new Map();
+  for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (!wallG[g]) continue; const nx = N[k * 3], ny = N[k * 3 + 1], nz = N[k * 3 + 2]; if (Math.abs(ny) > .3) continue; const h = Math.hypot(nx, nz); if (h < .5) continue;
+    const kk = key(g, P[k * 3], P[k * 3 + 2]); let e = acc.get(kk); if (!e) acc.set(kk, e = []); if (!e.some(q => q[0] * nx / h + q[1] * nz / h > .98)) e.push([nx / h, nz / h]); }
+  const near = (g, x, z) => { let e = acc.get(key(g, x, z)); if (e) return e; for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) { e = acc.get(g + ':' + (Math.round(x * 10) + dx) + ',' + (Math.round(z * 10) + dz)); if (e) return e; } return null; };
+  for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (!wallG[g]) continue; const e = near(g, P[k * 3], P[k * 3 + 2]); if (!e) continue;
+    let mx = 0, mz = 0; for (const q of e) { mx += q[0]; mz += q[1]; } const ml = Math.hypot(mx, mz); if (ml < .2) continue; mx /= ml; mz /= ml; const cs = Math.max(.5, mx * e[0][0] + mz * e[0][1]), o = off[g] / cs;
+    P[k * 3] += mx * o; P[k * 3 + 2] += mz * o; } }
 function colourLod2(t) {
   const n = t.pos.length / 3, col = new Float32Array(n * 3), fac = new Float32Array(n * 2);
   const gT = new Uint8Array(t.nb), wallC = [], roofC = [], flatC = [], code = new Float32Array(t.nb), rT = new Uint8Array(t.nb), own = [], lvls = new Uint8Array(t.nb);
@@ -4105,6 +4136,7 @@ function colourLod2(t) {
     roofC[b] = m || (src && src.roof) || roofGuess(cx, cz, s, t.top[b], fp && fp.btype);
     flatC[b] = m || (src && src.roof) || ((fp && fp.hall) || lodHall ? hex('#c3c6c8') : FLATROOF); /* Runde 241: halls from LoD2 get a light roof too */
     rT[b] = t.roofT ? t.roofT[b] : 255;
+    if (t.wallG && t.wallG[t.grp[b]]) { wallC[b] = jitter(hex('#a1988a'), s); code[b] = (code[b] & ~128) | 8; roofC[b] = flatC[b] = t.wallG[t.grp[b]] === 2 ? jitter(hex('#a8553c'), s) : jitter(hex('#8e877c'), s); } /* Runde 362: town walls in stone, no windows */
     if (wetG[t.grp[b]] && !hasFp[t.grp[b]] && t.top[b] > 3) { /* no OSM building on it: dams are man_made=dam, warehouses on a canal are buildings (Speicherstadt) */ wallC[b] = jitter(hex('#8f8d86'), s); code[b] = (code[b] & ~128) | 8; roofC[b] = flatC[b] = hex('#8a8880'); } // water structure: grey, no windows
     if (!m && !(src && src.roof)) { const g = flatGuess(era, fp && fp.util, s); if (g) { flatC[b] = g[0]; gT[b] = g[1]; } }
   }
@@ -5235,6 +5267,7 @@ async function loadLod2(rec) {
   }
   rec.state = 'ready';
   await ensureZensus(lx(t.cx - 520), lz(t.cy + 520), lx(t.cx + 520), lz(t.cy - 520));
+  thickWalls(rec.data);
   const d = rec.data, { col, fac, wal } = colourLod2(d);
   const pos2 = d.pos.slice(), nor2 = d.nor.slice(), base = new Float32Array(pos2.length / 3);
   let idx2 = d.idx.slice();
@@ -5275,7 +5308,12 @@ async function loadLod2(rec) {
     const g0 = g => gm[g] > 1.5 && gm[g] <= 6 ? gm[g] : 0;
     for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (P[k * 3 + 1] > g0(g) + 1.5) continue; const h = hAt(P[k * 3], P[k * 3 + 2]); if (h < gb[g]) gb[g] = h; }
     for (let g = 0; g < d.ng; g++) if (isFinite(gb[g])) gb[g] -= g0(g);
-    for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; let b = gb[g]; if (!isFinite(b)) { b = hAt(d.cent[d.bid[k] * 2], d.cent[d.bid[k] * 2 + 1]); gb[g] = b; } base[k] = b; pos2[k * 3 + 1] += b; }
+    /* Runde 362 (Nutzer, Rothenburg: "die Mauer scheint zu hoch", Google Earth: a 7 m wall with a roofed walk): the whole town wall is one
+       LoD2 building 1 km long running down to the Tauber. Stood on its lowest terrain point as one piece, every metre our terrain differs
+       from the data lifted it - 15 m in the air with the skirt below as a wall of windows. Walls (thickWalls) stand on the terrain point by point */
+    const WF = d.wallFoot;
+    for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (WF && !isNaN(WF[k])) { const h = hAt(P[k * 3], P[k * 3 + 2]); base[k] = h; pos2[k * 3 + 1] = h + WF[k]; continue; }
+      let b = gb[g]; if (!isFinite(b)) { b = hAt(d.cent[d.bid[k] * 2], d.cent[d.bid[k] * 2 + 1]); gb[g] = b; } base[k] = b; pos2[k * 3 + 1] += b; }
     d.gBase = gb;
   }
   const tid = (L2SEQ++ % 2000) + 1, gid = new Float32Array(pos2.length / 3); for (let k = 0; k < gid.length; k++) gid[k] = tid * 8192 + (d.grp[d.bid[k]] % 8192);
