@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1019' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1020' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1116,12 +1116,13 @@ const ITEMS = { nichts: null, lupe: 'Lupe', brief: 'Brief', karte: 'Karte', lamp
 if (window.HXWAFFEN) for (const T of [HXWAFFEN.WAFFEN, HXWAFFEN.DINGE]) for (const id in T) { if (!(id in ITEMS)) ITEMS[id] = T[id].name; if (T[id].knopf) USE_LBL[id] = T[id].knopf; }
 const useLabel = id => { const Wf = window.HXWAFFEN && HXWAFFEN.WAFFEN[id], M = FIRE.mag || {};
   if (Wf && Wf.magazin && performance.now() < ((FIRE.rl || {})[id] || 0)) return 'Lädt nach …';
-  return (USE_LBL[id] || 'Benutzen') + (Wf && Wf.magazin ? ' ' + (M[id] === undefined ? Wf.magazin : M[id]) + '/' + Wf.magazin : '') + (window.HXWAFFEN && HXWAFFEN.zahl(id) ? ' · ' + HXWAFFEN.zahl(id) : ''); };
+  const sub = (Wf && Wf.magazin ? (M[id] === undefined ? Wf.magazin : M[id]) + '/' + Wf.magazin : '') + (window.HXWAFFEN && HXWAFFEN.zahl(id) ? (Wf && Wf.magazin ? ' · ' : '') + HXWAFFEN.zahl(id) : '');
+  return (USE_LBL[id] || 'Benutzen') + (sub ? '<small>' + sub + '</small>' : ''); }; /* Runde 381: the count on its own small line */
 /* Runde 380 (Nutzer: "Nachladesound bei der Shotgun"): guns with a magazine (waffen.js magazin, lade) reload by themselves when it is empty -
    shell by shell (lade s each) and a pump at the end, the button says "Lädt nach …" meanwhile */
 function reloadGun(id, Wf, now) { const M = FIRE.mag || (FIRE.mag = {}), RL = FIRE.rl || (FIRE.rl = {}), pre = .55, dur = pre + Wf.magazin * Wf.lade + .45;
-  RL[id] = now + dur * 1000; snd.reload(Wf.magazin, Wf.lade, pre); if ($('bUse') && HAND.id === id) $('bUse').textContent = useLabel(id);
-  setTimeout(() => { M[id] = Wf.magazin; if ($('bUse') && HAND.id === id) $('bUse').textContent = useLabel(id); }, dur * 1000 + 20); }
+  RL[id] = now + dur * 1000; snd.reload(Wf.magazin, Wf.lade, pre); if ($('bUse') && HAND.id === id) $('bUse').innerHTML = useLabel(id);
+  setTimeout(() => { M[id] = Wf.magazin; if ($('bUse') && HAND.id === id) $('bUse').innerHTML = useLabel(id); }, dur * 1000 + 20); }
 function itemTex(id) { // pixel art, 16 px (the rifle 32 px wide)
   const W = id === 'gewehr' ? 32 : window.HXWAFFEN ? HXWAFFEN.breite(id) : 16, c = document.createElement('canvas'); c.width = W; c.height = 16; const g = c.getContext('2d'), px = (x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
   if (id === 'lupe') { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.hypot(x - 6, y - 6); if (d < 4.1) px(x, y, (x < 6 && y < 5 && d > 2) ? '#ffffff' : '#a9d8f5'); else if (d < 5.6) px(x, y, '#3a2a1a'); }
@@ -1180,7 +1181,7 @@ function setItem(id) {
     m.matrixAutoUpdate = false; m.frustumCulled = false; m.userData.len = AXIS[id].sz * w; m.userData.h = AXIS[id].sz; const an = new THREE.Object3D(); an.position.set(0, -.04, .08); player.userData.hand[0].add(an); m.userData.anchor = an; scene.add(m); HAND.spr = m; }
   else if (id !== 'nichts') { const { t, w } = itemTex(id), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, alphaTest: .5 }));
     const sz = ITEM_SZ[id] || .4; s.scale.set(sz * w, sz, 1); s.position.set(0, -.04, .08); s.center.set(id === 'gewehr' ? .25 : .5, .38); s.userData.w = w; /* Runde 107: held items oversized, like in pixel games */ player.userData.hand[0].add(s); HAND.spr = s; }
-  for (const b of document.querySelectorAll('#itemSeg button')) b.setAttribute('aria-pressed', b.dataset.item === id ? 'true' : 'false'); if ($('bUse')) $('bUse').textContent = useLabel(id); wheelIcon(); if (LAMP.on && id !== 'lampe') lampSet(false); }
+  for (const b of document.querySelectorAll('#itemSeg button')) b.setAttribute('aria-pressed', b.dataset.item === id ? 'true' : 'false'); if ($('bUse')) $('bUse').innerHTML = useLabel(id); wheelIcon(); if (LAMP.on && id !== 'lampe') lampSet(false); }
 /* Runde 362 (Nutzer: "einen Knopf über dem Springen, wo ich das, was ich in der Hand habe, benutzen kann - das Gewehr schießen; wenn ich nichts
    in der Hand habe, ein allgemeiner Benutzen-Knopf"): one use button above the jump button, named after the item in the hand */
 function lampSet(on) { LAMP.on = on; if (on && !LAMP.l) { LAMP.l = new THREE.PointLight(0xfff1c0, 1.4, 16, 1.6); scene.add(LAMP.l); } if (LAMP.l) LAMP.l.visible = on; }
@@ -1202,7 +1203,7 @@ function aimYaw(cone, range) { cone = cone || .245; range = range || 45; const Z
 function shoot() { const now = performance.now(), Wf = window.HXWAFFEN && HXWAFFEN.WAFFEN[HAND.id]; if (!Wf || now - shotT < Wf.rate) return; const MG = FIRE.mag || (FIRE.mag = {});
   if (Wf.magazin) { if (now < ((FIRE.rl || {})[HAND.id] || 0)) return; if (MG[HAND.id] === undefined) MG[HAND.id] = Wf.magazin; if (MG[HAND.id] <= 0) { reloadGun(HAND.id, Wf, now); return; } }
   if (!HXWAFFEN.take(HAND.id)) { FIRE.on = false; return; } shotT = now;
-  if (Wf.magazin) { MG[HAND.id]--; if (MG[HAND.id] <= 0) reloadGun(HAND.id, Wf, now); else if ($('bUse')) $('bUse').textContent = useLabel(HAND.id); }
+  if (Wf.magazin) { MG[HAND.id]--; if (MG[HAND.id] <= 0) reloadGun(HAND.id, Wf, now); else if ($('bUse')) $('bUse').innerHTML = useLabel(HAND.id); }
   const ay = aimYaw(Wf.ziel, Wf.weite), fx0 = Math.sin(ay), fz0 = Math.cos(ay), m = new THREE.Vector3(P.x + fx0 * .9, P.y + 1.25, P.z + fz0 * .9);
   if (HAND.spr && HAND.spr.userData.anchor) { HAND.spr.userData.anchor.getWorldPosition(m); m.x += fx0 * .8; m.z += fz0 * .8; m.y += .05; }
   ramGrid(); const ZL = window.HXZOMBIES && HXZOMBIES.on ? HXZOMBIES.list : null, hitZ = new Set(); let carHit = false;
@@ -1239,7 +1240,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1019" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1020" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
