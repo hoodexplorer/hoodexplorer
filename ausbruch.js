@@ -193,7 +193,7 @@
   function audio() { if (AC) return AC; try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
     NB = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = NB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return AC; }
   const out = () => window.HXSND ? HXSND.node(AC, 'einsatz') : AC.destination;
-  function bang(x, z) { if (!AC || AC.state !== 'running') return; const now = AC.currentTime; if (now - lastBang < .05) return; const P = X.DRV.on ? X.DV : X.P, d = Math.hypot(x - P.x, z - P.z); if (d > 260) return; lastBang = now;
+  function bang(x, z) { if (!AC || AC.state !== 'running') return; const now = AC.currentTime; if (now - lastBang < .05) return; const P = X.DRV.on ? X.DV : X.P, d = Math.hypot(x - P.x, z - P.z); if (d > 260) return; if (window.HXSND && HXSND.voice && !HXSND.voice('einsatz', .25)) return; lastBang = now;
     const vol = Math.min(.5, 14 / (d + 10)), n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); n.buffer = NB; n.playbackRate.value = rr(.8, 1.1);
     f.type = 'lowpass'; f.frequency.value = d < 60 ? 2600 : 1100; g.gain.setValueAtTime(vol, now); g.gain.exponentialRampToValueAtTime(.001, now + .16 + d / 900);
     n.connect(f); f.connect(g); g.connect(out()); n.start(now, Math.random() * .5, .4); }

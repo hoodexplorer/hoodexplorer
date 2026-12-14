@@ -61,6 +61,7 @@ function stain(x, z, size, stretch, ang, dark) {
 let AC = null, NB = null;
 function noise() { if (!NB) { NB = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = NB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1; } const n = AC.createBufferSource(); n.buffer = NB; return n; }
 function squish(t, f0, f1, dur, q, vol) { // a band of noise sliding down: the wet part
+  if (window.HXSND && HXSND.voice && !HXSND.voice('gore', dur + (t - AC.currentTime))) return; /* Runde 409: voice budget */
   const n = noise(), f = AC.createBiquadFilter(), g = AC.createGain(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
   g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
   n.connect(f).connect(g).connect((window.HXSND ? HXSND.node(AC, 'gore') : AC.destination)); n.start(t, R() * .5, dur + .05); }

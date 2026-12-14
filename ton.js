@@ -11,7 +11,14 @@
     const gn = ac.createGain(); gn.gain.value = g(cat); gn.connect(ac.destination); nodes.push([ac, cat, gn]); return gn; }
   function apply() { for (const [ac, cat, gn] of nodes) gn.gain.setTargetAtTime(g(cat), ac.currentTime, .05); }
   function set(c, x) { v[c] = x; try { localStorage.setItem('hx.ton', JSON.stringify(v)); } catch (e) { } apply(); }
-  window.HXSND = { node, set, get: c => v[c], g, CATS, D };
+  /* Runde 409 (Nutzer: bei viel gleichzeitig - Schüsse, Sirenen, Zerplatzen, Feuerknistern - stockt der Ton): a voice budget as games do it
+     (FMOD/Wwise "max instances"): each area may only have so many short sounds playing at once, and all areas together 48. A sound that
+     finds its area full is simply left out - in a crowd of sounds nobody hears the one missing, but the audio thread no longer overruns */
+  const CAP = { gore: 8, einsatz: 12, explosion: 10, effekte: 16, aufprall: 8 }, live = {}, TOTAL = 48;
+  function voice(cat, dur) { const now = performance.now() / 1000; let all = 0;
+    for (const c in live) { const a = live[c]; let k = 0; for (const e of a) if (e > now) a[k++] = e; a.length = k; all += k; }
+    const a = live[cat] || (live[cat] = []); if (a.length >= (CAP[cat] || 12) || all >= TOTAL) return false; a.push(now + (dur || .3)); return true; }
+  window.HXSND = { node, set, get: c => v[c], g, CATS, D, voice };
   function ui() { const anchor = document.querySelector('details.grp[data-g="gore"]'); if (!anchor || document.querySelector('details.grp[data-g="ton"]')) return;
     const d = document.createElement('details'); d.className = 'grp'; d.dataset.g = 'ton';
     d.innerHTML = '<summary>Ton</summary><div class="grpb"><p class="small">Lautstärke je Bereich – ganz links ist aus.</p></div>'; const b = d.querySelector('.grpb'), inputs = [];

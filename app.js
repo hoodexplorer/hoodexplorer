@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1061' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1062' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1250,7 +1250,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1061" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1062" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3559,8 +3559,13 @@ const snd = (() => {
       if (!S._noise || S._noise.sampleRate !== sr) { const n = A.createBuffer(1, sr, sr), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; S._noise = n;
         const L = Math.floor(sr * .9), ir = A.createBuffer(2, L, sr); for (let c = 0; c < 2; c++) { const q = ir.getChannelData(c); for (let i = 0; i < L; i++) q[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / L, 3.5) * (i < sr * .004 ? 0 : 1); } S._ir = ir;
         const cv = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cv[i] = Math.tanh(x * 2.6) / Math.tanh(2.6); } S._clip = cv; }
-      if (!S._bus || S._bus.context !== A) { const cp = A.createDynamicsCompressor(); cp.threshold.value = -14; cp.ratio.value = 6; cp.attack.value = .002; cp.release.value = .12; cp.connect(out0); S._bus = cp; }
-      const bus = S._bus, dry = A.createWaveShaper(); dry.curve = S._clip; dry.oversample = '2x'; const dg = A.createGain(); dg.gain.value = .55; dry.connect(dg); dg.connect(bus);
+      /* Runde 409 (Nutzer: bei Dauerfeuer stockt der Ton, alles ruckelt): every shot built its own convolver (0.9 s stereo room) and its own
+         2x-oversampled clipper - at 8-17 shots a second dozens of them ran at once and never left the graph, the audio thread overran and
+         dragged the frame rate down. Now one clipper, one room and one compressor per context, shared by every shot */
+      if (!S._bus || S._bus.context !== A) { const cp = A.createDynamicsCompressor(); cp.threshold.value = -14; cp.ratio.value = 6; cp.attack.value = .002; cp.release.value = .12; cp.connect(out0); S._bus = cp;
+        const ws = A.createWaveShaper(); ws.curve = S._clip; ws.oversample = 'none'; const dg = A.createGain(); dg.gain.value = .55; ws.connect(dg); dg.connect(cp); S._dry = ws;
+        const rv = A.createConvolver(); rv.buffer = S._ir; const rg = A.createGain(); rg.gain.value = 1; rv.connect(rg); rg.connect(cp); S._rv = rv; }
+      const bus = S._bus, dry = S._dry;
       const nz = (t0, dur, type, f0, f1, q, g0, to) => { const src = A.createBufferSource(); src.buffer = S._noise; src.playbackRate.value = v; const f = A.createBiquadFilter(); f.type = type; f.Q.value = q;
         f.frequency.setValueAtTime(f0, t0); if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t0 + dur); const g = A.createGain(); g.gain.setValueAtTime(g0 * v, t0); g.gain.exponentialRampToValueAtTime(.0005, t0 + dur);
         src.connect(f); f.connect(g); g.connect(to); src.start(t0, Math.random() * .5); src.stop(t0 + dur + .02); return g; };
@@ -3580,9 +3585,8 @@ const snd = (() => {
       { const o = A.createOscillator(), g = A.createGain(); o.frequency.setValueAtTime(K.punch[0] * v, t); o.frequency.exponentialRampToValueAtTime(K.punch[1], t + K.punch[2]);
         g.gain.setValueAtTime(K.punch[3] * (PB ? .55 : 1), t); g.gain.exponentialRampToValueAtTime(.0005, t + K.punch[2] + .02); o.connect(g); g.connect(dry); o.start(t); o.stop(t + K.punch[2] + .04); } /* 4 punch */
       if (K.pumpe) { const tp = t + K.pumpe; if (S.probeBuf('pumpe')) S.probe('pumpe', .4, tp, A, bus); else { S.mech(A, 'zurueck', tp, .3, bus); S.mech(A, 'vor', tp + .16, .36, bus); } S.mech(A, 'huelse', tp + .62, .09, bus); S.mech(A, 'huelse', tp + .76, .04, bus); } /* Runde 402: pump after each shot - back (spent shell out), forward, the hull bounces on the ground */
-      const rv = A.createConvolver(); rv.buffer = S._ir; const rg = A.createGain(); rg.gain.value = PB ? .12 : .22; rv.connect(rg); rg.connect(bus);
-      nz(t + .008, K.tail[2], 'bandpass', K.tail[0], K.tail[1], .9, K.tail[3], rv);                 /* 5 tail */
-      for (const d of echo || []) { if (!(d > .02 && d < .5)) continue; nz(t + d, .16, 'lowpass', 1600, 300, .7, K.echo * Math.min(1, .06 / d + .3), bus); } /* 6 street echo */ },
+      nz(t + .008, K.tail[2], 'bandpass', K.tail[0], K.tail[1], .9, K.tail[3] * (PB ? .12 : .22), S._rv);                 /* 5 tail into the shared room */                 /* 5 tail */
+      for (const d of echo || []) { if (!(d > .02 && d < .5)) continue; if (!ctx && window.HXSND && HXSND.voice && !HXSND.voice('effekte', .2 + d)) continue; /* Runde 409: echoes are the first to go when it gets crowded */ nz(t + d, .16, 'lowpass', 1600, 300, .7, K.echo * Math.min(1, .06 / d + .3), bus); } /* 6 street echo */ },
     /* Runde 402 (Nutzer: Nachladegeräusch der Pumpgun schlecht, eher ein letztes Klacken; Durchrepetieren nach jedem Schuss klingt anders).
        Metal parts as modal sounds instead of filtered noise: a few inharmonic resonances that ring out within 5-70 ms, over a short noise
        transient, made once per sample rate. zurueck: the slide rubs back and hits its stop ("tschk"); vor: it slams home, heavier and lower

@@ -128,13 +128,13 @@ let AC = null, NB = null, roar = null;
 function ac() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } return AC; }
 function out(cat) { return window.HXSND ? HXSND.node(AC, cat) : AC.destination; }
 function noise() { if (!NB) { NB = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate); const d = NB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1; } const n = AC.createBufferSource(); n.buffer = NB; return n; }
-function nBurst(t, type, f0, f1, dur, vol, cat, q) { const n = noise(), f = AC.createBiquadFilter(), g = AC.createGain(); f.type = type; f.Q.value = q || .7; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+function nBurst(t, type, f0, f1, dur, vol, cat, q) { if (window.HXSND && HXSND.voice && !HXSND.voice(cat, dur + (t - AC.currentTime))) return; const n = noise(), f = AC.createBiquadFilter(), g = AC.createGain(); f.type = type; f.Q.value = q || .7; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); n.connect(f).connect(g).connect(out(cat)); n.start(t, R() * 1.5, dur + .05); }
 function sndGlass(d) { if (!ac() || AC.state !== 'running') return; const t = AC.currentTime + .01, v = Math.max(.05, 1 - d / 60);
   nBurst(t, 'highpass', 3200, 2400, .18, .5 * v, 'effekte');
   for (let i = 0; i < 6; i++) { const o = AC.createOscillator(), g = AC.createGain(), tt = t + rr(0, .12); o.frequency.value = rr(2800, 6500); g.gain.setValueAtTime(.12 * v, tt); g.gain.exponentialRampToValueAtTime(.0001, tt + rr(.05, .14)); o.connect(g).connect(out('effekte')); o.start(tt); o.stop(tt + .16); }
   nBurst(t + .03, 'bandpass', 250, 1400, .55, .6 * v, 'explosion', 1.2); } // whoosh: the fire takes
-function sndBoom(d) { if (!ac() || AC.state !== 'running') return; const t = AC.currentTime + Math.min(.4, d / 343), v = Math.max(.08, 1 - d / 400), comp = AC.createDynamicsCompressor(); comp.connect(out('explosion'));
+function sndBoom(d) { if (!ac() || AC.state !== 'running') return; const t = AC.currentTime + Math.min(.4, d / 343), v = Math.max(.08, 1 - d / 400), comp = F._bc || (F._bc = AC.createDynamicsCompressor()); if (!F._bcOn) { comp.connect(out('explosion')); F._bcOn = 1; } /* Runde 409: one compressor for every blast, not a new one each */
   const n = noise(), f = AC.createBiquadFilter(), g = AC.createGain(); f.type = 'lowpass'; f.frequency.setValueAtTime(d < 60 ? 4200 : 1500, t); f.frequency.exponentialRampToValueAtTime(90, t + 1.6);
   g.gain.setValueAtTime(1.4 * v, t); g.gain.exponentialRampToValueAtTime(.0001, t + 2.4); n.connect(f).connect(g).connect(comp); n.start(t, 0, 2.5);
   const o = AC.createOscillator(), og = AC.createGain(); o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(24, t + 1.1); og.gain.setValueAtTime(1.2 * v, t); og.gain.exponentialRampToValueAtTime(.0001, t + 1.3); o.connect(og).connect(comp); o.start(t); o.stop(t + 1.35);
@@ -256,8 +256,9 @@ function startFall(h, d) { const it = h.it, hh = Math.max(3, it.h - it.base); h.
   dustAt(h, it.base + 1, 18, 9); debrisAt(h, it.base + h.cut * .6, 16); shake = Math.max(shake, Math.max(0, .9 - d / 160)); sndRumble(d, 1);
   for (const c of h.cells) { if (c.gone) continue; if (R() < .4) { c.gone = 1; c.st = 2; c.heat = 0; continue; } c.y = it.base + rr(.6, 1.6); c.st = 1; c.heat = 1.6; c.fuel = Math.min(c.fuel, rr(.3, .6)); } h.roofDown = 1; }
 function sndRumble(d, k) { if (!ac() || AC.state !== 'running' || d > 400) return; const t = AC.currentTime + Math.min(.4, d / 343), v = Math.max(.05, 1 - d / 400) * k;
-  const n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(), len = 1.2 + k * 1.6, b = AC.createBuffer(1, (AC.sampleRate * len) | 0, AC.sampleRate), dd = b.getChannelData(0);
-  let lp = 0; for (let i = 0; i < dd.length; i++) { lp += (R() * 2 - 1 - lp) * .05; dd[i] = lp * 4; } n.buffer = b; f.type = 'lowpass'; f.frequency.value = 260;
+  /* Runde 409: the rumble noise is made once (2.8 s) and shared - before, every collapse filled a new 1-3 s buffer on the main thread */
+  const n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(), len = 1.2 + k * 1.6;
+  if (!F._rb || F._rb.sampleRate !== AC.sampleRate) { const b = AC.createBuffer(1, (AC.sampleRate * 2.8) | 0, AC.sampleRate), dd = b.getChannelData(0); let lp = 0; for (let i = 0; i < dd.length; i++) { lp += (R() * 2 - 1 - lp) * .05; dd[i] = lp * 4; } F._rb = b; } n.buffer = F._rb; f.type = 'lowpass'; f.frequency.value = 260;
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.7 * v, t + .08); g.gain.exponentialRampToValueAtTime(.001, t + len); n.connect(f); f.connect(g); g.connect(out('effekte')); n.start(t); }
 function simStep(dt) { const now = performance.now() / 1000;
   for (const h of F.houses) { let nb = 0, nbt = 0, n = 0;
