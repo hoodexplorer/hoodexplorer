@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1008' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1009' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1121,7 +1121,10 @@ function aimHand(cam) { if (LAMP.on && LAMP.l) LAMP.l.position.set(P.x + Math.si
   _hu.set(fx + ox / ol * .16, A.up, fz + oz / ol * .16).normalize();
   if (cam.isOrthographicCamera) _hc.setFromMatrixColumn(cam.matrixWorld, 2); else _hc.copy(cam.position).sub(_ha); _hc.normalize(); // towards the camera
   _hs.crossVectors(_hc, _hu); if (_hs.lengthSq() < 1e-6) _hs.set(0, 1, 0); _hs.normalize(); if (_hs.y < 0) _hs.negate(); // across the rifle, in the picture, top up
-  _hn.crossVectors(_hu, _hs); const L = s.userData.len, H = s.userData.h;
+  /* Runde 370 (Nutzer, Bild von oben: "die Proportionen vom Gewehr passen überhaupt nicht"): the flat picture always showed the full side view,
+     from above a rifle is a thin stick - the steeper the camera looks down, the thinner (to 35 %) and a little shorter (to 75 %) */
+  const top = Math.max(0, Math.min(1, (Math.abs(_hc.y) - .55) / .4)), tk = top * top * (3 - 2 * top);
+  _hn.crossVectors(_hu, _hs); const L = s.userData.len * (1 - .25 * tk), H = s.userData.h * (1 - .65 * tk);
   _hm.makeBasis(_hr.copy(_hu).multiplyScalar(L), _hb.copy(_hs).multiplyScalar(H), _hn);
   const gu = .5 - A.gu, gv = .5 - A.gv; _hm.setPosition(_ha.x + _hu.x * L * gu + _hs.x * H * gv, _ha.y + _hu.y * L * gu + _hs.y * H * gv, _ha.z + _hu.z * L * gu + _hs.z * H * gv);
   s.matrix.copy(_hm); s.matrixWorldNeedsUpdate = true; }
@@ -1176,7 +1179,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1008" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1009" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
