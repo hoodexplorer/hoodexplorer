@@ -119,7 +119,11 @@ function nearHouses(h) { if (h.near) return h.near; const it = h.it, o = []; for
 function ignite(x, y, z, r, amt, only) { let any = false, its = [];
   if (only) its = [only]; else { let bd = r; for (const it of itemsNear(x, z, r)) { const d = distPoly(x, z, it.p); if (d <= bd) { bd = d; its = [it]; } } }
   for (const it of its) { let h = houseOf(it); if (!h) h = makeHouse(it); if (!h) continue;
-    for (const c of h.cells) { if (c.gone) continue; const d = Math.hypot(c.x - x, c.z - z, (c.y - y) * .6); if (d < r) { c.heat += amt * (1 - d / r * .6); any = true; } } }
+    let hit = false, nc = null, nd = 1e9;
+    for (const c of h.cells) { if (c.gone) continue; const d = Math.hypot(c.x - x, c.z - z, (c.y - y) * .6); if (d < r) { c.heat += amt * (1 - d / r * .6); any = hit = true; } else if (d < nd && !c.roof) { nd = d; nc = c; } }
+    /* Runde 410 (Nutzer, Bielefeld Brüggemannstraße: ein 90 x 90 m großes Haus fing nicht an zu brennen): a big house has its ~48 wall cells
+       up to 30 m apart (Runde 397) - a bottle between two cells heated none. Then the nearest wall cell takes the heat, if it lies within one cell spacing */
+    if (!hit && nc && nd < Math.max(r, (nc.bw || 4) * .75 + nc.fh)) { nc.heat += amt * .8; any = true; } }
   return any; }
 F.ignite = ignite;
 
