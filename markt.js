@@ -23,7 +23,7 @@ const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.k
 const col = h => { const c = new THREE.Color(self.HXPAL ? HXPAL.hex(h) : h); return [c.r, c.g, c.b]; };
 
 // ------------------------------------------------------------------ data: OSM, per cell, cached a week
-const CLAT = .04, CLON = .06, DATV = 3, cells = new Map(); let busy = false, offUntil = 0;
+const CLAT = .04, CLON = .06, DATV = 6, cells = new Map(); let busy = false, offUntil = 0;
 function cellKey(lat, lon) { return Math.floor(lat / CLAT) + ':' + Math.floor(lon / CLON); }
 async function fetchCell(key) {
   const [a, b] = key.split(':').map(Number), s = a * CLAT, w = b * CLON, n = s + CLAT, e = w + CLON, ck = 'hx.mk.' + key;
@@ -55,10 +55,7 @@ function advent(d) { const m = d.getMonth(), day = d.getDate(); return (m === 10
 function sitesFor(els) { const out = [], d = new Date(), km = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * .62) * 111;
   const size = e => { if (!e.poly) return 0; let ar = 0; const P = e.poly; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) ar += (P[j + 1] * P[i] - P[i + 1] * P[j]); return Math.abs(ar) / 2 * 111e3 * 68e3; };
   for (const e of els) { if (e.sq) continue; /* squares only carry christmas markets (below) */ if (e.xm && !MK.xmas) continue; if (!e.xm && !MK.on) continue; if (MK.tage) { if (e.xm ? !advent(d) : !openNow(e.oh, d)) continue; } out.push(Object.assign({ kind: e.xm ? 'x' : 'w' }, e)); }
-  if (MK.xmas && (!MK.tage || advent(d))) { /* christmas markets are rarely mapped: every place without one gets one on its biggest marketplace or square (one per 800 m) */
-    const W = els.filter(e => !e.xm).map(e => [(e.ar || size(e)) * (e.sq ? (e.ped ? 1.6 : .8) : 1.3), e]) /* pedestrian squares and marketplaces first, a square may be a roundabout */.sort((a, b) => b[0] - a[0]), X = els.filter(e => e.xm);
-    for (const [, e] of W) { if (X.some(x => km(x, e) < .8)) continue; X.push(e);
-      for (let i = out.length - 1; i >= 0; i--) if (out[i].id === e.id) out.splice(i, 1); out.push(Object.assign({}, e, { kind: 'x', id: e.id + 'x' })); } }
+  /* Runde 383c: christmas markets come ready from the data (real ones from OSM and Wikidata, one stand-in per town without: werkzeuge/maerkte_bauen.py) */
   return out; }
 
 // ------------------------------------------------------------------ geometry builder (one market = arrays, then one mesh)
@@ -138,7 +135,8 @@ const BUDE = ['#7a4a22', '#5a3a22', '#8a2a22', '#2f5a3a', '#8a6a42'], LICHT = ['
 function bude(f, glueh) { const w = 3, H = 2.3, wood = col(pick(BUDE)), dk = col('#3a2416'), snow = col('#f2f6fa'), roof = col(pick(['#a8342a', '#8a2a22', '#2f6a3a', '#6a4a2a', '#3a4a6a', '#b0583a']));
   BOX(f, 0, .35, 0, w, 1.5, H, wood); BOX(f, 0, -.42, 0, w, .1, .95, wood); BOX(f, 0, -.55, .95, w + .1, .4, .07, dk);   /* walls, counter */
   for (const sx of [-w / 2 + .06, w / 2 - .06]) BOX(f, sx, -.45, .95, .12, .12, H - .95, wood);
-  BOX(f, 0, -.38, 1.02, w - .25, .02, H - 1.1, col('#ffcf7a'), null, true); light(f, 0, -.9, 1.5, '#ffcf7a', 0, 3.4);                                              /* lit inside (night) */
+  BOX(f, 0, -.43, 1.02, w - .25, .02, H - 1.1, col('#ffcf7a'), null, true); BOX(f, 0, -.445, 1.02, w - .25, .01, .12, col('#ff9a4a'), null, true); light(f, 0, -.9, 1.5, '#ffcf7a', 0, 3.4); light(f, 0, -.6, H - .35, '#ffd27a', 1.3, 0); /* lit inside (night): in front of the body's front face at -.40 (Runde 383c: it sat behind it and stayed dark) */
+  for (let i = 0; i < 3; i++) BOX(f, -w / 2 + .6 + i * .9, -.47, 1.02 + rr(.25, .55), .35, .02, .22, col(pick(['#8a5a2a', '#c88a48', '#6a3a22'])));   /* goods on shelves, dark against the light */
   f.quad([-w / 2 - .3, -.85, H], [w / 2 + .3, -.85, H], [w / 2 + .3, .35, H + .95], [-w / 2 - .3, .35, H + .95], roof); f.quad([w / 2 + .3, 1.55, H], [-w / 2 - .3, 1.55, H], [-w / 2 - .3, .35, H + .95], [w / 2 + .3, .35, H + .95], roof);
   const sn = R() < .3 ? 0 : .3 + R() * .5; /* Runde 383b: snow only on part of the roof (from the ridge down), some roofs without; the roof colour shows */
   if (sn) for (const sd of [-1, 1]) { const e = sd < 0 ? -.85 : 1.55, vr = .35, ve = vr + (e - vr) * sn, he = H + .95 - .95 * sn;
@@ -338,7 +336,7 @@ async function refresh() { if (busy || Date.now() < offUntil || !(MK.on || MK.xm
       return Object.assign({}, s, { x: L.x, z: L.z, P, r }); });
     /* entries close together (stalls, the market and its square mapped separately) become one market: the one with the biggest outline wins */
     MK.sites.sort((a, b) => (b.P ? b.P.length : 0) - (a.P ? a.P.length : 0) || b.r - a.r);
-    const keep = []; for (const s of MK.sites.slice().sort((a, b) => (a.kind === 'x' ? 0 : 1) - (b.kind === 'x' ? 0 : 1))) { if (s.kind === 'w' && keep.some(k => k.kind === 'x' && Math.hypot(k.x - s.x, k.z - s.z) < 200)) continue; /* no weekly market right next to the christmas market */ if (keep.some(k => k.kind === s.kind && (Math.hypot(k.x - s.x, k.z - s.z) < 70 || k.P && X.inPoly(s.x, s.z, k.P)))) continue; keep.push(s); } MK.sites = keep; }
+    const keep = []; for (const s of MK.sites.slice().sort((a, b) => (a.kind === 'x' ? 0 : 1) - (b.kind === 'x' ? 0 : 1))) { if (s.kind === 'w' && keep.some(k => k.kind === 'x' && (Math.hypot(k.x - s.x, k.z - s.z) < 90 || k.P && X.inPoly(s.x, s.z, k.P)))) continue; /* no weekly market right next to the christmas market */ if (keep.some(k => k.kind === s.kind && (k.P && X.inPoly(s.x, s.z, k.P) || !s.P && Math.hypot(k.x - s.x, k.z - s.z) < 70 || s.P && k.P && Math.hypot(k.x - s.x, k.z - s.z) < 15))) continue; /* neighbouring squares with their own outline stay apart (one christmas market over several squares) */ keep.push(s); } MK.sites = keep; }
   finally { busy = false; } }
 let last = performance.now(), nextRef = 0, nextB = 0;
 function loop(now) { requestAnimationFrame(loop); const dt = Math.min(.1, (now - last) / 1000); last = now;
@@ -353,6 +351,20 @@ function loop(now) { requestAnimationFrame(loop); const dt = Math.min(.1, (now -
 requestAnimationFrame(loop);
 MK.rebuild = () => { for (const M of MK.built.values()) if (!M.dummy) dropMarket(M); MK.built.clear(); cells.clear(); nextRef = 0; nextB = 0; MK.sites = []; };
 MK.stats = () => [...MK.built.values()].map(M => ({ name: M.S.name, kind: M.S.kind, stands: M.items.length, tris: Math.round(M.tris || 0), dead: M.items.filter(i => i.dead).length }));
+// ------------------------------------------------------------------ map layer (Runde 383c): stall with an awning = weekly market, fir = christmas market
+function mIcon(g, x, y, r, xm, halo) { g.save(); g.lineWidth = Math.max(1.2, r * .22); g.strokeStyle = '#1a1206';
+  if (halo) { g.fillStyle = 'rgba(255,248,224,.95)'; g.beginPath(); g.arc(x, y, r * 1.55, 0, 7); g.fill(); }
+  if (xm) { g.fillStyle = '#2f7a3a'; g.beginPath(); g.moveTo(x, y - r * 1.2); g.lineTo(x + r, y + r * .7); g.lineTo(x - r, y + r * .7); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#ffd23a'; g.fillRect(x - r * .22, y - r * 1.45, r * .44, r * .44); g.fillStyle = '#5a3a22'; g.fillRect(x - r * .18, y + r * .7, r * .36, r * .4); }
+  else { g.fillStyle = '#a8703a'; g.fillRect(x - r * .9, y - r * .1, r * 1.8, r * .9); g.strokeRect(x - r * .9, y - r * .1, r * 1.8, r * .9);
+    for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#f6efe0' : '#d8382e'; g.fillRect(x - r * 1.05 + i * r * .525, y - r * .85, r * .525, r * .75); } g.strokeRect(x - r * 1.05, y - r * .85, r * 2.1, r * .75); }
+  g.restore(); }
+MK.drawMini = (g, MS) => { for (const s of MK.sites) mIcon(g, s.x * MS, s.z * MS, 11, s.kind === 'x', true); };
+MK.drawBig = (g, toScr, d, sc) => { if (sc < .03) return; const k = Math.max(.55, Math.min(1, sc / .2));
+  for (const s of MK.sites) { const [x, y] = toScr(s.x, s.z); mIcon(g, x, y, 11 * d * k, s.kind === 'x', true);
+    if (sc > .25 && s.name) { g.save(); g.font = 'bold ' + Math.round(13 * d) + 'px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3 * d; g.strokeStyle = 'rgba(255,248,224,.95)'; g.fillStyle = '#3a2416';
+      const t = s.kind === 'x' && !/weihnacht|christkind|advent/i.test(s.name) ? 'Weihnachtsmarkt ' + s.name : s.name; g.strokeText(t, x, y + 26 * d * k); g.fillText(t, x, y + 26 * d * k); g.restore(); } } };
+
 // ------------------------------------------------------------------ options
 for (const [id, key, prop] of [['tMarkt', 'hx.markt', 'on'], ['tMarktTage', 'hx.marktTage', 'tage'], ['tWeihnacht', 'hx.weihnacht', 'xmas']]) { const el = document.getElementById(id); if (!el) continue; el.checked = MK[prop];
   el.addEventListener('change', () => { MK[prop] = el.checked; store.set(key, el.checked); MK.rebuild(); }); }
