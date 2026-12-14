@@ -244,7 +244,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=994' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=995' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1126,7 +1126,7 @@ function setItem(id) {
   for (const b of document.querySelectorAll('#itemSeg button')) b.setAttribute('aria-pressed', b.dataset.item === id ? 'true' : 'false'); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=994" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=995" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1329,6 +1329,13 @@ function makeRT() {
   hxRH.value = rh; post.uniforms.tColor.value = rt.texture; post.uniforms.tDepth.value = hasDepth ? rt.depthTexture : dummy; post.uniforms.uRes.value.set(rw, rh);
 }
 addEventListener('resize', makeRT);
+/* Runde 354 (Nutzer, Handy: ditch banks see-through, not reproducible on the PC): a line under the version in the settings with what the
+   device's graphics really use - WebGL version, chip, depth of the picture, precision of the pixel shaders - to compare phone and PC */
+{ const gl = renderer.getContext(), di = gl.getExtension('WEBGL_debug_renderer_info'), hp = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+  const chip = di ? gl.getParameter(di.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER), info = (renderer.capabilities.isWebGL2 ? 'WebGL2' : 'WebGL1') + ' · ' + ((String(chip).match(/ANGLE \([^,]*, ([^,(]*)/) || [])[1] || String(chip)).trim().slice(0, 48)
+    + ' · Tiefe ' + (hasDepth ? (renderer.capabilities.isWebGL2 ? '24' : 'Tex') : '16') + ' · hp ' + (hp && hp.precision ? hp.precision : 0);
+  window.HX_GPU = info; const el = document.createElement('div'); el.id = 'hxGpu'; el.style.cssText = 'font-size:10px;opacity:.5;margin:-4px 0 6px'; el.textContent = info;
+  const h3 = $('hxVer') && $('hxVer').closest('h3'); if (h3) h3.after(el); }
 
 /* ================================================================ moods */
 const GRAY = ['#000000', '#1a1a1a', '#333333', '#4d4d4d', '#666666', '#808080', '#999999', '#b3b3b3', '#cccccc', '#e6e6e6', '#ffffff', '#000000'];
