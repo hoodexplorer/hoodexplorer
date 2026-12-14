@@ -19,7 +19,7 @@
 (function () {
 'use strict';
 const X = window.HXTR; if (!X || !window.THREE) return;
-const R = Math.random, rr = (a, b) => a + (b - a) * R();
+const R = Math.random, rr = (a, b) => a + (b - a) * R(), PHONE = matchMedia('(pointer:coarse)').matches;
 /* Runde 379 (Nutzer: "Häuser sollen noch früher explodieren und die Feuer sich schneller ausbreiten"): the pace in one place -
    spread = heat a burning cell gives its neighbours per s (max), jump = chance per s a burning cell sets the house next door alight, jumpR its reach,
    boomShare/boomT = a gas house blows when this share of it burns and this many s after it caught fire */
@@ -94,13 +94,13 @@ function makeHouse(it) {
   let slot = slotUsed.indexOf(null);
   if (slot < 0) { let far = -1, fd = 150; for (let i = 0; i < SLOTS; i++) { const h = slotUsed[i]; if (h.burn || h.crew) continue; const d = Math.hypot(h.obb.cx - X.P.x, h.obb.cz - X.P.z); if (d > fd) { fd = d; far = i; } } // the farthest finished one makes room
     if (far < 0) return null; const old = slotUsed[far]; F.houses.splice(F.houses.indexOf(old), 1); slot = far; }
-  const p = it.p, n = p.length / 2, base = it.base, hh = Math.max(3, it.h - base), nf = Math.max(1, Math.min(10, Math.round(hh / 3.1))), fh = hh / nf;
+  const p = it.p, n = p.length / 2, base = it.base, hh = Math.max(3, it.h - base), nf = Math.max(1, Math.min(4, Math.round(hh / 3.1))), fh = hh / nf; /* Runde 398: at most 4 cell rows - a tall house gets taller cells (bigger flames), not more of them */
   const obb = obbOf(p); if (!obb) return null;
   let per = 0; for (let i = 0, j = n - 1; i < n; j = i++) per += Math.hypot(p[i * 2] - p[j * 2], p[i * 2 + 1] - p[j * 2 + 1]);
-  const bay = Math.max(2.6, per * nf / 48), cells = []; /* Runde 397 (Nutzer: große Gebäude - Kirche - brannten wie lauter Kerzen in jedem Fenster, und das kostete): at most about 48 wall cells; a wide cell gets a wider, taller flame */
+  const bay = Math.max(2.6, per * nf / 48), cells = []; let carry = .5; /* Runde 397 (Nutzer: große Gebäude - Kirche - brannten wie lauter Kerzen in jedem Fenster, und das kostete): at most about 48 wall cells; a wide cell gets a wider, taller flame */
   for (let i = 0, j = n - 1; i < n; j = i++) { const ax = p[j * 2], az = p[j * 2 + 1], ex = p[i * 2] - ax, ez = p[i * 2 + 1] - az, L = Math.hypot(ex, ez); if (L < 1.4) continue;
     let nx = ez / L, nz = -ex / L; if (X.inPoly(ax + ex * .5 + nx * .4, az + ez * .5 + nz * .4, p)) { nx = -nx; nz = -nz; } // outwards
-    const nb = Math.max(1, Math.round(L / bay));
+    carry += L / bay; const nb = Math.floor(carry); carry -= nb; if (!nb) continue; /* Runde 398: cells along the whole outline, not at least one per edge - a ragged outline of 27 short edges gave 220 cells instead of 48 */
     for (let k = 0; k < nb; k++) { const t = (k + .5) / nb; for (let f = 0; f < nf; f++) cells.push({ bw: L / nb, fh, x: ax + ex * t + nx * .3, z: az + ez * t + nz * .3, y: base + (f + .5) * fh, nx, nz, heat: 0, fuel: rr(.8, 1.2), st: 0, s: R(), nb: [], top: f === nf - 1 }); } }
   { const st = Math.max(4, Math.sqrt(Math.abs(polyArea(p)) / 12)); let nr = 0; // roof cells
     for (let x = it.minx + st / 2; x < it.maxx && nr < 16; x += st) for (let z = it.minz + st / 2; z < it.maxz && nr < 16; z += st) if (X.inPoly(x, z, p)) { cells.push({ x, z, y: it.h + .2, nx: 0, nz: 0, heat: 0, fuel: rr(.7, 1.1), st: 0, s: R(), nb: [], roof: 1 }); nr++; } }
@@ -248,7 +248,8 @@ function loop(now) {
       A[i].set(o.cx - P.x, o.cz - P.z, o.c, o.s); B[i].set(o.hu + .7, o.hv + .7, h.char, h.boom ? 2 : h.burn ? 1.3 : h.char > .02 ? 1 : 0);
       const ig = h.ign; if (ig && U.uBurnC) U.uBurnC.value[i].set(ig.x - P.x, ig.y, ig.z - P.z, h.R || 0); }
     if (U.uFireT) U.uFireT.value = t; }
-  for (const h of F.houses) { if (!h.burn && !h.burnt) continue; const far = Math.hypot(h.obb.cx - cx, h.obb.cz - cz) > 320;
+  const ptCap = PHONE ? 600 : 1400; /* Runde 398 (Nutzer: Feuer drückt das Handy auf 18 fps): a budget - each house emits about as much smoke as 14 burning cells, spread over all of them; more burning cells = rarer, bigger puffs */
+  for (const h of F.houses) { if (!h.burn && !h.burnt) continue; const far = Math.hypot(h.obb.cx - cx, h.obb.cz - cz) > 320, share = Math.min(1, 14 / Math.max(1, h.burn)), puff = Math.sqrt(1 / share);
     for (const c of h.cells) { if (c.gone) continue;
       if (c.st === 1) { const dp = Math.hypot(c.x - P.x, c.z - P.z); if (dp < 40) level += (1 - dp / 40) * .08;
         if (far) continue; const wS = c.bw ? Math.min(3, Math.max(1, c.bw / 2.6)) : 1, hS = c.fh ? Math.min(2.2, Math.max(1, c.fh / 3.1)) : 1;
@@ -256,8 +257,8 @@ function loop(now) {
         put(c.x + c.nx * .25, c.y - .95 + hh / 2, c.z + c.nz * .25, w, hh, 0, UV_FL(v, fr), 1, 1, 1, 1);
         if (wS > 1.6) { const ox = -c.nz * c.bw * .28, oz = c.nx * c.bw * .28, f2 = (fr + 1) % 4; put(c.x + c.nx * .3 + ox, c.y - .95 + hh * .42, c.z + c.nz * .3 + oz, w * .7, hh * .84, 0, UV_FL(1 - v, f2), 1, 1, 1, 1); } /* a wide cell: a second tongue beside */
         if (c.heat > 1.3) { const fr2 = (fr + 2) % 4; put(c.x + c.nx * .5 + Math.sin(t * 3 + c.s * 9) * .3, c.y - .4 + hh * .4, c.z + c.nz * .5, w * .7, hh * .8, 0, UV_FL(1 - v, fr2), 1, 1, 1, 1); }
-        if (R() < dt * (c.roof ? 1.6 : .7) * Math.sqrt(wS)) smoke(c.x + c.nx * .1, c.y - .95 + hh + .4, c.z + c.nz * .1, rr(1, 1.6) * Math.sqrt(wS), rr(.16, .26)); /* Runde 397 (Nutzer: Rauch lag vor dem Feuer): it starts above the flame tip, close to the wall */
-        if (R() < dt * .8) PT.push({ k: 'sp', x: c.x + c.nx * .4, y: c.y + .5, z: c.z + c.nz * .4, vx: rr(-.6, .6), vy: rr(2, 4.5), vz: rr(-.6, .6), s: rr(.06, .11), life: 0, max: rr(.8, 1.8) }); }
+        if (PT.length < ptCap && R() < dt * (c.roof ? 1.6 : .7) * Math.sqrt(wS) * share) smoke(c.x + c.nx * .1, c.y - .95 + hh + .4, c.z + c.nz * .1, rr(1, 1.6) * Math.sqrt(wS) * Math.min(1.8, puff), rr(.16, .26)); /* Runde 397 (Nutzer: Rauch lag vor dem Feuer): it starts above the flame tip, close to the wall */
+        if (PT.length < ptCap && R() < dt * .8 * share) PT.push({ k: 'sp', x: c.x + c.nx * .4, y: c.y + .5, z: c.z + c.nz * .4, vx: rr(-.6, .6), vy: rr(2, 4.5), vz: rr(-.6, .6), s: rr(.06, .11), life: 0, max: rr(.8, 1.8) }); }
       else if (c.st === 2 && c.heat > .15 && R() < dt * .12 && !far) smoke(c.x, c.y + .6, c.z, rr(.8, 1.3), rr(.35, .45), rr(5, 8), rr(.8, 1.5)); } }
   // pools of fire
   for (let i = F.pools.length - 1; i >= 0; i--) { const p = F.pools[i]; p.t += dt; if (p.t > p.max) { F.pools.splice(i, 1); continue; } const fade = Math.min(1, (p.max - p.t) / 3), dp = Math.hypot(p.x - P.x, p.z - P.z); if (dp < 30) level += (1 - dp / 30) * .1 * fade;
