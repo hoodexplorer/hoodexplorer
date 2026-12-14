@@ -330,7 +330,7 @@ const spriteMat = new THREE.ShaderMaterial({
       vec3 tint = vProp > 0.5 ? vec3(1.0) : vec3(0.9 + vSeed * 0.2, 0.92 + fract(vSeed * 7.0) * 0.16, 0.88 + fract(vSeed * 13.0) * 0.18);
       vec3 col = c.rgb * tint * uLight;
       if (vChar > 0.0 && vProp < 0.5) { float ch = vChar > 1.5 ? vChar - 2.0 : vChar; if (ch > .5 && vH > .3 && hxBayer(gl_FragCoord.xy) < (ch - .5) * 1.3) discard; /* Runde 404: a burnt crown thins out */
-        col = mix(col, vec3(.07, .06, .05) * (.6 + .4 * dot(uLight, vec3(.333))), clamp(ch * 1.1, 0.0, .92)); if (vChar > 1.5) col += vec3(.35, .12, .02) * (1.0 - ch) * step(.5, fract(vSeed * 9.0 + uTime * 3.0 + vH * 4.0)); }
+        col = mix(col, vec3(.07, .06, .05) * (.6 + .4 * dot(uLight, vec3(.333))), clamp(ch * 1.1, 0.0, .92)); if (vChar > 1.5) { vec2 gq = floor(gl_FragCoord.xy / 2.0); col += vec3(.75, .28, .04) * (1.0 - ch * .6) * step(.9, fract(sin(dot(gq, vec2(12.9898, 78.233)) + floor(uTime * 7.0 + vSeed * 13.0) * 1.7) * 43758.5)); } } /* Runde 413 (Nutzer: Querbalken über brennenden Bäumen): embers glow in single pixels at random, not in bands moving up the crown */
       if (vLamp > 0.5 && c.r > 0.9 && c.g > 0.7) col = max(col, c.rgb * (1.0 + 0.6 * (1.0 - min(1.0, dot(uLight, vec3(.333)))))); // the flame keeps its light at night
       float f = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
       gl_FragColor = vec4(mix(col, uFogColor, clamp(f, 0.0, 1.0)), 1.0);

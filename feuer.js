@@ -58,7 +58,7 @@ geo.setAttribute('iPos', aPos); geo.setAttribute('iSz', aSz); geo.setAttribute('
 const mat = new THREE.ShaderMaterial({ uniforms: { uMap: { value: ATL } },
   vertexShader: `attribute vec3 iPos, iSz; attribute vec4 iUV, iCol; varying vec2 vUv; varying vec4 vC;
     void main(){ vC = iCol; vUv = iUV.xy + vec2(position.x + .5, .5 - position.y) * iUV.zw; vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
-      float scr = max(iSz.x, iSz.y) / max(.5, -mv.z); vC.a *= 1.0 - smoothstep(.3, .65, scr); /* Runde 399: a puff close to the camera covered the whole screen (overdraw on the phone) - it fades and */
+      float scr = max(iSz.x, iSz.y) / max(.5, -mv.z); vC.a *= 1.0 - (iCol.a < .6 ? max(smoothstep(.12, .3, scr), 1.0 - smoothstep(4.0, 9.0, -mv.z)) : smoothstep(.3, .65, scr)); /* Runde 413: smoke (alpha < .6) fades much earlier near the camera - in the street view a burning tree put a dithered column over the whole screen */ /* Runde 399: a puff close to the camera covered the whole screen (overdraw on the phone) - it fades and */
       float c = cos(iSz.z), s = sin(iSz.z); vec2 p = position.xy * iSz.xy; mv.xy += vec2(c * p.x - s * p.y, s * p.x + c * p.y); gl_Position = projectionMatrix * mv; if (vC.a < .04) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`, /* ... an invisible sprite is not drawn at all */
   fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying vec4 vC;
     void main(){ vec4 t = texture2D(uMap, vUv); if (t.a < .5) discard;

@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1064'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1064'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1065'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1065'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1064')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1065')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -869,7 +869,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1064') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1065') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -4653,10 +4653,19 @@ function rescueFor(rec) {
   if (!rec.coverG && rec.data && rec.data.idx) { const AG0 = new Map(), d = rec.data, P = d.pos, I = d.idx; /* every roof face (pitched and flat) of the tile, once */
     for (let i = 0; i < I.length; i += 3) { const a = I[i], b2 = I[i + 1], c = I[i + 2]; if (d.kind[a] === 0 && !(rec.under && rec.under[d.grp[d.bid[a]]])) continue; /* Runde 318: an underground structure (hidden) covers too - the map building over it is that same structure, not a newer house */ const t = [P[a * 3], P[a * 3 + 2], P[b2 * 3], P[b2 * 3 + 2], P[c * 3], P[c * 3 + 2]];
       const x0 = Math.min(t[0], t[2], t[4]), x1 = Math.max(t[0], t[2], t[4]), z0 = Math.min(t[1], t[3], t[5]), z1 = Math.max(t[1], t[3], t[5]);
-      for (let a2 = Math.floor(x0 / 16); a2 <= Math.floor(x1 / 16); a2++) for (let b = Math.floor(z0 / 16); b <= Math.floor(z1 / 16); b++) { const kk = a2 * 100003 + b; let l = AG0.get(kk); if (!l) AG0.set(kk, l = []); l.push(t, 0); } }
+      for (let a2 = Math.floor(x0 / 16); a2 <= Math.floor(x1 / 16); a2++) for (let b = Math.floor(z0 / 16); b <= Math.floor(z1 / 16); b++) { const kk = a2 * 100003 + b; let l = AG0.get(kk); if (!l) AG0.set(kk, l = []); l.push(t, Math.max(P[a * 3 + 1], P[b2 * 3 + 1], P[c * 3 + 1])); } }
     rec.coverG = AG0; }
   const AG = rec.coverG || new Map();
   const roofed = (x, z) => { const l = AG.get(gk2(x, z)); if (l) for (let i = 0; i < l.length; i += 2) if (inTri(x, z, l[i], l[i + 1])) return true; return false; };
+  /* Runde 412 (Nutzer, Bielefeld Schildescher Straße: der 120 m hohe Ziegelschornstein des Heizkraftwerks fehlte): the LoD2 survey has no
+     chimneys or masts; the chimney stands half inside a LoD2 hall, so it counted as covered. A narrow map building (at most 25 m across, 30 m
+     or taller) that rises 15 m or more above every LoD2 roof under it and 8 m around it is drawn from the map too */
+  const roofTop = (x, z) => { const l = AG.get(gk2(x, z)); let m = -1; if (l) for (let i = 0; i < l.length; i += 2) if (inTri(x, z, l[i], l[i + 1]) && l[i + 1] > m) m = l[i + 1]; return m; };
+  const tall = it => { if (!it.p || !(it.h >= 30)) return false; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const n = it.p.length / 2;
+    for (let i = 0; i < n; i++) { const x = it.p[i * 2], z = it.p[i * 2 + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    if (x1 - x0 > 25 || z1 - z0 > 25) return false; let m = -1; /* the LoD2 tower may stand a few metres beside the map outline (Bielefeld Neustädter Marienkirche): look 8 m around it */
+    for (let x = x0 - 8; x <= x1 + 8; x += 2) for (let z = z0 - 8; z <= z1 + 8; z += 2) m = Math.max(m, roofTop(x, z));
+    return m < 0 || m - hAt(it.cx, it.cz) < it.h - 15; }; /* LoD2 roofs are world heights, the map height is above the ground */
   const gap = it => { if (!AG.size || !it.p) return false; const n = it.p.length / 2; if (roofed(it.cx, it.cz)) return false;
     for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 6))) { const x = (it.p[i * 2] + it.cx) / 2, z = (it.p[i * 2 + 1] + it.cz) / 2; if (roofed(x, z)) return false; } return true; };
   if ((!rec.block || !rec.block.size) && !AG.size) { if (rec.rescued) { post({ type: 'drop', prefix: key }); rec.rescued = false; } return; }
@@ -4665,7 +4674,7 @@ function rescueFor(rec) {
     if (!it.G || it.G.sent || it.cx === undefined) continue;
     let inside = false; if (rec.blockTris) for (const t of rec.blockTris.values()) { for (let k = 0; k < t.length && !inside; k += 7) inside = inTri(it.cx, it.cz, t, k); if (inside) break; }
     const own = m.buckets && (m.buckets.get(rec.tile.id) === it.G || m.buckets.get(String(rec.tile.id)) === it.G);
-    if (!inside && !(own && gap(it))) continue;
+    if (!inside && !(own && (gap(it) || tall(it)))) continue;
     if (it.sq && !inside) continue; /* Runde 318 (Nutzer, Hamburg Jungfernstieg: a 4400 m2 white slab - the station under the square, in the map only as a 5 m 'building part' without its 'underground' tag): a low, large map building in the middle of a square with no LoD2 roof over it is something under the square, not a newer house */
     const G = it.G, v0 = it.r0 / 3, v1 = it.r1 / 3;
     for (let i = it.r0; i < it.r1; i++) { R.p.push(G.p[i]); R.n.push(G.n[i]); R.c.push(G.c[i]); R.w.push(G.w[i]); }
