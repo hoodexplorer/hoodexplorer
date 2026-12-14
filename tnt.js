@@ -33,6 +33,7 @@ T.fire = () => { if (!T.list.length) { say('Keine Ladung gelegt – erst TNT abl
 function blast(c) { const x = X(); x.scene.remove(c.s); x.scene.remove(c.l); c.s.material.dispose(); c.l.material.dispose();
   const B = window.HXBOOM; if (B) { B.explode(c.x, c.y - c.dy, c.z, 1.7, true); B.knockNear(c.x, c.z, R, 1.2); } sndBoom(c);
   if (window.HXFIRE && HXFIRE.blast) HXFIRE.blast(c.x, c.y, c.z, c.dy > .5 ? 3.2 : 2.4);
+  if (window.HXMARKT && HXMARKT.blast) HXMARKT.blast(c.x, c.z, 6); /* Runde 383: market stalls fly apart */
   const Z = window.HXZOMBIES; if (Z && Z.list) for (const zb of Z.list.slice()) { const dx = zb.x - c.x, dz = zb.z - c.z, d = Math.hypot(dx, dz); if (d < R * 1.5) Z.shot(zb, dx / (d || 1) * 14, dz / (d || 1) * 14); }
   const PS = window.HXPASS, GR = window.HXGORE; if (PS && PS.list) for (let i = PS.list.length - 1; i >= 0; i--) { const p = PS.list[i]; const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
     if (d < R * 1.3 && !p.unit && GR && GR.burst) { GR.burst(p, dx / (d || 1) * 15, dz / (d || 1) * 15, 17); PS.list.splice(i, 1); }
