@@ -221,8 +221,8 @@
     const t = A.mil ? 'Sperrgebiet' : 'Ausbruch'; g.strokeText(t, x, y - Math.max(8, A.R) * k - 6 * d); g.fillText(t, x, y - Math.max(8, A.R) * k - 6 * d); g.restore(); };
 
   /* ---------------- the run ---------------- */
-  function start() { const P = X.P; if (!P.placed || !X.tiles.size) return false; stop(true);
-    const cam = X.camera, fx = P.x - cam.position.x, fz = P.z - cam.position.z, fl = Math.hypot(fx, fz) || 1; let c = null;
+  function start(yaw) { const P = X.P; if (!P.placed || !X.tiles.size) return false; stop(true);
+    const cam = X.camera, fx = typeof yaw === 'number' ? Math.sin(yaw) : P.x - cam.position.x, fz = typeof yaw === 'number' ? Math.cos(yaw) : P.z - cam.position.z, /* yaw: from a phone booth, ahead of its door */ fl = Math.hypot(fx, fz) || 1; let c = null;
     for (let k = 0; k < 30 && !c; k++) { const a = Math.atan2(fx, fz) + rr(-.6, .6) * (k / 10), d = rr(55, 85), x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d; if (free(x, z)) c = [x, z]; }
     if (!c) c = freeNear(P.x + fx / fl * 60, P.z + fz / fl * 60, 30) || [P.x + 40, P.z]; A.cx = c[0]; A.cz = c[1];
     Object.assign(A, { on: true, t: 0, list: [], units: [], helis: [], cars: [], sperren: [], R: 40, hr: 6, peak: 0, killed: 0, lost: 0, state: 'Ausbruch!', mil: false, end: 0, gone: 0, src: 0, plan: plan() });
@@ -238,6 +238,7 @@
     Object.assign(A, { on: false, list: [], units: [], helis: [], cars: [], sperren: [] }); if (SP) SP.count = 0; ROPE.visible = false; if (ZC) ZC.draw([], X.camera.position); if (UC) UC.draw([], X.camera.position);
     tPos.fill(0); fPos.fill(-1e4); tGeo.attributes.position.needsUpdate = true; fGeo.attributes.position.needsUpdate = true; if (rotor) { try { rotor.n.stop(); rotor.lfo.stop(); } catch (e) { } rotor = null; } showStatus(); if (!quiet) ui(); }
   A.start = start; A.stop = stop;
+  A.callMil = () => { if (!A.on) return; let k = 0; for (const e of A.plan) if (e[1] === 'mil' || e[1] === 'heli') e[0] = A.t + .5 + (k++) * 1.5; A.plan.sort((a, b) => a[0] - b[0]); }; /* Runde 405: called from a phone booth - the army (and the helicopters) come now */
   let last = performance.now(), sec = 0, frame = 0;
   function loop(now) { requestAnimationFrame(loop); const dt = Math.min(.1, (now - last) / 1000); last = now; if (!A.on) return;
     if (X.ISO !== null || X.PRUEF !== null) return; const P = X.P, D = X.DRV, px = D.on ? X.DV.x : P.x, pz = D.on ? X.DV.z : P.z;

@@ -135,12 +135,20 @@ function rebuild() {
 }
 
 // ------------------------------------------------------------------ entering and the booth menu
-const sheet = document.getElementById('zlSheet'); let inside = null, away = null;
+const sheet = document.getElementById('zlSheet'); let inside = null, away = null, near = null, lblOld = null;
+function useLbl() { const u = document.getElementById('bUse'); if (!u) return; if (near && !inside) { if (lblOld === null) { lblOld = u.innerHTML; u.innerHTML = 'Telefon'; } } else if (lblOld !== null) { if (u.innerHTML === 'Telefon') u.innerHTML = lblOld; lblOld = null; } }
 function enter(b) {
   inside = b; const P = A.P; P.x = b.x; P.z = b.z; P.speed = 0; P.hold = true; P.yaw = b.yaw + Math.PI; // stand inside, facing the phone: the camera looks in through the door
   document.getElementById('zlName').textContent = (A.streetAt && A.streetAt(b.x, b.z)) ? 'Telefonzelle · ' + A.streetAt(b.x, b.z) : 'Telefonzelle';
-  sheet.hidden = false;
+  sheet.hidden = false; near = null; useLbl(); calls();
 }
+/* Runde 405 (Nutzer: Zombie-Ausbruch / Militär anfordern / alle Feuer löschen in den Telefonzellen, wenn verfügbar) */
+function calls() { const O = window.HXAUSBRUCH, F = window.HXFIRE, $ = id => document.getElementById(id);
+  $('zlAusbruch').hidden = !O || O.on; $('zlMil').hidden = !O || !O.on || O.mil; $('zlFeuer').hidden = !F || !F.active || !F.active();
+  $('zlInfo').textContent = O && O.on ? (O.mil ? 'Das Militär ist schon im Einsatz.' : 'Ein Ausbruch läuft. Wen willst du anrufen?') : 'Wen willst du anrufen?'; }
+document.getElementById('zlAusbruch').addEventListener('click', () => { const y = inside ? inside.yaw : undefined; leave(); setTimeout(() => window.HXAUSBRUCH && HXAUSBRUCH.start(y), 50); });
+document.getElementById('zlMil').addEventListener('click', () => { if (window.HXAUSBRUCH && HXAUSBRUCH.callMil) HXAUSBRUCH.callMil(); leave(); });
+document.getElementById('zlFeuer').addEventListener('click', () => { if (window.HXFIRE && HXFIRE.extinguish) HXFIRE.extinguish(); leave(); });
 function leave() {
   if (!inside) return; const b = inside, P = A.P; inside = null; sheet.hidden = true; P.hold = false;
   P.x = b.x + Math.sin(b.yaw) * 1.3; P.z = b.z + Math.cos(b.yaw) * 1.3; P.yaw = b.yaw; away = b; // step out of the door
@@ -155,7 +163,7 @@ window.HXZ = {
   get list() { return LIST; },
   drawMini(g, MS) { if (!A.LAYERS.zellen) return; for (const b of LIST) ICON(g, b.x * MS, b.z * MS, 9, true); }, // Runde 163: larger, with a light halo
   drawBig(g, toScr, d, s) { if (!A.LAYERS.zellen || s < .03) return; const k = Math.max(.55, Math.min(1, s / .2)); for (const b of LIST) { const [x, y] = toScr(b.x, b.z); ICON(g, x, y, 5 * d * k); } }, // Runde 162: also far out (phone test: none on the zoomed-out map), smaller there
-  enter: b => enter(b || LIST[0]), leave, get inside() { return inside; },
+  enter: b => enter(b || LIST[0]), leave, get inside() { return inside; }, get near() { return near; },
   scanAll() { for (let i = 0; i < 2000; i++) scan(); prune(); if (dirty) rebuild(); return LIST.length; }, // tests: the whole search at once (also without a running frame loop)
   _reset() { for (const t of A.tiles.values()) { t.zlDone = false; t.zlCells = null; } BOOTHS.clear(); CELLTILE.clear(); dirty = true; }
 };
@@ -171,8 +179,12 @@ function tick() {
   if (!inside && !A.DRV.on && A.started && LIST.length) {
     let nb = null, nd = 1e9; for (const b of LIST) { const d = Math.hypot(b.x - P.x, b.z - P.z); if (d < nd) { nd = d; nb = b; } }
     if (away && Math.hypot(away.x - P.x, away.z - P.z) > 1.6) away = null;
-    if (nb && nd < .62 && nb !== away && Math.abs(P.y - nb.y) < 1.2) enter(nb);
-  }
+    /* Runde 405 (Nutzer: "Betreten der Telefonzellen per Benutzen-Knopf, wenn man davor steht"): no more walking in - the booth is solid,
+       and close to it the use button says "Telefon" */
+    if (nb && nd < .75 && Math.abs(P.y - nb.y) < 1.2) { const k = .75 / (nd || 1); P.x = nb.x + (P.x - nb.x) * k; P.z = nb.z + (P.z - nb.z) * k; }
+    near = nb && nd < 2.0 && Math.abs(P.y - nb.y) < 1.2 ? nb : null;
+  } else near = null;
+  useLbl();
   // night: windows glow warm, the sign is lit, the lamp on the roof pulses with a soft glow (no light source - that would cost every material a light)
   const night = A.night(), pulse = .62 + .38 * Math.sin(performance.now() / 1000 * 2.4);
   mWin.color.setRGB(.56 + .44 * night, .64 + .3 * night, .72);

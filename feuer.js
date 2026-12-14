@@ -296,6 +296,7 @@ function zombieFire(dt) { const L = ZB(); if (!L.length) return; const burning =
     treeHeat(p.x, p.z, 1.8, dt * .7);
     if (p.brand <= 0) { const o = p.own || window.HXZOMBIES; if (o && o.shot) o.shot(p, rr(-1, 1), rr(-1, 1)); if (R() < .5) F.pools.push({ x: p.x, z: p.z, y: X.terrainH(p.x, p.z), r: .7, t: 0, max: rr(3, 5), seed: R() * 100 }); } } }
 F.zIgnite = zIgnite;
+F.active = () => F.pools.length > 0 || F.houses.some(h => h.burn) || F.trees.some(t => t.st === 1) || ZB().some(p => p.brand > 0);
 let TH = null, THn = -1; const TMAX = 48;
 function treeHash() { const M = window.HX_TREES; if (!M) return null; let n = 0; for (const a of M.values()) n += a.length; if (TH && n === THn) return TH;
   THn = n; TH = new Map(); for (const a of M.values()) for (let i = 0; i < a.length; i += 2) { const k = Math.floor(a[i] / 8) * 100003 + Math.floor(a[i + 1] / 8); let b = TH.get(k); if (!b) TH.set(k, b = []); b.push(a[i], a[i + 1]); } return TH; }
