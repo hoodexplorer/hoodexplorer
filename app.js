@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1004' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1005' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1076,13 +1076,19 @@ function setFigur(id) { const d = HXFIG.byId(id); store.set('hx.figur', d.id); F
    (2) after a few seconds without input an occasional "fidget" (look at the watch, stretch, fix the hat, tap the foot, look at
    the item in the hand); every fidget blends in and out, any movement stops it at once.
    Held item: a small pixel sprite (16 x 16, drawn in code) in the right hand; the right arm holds it in front of the body. */
-const ITEMS = { nichts: null, lupe: 'Lupe', brief: 'Brief', karte: 'Karte', lampe: 'Taschenlampe', gewehr: 'Gewehr' };
+const USE_LBL = { nichts: 'Benutzen', lupe: 'Ansehen', brief: 'Lesen', karte: 'Karte', lampe: 'Licht', gewehr: 'Schuss', molotow: 'Anzünden' };
+const LAMP = { on: false, l: null };
+const ITEMS = { nichts: null, lupe: 'Lupe', brief: 'Brief', karte: 'Karte', lampe: 'Taschenlampe', gewehr: 'Gewehr', molotow: 'Molotow-Cocktail' };
 function itemTex(id) { // pixel art, 16 px (the rifle 32 px wide)
   const W = id === 'gewehr' ? 32 : 16, c = document.createElement('canvas'); c.width = W; c.height = 16; const g = c.getContext('2d'), px = (x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
   if (id === 'lupe') { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.hypot(x - 6, y - 6); if (d < 4.1) px(x, y, (x < 6 && y < 5 && d > 2) ? '#ffffff' : '#a9d8f5'); else if (d < 5.6) px(x, y, '#3a2a1a'); }
     for (let k = 0; k < 6; k++) { px(10 + k, 10 + k, '#6b4423'); px(11 + k, 10 + k, '#8a5a30'); px(10 + k, 11 + k, '#4a2e17'); } }
   if (id === 'brief') { g.fillStyle = '#7a6a50'; g.fillRect(1, 3, 14, 10); g.fillStyle = '#f2ead8'; g.fillRect(2, 4, 12, 8); for (let k = 0; k < 6; k++) { px(2 + k, 4 + k * .66 | 0, '#b9ab8c'); px(13 - k, 4 + k * .66 | 0, '#b9ab8c'); } g.fillStyle = '#c4262a'; g.fillRect(7, 7, 2, 2); }
   if (id === 'karte') { g.fillStyle = '#d9c896'; g.fillRect(1, 2, 14, 12); g.fillStyle = '#c4b27a'; g.fillRect(5, 2, 1, 12); g.fillRect(10, 2, 1, 12); g.fillStyle = '#5f8a4a'; g.fillRect(2, 4, 3, 3); g.fillRect(11, 9, 3, 3); g.fillStyle = '#4f80a2'; g.fillRect(6, 9, 4, 2); g.fillStyle = '#c4262a'; px(8, 5, '#c4262a'); px(9, 6, '#c4262a'); px(9, 4, '#c4262a'); px(10, 5, '#c4262a'); g.fillStyle = '#6b5a3a'; g.fillRect(1, 2, 14, 1); g.fillRect(1, 13, 14, 1); }
+  if (id === 'molotow') { /* Runde 362 (Nutzer): a bottle with a rag in the neck - lighting it comes later */
+    g.fillStyle = '#2f5a34'; g.fillRect(5, 7, 6, 8); g.fillRect(6, 6, 4, 1); g.fillStyle = '#3f7a45'; g.fillRect(6, 8, 4, 6); g.fillStyle = '#8fc79a'; g.fillRect(6, 8, 1, 5);
+    g.fillStyle = '#c98a2a'; g.fillRect(6, 11, 4, 3); g.fillStyle = '#2f5a34'; g.fillRect(7, 3, 2, 3);
+    g.fillStyle = '#e6dcc4'; g.fillRect(7, 1, 2, 3); g.fillRect(9, 0, 2, 2); g.fillRect(5, 2, 2, 2); g.fillStyle = '#b8ab8c'; px(8, 3, '#b8ab8c'); px(10, 1, '#b8ab8c'); px(5, 3, '#b8ab8c'); }
   if (id === 'lampe') { g.fillStyle = '#2b2d33'; g.fillRect(2, 6, 8, 4); g.fillStyle = '#4a4d55'; g.fillRect(2, 6, 8, 1); g.fillStyle = '#8c9096'; g.fillRect(10, 5, 2, 6); g.fillStyle = '#fff3a8'; g.fillRect(12, 5, 2, 6); g.fillStyle = '#c4262a'; g.fillRect(5, 5, 2, 1); }
   if (id === 'gewehr') { g.fillStyle = '#6b4423'; g.fillRect(1, 6, 9, 5); g.fillRect(2, 11, 5, 3); g.fillStyle = '#8a5a30'; g.fillRect(1, 6, 9, 1); g.fillStyle = '#2b2d33'; g.fillRect(9, 6, 8, 4); g.fillRect(17, 7, 14, 2); g.fillStyle = '#4a4d55'; g.fillRect(11, 4, 5, 2); g.fillRect(12, 10, 3, 4); g.fillStyle = '#7a7e86'; g.fillRect(17, 7, 14, 1); }
   { // Runde 107 (pixel art practice: silhouette first): 1 px dark outline around the item, so it reads at any size
@@ -1106,9 +1112,9 @@ const _hu = new THREE.Vector3(), _hs = new THREE.Vector3(), _hn = new THREE.Vect
 /* Runde 202: every item with a direction uses it - grip point in the picture (gu, gv), size, tilt up (+) or down (-) */
 /* Runde 352 (Nutzer: the things in the hand no longer fit the new figures): sizes from the real thing, about 1.5x, so they still read at pixel size
    (the old .72 m suited the slim figures; against a head of ~.32 m a magnifier was as big as the chest) */
-const ITEM_SZ = { lupe: .36, brief: .3, karte: .42, lampe: .4, gewehr: .95 };
+const ITEM_SZ = { lupe: .36, brief: .3, karte: .42, lampe: .4, gewehr: .95, molotow: .34 };
 const AXIS = { gewehr: { gu: .25, gv: .38, sz: ITEM_SZ.gewehr, up: .12 }, lampe: { gu: .4, gv: .42, sz: ITEM_SZ.lampe, up: -.06 } };
-function aimHand(cam) { const s = HAND.spr, A = AXIS[HAND.id]; if (!s || !A || !s.userData.anchor) return;
+function aimHand(cam) { if (LAMP.on && LAMP.l) LAMP.l.position.set(P.x + Math.sin(P.yaw) * 2, P.y + 1.4, P.z + Math.cos(P.yaw) * 2); const s = HAND.spr, A = AXIS[HAND.id]; if (!s || !A || !s.userData.anchor) return;
   s.visible = player.visible; if (!s.visible) return;
   s.userData.anchor.getWorldPosition(_ha); player.getWorldPosition(_hb); const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
   let ox = _ha.x - _hb.x, oz = _ha.z - _hb.z; const along = ox * fx + oz * fz; ox -= fx * along; oz -= fz * along; const ol = Math.hypot(ox, oz) || 1; // outwards: hand side
@@ -1126,10 +1132,40 @@ function setItem(id) {
     m.matrixAutoUpdate = false; m.frustumCulled = false; m.userData.len = AXIS[id].sz * w; m.userData.h = AXIS[id].sz; const an = new THREE.Object3D(); an.position.set(0, -.04, .08); player.userData.hand[0].add(an); m.userData.anchor = an; scene.add(m); HAND.spr = m; }
   else if (id !== 'nichts') { const { t, w } = itemTex(id), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, alphaTest: .5 }));
     const sz = ITEM_SZ[id] || .4; s.scale.set(sz * w, sz, 1); s.position.set(0, -.04, .08); s.center.set(id === 'gewehr' ? .25 : .5, .38); s.userData.w = w; /* Runde 107: held items oversized, like in pixel games */ player.userData.hand[0].add(s); HAND.spr = s; }
-  for (const b of document.querySelectorAll('#itemSeg button')) b.setAttribute('aria-pressed', b.dataset.item === id ? 'true' : 'false'); }
+  for (const b of document.querySelectorAll('#itemSeg button')) b.setAttribute('aria-pressed', b.dataset.item === id ? 'true' : 'false'); if ($('bUse')) $('bUse').textContent = USE_LBL[id] || 'Benutzen'; if (LAMP.on && id !== 'lampe') lampSet(false); }
+/* Runde 362 (Nutzer: "einen Knopf über dem Springen, wo ich das, was ich in der Hand habe, benutzen kann - das Gewehr schießen; wenn ich nichts
+   in der Hand habe, ein allgemeiner Benutzen-Knopf"): one use button above the jump button, named after the item in the hand */
+function lampSet(on) { LAMP.on = on; if (on && !LAMP.l) { LAMP.l = new THREE.PointLight(0xfff1c0, 1.4, 16, 1.6); scene.add(LAMP.l); } if (LAMP.l) LAMP.l.visible = on; }
+function lookAhead() { const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw); for (let d = 1; d <= 30; d += .5) { if (buildingAt(P.x + fx * d, P.z + fz * d)) return d; } return 0; }
+let shotT = 0;
+function shoot() { const now = performance.now(); if (now - shotT < 380) return; shotT = now;
+  const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), m = new THREE.Vector3(P.x + fx * .9, P.y + 1.25, P.z + fz * .9);
+  if (HAND.spr && HAND.spr.userData.anchor) { HAND.spr.userData.anchor.getWorldPosition(m); m.x += fx * .8; m.z += fz * .8; m.y += .05; }
+  let hx = m.x, hy = m.y, hz = m.z, what = null; ramGrid();
+  for (let d = .5; d <= 90; d += .4) { const x = m.x + fx * d, z = m.z + fz * d, y = m.y; hx = x; hy = y; hz = z;
+    if (terrainH(x, z, y) > y) { what = 'boden'; break; } if (buildingAt(x, z)) { what = 'haus'; break; }
+    const l = RAMG.g.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)); let hit = false;
+    if (l) for (let q = 0; q < l.length; q += 2) { const arr = l[q], i = l[q + 1]; if (arr[i + 3] < 0) continue; if (Math.hypot(arr[i] - x, arr[i + 1] - z) < 1.2) { knock(arr, i, 10, { x: P.x, z: P.z, vx: fx * 7, vz: fz * 7 }); hit = true; break; } }
+    if (hit) { what = 'auto'; break; } }
+  if (!FX.fire) { FX.fire = fxMesh(FX_F, true); FX.smoke = fxMesh(FX_S, false); }
+  for (let k = 0; k < 3; k++) fxPart(true, { x: m.x, y: m.y, z: m.z, vx: fx * (3 + k * 2), vy: 0, vz: fz * (3 + k * 2), s0: .35 - k * .07, s1: .1, L: .07, t: 0, rot: 0, wr: 0, tex: 6, pal: [[1, .97, .75], [1, .75, .3], [.9, .4, .1]], g: 0, drag: 0, a0: 1 }); // muzzle flash
+  fxPart(false, { x: m.x, y: m.y, z: m.z, vx: fx, vy: .6, vz: fz, s0: .2, s1: .9, L: .7, t: 0, rot: Math.random() * 6.283, wr: .5, tex: 0, c: [.7, .7, .7], g: 0, drag: 1.5, a0: .35 });
+  { const g = new THREE.BufferGeometry().setFromPoints([m.clone(), new THREE.Vector3(hx, hy, hz)]), ln = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: .8 })); scene.add(ln);
+    setTimeout(() => { scene.remove(ln); g.dispose(); ln.material.dispose(); }, 70); } // tracer
+  if (what) { debris(hx - fx * .2, hy, hz - fz * .2, -fx * 2, -fz * 2, what === 'boden' ? [.36, .3, .22] : [.55, .5, .45], 4, true);
+    fxPart(false, { x: hx - fx * .3, y: hy, z: hz - fz * .3, vx: -fx * .8, vy: .5, vz: -fz * .8, s0: .3, s1: 1.1, L: .9, t: 0, rot: Math.random() * 6.283, wr: .3, tex: 1, c: what === 'boden' ? [.5, .43, .32] : [.6, .58, .55], g: 0, drag: 1.2, a0: .45 }); }
+  snd.shot(); }
+function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
+  if (id === 'gewehr') return shoot();
+  if (id === 'lampe') { lampSet(!LAMP.on); toast(LAMP.on ? 'Taschenlampe an' : 'Taschenlampe aus', 1200); return; }
+  if (id === 'molotow') { toast('Den Molotow-Cocktail anzünden – das kommt in einem späteren Update.', 2200); return; }
+  if (id === 'karte') { openBig(); return; }
+  if (id === 'brief') { toast('Der Brief ist versiegelt. Vielleicht findest du den Empfänger …', 2400); return; }
+  const d = lookAhead(), s = streetAt(P.x, P.z, 40); /* Lupe or empty hand: look at what is in front */
+  toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1004" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1005" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1618,6 +1654,7 @@ function jump() { if (DRV.on || P.hold) return; // P.hold: inside a telephone bo
       tr = (vy - Math.sqrt(Math.max(0, vy * vy - 2 * G * (rise + .1)))) / G; v = dl / tl; if (v * tr <= d1 - .15) break; } // above the edge before reaching it
   P.vy = vy; P.ground = false; P.hop = { vx: fx * v, vz: fz * v, t: 0 }; P.speed = Math.max(P.speed, Math.min(v, 6)); }
 $('bJump').addEventListener('pointerdown', e => { e.preventDefault(); jump(); });
+$('bUse').addEventListener('pointerdown', e => { e.preventDefault(); useItem(); }); $('bUse').addEventListener('click', e => { if (e.detail === 0) useItem(); }); /* Runde 362 */
 let running = !!store.get('hx.run');
 function setRun(v) { running = v; store.set('hx.run', v); $('bRun').classList.toggle('on', v); $('bRun').setAttribute('aria-pressed', v); }
 $('bRun').addEventListener('click', () => { setRun(!running); toast(running ? 'Rennen' : 'Gehen', 900); });
@@ -2713,7 +2750,7 @@ function enterCar(pick) {
   Object.assign(DV, { safe: null, stuck: 0, arm: 0, x: a[i], z: a[i + 1], h: a[i + 2], vx: 0, vz: 0, vy: 0, air: false, yawRate: 0, lean: 0, dip: 0, camYaw: a[i + 2], shake: 0, slip: 0, steer: 0 });
   DV.y = DV.gPrev = terrainH(DV.x, DV.z);
   DRV.on = true; player.visible = false; P.speed = 0;
-  $('bJump').textContent = 'Drift'; $('bCar').setAttribute('aria-label', 'Aussteigen'); $('bCar').classList.add('on');
+  $('bJump').textContent = 'Drift'; $('bUse').hidden = true; $('bCar').setAttribute('aria-label', 'Aussteigen'); $('bCar').classList.add('on');
   $('bRun').hidden = true; $('bCall').hidden = true; $('speedo').hidden = false;
   snd.start(); toast('Losfahren: Joystick hoch = Gas, runter = Bremse · Drift-Knopf = Handbremse', 3200);
   $('bModel').hidden = false; const fm = store.get('hx.fzModel'); if (fm && window.HXFZ) setDriveModel(HXFZ.index(fm));
@@ -2786,7 +2823,7 @@ function leaveCar() {
   if (blocked(ox, oz)) { ox = DV.x - lx * 1.8; oz = DV.z - lz * 1.8; }
   P.x = ox; P.z = oz; P.y = terrainH(ox, oz); P.yaw = DV.h; P.speed = 0; P.vy = 0;
   DRV.on = false; player.visible = true;
-  $('bJump').textContent = 'Sprung'; $('bCar').setAttribute('aria-label', 'Einsteigen'); $('bCar').classList.remove('on');
+  $('bJump').textContent = 'Sprung'; $('bUse').hidden = false; $('bCar').setAttribute('aria-label', 'Einsteigen'); $('bCar').classList.remove('on');
   $('bRun').hidden = false; $('speedo').hidden = true; $('bModel').hidden = true; $('fzSheet').hidden = true;
   if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); }
   snd.stop();
@@ -3337,6 +3374,11 @@ const snd = (() => {
       f.frequency.setValueAtTime(900 + 1400 * near, t); f.frequency.exponentialRampToValueAtTime(140, t + 1.2); g.gain.setValueAtTime(vol, t); s.connect(f); f.connect(g); g.connect(out); s.start(t);
       const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(75 + Math.random() * 20, t); o.frequency.exponentialRampToValueAtTime(26, t + .7);
       og.gain.setValueAtTime(vol * 1.1, t); og.gain.exponentialRampToValueAtTime(.001, t + .8); o.connect(og); og.connect(out); o.start(t); o.stop(t + .82); },
+    shot() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { return; } /* Runde 362: a sharp crack and a short low thump */
+      const t = ac.currentTime, sr = ac.sampleRate, len = Math.floor(sr * .35), buf = ac.createBuffer(1, len, sr), dd = buf.getChannelData(0); for (let i = 0; i < len; i++) dd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 6);
+      const out = (window.HXSND ? HXSND.node(ac, 'effekte') : ac.destination), sN = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); sN.buffer = buf; f.type = 'lowpass'; f.frequency.setValueAtTime(5000, t); f.frequency.exponentialRampToValueAtTime(400, t + .25);
+      g.gain.setValueAtTime(.35, t); sN.connect(f); f.connect(g); g.connect(out); sN.start(t);
+      const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + .15); og.gain.setValueAtTime(.3, t); og.gain.exponentialRampToValueAtTime(.001, t + .18); o.connect(og); og.connect(out); o.start(t); o.stop(t + .2); },
     bump(v) {
       if (!ac) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
       o.type = 'triangle'; o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(35, t + .25);
