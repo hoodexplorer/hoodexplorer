@@ -49,6 +49,7 @@ function P(name, w, h) {
     if (name === 'warn') for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) px(c, x, y, 1, 1, ((x + y) >> 1) % 2 ? '#d61e1e' : '#f4f4f4');
   });
 }
+if (self.HXPAL) HXPAL.canvas(atlas); /* Runde 364: palette */
 const atlasTex = new THREE.CanvasTexture(atlas);
 atlasTex.magFilter = atlasTex.minFilter = THREE.NearestFilter; atlasTex.generateMipmaps = false;
 const DECAL = new THREE.MeshLambertMaterial({ map: atlasTex, transparent: true, alphaTest: .5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });

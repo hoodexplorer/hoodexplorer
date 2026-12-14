@@ -14,7 +14,7 @@ const tR = Math.random, tHyp = Math.hypot, tClamp = (v, a, b) => Math.max(a, Mat
 
 (async () => { // load the atlas: index bytes -> luminance texture, palettes -> 16 x n texture
   try {
-    const meta = await (await fetch('daten/tiere.json?v=438')).json();
+    const meta = await (await fetch('daten/tiere.json?v=439')).json();
     // the bytes are colour indices, not colours: no colour management, no premultiplied alpha
     const img = await createImageBitmap(await (await fetch('daten/tiere.png?v=441')).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const PW = meta.w / (meta.packed || 1); // texture width: two pixels per byte

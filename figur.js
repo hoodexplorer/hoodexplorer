@@ -38,7 +38,7 @@ const KATALOG = /*KATALOG*/[
  {"id":"androide","name":"Androide","gruppe":"Cyberpunk","bau":"normal","haut":"#c9cdd2","haar":"#c9cdd2","oben":"#e8e8e4","besatz":"#4fe3ff","hose":"#8c9096","schuhe":"#4a4d55","stil":"hemd","kopf":"visier","kopfFarbe":"#ff4fd8","frisur":"keine","streifen":"#4fe3ff"}
 ]/*ENDE*/;
 
-const M = new Map(), mat = c => { let m = M.get(c); if (!m) M.set(c, m = new THREE.MeshLambertMaterial({ color: c })); return m; };
+const M = new Map(), mat = c => { let m = M.get(c); if (!m) M.set(c, m = new THREE.MeshLambertMaterial({ color: self.HXPAL ? HXPAL.hex(c) : c })); return m; }; /* Runde 364: palette */
 const BOXG = new THREE.BoxGeometry(1, 1, 1), CYL = new Map(), cylG = (r0, r1, n) => { const k = r0 + ',' + r1 + ',' + n; let g = CYL.get(k); if (!g) { g = new THREE.CylinderGeometry(r1, r0, 1, n); g.translate(0, .5, 0); CYL.set(k, g); } return g; };
 function box(par, w, h, d, x, y, z, c) { const o = new THREE.Mesh(BOXG, mat(c)); o.scale.set(w, h, d); o.position.set(x, y + h / 2, z); par.add(o); return o; }   // y = bottom
 function cyl(par, r0, r1, h, x, y, z, c, n) { const o = new THREE.Mesh(cylG(r0, r1, n || 8), mat(c)); o.scale.set(1, h, 1); o.position.set(x, y, z); par.add(o); return o; } // y = bottom, r0 bottom

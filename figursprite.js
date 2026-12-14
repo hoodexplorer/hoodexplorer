@@ -256,6 +256,7 @@
   /* list: [{ r, kl, art, stand }], done(crowd) when the atlas is ready; built a few variants per frame so loading never stalls */
   function crowd(list, max, scene, done) {
     const NV = list.length, W = FW * NC, H = FH * NV, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g2 = cv.getContext('2d'), img = g2.createImageData(W, H);
+    if (self.HXPAL) HXPAL.canvas(cv); /* Runde 364: palette */
     const tex = new T.CanvasTexture(cv); tex.magFilter = tex.minFilter = T.NearestFilter; tex.generateMipmaps = false;
     const SU = typeof spriteUniforms !== 'undefined' ? spriteUniforms : null;
     const U = { uTex: { value: tex }, uGrid: { value: new T.Vector2(NC, NV) }, uLight: SU ? SU.uLight : { value: new T.Color(1, 1, 1) }, uFogColor: SU ? SU.uFogColor : { value: new T.Color() }, uFogDensity: SU ? SU.uFogDensity : { value: 0 } };

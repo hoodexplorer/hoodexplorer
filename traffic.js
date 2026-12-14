@@ -9,7 +9,7 @@ const TR = { on: true, G: null, ver: -1, t: 0, cars: [], meshes: [], max: matchM
 const TR_R = 220, TR_KILL = 260, TR_PER = 12; // TR_PER: most of one variant at the same time
 /* Runde 88: the vehicles come from the vehicle kit (fahrzeuge.js): ~50 variants - cars, sports cars, vans of firms, lorries, buses,
    police / ambulance / fire brigade. One instanced mesh per variant, hidden while none of it drives. */
-const TR_SPORT = ['#c8201c', '#f2c200', '#2a63c4', '#e8641a', '#1f8a4a', '#111214', '#e9e9e6', '#7a1f8a'].map(c => new THREE.Color(c));
+const TR_SPORT = ['#c8201c', '#f2c200', '#2a63c4', '#e8641a', '#1f8a4a', '#111214', '#e9e9e6', '#7a1f8a'].map(c => new THREE.Color(self.HXPAL ? HXPAL.hex(c) : c));
 let TR_V = [], TR_WSUM = [0, 0];
 try { const v = localStorage.getItem('hx.traffic'); if (v === 'false') TR.on = false; } catch (e) {}
 if (/[?&]verkehr=0/.test(location.search)) TR.on = false;

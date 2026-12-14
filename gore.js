@@ -40,7 +40,7 @@ const dTex = (() => { const N = 32, cv = document.createElement('canvas'); cv.wi
     const blob = (x, y, r) => { g.beginPath(); g.arc(ox + x, oy + y, r, 0, 7); g.fill(); };
     blob(16, 16, 6 + q() * 3); for (let i = 0; i < 7 + c * 2; i++) { const a = q() * 6.283, d = 4 + q() * 9; blob(16 + Math.cos(a) * d, 16 + Math.sin(a) * d, .8 + q() * 3); }
     for (let i = 0; i < 3; i++) { const a = q() * 6.283; for (let k = 0; k < 5; k++) blob(16 + Math.cos(a) * (8 + k * 1.6), 16 + Math.sin(a) * (8 + k * 1.6), 1.6 - k * .25); } } // drips running out
-  const t = new THREE.CanvasTexture(cv); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; })();
+  if (self.HXPAL) HXPAL.canvas(cv); const t = new THREE.CanvasTexture(cv); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; })();
 const dGeo = new THREE.PlaneGeometry(1, 1); dGeo.rotateX(-Math.PI / 2);
 const dCell = new THREE.InstancedBufferAttribute(new Float32Array(MAXD * 2), 2); dGeo.setAttribute('aCell', dCell);
 const dMat = new THREE.MeshLambertMaterial({ map: dTex, alphaTest: .5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });

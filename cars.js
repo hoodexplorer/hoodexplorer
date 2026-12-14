@@ -7,7 +7,7 @@
 let WATER_DROP = 0; // water surface below the land (set by the app: 1.2 m with terrain)
 const CAR_TYPES = 13, CAR_MAX = 700, CAR_TOTAL = 900, CAR_RADIUS = 230;
 // typical German car colours, roughly by frequency (index 12 = taxi ivory)
-const CAR_COLOURS = ['#202226', '#a9adb2', '#6e7278', '#e9e9e6', '#1f3357', '#2f5f9e', '#a3262a', '#2f4f3a', '#b9a27c', '#5a3a2a', '#e0b02a', '#d8682a', '#efe3bc'].map(c => new THREE.Color(c));
+const CAR_COLOURS = ['#202226', '#a9adb2', '#6e7278', '#e9e9e6', '#1f3357', '#2f5f9e', '#a3262a', '#2f4f3a', '#b9a27c', '#5a3a2a', '#e0b02a', '#d8682a', '#efe3bc'].map(c => self.HXPAL ? HXPAL.hex(c) : c).map(c => new THREE.Color(c));
 
 function buildCarModels() {
   const WHITE = [1, 1, 1], GLASS = [.17, .24, .33], TYRE = [.08, .08, .08], DARK = [.16, .16, .17], HEAD = [.98, .95, .8], TAIL = [.8, .1, .1], SHADOW = [.17, .18, .2], SIGN = [.96, .82, .24], BOXW = [.9, .9, .88];
