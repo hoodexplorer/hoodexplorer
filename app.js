@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1012' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1013' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -687,7 +687,8 @@ function makeAtlas() {
 const bldUniforms = { uGlass: { value: new THREE.Color('#46566a') }, uGlow: { value: new THREE.Color(0, 0, 0) }, uAtlas: { value: makeAtlas() },
   uPassA: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uPassB: { value: Array.from({ length: 8 }, () => new THREE.Vector2(0, 0)) }, /* Runde 353: gateways */
   uPlayer: { value: new THREE.Vector3() }, uOrg: { value: new THREE.Vector3() }, uOrgCell: { value: new THREE.Vector2() }, uCamRel: { value: new THREE.Vector3() }, uFocusRel: { value: new THREE.Vector3() }, uToCam: { value: new THREE.Vector3(0, 1, 0) }, uCamDist: { value: 1 }, uFocus: { value: new THREE.Vector3() }, uSeeR: { value: 0 }, uSimple: { value: 0 }, uOccFull: { value: 0 },
-  uOccA: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uOccB: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uOccG: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector2(0, 0)) } };
+  uOccA: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uOccB: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uOccG: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector2(0, 0)) },
+  uBurnA: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 1, 0)) }, uBurnB: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 0, 0)) } }; /* Runde 374: burning houses (feuer.js) */
 /* Cutaway like in The Sims: buildings between camera and player (plus the parts built onto them) are lowered
    to the ground floor; the inside of the walls shows as a dark section, the floor plan becomes visible. */
 const OCC = 8, CUT_Y = 2.6, occSlots = [], OCC_HOLD = new Map(), OCC_HOLDH = new Map(), OCC_HOLDG = new Map();
@@ -831,7 +832,7 @@ bldMat.onBeforeCompile = sh => {
   // then only works with small numbers, which also stays exact on phone GPUs with reduced precision
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aFac;\nattribute vec3 aWall;\nattribute float aBase;\nvarying float vBase;\nvarying vec2 vFac;\nvarying vec3 vWall;\nvarying vec3 vWNor;\nvarying vec3 vRel;\nvarying float vAlong;\nvarying vec2 vCell29;\nvarying vec2 vRoof;\nuniform vec3 uPlayer;\nuniform vec3 uOrg;\nattribute float aGid;\nuniform vec2 uOccG[8];\nvarying float vGo;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBase=aBase;\nvFac=aFac;\nvWall=aWall;\nvec3 vWPos=(modelMatrix*vec4(transformed,1.0)).xyz;\nvRel=vWPos-uPlayer;\nvWNor=normalize(mat3(modelMatrix)*objectNormal);\nvec2 hxT=normalize(vec2(-vWNor.z,vWNor.x)+1e-5);\nvAlong=dot(vWPos.xz,hxT)-aWall.x;\nvCell29=(vWPos.xz-uOrg.xz)/29.0;\nvec2 hxS=length(vWNor.xz)>0.05?normalize(vWNor.xz):vec2(0.0,1.0);\nvec3 hxL=vWPos-uOrg;\nvRoof=vec2(dot(hxL.xz,vec2(-hxS.y,hxS.x)),dot(hxL.xz,hxS))/1.6;\nvGo=0.0;\nif(aGid>0.5){for(int i=0;i<8;i++){if(abs(aGid-uOccG[i].x)<0.5)vGo=max(vGo,uOccG[i].y);}}');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uPlayer;\nvarying float vGo;\nvarying float vAlong;\nvarying vec2 vCell29;\nuniform vec2 uOrgCell;\nvarying vec2 vRoof;\nuniform vec3 uCamRel;\nuniform vec3 uFocusRel;\nvarying float vBase;\nvarying vec2 vFac;\nvarying vec3 vWall;\nvarying vec3 vWNor;\nvarying vec3 vRel;\nuniform vec3 uGlass;\nuniform vec3 uGlow;\nuniform sampler2D uAtlas;\nuniform vec3 uToCam;\nuniform float uCamDist;\nuniform vec3 uFocus;\nuniform float uSeeR;\nuniform float uSimple;\nuniform float uOccFull;\nuniform vec4 uOccA[8];\nuniform vec4 uOccB[8];\nuniform vec4 uPassA[8];\nuniform vec2 uPassB[8];\nfloat hxB2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);}\nfloat hxBayer(vec2 a){return hxB2(0.5*a)*0.25+hxB2(a);}')
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uBurnA[16];\nuniform vec4 uBurnB[16];\nuniform vec3 uPlayer;\nvarying float vGo;\nvarying float vAlong;\nvarying vec2 vCell29;\nuniform vec2 uOrgCell;\nvarying vec2 vRoof;\nuniform vec3 uCamRel;\nuniform vec3 uFocusRel;\nvarying float vBase;\nvarying vec2 vFac;\nvarying vec3 vWall;\nvarying vec3 vWNor;\nvarying vec3 vRel;\nuniform vec3 uGlass;\nuniform vec3 uGlow;\nuniform sampler2D uAtlas;\nuniform vec3 uToCam;\nuniform float uCamDist;\nuniform vec3 uFocus;\nuniform float uSeeR;\nuniform float uSimple;\nuniform float uOccFull;\nuniform vec4 uOccA[8];\nuniform vec4 uOccB[8];\nuniform vec4 uPassA[8];\nuniform vec2 uPassB[8];\nfloat hxB2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);}\nfloat hxBayer(vec2 a){return hxB2(0.5*a)*0.25+hxB2(a);}')
     .replace('#include <color_fragment>', `#include <color_fragment>
       float wy = vRel.y + uPlayer.y - vBase; // (Runde 64: no world position varying any more) // height above the house's own ground (terrain)
       /* Runde 353 (Nutzer, Ornbau Oberes Tor: a house across the street): where a street passes through a building the walls open as a gateway -
@@ -860,6 +861,17 @@ bldMat.onBeforeCompile = sh => {
           if (dl < rad && (uOccFull > 0.5 ? dl < rad * 0.8 : hxBayer(gl_FragCoord.xy) < 0.85 * (1.0 - smoothstep(rad * 0.55, rad, dl)))) discard;
         }
       }
+      /* Runde 374 (feuer.js): a box per burning house - soot spreads as it burns (patches of 1 m, denser higher up), a burnt-out house loses its
+         roof, an exploded one is cut down to jagged ruin walls 0.8 - 2.4 m high */
+      for (int i = 0; i < 16; i++) { if (uBurnB[i].w <= 0.0) continue; vec2 bd = vRel.xz - uBurnA[i].xy; vec2 bl = vec2(dot(bd, uBurnA[i].zw), dot(bd, vec2(-uBurnA[i].w, uBurnA[i].z)));
+        if (abs(bl.x) > uBurnB[i].x || abs(bl.y) > uBurnB[i].y) continue;
+        float ch = uBurnB[i].z; vec3 bn = normalize(vWNor); vec2 bw = floor((vRel.xz + uPlayer.xz) * 2.0);
+        if (uBurnB[i].w > 1.5) { float jag = 0.8 + 1.6 * fract(sin(dot(floor((vRel.xz + uPlayer.xz) * .8), vec2(12.9898, 78.233))) * 43758.5453); if (wy > jag) discard; ch = 1.0; }
+        else if (ch > 0.8 && bn.y > 0.3 && wy > 2.2) discard;
+        float bsp = fract(sin(dot(floor(bw * .5) + vec2(floor(wy * .7), floor(wy * .7) * 1.7), vec2(12.9898, 78.233))) * 43758.5453); /* 1 m patches, 1.4 m bands */
+        float bam = clamp(ch * 1.5 - (1.0 - bsp) * .55 + clamp(wy / 12.0, 0.0, .25) * ch, 0.0, 1.0); /* patchy, denser higher up (soot rises) */
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.07, 0.065), bam * .88);
+        break; }
       vec3 nn = normalize(vWNor);
       if (abs(nn.y) < 0.3) diffuseColor.rgb *= 1.15; // walls only get side light; lift them so light render reads as light, like on the photos
       float fd = clamp(1.0 - (length(vRel - uFocusRel) - 70.0) / 90.0, 0.0, 1.0);
@@ -1077,7 +1089,7 @@ function setFigur(id) { const d = HXFIG.byId(id); store.set('hx.figur', d.id); F
    (2) after a few seconds without input an occasional "fidget" (look at the watch, stretch, fix the hat, tap the foot, look at
    the item in the hand); every fidget blends in and out, any movement stops it at once.
    Held item: a small pixel sprite (16 x 16, drawn in code) in the right hand; the right arm holds it in front of the body. */
-const USE_LBL = { nichts: 'Benutzen', lupe: 'Ansehen', brief: 'Lesen', karte: 'Karte', lampe: 'Licht', gewehr: 'Schuss', molotow: 'Anzünden' };
+const USE_LBL = { nichts: 'Benutzen', lupe: 'Ansehen', brief: 'Lesen', karte: 'Karte', lampe: 'Licht', gewehr: 'Schuss', molotow: 'Werfen' };
 const LAMP = { on: false, l: null };
 const ITEMS = { nichts: null, lupe: 'Lupe', brief: 'Brief', karte: 'Karte', lampe: 'Taschenlampe', gewehr: 'Gewehr', molotow: 'Molotow-Cocktail' };
 function itemTex(id) { // pixel art, 16 px (the rifle 32 px wide)
@@ -1174,14 +1186,14 @@ function shoot() { const now = performance.now(); if (now - shotT < 120) return;
 function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   if (id === 'gewehr') return shoot();
   if (id === 'lampe') { lampSet(!LAMP.on); toast(LAMP.on ? 'Taschenlampe an' : 'Taschenlampe aus', 1200); return; }
-  if (id === 'molotow') { toast('Den Molotow-Cocktail anzünden – das kommt in einem späteren Update.', 2200); return; }
+  if (id === 'molotow') { /* Runde 374: thrown along the look direction (feuer.js) */ if (window.HXFIRE) HXFIRE.throw(P.x, P.y, P.z, aimYaw()); return; }
   if (id === 'karte') { openBig(); return; }
   if (id === 'brief') { toast('Der Brief ist versiegelt. Vielleicht findest du den Empfänger …', 2400); return; }
   const d = lookAhead(), s = streetAt(P.x, P.z, 40); /* Lupe or empty hand: look at what is in front */
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1012" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1013" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }

@@ -35,6 +35,7 @@
     if (W !== 'heute' && W !== 'cyber') { S.sprite = FS.crowd(L, MAXN + 40, X.scene); S.cols = S.sprite.cols; return; }
     S.fig.polizist = L.length; L.push(Object.assign(FS.beruf('Polizei', r, { weib: 0 }), A)); S.fig.polizistin = L.length; L.push(Object.assign(FS.beruf('Polizei', r, { weib: 1 }), A));
     S.fig.notaerztin = L.length; L.push(Object.assign(FS.beruf('Sanitäter', r, { weib: 1 }), A));
+    S.fig.feuerwehr = L.length; L.push(Object.assign(FS.beruf('Feuerwehr', r, { weib: 0 }), A)); /* Runde 374: fire brigade (feuer.js) */
     S.sprite = FS.crowd(L, MAXN + 40, X.scene); S.cols = S.sprite.cols; }
   function build() {
     S.built = true; if (window.HXFS && (W === 'heute' || POOL.length)) return buildSprites(); if (!POOL.length) return;
@@ -44,7 +45,7 @@
       mkVar(d);
     }
     S.nv = S.meshes.length; S.fig = {}; // Runde 171: police and emergency doctors for the gore scene (worlds with traffic)
-    if (W === 'heute' || W === 'cyber') for (const id of ['polizist', 'polizistin', 'notaerztin']) { const d0 = F.byId(id); if (!d0) continue; const d = Object.assign({}, d0); d.item = null; d.schrift = null; S.fig[id] = S.meshes.length; mkVar(d); }
+    if (W === 'heute' || W === 'cyber') for (const id of ['polizist', 'polizistin', 'notaerztin', 'feuerwehr']) { const d0 = F.byId(id); if (!d0) continue; const d = Object.assign({}, d0); d.item = null; d.schrift = null; S.fig[id] = S.meshes.length; mkVar(d); }
   }
   function mkVar(d) {
     const g = new THREE.Group(), J = F.make(d, g), frames = [];
