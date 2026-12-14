@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1010' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1011' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1169,7 +1169,8 @@ function shoot() { const now = performance.now(); if (now - shotT < 120) return;
     setTimeout(() => { scene.remove(ln); g.dispose(); ln.material.dispose(); }, 70); } // tracer
   if (what && what !== 'zombie') { debris(hx - fx * .2, hy, hz - fz * .2, -fx * 2, -fz * 2, what === 'boden' ? [.36, .3, .22] : [.55, .5, .45], 4, true);
     fxPart(false, { x: hx - fx * .3, y: hy, z: hz - fz * .3, vx: -fx * .8, vy: .5, vz: -fz * .8, s0: .3, s1: 1.1, L: .9, t: 0, rot: Math.random() * 6.283, wr: .3, tex: 1, c: what === 'boden' ? [.5, .43, .32] : [.6, .58, .55], g: 0, drag: 1.2, a0: .45 }); }
-  snd.shot(); }
+  { const echo = []; for (const sd of [1, -1]) { const ex = Math.cos(ay) * sd, ez = -Math.sin(ay) * sd; for (let d = 1; d < 60; d += 1) if (buildingAt(P.x + ex * d, P.z + ez * d)) { echo.push(2 * d / 343); break; } }
+    snd.shot(echo); } } /* Runde 372: echo from the house fronts left and right */
 function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   if (id === 'gewehr') return shoot();
   if (id === 'lampe') { lampSet(!LAMP.on); toast(LAMP.on ? 'Taschenlampe an' : 'Taschenlampe aus', 1200); return; }
@@ -1180,7 +1181,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1010" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1011" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3449,11 +3450,30 @@ const snd = (() => {
       f.frequency.setValueAtTime(900 + 1400 * near, t); f.frequency.exponentialRampToValueAtTime(140, t + 1.2); g.gain.setValueAtTime(vol, t); s.connect(f); f.connect(g); g.connect(out); s.start(t);
       const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(75 + Math.random() * 20, t); o.frequency.exponentialRampToValueAtTime(26, t + .7);
       og.gain.setValueAtTime(vol * 1.1, t); og.gain.exponentialRampToValueAtTime(.001, t + .8); o.connect(og); og.connect(out); o.start(t); o.stop(t + .82); },
-    shot() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { return; } /* Runde 362: a sharp crack and a short low thump */
-      const t = ac.currentTime, sr = ac.sampleRate, len = Math.floor(sr * .35), buf = ac.createBuffer(1, len, sr), dd = buf.getChannelData(0); for (let i = 0; i < len; i++) dd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 6);
-      const out = (window.HXSND ? HXSND.node(ac, 'effekte') : ac.destination), sN = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); sN.buffer = buf; f.type = 'lowpass'; f.frequency.setValueAtTime(5000, t); f.frequency.exponentialRampToValueAtTime(400, t + .25);
-      g.gain.setValueAtTime(.35, t); sN.connect(f); f.connect(g); g.connect(out); sN.start(t);
-      const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + .15); og.gain.setValueAtTime(.3, t); og.gain.exponentialRampToValueAtTime(.001, t + .18); o.connect(og); og.connect(out); o.start(t); o.stop(t + .2); },
+    shot(echo, ctx) { if (!ctx) try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { return; }
+      /* Runde 372 (Nutzer: "der Gewehrsound muss überarbeitet werden", Recherche: Waffengeräusche in Spielen sind Schichten - Mechanik,
+         Knall/Transient, Körper/Boom, Tiefe, Ausklang/Umgebung; kurz und eng gehüllt, Umgebung getrennt vom trockenen Schuss):
+         1 mechanical click (high-passed noise, 6 ms), 2 crack (broadband burst, 12 ms, driven), 3 body (noise low-passed 2.2 kHz -> 180 Hz over 90 ms),
+         4 low punch (sine 120 -> 38 Hz, 140 ms), all through a soft clipper; 5 tail: band-passed noise 700-2900 Hz, 0.7 s, through a generated
+         room response; 6 street echo: one or two delayed, darker copies at 2·d/343 s from the house fronts left and right (measured in shoot()).
+         Every shot varies a little in pitch and level, so continuous fire does not sound like one sample repeated. A compressor keeps bursts clean */
+      const A = ctx || ac, t = A.currentTime + .005, sr = A.sampleRate, S = this, v = .92 + Math.random() * .16, out0 = ctx ? A.destination : (window.HXSND ? HXSND.node(A, 'effekte') : A.destination);
+      if (!S._noise || S._noise.sampleRate !== sr) { const n = A.createBuffer(1, sr, sr), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; S._noise = n;
+        const L = Math.floor(sr * .9), ir = A.createBuffer(2, L, sr); for (let c = 0; c < 2; c++) { const q = ir.getChannelData(c); for (let i = 0; i < L; i++) q[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / L, 3.5) * (i < sr * .004 ? 0 : 1); } S._ir = ir;
+        const cv = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cv[i] = Math.tanh(x * 2.6) / Math.tanh(2.6); } S._clip = cv; }
+      if (!S._bus || S._bus.context !== A) { const cp = A.createDynamicsCompressor(); cp.threshold.value = -14; cp.ratio.value = 6; cp.attack.value = .002; cp.release.value = .12; cp.connect(out0); S._bus = cp; }
+      const bus = S._bus, dry = A.createWaveShaper(); dry.curve = S._clip; dry.oversample = '2x'; const dg = A.createGain(); dg.gain.value = .55; dry.connect(dg); dg.connect(bus);
+      const nz = (t0, dur, type, f0, f1, q, g0, to) => { const src = A.createBufferSource(); src.buffer = S._noise; src.playbackRate.value = v; const f = A.createBiquadFilter(); f.type = type; f.Q.value = q;
+        f.frequency.setValueAtTime(f0, t0); if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t0 + dur); const g = A.createGain(); g.gain.setValueAtTime(g0 * v, t0); g.gain.exponentialRampToValueAtTime(.0005, t0 + dur);
+        src.connect(f); f.connect(g); g.connect(to); src.start(t0, Math.random() * .5); src.stop(t0 + dur + .02); return g; };
+      nz(t - .004, .006, 'highpass', 4500, 4500, .7, .35, dry);            /* 1 mechanics */
+      nz(t, .012, 'highpass', 900, 900, .5, 1.6, dry);                     /* 2 crack */
+      nz(t, .09, 'lowpass', 2200, 180, .8, 1.3, dry);                      /* 3 body */
+      { const o = A.createOscillator(), g = A.createGain(); o.frequency.setValueAtTime(120 * v, t); o.frequency.exponentialRampToValueAtTime(38, t + .14);
+        g.gain.setValueAtTime(1.1, t); g.gain.exponentialRampToValueAtTime(.0005, t + .16); o.connect(g); g.connect(dry); o.start(t); o.stop(t + .18); } /* 4 punch */
+      const rv = A.createConvolver(); rv.buffer = S._ir; const rg = A.createGain(); rg.gain.value = .22; rv.connect(rg); rg.connect(bus);
+      nz(t + .008, .7, 'bandpass', 2900, 700, .9, .5, rv);                 /* 5 tail */
+      for (const d of echo || []) { if (!(d > .02 && d < .5)) continue; nz(t + d, .16, 'lowpass', 1600, 300, .7, .32 * Math.min(1, .06 / d + .3), bus); } /* 6 street echo */ },
     bump(v) {
       if (!ac) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
       o.type = 'triangle'; o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(35, t + .25);
