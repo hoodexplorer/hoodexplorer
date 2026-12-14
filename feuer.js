@@ -20,7 +20,10 @@
 'use strict';
 const X = window.HXTR; if (!X || !window.THREE) return;
 const R = Math.random, rr = (a, b) => a + (b - a) * R();
-const F = { houses: [], pools: [], crews: [], gasShare: .33 };
+/* Runde 379 (Nutzer: "Häuser sollen noch früher explodieren und die Feuer sich schneller ausbreiten"): the pace in one place -
+   spread = heat a burning cell gives its neighbours per s (max), jump = chance per s a burning cell sets the house next door alight, jumpR its reach,
+   boomShare/boomT = a gas house blows when this share of it burns and this many s after it caught fire */
+const F = { houses: [], pools: [], crews: [], gasShare: .45, spread: .12, jump: .06, jumpR: 6, boomShare: .22, boomT: 16, jumpHeat: 1.2 }; /* jumpHeat: heat one spark brings (it cools by .04/s - before .35 was too little, the house next door hardly ever caught) */
 const CELLM = 20, gk = (ix, iz) => ix * 100003 + iz; // the game's building grid (app.js CELL / gk)
 
 // ------------------------------------------------------------------ sprite atlas 128 x 64: flames (row 0, 16 x 32), smoke, disc, chunk (row 1)
@@ -218,15 +221,15 @@ function simStep(dt) { const now = performance.now() / 1000;
   for (const h of F.houses) { let nb = 0, nbt = 0, n = 0;
     for (const c of h.cells) { if (c.gone) continue; n++;
       if (c.st === 1) { nb++; c.fuel -= dt / (70 + c.s * 60); c.heat = Math.min(2, c.heat + dt * .25);
-        for (const [o, w] of c.nb) if (o.st === 0 || o.st === 3) o.heat += w * dt * rr(0, .055);
-        if (c.fuel <= 0) { c.st = 2; c.heat = .6; } else if (R() < dt * .012) { const L = nearHouses(h); if (L.length) { const it = L[(R() * L.length) | 0], d = distPoly(c.x, c.z, it.p); if (d < 4.5 && c.y < it.h + 1) ignite(c.x, c.y, c.z, 4.5, .35 * (1 - d / 4.5) + .05, it); } } }
+        for (const [o, w] of c.nb) if (o.st === 0 || o.st === 3) o.heat += w * dt * rr(0, F.spread);
+        if (c.fuel <= 0) { c.st = 2; c.heat = .6; } else if (R() < dt * F.jump) { const L = nearHouses(h); if (L.length) { const it = L[(R() * L.length) | 0], d = distPoly(c.x, c.z, it.p); if (d < F.jumpR && c.y < it.h + 1) ignite(c.x, c.y, c.z, F.jumpR, F.jumpHeat * (1 - d / F.jumpR) + .15, it); } } }
       else if (c.st === 0 || c.st === 3) { if (c.heat >= (c.st === 3 ? 1.4 : 1)) { c.st = 1; if (!h.tIgn) h.tIgn = now; if (!h.ign) h.ign = { x: c.x, y: c.y, z: c.z }; } else c.heat = Math.max(0, c.heat - dt * (c.st === 3 ? .02 : .04)); }
       else { nbt++; c.heat = Math.max(0, c.heat - dt * .05); } }
     if (h.ign) { let R = 0; for (const c of h.cells) if (c.st && !c.gone && !c.roof) R = Math.max(R, Math.hypot(c.x - h.ign.x, (c.y - h.ign.y) * .55, c.z - h.ign.z)); h.R = R + 1.2; } /* Runde 376: how far the front has come (shader) */
     if (!h.roofDown && h.char > .8) { h.roofDown = 1; const it = h.it; for (const c of h.cells) if (c.roof) c.y = Math.max(it.base + 1.2, it.h - 2.6); } /* the roof burnt away: its fire now burns inside the open house */
     h.burn = nb; h.burnt = nbt; h.char = Math.min(1, (nbt + nb * .45) / Math.max(1, n) * 1.25 + (h.boom ? 1 : 0));
     if (nb >= 3) h.hot += dt; if (h.hot > 5 && !h.crew && !h.crewDone && nb) crewStart(h);
-    if (h.gas && !h.boom && n && nb / n > .45 && h.tIgn && now - h.tIgn > 45) explode(h); }
+    if (h.gas && !h.boom && n && nb / n > F.boomShare && h.tIgn && now - h.tIgn > F.boomT) explode(h); }
   for (const p of F.pools) ignite(p.x, X.terrainH(p.x, p.z) + 1.4, p.z, p.r + 1.2, dt * .3); }
 
 // ------------------------------------------------------------------ per frame
