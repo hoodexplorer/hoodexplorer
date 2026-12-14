@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1058' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1059' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1182,7 +1182,7 @@ function aimHand(cam) { if (LAMP.on && LAMP.l) LAMP.l.position.set(P.x + Math.si
   const gu = .5 - A.gu, gv = .5 - A.gv; _hm.setPosition(_ha.x + _hu.x * L * gu + _hs.x * H * gv, _ha.y + _hu.y * L * gu + _hs.y * H * gv, _ha.z + _hu.z * L * gu + _hs.z * H * gv);
   s.matrix.copy(_hm); s.matrixWorldNeedsUpdate = true; }
 function setItem(id) {
-  if (!(id in ITEMS)) id = 'nichts'; HAND.id = id; store.set('hx.item', id);
+  if (!(id in ITEMS)) id = 'nichts'; HAND.id = id; store.set('hx.item', id); if (window.HXWAFFEN && HXWAFFEN.ist(id)) try { snd.probeLoad(); } catch (e) { } /* Runde 406: load the recorded gun sounds */
   if (HAND.spr) { const an = HAND.spr.userData.anchor; if (an) an.parent.remove(an); HAND.spr.parent.remove(HAND.spr); HAND.spr.material.map.dispose(); HAND.spr.material.dispose(); if (HAND.spr.isMesh) HAND.spr.geometry.dispose(); HAND.spr = null; }
   if (AXIS[id]) { const { t, w } = itemTex(id), m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide })); // Runde 201: axis billboard, see aimHand
     m.matrixAutoUpdate = false; m.frustumCulled = false; m.userData.len = AXIS[id].sz * w; m.userData.h = AXIS[id].sz; const an = new THREE.Object3D(); an.position.set(0, -.04, .08); player.userData.hand[0].add(an); m.userData.anchor = an; scene.add(m); HAND.spr = m; }
@@ -1210,7 +1210,7 @@ function aimYaw(cone, range) { cone = cone || .245; range = range || 45; const Z
    dies at the gun's 'treffer' (or at once with chance 'erster'); one zombie is hit once per shot, so a shotgun blast kills every zombie
    in its cone. A hit that does not kill: a spray of blood, the zombie staggers back. */
 function shoot() { const now = performance.now(), Wf = window.HXWAFFEN && HXWAFFEN.WAFFEN[HAND.id]; if (!Wf || now - shotT < Wf.rate) return; const MG = FIRE.mag || (FIRE.mag = {});
-  if (Wf.magazin) { if (now < ((FIRE.rl || {})[HAND.id] || 0)) return; if (MG[HAND.id] === undefined) MG[HAND.id] = Wf.magazin; if (MG[HAND.id] <= 0) { reloadGun(HAND.id, Wf, now); return; } }
+  if (Wf.magazin) { if (now < ((FIRE.rl || {})[HAND.id] || 0)) { if (now - (FIRE.leerT || 0) > 400) { FIRE.leerT = now; snd.probe('leer', .35); } return; } /* Runde 406: an empty click while the shells go in */ if (MG[HAND.id] === undefined) MG[HAND.id] = Wf.magazin; if (MG[HAND.id] <= 0) { reloadGun(HAND.id, Wf, now); return; } }
   if (!HXWAFFEN.take(HAND.id)) { FIRE.on = false; return; } shotT = now;
   if (Wf.magazin) { MG[HAND.id]--; if (MG[HAND.id] <= 0) reloadGun(HAND.id, Wf, now); else if ($('bUse')) $('bUse').innerHTML = useLabel(HAND.id); }
   const ay = aimYaw(Wf.ziel, Wf.weite), fx0 = Math.sin(ay), fz0 = Math.cos(ay), m = new THREE.Vector3(P.x + fx0 * .9, P.y + 1.25, P.z + fz0 * .9);
@@ -1250,7 +1250,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1058" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1059" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3564,14 +3564,23 @@ const snd = (() => {
       const nz = (t0, dur, type, f0, f1, q, g0, to) => { const src = A.createBufferSource(); src.buffer = S._noise; src.playbackRate.value = v; const f = A.createBiquadFilter(); f.type = type; f.Q.value = q;
         f.frequency.setValueAtTime(f0, t0); if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t0 + dur); const g = A.createGain(); g.gain.setValueAtTime(g0 * v, t0); g.gain.exponentialRampToValueAtTime(.0005, t0 + dur);
         src.connect(f); f.connect(g); g.connect(to); src.start(t0, Math.random() * .5); src.stop(t0 + dur + .02); return g; };
-      /* Runde 378: the layers come from the gun (waffen.js klang) - Uzi short and bright, shotgun a hard crack, a long low body and the pump */
+      /* Runde 406 (Nutzer: Schrotflinten-Sounds komplett überarbeiten, Recherche; fertige Sounds als Grundlage): recorded shots (Snake's Authentic
+         Gun Sounds 1+2, itch.io f8studios - free, commercial use, no credit needed; cut by werkzeuge/waffenklang_schneiden.py) replace the
+         synthetic crack and body. Game feel as in shooters: the recording is the core, our low punch adds weight under it, the room tail and the
+         street echo stay; each shot a little higher or lower; the next shot of an automatic cuts the ring-out of the one before (25 ms fade),
+         so continuous fire stays clean and the last shot rings out in full */
+      const PN = K.proben && K.proben[Math.floor(Math.random() * K.proben.length)], PB = PN && S.probeBuf(PN), PG = { schrot2: .6, gewehr_aus: .6, uzi_aus: .55 }[PN] || 1; /* levels measured offline: every gun about as loud as the shotgun */
+      if (PB) { const src = A.createBufferSource(), g = A.createGain(); src.buffer = PB; src.playbackRate.value = (.95 + Math.random() * .1) * (K.pitch < 1 ? 1 : .98 + K.pitch * .02); g.gain.value = (.42 + Math.random() * .06) * PG;
+        src.connect(g); g.connect(bus); if (S._last && S._last.k === K && S._last.A === A && S._last.t < t) { const o = S._last; o.g.gain.setValueAtTime(o.g.gain.value, t); o.g.gain.linearRampToValueAtTime(0, t + .025); try { o.s.stop(t + .03); } catch (e) { } }
+        src.start(t); S._last = { s: src, g, k: K, A, t }; }
+      else { /* Runde 378: the layers come from the gun (waffen.js klang) - until the recordings have loaded */
       nz(t - .004, K.mech[1], 'highpass', K.mech[0], K.mech[0], .7, K.mech[2], dry);            /* 1 mechanics */
       nz(t, K.crack[1], 'highpass', K.crack[0], K.crack[0], .5, K.crack[2], dry);                 /* 2 crack */
-      nz(t, K.body[2], 'lowpass', K.body[0], K.body[1], .8, K.body[3], dry);                       /* 3 body */
+      nz(t, K.body[2], 'lowpass', K.body[0], K.body[1], .8, K.body[3], dry); }                     /* 3 body */
       { const o = A.createOscillator(), g = A.createGain(); o.frequency.setValueAtTime(K.punch[0] * v, t); o.frequency.exponentialRampToValueAtTime(K.punch[1], t + K.punch[2]);
-        g.gain.setValueAtTime(K.punch[3], t); g.gain.exponentialRampToValueAtTime(.0005, t + K.punch[2] + .02); o.connect(g); g.connect(dry); o.start(t); o.stop(t + K.punch[2] + .04); } /* 4 punch */
-      if (K.pumpe) { const tp = t + K.pumpe; S.mech(A, 'zurueck', tp, .3, bus); S.mech(A, 'vor', tp + .16, .36, bus); S.mech(A, 'huelse', tp + .62, .09, bus); S.mech(A, 'huelse', tp + .76, .04, bus); } /* Runde 402: pump after each shot - back (spent shell out), forward, the hull bounces on the ground */
-      const rv = A.createConvolver(); rv.buffer = S._ir; const rg = A.createGain(); rg.gain.value = .22; rv.connect(rg); rg.connect(bus);
+        g.gain.setValueAtTime(K.punch[3] * (PB ? .55 : 1), t); g.gain.exponentialRampToValueAtTime(.0005, t + K.punch[2] + .02); o.connect(g); g.connect(dry); o.start(t); o.stop(t + K.punch[2] + .04); } /* 4 punch */
+      if (K.pumpe) { const tp = t + K.pumpe; if (S.probeBuf('pumpe')) S.probe('pumpe', .4, tp, A, bus); else { S.mech(A, 'zurueck', tp, .3, bus); S.mech(A, 'vor', tp + .16, .36, bus); } S.mech(A, 'huelse', tp + .62, .09, bus); S.mech(A, 'huelse', tp + .76, .04, bus); } /* Runde 402: pump after each shot - back (spent shell out), forward, the hull bounces on the ground */
+      const rv = A.createConvolver(); rv.buffer = S._ir; const rg = A.createGain(); rg.gain.value = PB ? .12 : .22; rv.connect(rg); rg.connect(bus);
       nz(t + .008, K.tail[2], 'bandpass', K.tail[0], K.tail[1], .9, K.tail[3], rv);                 /* 5 tail */
       for (const d of echo || []) { if (!(d > .02 && d < .5)) continue; nz(t + d, .16, 'lowpass', 1600, 300, .7, K.echo * Math.min(1, .06 / d + .3), bus); } /* 6 street echo */ },
     /* Runde 402 (Nutzer: Nachladegeräusch der Pumpgun schlecht, eher ein letztes Klacken; Durchrepetieren nach jedem Schuss klingt anders).
@@ -3582,8 +3591,16 @@ const snd = (() => {
       const s = A.createBufferSource(), g = A.createGain(); s.buffer = this._mb[name]; s.playbackRate.value = .95 + Math.random() * .1; g.gain.value = g0; s.connect(g); g.connect(to); s.start(t); },
     reload(n, gap, pre, ctx) { /* Runde 402: shell after shell into the tube (quiet clicks), then one loud rack that chambers a shell - the last "klack" (ctx: render offline) */
       const A = ctx || ac; if (!A) return; const out = ctx ? ctx.destination : window.HXSND ? HXSND.node(A, 'effekte') : A.destination, t0 = A.currentTime + pre;
-      for (let k = 0; k < n; k++) this.mech(A, 'patrone', t0 + k * gap + (Math.random() - .5) * .05, .28 + Math.random() * .06, out);
-      const tp = t0 + n * gap + .12; this.mech(A, 'zurueck', tp, .5, out); this.mech(A, 'vor', tp + .14, .62, out); },
+      const rec = this.probeBuf('patrone1') && this.probeBuf('pumpe_voll'); /* Runde 406: recorded shells and the recorded final rack */
+      for (let k = 0; k < n; k++) { const tk = t0 + k * gap + (Math.random() - .5) * .05; if (rec) this.probe(k % 2 ? 'patrone2' : 'patrone1', .3 + Math.random() * .06, tk, A, out); else this.mech(A, 'patrone', tk, .28 + Math.random() * .06, out); }
+      const tp = t0 + n * gap + .12; if (rec) this.probe('pumpe_voll', .5, tp, A, out); else { this.mech(A, 'zurueck', tp, .5, out); this.mech(A, 'vor', tp + .14, .62, out); } },
+    /* Runde 406: recorded sounds (demo/klang/*.wav), loaded on the first use of any gun sound; until then the synthetic layers stand in */
+    probeBuf(n) { const P = this._pr || (this._pr = {}); if (P[n] === undefined) { P[n] = null; const A = ac || (window.AudioContext || window.webkitAudioContext) && (ac = new (window.AudioContext || window.webkitAudioContext)());
+        if (A) fetch('klang/' + n + '.wav?v=1').then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => A.decodeAudioData(b, ok, no))).then(buf => { P[n] = buf; }).catch(() => { }); }
+      return P[n]; },
+    probeLoad() { for (const n of ['schrot1', 'schrot2', 'gewehr_aus', 'uzi_aus', 'pumpe', 'pumpe_voll', 'patrone1', 'patrone2', 'leer']) this.probeBuf(n); },
+    probe(n, g0, t, A, to) { A = A || ac; const b = this.probeBuf(n); if (!A || !b) return; const s = A.createBufferSource(), g = A.createGain(); s.buffer = b; s.playbackRate.value = .97 + Math.random() * .06; g.gain.value = g0;
+      s.connect(g); g.connect(to || (window.HXSND ? HXSND.node(A, 'effekte') : A.destination)); s.start(t || A.currentTime); },
     bump(v) {
       if (!ac) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
       o.type = 'triangle'; o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(35, t + .25);
