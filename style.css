@@ -130,9 +130,9 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .act6:empty::after{content:'';width:14px;height:14px;border-radius:50%;border:2px solid var(--ink);opacity:.7}
 /* Runde 381 (Nutzer: "man schießt öfter, als dass man springt - die Knöpfe gleichwertig"): Benutzen/Schießen and Springen the same size (78 px),
    Benutzen at the thumb's resting place in the corner, Springen right above it, the item wheel above both */
-#bUse{right:calc(22px + env(safe-area-inset-right,0px));bottom:calc(44px + env(safe-area-inset-bottom,0px));width:78px;height:78px;font-size:13px;line-height:1.15;background:radial-gradient(circle at 40% 35%,#f6a98c,#d4553a 55%,#8e2c1c);color:#fff6ea;box-shadow:0 6px 14px rgba(0,0,0,.35);backdrop-filter:none}
+#bUse{right:calc(22px + env(safe-area-inset-right,0px));bottom:calc(132px + env(safe-area-inset-bottom,0px));width:78px;height:78px;font-size:13px;line-height:1.15;background:radial-gradient(circle at 40% 35%,#f6a98c,#d4553a 55%,#8e2c1c);color:#fff6ea;box-shadow:0 6px 14px rgba(0,0,0,.35);backdrop-filter:none}
 #bUse small{display:block;font-size:11px;letter-spacing:0;opacity:.9;margin-top:2px}
-#bJump{bottom:calc(132px + env(safe-area-inset-bottom,0px));width:78px;height:78px;font-size:14px}
+#bJump{bottom:calc(44px + env(safe-area-inset-bottom,0px));width:78px;height:78px;font-size:14px}
 #bWheel{right:calc(39px + env(safe-area-inset-right,0px));bottom:calc(220px + env(safe-area-inset-bottom,0px))}
 #wheel{position:fixed;inset:0;z-index:40;background:rgba(8,12,10,.45);touch-action:none}
 #wheel .wring{position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px 0 0 -150px;border-radius:50%;background:rgba(18,24,20,.78);box-shadow:0 0 0 2px rgba(255,255,255,.12)}
