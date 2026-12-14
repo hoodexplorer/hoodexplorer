@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=985'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=985'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=988'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=988'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=985')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=988')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -837,7 +837,7 @@ function sthStart() { if (sthOk !== null) return sthOk; sthOk = false; if (HELFE
   try { const w = new Worker(helferUrl()); w.onmessage = e => { const m = e.data, cb = sthWait.get(m.id); if (cb) { sthWait.delete(m.id); cb(m); } };
     w.postMessage({ type: 'stinit', init: INITMSG, tilesUrl }); STH = w; sthOk = true; } catch (e) { sthOk = false; } return sthOk; }
 function brStuecke(k) { if (BRP.has(k)) return Promise.resolve(BRP.get(k)); if (brpPend.has(k)) return brpPend.get(k);
-  const ck = 'brp:985:' + k; /* worked out once per tile and kept (the version in the key: new rules, new pieces) */
+  const ck = 'brp:988:' + k; /* worked out once per tile and kept (the version in the key: new rules, new pieces) */
   const p = (async () => { const c = await cget(ck, 60 * 864e5); if (c) { const r = JSON.parse(c); BRP.set(k, r); return r; }
     const r = await new Promise((res, rej) => { const id = ++sthSeq, [x, y] = k.split('/').map(Number), t = setTimeout(() => { sthWait.delete(id); rej(new Error('Brueckenstuecke ' + k + ': keine Antwort')); }, 90000);
       sthWait.set(id, m => { clearTimeout(t); if (m.err) rej(new Error(m.err)); else res(m.r); }); STH.postMessage({ type: 'stuecke', id, tx: x, ty: y }); });
@@ -869,7 +869,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=985') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=988') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -2608,6 +2608,23 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       for (const pc of DR) { if (pc.reg.kd !== 'p') continue; const P = pc.pts, n = P.length;
         pc.DH = Float64Array.from(pc.DH.map((h, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1; let sm = 0, c = 0;
           for (const o of DR) { if (o === pc || o.ly !== pc.ly || o.reg.kd === 'p') continue; const v = at(o, P[i], dx / L, dz / L); if (v !== null) { sm += v; c++; } } return c ? sm / c : h; })); }
+      /* Runde 347 (Nutzer: bridges over water and their substructure, against Google Earth - Heidelberg Alte Brücke stands on stone piers in
+         the Neckar, the Köln Rhine bridges on piers at the banks and in the river; in the game every deck was a thin slab in the air): under
+         a deck that stands 3 m or more over the ground or the river bed for 20 m or more, piers stand from the ground up to 1 m under the deck.
+         Span grows with the height of the deck over the ground or water c (0.35 c², 20-120 m: Heidelberg ~9 m high - stone arches of ~30 m; the Köln Rhine bridges 12-17 m high - 55-100 m), the stretch shared out evenly; the places come from a grid along the bridge's direction, so the
+         parallel lines of one bridge (carriageways, tracks, footways) get their piers side by side - one pier across the whole bridge.
+         Never on a street, track or path on the ground under it, not within 6 m of a deck end. */
+      { const PIERC = hex('#a8a59e'), gLines = drvLines.map((l, i) => [l, (drvA[i] || 3) + 1.5]).concat(RAILL.filter(l => !RAILBR.has(l)).map(l => [l, 3]));
+        const onGround = (x, z) => gLines.some(([l, r]) => { for (let k = 0; k + 3 < l.length; k += 2) { const ex = l[k + 2] - l[k], ez = l[k + 3] - l[k + 1], L2 = ex * ex + ez * ez; if (L2 < .01) continue; const u = Math.max(0, Math.min(1, ((x - l[k]) * ex + (z - l[k + 1]) * ez) / L2)); if (Math.hypot(l[k] + ex * u - x, l[k + 1] + ez * u - z) < r) return true; } return false; });
+        for (const pc of DR) { const P = pc.pts, DH = pc.DH, hw = pc.hw, cm = pc.cum, T = pc.T; if (!T || T < 20) continue;
+          const S = []; for (let sv = 0; sv <= T; sv += 2) { let i = 0; while (i < P.length - 2 && cm[i + 1] < sv) i++; const t = (sv - cm[i]) / ((cm[i + 1] - cm[i]) || 1), x = P[i][0] + (P[i + 1][0] - P[i][0]) * t, z = P[i][1] + (P[i + 1][1] - P[i][1]) * t, h = DH[i] + (DH[i + 1] - DH[i]) * t; S.push([sv, x, z, h, hAt(x, z), i]); }
+          let r0 = -1; for (let k = 0; k <= S.length; k++) { const low = k < S.length && S[k][3] - S[k][4] >= 3; if (low && r0 < 0) r0 = k; if (low || r0 < 0) continue;
+            const a = S[r0], b = S[k - 1], Lr = b[0] - a[0]; r0 = -1; if (Lr < 20) continue;
+            const ux = (b[1] - a[1]) / (Lr || 1), uz = (b[2] - a[2]) / (Lr || 1), ul = Math.hypot(ux, uz) || 1, cs = S.slice(S.indexOf(a), S.indexOf(b) + 1).map(q => q[3] - q[4]).sort((u, v) => u - v), c = cs[cs.length >> 1], SPt = Math.max(20, Math.min(120, .35 * c * c)), SP = Math.max(20, Math.min(120, 5 * Math.round(Lr / Math.max(1, Math.round(Lr / SPt)) / 5)));
+            let cell = null; for (let j = S.indexOf(a); j <= S.indexOf(b); j++) { const q = S[j], c = Math.floor((q[1] * ux + q[2] * uz) / ul / SP); if (cell === null) { cell = c; continue; } if (c === cell) continue; cell = c;
+              if (q[0] < 6 || q[0] > T - 6 || q[3] - q[4] < 3 || onGround(q[1], q[2]) || fpAt(q[1], q[2])) continue;
+              const i = q[5], dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], dl = Math.hypot(dx, dz) || 1, w = Math.max(2, 2 * (hw[Math.min(i, hw.length - 1)] || 3) - .4);
+              obox(ground, q[1], -.5, q[2], 2.2, q[3] - 1 - q[4] + .5, w, dx / dl, dz / dl, PIERC); } } } }
       for (const pc of DR) { const P = pc.pts, DH = pc.DH, hw = pc.hw;
         for (let i = 0; i + 1 < P.length; i++) { spanSegs.push(P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], Math.max(hw[i], hw[i + 1]), DH[i], DH[i + 1]); spanKind.push(pc.reg.kd === 'm' ? 3 : pc.reg.kd === 'r' ? 2 : 1); spanPc.push(pc); } /* Runde 325: kind of line (3 carriageway, 2 track, 1 path) */
         /* at the tile edge the band of the road runs on a little: the same height there (a foreign deck, used where no own one lies) */
