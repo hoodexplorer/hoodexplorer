@@ -162,8 +162,21 @@ F.explode = h => explode(h || F.houses[0]);
 
 // ------------------------------------------------------------------ Molotov: thrown, bursts, a pool of fire
 let lastThrow = 0;
+/* Runde 377 (Nutzer: "den Molotow-Cocktail werfen auf das Haus, dass er dort zerplatzt und es anzündet"): walls of the 3D (LoD2) houses count
+   too - their map outline is often only a ghost, the bottle flew through them; and a throwing aid: the house wall in front (up to 24 m,
+   up to 22 degrees off the look direction) is aimed at, the arc lands at 2 m on the wall */
+function wallAt(x, y, z) { const b = X.buildingAt(x, z); if (b && y < b.h + .2 && y > b.base - 1) return true;
+  const L = window.HXD && HXD.lod2Top; if (L) { const t = L(x, z); if (t > y && t - X.terrainH(x, z) > 2) return true; } return false; }
+F.wallAt = wallAt;
 F.throw = (x, y, z, yaw) => { const now = performance.now(); if (now - lastThrow < 900) return false; lastThrow = now; ac(); if (AC && AC.state === 'suspended') AC.resume();
-  PT.push({ k: 'mo', x: x + Math.sin(yaw) * .5, y: y + 1.5, z: z + Math.cos(yaw) * .5, vx: Math.sin(yaw) * 12, vy: 4.2, vz: Math.cos(yaw) * 12, s: .22, life: 0, max: 6, rot: 0, spin: 12 }); return true; };
+  const x0 = x + Math.sin(yaw) * .5, y0 = y + 1.5, z0 = z + Math.cos(yaw) * .5; let best = null, bs = 1e9;
+  for (let k = -11; k <= 11; k++) { const a = yaw + k * .035, fx = Math.sin(a), fz = Math.cos(a);
+    for (let d = 1.5; d <= 24; d += .5) { const px = x0 + fx * d, pz = z0 + fz * d, gy = X.terrainH(px, pz); if (wallAt(px, gy + 2, pz)) { const sc = d + Math.abs(k) * 1.6; if (sc < bs) { bs = sc; best = { d: d - .2, fx, fz, gy }; } break; } } }
+  let vx = Math.sin(yaw) * 12, vy = 4.2, vz = Math.cos(yaw) * 12;
+  if (best) { const T = Math.max(.35, Math.min(1.3, best.d / 12)), ty = best.gy + 2; vx = best.fx * best.d / T; vz = best.fz * best.d / T; vy = (ty - y0 + 4.9 * T * T) / T; }
+  PT.push({ k: 'mo', x: x0, y: y0, z: z0, vx, vy, vz, s: .22, life: 0, max: 6, rot: 0, spin: 12 });
+  if (AC && AC.state === 'running') nBurst(AC.currentTime + .01, 'bandpass', 500, 1600, .25, .18, 'effekte', 1.5); /* the throw: a short swish */
+  return true; };
 function burstMolotov(m) { const gy = X.terrainH(m.x, m.z), d = Math.hypot(m.x - X.P.x, m.z - X.P.z); sndGlass(d);
   for (let i = 0; i < 10; i++) PT.push({ k: 'gl', x: m.x, y: m.y, z: m.z, vx: rr(-3, 3), vy: rr(1, 4), vz: rr(-3, 3), s: rr(.05, .1), life: 0, max: rr(.5, 1.2) });
   for (let i = 0; i < 16; i++) { const a = R() * 6.283, sp = rr(1, 4); PT.push({ k: 'fb', x: m.x, y: Math.max(gy + .3, m.y), z: m.z, vx: Math.cos(a) * sp, vy: rr(1, 4), vz: Math.sin(a) * sp, s: rr(.6, 1.2), grow: rr(1.5, 3), life: 0, max: rr(.4, .8), rot: R() * 6.28, spin: rr(-2, 2), v: (R() * 2) | 0 }); }
@@ -248,8 +261,8 @@ function loop(now) {
     else if (s.k === 'fb') { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.vx *= 1 - dt * 3; s.vy = s.vy * (1 - dt * 3) + dt * 4; s.vz *= 1 - dt * 3; s.s += s.grow * dt; s.rot += s.spin * dt; }
     else if (s.k === 'db') { if (!s.rest) { s.vy -= 20 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.rot += s.spin * dt; const gy = X.terrainH(s.x, s.z) + s.s * .4;
         if (s.y < gy) { s.y = gy; s.vy = -s.vy * .25; s.vx *= .45; s.vz *= .45; s.spin *= .4; if (Math.abs(s.vy) < .8 && s.vx * s.vx + s.vz * s.vz < .4) s.rest = true; } } }
-    else if (s.k === 'mo') { s.vy -= 9.8 * dt; const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt, nz = s.z + s.vz * dt, b = X.buildingAt(nx, nz); s.rot += s.spin * dt;
-      if ((b && ny < b.h + .2) || ny < X.terrainH(nx, nz) + .05) { burstMolotov(s); PT.splice(i, 1); continue; } s.x = nx; s.y = ny; s.z = nz; if (R() < dt * 20) PT.push({ k: 'sp', x: s.x, y: s.y + .2, z: s.z, vx: rr(-.3, .3), vy: rr(.5, 1.5), vz: rr(-.3, .3), s: rr(.05, .09), life: 0, max: rr(.2, .5) }); }
+    else if (s.k === 'mo') { s.vy -= 9.8 * dt; const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt, nz = s.z + s.vz * dt; s.rot += s.spin * dt;
+      if (wallAt(nx, ny, nz) || ny < X.terrainH(nx, nz) + .05) { burstMolotov(s); PT.splice(i, 1); continue; } s.x = nx; s.y = ny; s.z = nz; if (R() < dt * 20) PT.push({ k: 'sp', x: s.x, y: s.y + .2, z: s.z, vx: rr(-.3, .3), vy: rr(.5, 1.5), vz: rr(-.3, .3), s: rr(.05, .09), life: 0, max: rr(.2, .5) }); }
     else { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; if (s.k === 'wa' || s.k === 'gl') s.vy -= 9.8 * dt; else { s.vx += rr(-3, 3) * dt; s.vz += rr(-3, 3) * dt; } } }
   for (const s of PT) { const fd = Math.min(1, (s.max - s.life) / Math.max(.2, s.max * .4));
     if (s.k === 'sm') { const a = Math.min(.85, s.life * 2.5) * (1 - s.life / s.max) * .95, l = Math.min(1, s.life / s.max * 1.6), c = (s.r + (.62 - s.r) * l * .6) * day; put(s.x, s.y, s.z, s.s, s.s, s.rot, UV_SM(s.u), c, c * .98, c * .95, a); }
