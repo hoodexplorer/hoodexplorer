@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1002' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1003' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1129,7 +1129,7 @@ function setItem(id) {
   for (const b of document.querySelectorAll('#itemSeg button')) b.setAttribute('aria-pressed', b.dataset.item === id ? 'true' : 'false'); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1002" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1003" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1517,7 +1517,16 @@ $('bRotR').addEventListener('click', () => rotateIso(1));
   // swipe up/down (both views): tilt the camera - look up at towers, down at the street; keys R/F, Bild auf/ab
   let tx0 = 0, ty0 = 0, tt0 = 0;
   view.addEventListener('pointerdown', e => { did = e.pointerId; x0 = tx0 = e.clientX; y0 = ty0 = e.clientY; tt0 = performance.now(); try { view.setPointerCapture(did); } catch (err) { } });
-  view.addEventListener('pointermove', e => { if (e.pointerId !== did) return;
+  /* Runde 361 (Nutzer: "pinch zoom mit zwei Fingern" in the view from above): two fingers on the picture zoom the diorama like the buttons;
+     while two are down the one-finger turning pauses */
+  const PIN = new Map(); let pinD = 0;
+  const pinDist = () => { const v = [...PIN.values()]; return Math.hypot(v[0][0] - v[1][0], v[0][1] - v[1][1]); };
+  view.addEventListener('pointerdown', e => { PIN.set(e.pointerId, [e.clientX, e.clientY]); if (PIN.size === 2) pinD = pinDist(); });
+  view.addEventListener('pointermove', e => { if (!PIN.has(e.pointerId)) return; PIN.set(e.pointerId, [e.clientX, e.clientY]); if (PIN.size !== 2 || camMode !== 'dio') return;
+    const d = pinDist(); if (pinD > 20 && d > 20) { isoZoom = Math.max(14, Math.min(150, isoZoom * pinD / d)); fitIso(); } pinD = d; });
+  const pinUp = e => { PIN.delete(e.pointerId); if (PIN.size < 2 && camMode === 'dio') store.set('hx.zoom', isoZoom); };
+  view.addEventListener('pointerup', pinUp); view.addEventListener('pointercancel', pinUp);
+  view.addEventListener('pointermove', e => { if (e.pointerId !== did || PIN.size >= 2) return;
     if (camMode === 'dio') dioTarget -= (e.clientX - x0) * 0.008;
     else if (camMode === 'chase' && !DRV.on && started && P.placed) P.yaw -= (e.clientX - x0) * 0.007; /* Runde 245: swipe sideways in the third-person view turns the figure (and the camera behind it) */
     tilt(-(e.clientY - y0) * 0.004); x0 = e.clientX; y0 = e.clientY; });
@@ -2035,7 +2044,7 @@ function paintMap(g, md, MS, X, Y) {
   const path = p => { g.moveTo(X(p[0]), Y(p[1])); for (let i = 2; i < p.length; i += 2) g.lineTo(X(p[i]), Y(p[i + 1])); };
   for (const ar of md.areas) { g.fillStyle = ar.k === 'w' ? '#5f93b0' : ar.k === 'f' ? '#3f5e30' : ar.k === 'p' ? '#c9bc9e' : '#4d6b37'; g.beginPath(); for (const r of ar.rings) { path(r); g.closePath(); } g.fill('evenodd'); }
   g.lineCap = 'round'; g.lineJoin = 'round';
-  for (const r of md.roads) { g.strokeStyle = r.k === 'r' ? '#6b6258' : r.k === 'p' ? '#b8a888' : '#e2d4ad'; g.lineWidth = Math.max(1, r.w * MS * 1.4); g.beginPath(); path(r.p); g.stroke(); }
+  for (const r of md.roads) { g.strokeStyle = r.k === 'r' ? '#6b6258' : r.k === 'p' ? '#b8a888' : '#e2d4ad'; g.lineWidth = Math.max(1, r.w * MS); /* Runde 361 (Nutzer: on the map houses reached into the streets): streets at their true width, as in the game (was 1.4×) */ g.beginPath(); path(r.p); g.stroke(); }
   if (md.graves) { g.fillStyle = '#9fa592'; const gs = Math.max(1, 2 * MS); for (let i = 0; i < md.graves.length; i += 12) g.fillRect(X(md.graves[i]) - gs / 2, Y(md.graves[i + 2]) - gs / 2, gs, gs); } // Runde 221: grave fields
   if (md.hedges) { g.strokeStyle = '#1f3a1c'; g.lineCap = 'butt'; const h = md.hedges; for (let i = 0; i < h.length; i += 10) { g.lineWidth = Math.max(1.2, h[i + 6] * MS * 1.6); const dx = h[i + 3] * h[i + 5] / 2, dz = h[i + 4] * h[i + 5] / 2;
     g.beginPath(); g.moveTo(X(h[i] - dx), Y(h[i + 2] - dz)); g.lineTo(X(h[i] + dx), Y(h[i + 2] + dz)); g.stroke(); } g.lineCap = 'round'; } // hedges, so one finds the way through
@@ -2109,7 +2118,7 @@ function drawMini(viewYaw) {
 }
 
 /* big map: tap the minimap (or the place name) – pan, zoom, search an address, pick a point and jump there */
-const bm = { cx: 0, cz: 0, s: 0.5, sel: null, ptr: new Map(), moved: 0, pinch: 0 };
+const bm = { cx: 0, cz: 0, s: 0.5, sel: null, ptr: new Map(), moved: 0, pinch: 0, rot: 0, ang: null }; /* Runde 361: rot = turn of the map (two fingers) */
 const bigCv = $('bigCv'), bctx = bigCv.getContext('2d');
 setInterval(() => { if (!$('bigmap').hidden) drawBig(); }, 120); // pulse of the own position
 /* Runde 135: the own position as text in the big map: street (own street data), nearest house number, neighbourhood/district and town
@@ -2134,24 +2143,28 @@ function openBig(search) {
   if (search) setTimeout(() => $('bmQuery').focus(), 50);
 }
 function sizeBig() { const r = bigCv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); bigCv.width = Math.max(1, r.width * d | 0); bigCv.height = Math.max(1, r.height * d | 0); }
-const toScr = (x, z) => [(x - bm.cx) * bm.s * bigCv.width / bigCv.clientWidth + bigCv.width / 2, (z - bm.cz) * bm.s * bigCv.width / bigCv.clientWidth + bigCv.height / 2];
-const toWorld = (sx, sy) => { const k = bm.s * bigCv.width / bigCv.clientWidth; return [bm.cx + (sx * bigCv.width / bigCv.clientWidth - bigCv.width / 2) / k, bm.cz + (sy * bigCv.width / bigCv.clientWidth - bigCv.height / 2) / k]; };
+const toScr0 = (x, z) => [(x - bm.cx) * bm.s * bigCv.width / bigCv.clientWidth + bigCv.width / 2, (z - bm.cz) * bm.s * bigCv.width / bigCv.clientWidth + bigCv.height / 2];
+/* Runde 361 (Nutzer: "drehen moeglich machen mit zwei Fingern"): the map picture is painted unturned (toScr0) under a canvas turn; marks,
+   taps and the figure go through toScr / toWorld, which include the turn */
+const toScr = (x, z) => { const [a, b] = toScr0(x, z), W2 = bigCv.width / 2, H2 = bigCv.height / 2, c = Math.cos(bm.rot), s = Math.sin(bm.rot), u = a - W2, v = b - H2; return [W2 + u * c - v * s, H2 + u * s + v * c]; };
+const toWorld = (sx, sy) => { const k = bm.s * bigCv.width / bigCv.clientWidth, W2 = bigCv.width / 2, H2 = bigCv.height / 2, c = Math.cos(bm.rot), s = Math.sin(bm.rot), u = sx * bigCv.width / bigCv.clientWidth - W2, v = sy * bigCv.width / bigCv.clientWidth - H2;
+  return [bm.cx + (u * c + v * s) / k, bm.cz + (-u * s + v * c) / k]; };
 function drawBig() {
   if ($('bigmap').hidden) return;
   const g = bctx, W = bigCv.width, H = bigCv.height, k = bm.s * W / bigCv.clientWidth;
-  const T = UIT[UI]; g.fillStyle = T.bg; g.fillRect(0, 0, W, H); g.filter = T.f;
+  const T = UIT[UI]; g.fillStyle = T.bg; g.fillRect(0, 0, W, H); g.save(); g.translate(W / 2, H / 2); g.rotate(bm.rot); g.translate(-W / 2, -H / 2); g.filter = T.f; const EX = (Math.hypot(W, H) - Math.min(W, H)) / 2; /* turned: the picture reaches into the corners */
   g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 1; const step = 100 * k; // 100 m grid where no map is loaded yet
-  for (let x = ((W / 2 - bm.cx * k) % step + step) % step; x < W; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
-  for (let y = ((H / 2 - bm.cz * k) % step + step) % step; y < H; y += step) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  for (let x = ((W / 2 - bm.cx * k) % step + step) % step - Math.ceil(EX / step) * step; x < W + EX; x += step) { g.beginPath(); g.moveTo(x, -EX); g.lineTo(x, H + EX); g.stroke(); }
+  for (let y = ((H / 2 - bm.cz * k) % step + step) % step - Math.ceil(EX / step) * step; y < H + EX; y += step) { g.beginPath(); g.moveTo(-EX, y); g.lineTo(W + EX, y); g.stroke(); }
   g.imageSmoothingEnabled = false;
   bigTilesFor(W, H); // light map tiles of the whole view, loaded on demand (also where the game has not been yet)
   /* Runde 280: blown up more than 1.5 times, a tile is painted from its map data in screen resolution (only tiles on screen) */
   const ox = W / 2 - bm.cx * k, oz = H / 2 - bm.cz * k, X = x => x * k + ox, Y = z => z * k + oz;
-  const put = mp => { if (!mp) return; const [x, y] = toScr(mp.x0, mp.z0), w = mp.cv.width * k / mp.s, h = mp.cv.height * k / mp.s; if (x > W || y > H || x + w < 0 || y + h < 0) return;
+  const put = mp => { if (!mp) return; const [x, y] = toScr0(mp.x0, mp.z0), w = mp.cv.width * k / mp.s, h = mp.cv.height * k / mp.s; if (x > W + EX || y > H + EX || x + w < -EX || y + h < -EX) return;
     if (mp.md && k / mp.s > 1.5) { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); paintMap(g, mp.md, k, X, Y); g.restore(); } else g.drawImage(mp.cv, x, y, w, h); };
   for (const t of BIG.tiles.values()) if (t && t.z === BIG.z) put(t.map);
   if (BIG.z >= 14) for (const t of tiles.values()) put(t.map);
-  g.filter = 'none';
+  g.filter = 'none'; g.restore();
   const mark = (x, z, col, r) => { const [sx, sy] = toScr(x, z); g.fillStyle = col; g.strokeStyle = '#1a1206'; g.lineWidth = 2; g.beginPath(); g.arc(sx, sy, r, 0, 7); g.fill(); g.stroke(); };
   if (window.HXZ) HXZ.drawBig(g, toScr, W / bigCv.clientWidth, bm.s); // Runde 144
   if (window.HXGORE && HXGORE.scene) { const d = W / bigCv.clientWidth, [sx, sy] = toScr(HXGORE.scene.x, HXGORE.scene.z); einsatzIcon(g, sx, sy, 11 * d); g.font = '600 ' + (12 * d) + 'px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3 * d; g.strokeStyle = '#1a1206'; g.fillStyle = '#f3ead6'; g.strokeText('Einsatz', sx, sy + 24 * d); g.fillText('Einsatz', sx, sy + 24 * d); g.textAlign = 'start'; } // Runde 171
@@ -2164,7 +2177,7 @@ function drawBig() {
   { const [sx, sy] = toScr(P.x, P.z), d = W / bigCv.clientWidth, ph = (performance.now() / 1200) % 1; // own position: pulsing ring, arrow, label
     g.strokeStyle = 'rgba(' + T.ring + ',' + (1 - ph).toFixed(2) + ')'; g.lineWidth = 3 * d; g.beginPath(); g.arc(sx, sy, (14 + ph * 26) * d, 0, 7); g.stroke();
     g.fillStyle = 'rgba(' + T.ring + ',.35)'; g.beginPath(); g.arc(sx, sy, 15 * d, 0, 7); g.fill();
-    g.save(); g.translate(sx, sy); g.rotate(Math.PI - P.yaw); g.fillStyle = T.me; g.strokeStyle = T.ms; g.lineWidth = 2.5 * d;
+    g.save(); g.translate(sx, sy); g.rotate(Math.PI - P.yaw + bm.rot); g.fillStyle = T.me; g.strokeStyle = T.ms; g.lineWidth = 2.5 * d;
     g.beginPath(); g.moveTo(0, -17 * d); g.lineTo(12 * d, 13 * d); g.lineTo(0, 6 * d); g.lineTo(-12 * d, 13 * d); g.closePath(); g.fill(); g.stroke(); g.restore();
     g.font = '600 ' + (13 * d) + 'px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3 * d; g.strokeStyle = '#1a1206'; g.fillStyle = '#fff7e0'; g.strokeText('Du', sx, sy + 32 * d); g.fillText('Du', sx, sy + 32 * d); g.textAlign = 'start'; }
   if (bm.sel) { const [sx, sy] = toScr(bm.sel.x, bm.sel.z); g.fillStyle = '#f2c46b'; g.strokeStyle = '#2a1d08'; g.lineWidth = 2;
@@ -2180,7 +2193,7 @@ function bigTilesFor(W, H) {
   if (!worker || !O) return;
   const z = bm.s >= .3 ? 14 : bm.s >= .1 ? 13 : bm.s >= .04 ? 12 : 11; BIG.z = z;
   const n = 1 << z, til = (x, zz) => { const ll = toLatLon(x, zz); return [Math.floor((ll[1] + 180) / 360 * n), Math.floor((1 - Math.log(Math.tan(ll[0] * Math.PI / 180) + 1 / Math.cos(ll[0] * Math.PI / 180)) / Math.PI) / 2 * n)]; };
-  const [ax, az] = toWorld(0, 0), [bx, bz] = toWorld(bigCv.clientWidth, bigCv.clientHeight), t0 = til(ax, az), t1 = til(bx, bz);
+  const cw = bigCv.clientWidth, ch = bigCv.clientHeight, cs = [toWorld(0, 0), toWorld(cw, 0), toWorld(0, ch), toWorld(cw, ch)].map(q => til(q[0], q[1])), t0 = [Math.min(...cs.map(q => q[0])), Math.min(...cs.map(q => q[1]))], t1 = [Math.max(...cs.map(q => q[0])), Math.max(...cs.map(q => q[1]))]; /* Runde 361: all four corners (turned map) */
   const need = [];
   for (let x = Math.min(t0[0], t1[0]); x <= Math.max(t0[0], t1[0]); x++) for (let y = Math.min(t0[1], t1[1]); y <= Math.max(t0[1], t1[1]); y++) {
     const key = z + '/' + x + '/' + y; if (BIG.tiles.has(key) || BIG.pending.has(key)) continue; need.push([x, y, key]); }
@@ -2207,20 +2220,26 @@ $('bmClose').addEventListener('click', () => { $('bigmap').hidden = true; });
 $('bmGo').addEventListener('click', () => { if (!bm.sel) return; { const q = RECENT.pend; if (q && q.x === bm.sel.x && q.z === bm.sel.z) RECENT.add(q.name, q.lat, q.lon); } /* Runde 231: only a place picked in the search and then gone to */ if (bm.drive && DRV.on) { $('bigmap').hidden = true; driveTo(bm.sel.x, bm.sel.z, $('bmInfo').textContent.split(' · ')[0]); } else jumpTo(bm.sel.x, bm.sel.z); });
 $('bmIn').addEventListener('click', () => { bm.s = Math.min(8, bm.s * 1.6); drawBig(); });
 $('bmOut').addEventListener('click', () => { bm.s = Math.max(0.03, bm.s / 1.6); drawBig(); });
-$('bmMe').addEventListener('click', () => { bm.cx = P.x; bm.cz = P.z; drawBig(); });
+$('bmMe').addEventListener('click', () => { bm.cx = DRV.on ? DV.x : P.x; bm.cz = DRV.on ? DV.z : P.z; drawBig(); }); /* to the figure (or its car) */
+$('bmNorth').addEventListener('click', () => { bm.rot = 0; $('bmNorth').hidden = true; drawBig(); }); /* Runde 361: turned map back to north */
+/* Runde 361 (Nutzer: "zum aktuellen GPS-Standort"): the phone's own position (asked by the browser, used only here on the device) - the
+   map goes there and offers it as the point to jump to */
+$('bmGps').addEventListener('click', () => { if (!navigator.geolocation) { $('bmInfo').textContent = 'Standort nicht verfügbar'; return; } $('bmInfo').textContent = 'Suche Standort …';
+  navigator.geolocation.getCurrentPosition(pos => { const t = toLocal(pos.coords.latitude, pos.coords.longitude); bm.cx = t.x; bm.cz = t.z; bm.s = Math.max(bm.s, 0.6); selectAt(t.x, t.z, 'Dein Standort'); drawBig(); },
+    () => { $('bmInfo').textContent = 'Standort nicht freigegeben'; }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }); });
 addEventListener('resize', () => { if (!$('bigmap').hidden) { sizeBig(); drawBig(); } });
 bigCv.addEventListener('wheel', e => { e.preventDefault(); const [wx, wz] = toWorld(e.offsetX, e.offsetY); bm.s = Math.max(0.03, Math.min(8, bm.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2))); const [nx, nz] = toWorld(e.offsetX, e.offsetY); bm.cx += wx - nx; bm.cz += wz - nz; drawBig(); }, { passive: false });
 bigCv.addEventListener('pointerdown', e => { try { bigCv.setPointerCapture(e.pointerId); } catch (err) { } bm.ptr.set(e.pointerId, { x: e.offsetX, y: e.offsetY }); bm.moved = 0; if (bm.ptr.size === 2) { const [a, b] = [...bm.ptr.values()]; bm.pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
 bigCv.addEventListener('pointermove', e => {
   const p = bm.ptr.get(e.pointerId); if (!p) return; const dx = e.offsetX - p.x, dy = e.offsetY - p.y;
-  if (bm.ptr.size === 1) { bm.cx -= dx / bm.s; bm.cz -= dy / bm.s; bm.moved += Math.abs(dx) + Math.abs(dy); }
+  if (bm.ptr.size === 1) { const c = Math.cos(bm.rot), sn = Math.sin(bm.rot); bm.cx -= (dx * c + dy * sn) / bm.s; bm.cz -= (-dx * sn + dy * c) / bm.s; bm.moved += Math.abs(dx) + Math.abs(dy); }
   p.x = e.offsetX; p.y = e.offsetY;
-  if (bm.ptr.size === 2) { const [a, b] = [...bm.ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (bm.pinch) bm.s = Math.max(0.03, Math.min(8, bm.s * d / bm.pinch)); bm.pinch = d; bm.moved += 99; }
+  if (bm.ptr.size === 2) { const [a, b] = [...bm.ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (bm.pinch) bm.s = Math.max(0.03, Math.min(8, bm.s * d / bm.pinch)); bm.pinch = d; const an = Math.atan2(b.y - a.y, b.x - a.x); if (bm.ang !== null) { let da = an - bm.ang; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; bm.rot += da; } bm.ang = an; bm.moved += 99; $('bmNorth').hidden = Math.abs(Math.sin(bm.rot / 2)) < .02; }
   drawBig();
 });
-const bmUp = e => { bm.ptr.delete(e.pointerId); if (bm.ptr.size < 2) bm.pinch = 0; };
+const bmUp = e => { bm.ptr.delete(e.pointerId); if (bm.ptr.size < 2) { bm.pinch = 0; bm.ang = null; } };
 bigCv.addEventListener('click', e => { if (bm.moved < 8) { const [x, z] = toWorld(e.offsetX, e.offsetY); selectAt(x, z); } bm.moved = 0; }); // a tap (not a drag) picks the point
-bigCv.addEventListener('pointerup', bmUp); bigCv.addEventListener('pointercancel', e => bm.ptr.delete(e.pointerId));
+bigCv.addEventListener('pointerup', bmUp); bigCv.addEventListener('pointercancel', bmUp);
 $('bmSearch').addEventListener('submit', async e => {
   e.preventDefault(); const q = $('bmQuery').value.trim(); if (!q) return; $('bmQuery').blur();
   const box = $('bmRes'); box.textContent = 'Suche …';
