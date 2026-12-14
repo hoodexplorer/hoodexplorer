@@ -53,9 +53,14 @@ function dzA(F, A, x, z) { const fx = (x - F.x0) / F.c, fz = (z - F.z0) / F.c, i
   const u = fx - i, v = fz - j, o = j * F.nx + i;
   if (u + v <= 1) { const a = A[o]; return a + (A[o + 1] - a) * u + (A[o + F.nx] - a) * v; }
   const d = A[o + F.nx + 1]; return d + (A[o + F.nx] - d) * (1 - u) + (A[o + 1] - d) * (1 - v); }
-function dzH(x, z) { const h = terrainRaw(x, z); if (!DZ_APP.size) return h; let bw = 0, bf = null;
+function dzH(x, z) { const h = terrainGrid(x, z); if (!DZ_APP.size) return h; let bw = 0, bf = null;
   for (const F of DZ_APP.values()) { const w = dzA(F, F.W, x, z); if (w > bw) { bw = w; bf = F; } }
-  return bf ? h * (1 - bw) + dzA(bf, bf.WT, x, z) : h; }
+  if (!bf) return h; /* Runde 350: as the worker lays it - per 4 m node the lift W * (T - ground at the node), between the nodes on triangles */
+  if (bf.dg !== TG_GEN) { bf.dg = TG_GEN; bf.dc = new Float32Array(bf.W.length).fill(NaN); }
+  const dc = bf.dc, nd = o => { let v = dc[o]; if (v !== v) { const w = bf.W[o]; if (!w) v = 0; else { const i = o % bf.nx, j = (o - i) / bf.nx; v = bf.WT[o] - w * terrainGrid(bf.x0 + i * bf.c, bf.z0 + j * bf.c); if (Math.abs(v) < .01) v = 0; } dc[o] = v; } return v; };
+  const fx = (x - bf.x0) / bf.c, fz = (z - bf.z0) / bf.c, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, o = j * bf.nx + i;
+  if (u + v <= 1) { const a = nd(o); return h + a + (nd(o + 1) - a) * u + (nd(o + bf.nx) - a) * v; }
+  const d = nd(o + bf.nx + 1); return h + d + (nd(o + bf.nx) - d) * (1 - u) + (nd(o + 1) - d) * (1 - v); }
 /* raised bridge decks (worker Runde 51): segments x0, z0, x1, z1, half width, height above the terrain */
 const ELEV_APP = new Map(), SPAN_APP = new Map(); // SPAN_APP (Runde 83): bridge decks spanning straight between their ends [x0, z0, x1, z1, half width, h0, h1]
 function spanDeck(x, z) { let best = null, bd = Infinity; for (const a of SPAN_APP.values()) for (let i = 0; i < a.length; i += 7) { const ex = a[i + 2] - a[i], ez = a[i + 3] - a[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2));
@@ -138,7 +143,7 @@ function tunXray() { const yy = DRV.on ? DV.y : P.y, xx = DRV.on ? DV.x : P.x, z
 setInterval(() => { if (started) { tunRebuild(); tunXray(); } }, 250);
 function terrainH(x, z, yRef) {
   if (yRef !== undefined && TUN.segs.length) { const tf = tunnelFloor(x, z); if (tf !== null && yRef < tf + TUN_H - .5) return tf; } // in a tunnel tube: its floor (Runde 80)
-  const h0 = DZ_APP.size ? dzH(x, z) : terrainRaw(x, z), el = ELEV_APP.size && yRef !== undefined ? bridgeElev(x, z) : 0;
+  const h0 = DZ_APP.size ? dzH(x, z) : terrainGrid(x, z), el = ELEV_APP.size && yRef !== undefined ? bridgeElev(x, z) : 0;
   { let best = null; if (el > 0) { const deck = terrainRaw(x, z) + el; if (yRef > deck - 2) best = deck; } // Runde 87: end deck and spanning deck both here (a bridge end inside a longer structure): the one nearest to the car
     if (yRef !== undefined && SPAN_APP.size) { const sd = spanDeck(x, z); if (sd !== null && yRef > sd - 2 && (best === null || Math.abs(sd - yRef) < Math.abs(best - yRef))) best = sd; }
     if (best !== null) return best; } // on a spanning deck (Runde 83) // on the raised deck when coming from above (the ramp), the street below otherwise; deck = natural terrain + 5.5 m (Runde 79)
@@ -171,6 +176,17 @@ function quayPickA(x, z) { const inR = v => x >= v.x0 && z >= v.z0 && x < v.x0 +
 function quayAt0(x, z) { let q = quayLastA; if (!q || !q.own || x < q.own[0] || x >= q.own[1] || z < q.own[2] || z >= q.own[3] || x < q.x0 || z < q.z0 || x >= q.x0 + q.w * q.c || z >= q.z0 + q.h * q.c) { q = quayPickA(x, z); if (!q) return 0; quayLastA = q; }
   const fx = (x - q.x0) / q.c - .5, fz = (z - q.z0) / q.c - .5, i = Math.max(0, Math.min(q.w - 2, Math.floor(fx))), j = Math.max(0, Math.min(q.h - 2, Math.floor(fz))), u = Math.max(0, Math.min(1, fx - i)), v = Math.max(0, Math.min(1, fz - j)), a = q.a;
   return (a[j * q.w + i] * (1 - u) + a[j * q.w + i + 1] * u) * (1 - v) + (a[(j + 1) * q.w + i] * (1 - u) + a[(j + 1) * q.w + i + 1] * u) * v; }
+/* Runde 350 (Nutzer: passers-by and car tyres sink partly into the street): the worker lays the ground as flat triangles over a grid of
+   S m (16, 48 on flat tiles; each cell split along its diagonal) from the heights at the grid points - the game read the fine terrain
+   between them and stood up to half a metre below or above the drawn ground. Everything that stands on the ground now takes the same
+   triangles (the quay lift of Runde 322 already did). Grid point heights are cached until new terrain arrives. */
+const TG_C = new Map(); let TG_GEN = 0; /* raised with every new terrain: level-area node lifts are measured again */
+function terrainGrid(x, z) {
+  if (!TERRAIN || TER.h0 === null || !O) return 0;
+  const S = quayGridS(x, z), i = Math.floor(x / S), j = Math.floor(z / S), u = x / S - i, v = z / S - j;
+  const G = (a, b) => { const k = S * 1e10 + a * 100003 + b; let h = TG_C.get(k); if (h === undefined) { if (TG_C.size > 60000) { TG_C.clear(); TG_GEN++; } h = terrainRaw(a * S, b * S); TG_C.set(k, h); } return h; };
+  if (u + v <= 1) { const h00 = G(i, j); return h00 + (G(i + 1, j) - h00) * u + (G(i, j + 1) - h00) * v; }
+  const h11 = G(i + 1, j + 1); return h11 + (G(i, j + 1) - h11) * (1 - u) + (G(i + 1, j) - h11) * (1 - v); }
 window.terrainH = terrainH; // used by cars.js
 function farH(x, z) { // coarse terrain (zoom 11) for the distant hills
   if (TER.h0 === null || !O) return null;
@@ -228,7 +244,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=990' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=991' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1660,9 +1676,9 @@ function onData(e) {
   else if (m.type === 'lights') addLighthouses(m.key, m.lights); /* Runde 244 */
   else if (m.type === 'arena') { ARENA_R.set(m.key, m.rects); L2VER++; for (const [gkey, arr] of bgrid) { const b = arr.filter(i => i.tile !== m.key); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } } addCollide(m.key, m.collide, true, true); } /* Runde 245 */
   else if (m.type === 'sights') { SIGHTS.set(m.key, MITTEL ? m.sights.filter(s => s.quiet) : m.sights); } // Runde 154: no sights in the medieval world
-  else if (m.type === 'terrain') { if (m.z === TER.z) { TER.tiles.set(m.tx + '_' + m.ty, m.h); carDirty = true; WG_C.clear(); /* Runde 292 */ } else TER.far.set(m.tx + '_' + m.ty, m.h); farDirty = true; }
-  else if (m.type === 'terrainH0') { TER.h0 = m.h0; carDirty = true; }
-  else if (m.type === 'quay') { QUAY_APP.set(m.key, m.q); quayLastA = null; carDirty = true; WG_C.clear(); } /* Runde 316 */
+  else if (m.type === 'terrain') { if (m.z === TER.z) { TER.tiles.set(m.tx + '_' + m.ty, m.h); carDirty = true; WG_C.clear(); TG_C.clear(); TG_GEN++; /* Runde 292 */ } else TER.far.set(m.tx + '_' + m.ty, m.h); farDirty = true; }
+  else if (m.type === 'terrainH0') { TER.h0 = m.h0; carDirty = true; TG_C.clear(); TG_GEN++; }
+  else if (m.type === 'quay') { QUAY_APP.set(m.key, m.q); quayLastA = null; carDirty = true; WG_C.clear(); TG_C.clear(); TG_GEN++; } /* Runde 316 */
   else if (m.type === 'info') { (window.HXinfo = window.HXinfo || []).push(m.msg); }
   else if (m.type === 'quelle') { // Runde 120: a data source is down - say so (at most every 30 s), the worker keeps retrying
     const now = performance.now(); if (!m.ok && now - (onData.qT || -1e9) > 30000) { onData.qT = now; if (!(window.HXLI && HXLI.note('Kartendienst antwortet nicht – neuer Versuch läuft …'))) toast(worldReady ? 'Kartendaten gerade nicht erreichbar – neuer Versuch läuft' : 'Kartendaten nicht erreichbar – neuer Versuch läuft …', 4000); } }
@@ -1679,12 +1695,16 @@ function cullSpritesIn(fieldKey) { const tile = fieldKey.split(':water')[0], f =
     for (let i = 0; i < A.length; i += 6) { if (A[i + 4] >= 16 || A[i + 2] === 0) continue; const cx = Math.floor((A[i] - f.x0) / f.c), cz = Math.floor((A[i + 1] - f.z0) / f.c); if (cx < 0 || cz < 0 || cx >= f.w || cz >= f.h) continue;
       const j = cz * f.w + cx; if (f.data[j * 2] > 0 && !(f.dry && f.dry[j]) && !poolDeck(A[i], A[i + 1])) { A[i + 2] = 0; ch = true; } }
     if (ch) a.data.needsUpdate = true; } }
+const STATIC_PPL = new Map(); window.HX_STATIC = STATIC_PPL;
 function addSprites(key, arr, now) { // trees, bushes and props of one tile: one instanced draw for the sprites, one for their shadows
   if (!arr || !arr.length) return;
   if (!now && BLOCKS && /^m:/.test(key)) { JOBQ[2].push(() => { if (tiles.has(key)) addSprites(key, arr, true); }); return; } // after ground and houses
   // all as sprites (bushes too: they now turn properly from 16 directions, see sprites.js); ground patches for all but ducks and birds
   { const b = []; for (let i = 0; i < arr.length; i += 6) if (arr[i + 4] === 16) b.push(arr[i], arr[i + 1]); if (b.length) BINS.set(key, b); else BINS.delete(key); } // wheelie bins: rats (Runde 82)
-  const sp = [], sh = []; for (let i = 0; i < arr.length; i += 6) { const t = arr[i + 4]; if (t < 16 && WFIELDS.size && inOtherWater(key, arr[i], arr[i + 1])) continue; /* Runde 273 */ sp.push(arr[i], arr[i + 1], arr[i + 2], arr[i + 3], arr[i + 4], arr[i + 5]); if (t !== 28 && t !== 30 && t !== 38 && !(t >= 42 && t <= 47)) /* Runde 210: no shadow under grave sprites */ sh.push(arr[i], arr[i + 1], arr[i + 2], arr[i + 3], arr[i + 4], arr[i + 5]); } // ducks swim, birds fly: no ground patch under them
+  /* Runde 350 (Nutzer: the old drawn people standing about): with the figure kit the worker's standing people (props 18-21, at squares
+     and shop fronts) become real figures - passanten.js stands sprite figures on these spots while the player is near */
+  if (window.HXFS) { const st = []; for (let i = 0; i < arr.length; i += 6) if (arr[i + 4] >= 18 && arr[i + 4] <= 21) st.push(arr[i], arr[i + 1]); if (st.length) STATIC_PPL.set(key, st); else STATIC_PPL.delete(key); }
+  const sp = [], sh = []; for (let i = 0; i < arr.length; i += 6) { const t = arr[i + 4]; if (t < 16 && WFIELDS.size && inOtherWater(key, arr[i], arr[i + 1])) continue; /* Runde 273 */ if (window.HXFS && t >= 18 && t <= 21) continue; sp.push(arr[i], arr[i + 1], arr[i + 2], arr[i + 3], arr[i + 4], arr[i + 5]); if (t !== 28 && t !== 30 && t !== 38 && !(t >= 42 && t <= 47)) /* Runde 210: no shadow under grave sprites */ sh.push(arr[i], arr[i + 1], arr[i + 2], arr[i + 3], arr[i + 4], arr[i + 5]); } // ducks swim, birds fly: no ground patch under them
   dropChunks(key + ':sprites');
   if (BLOCKS && /^m:/.test(key)) { // in 128 m blocks like the ground (culled outside the picture and in the fog)
     for (const suf of [':spr', ':sprs', ':sprb']) { const old = meshes.get(key + suf); if (old) { scene.remove(old); old.geometry.dispose(); meshes.delete(key + suf); } }

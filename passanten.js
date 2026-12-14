@@ -26,13 +26,18 @@
   /* Runde 349: in today's world the passers-by are pixel sprites from figursprite.js (new mix every run, some at work) */
   function buildSprites() {
     const FS = window.HXFS, L = [], sd = (Date.now() % 99991) + 1, NS = PHONE ? 10 : 16, A = { art: 'gehen', stand: 'stehen' };
-    for (let v = 0; v < NS; v++) L.push(Object.assign(FS.passant(sd + v * 31), A));
+    if (W === 'heute') for (let v = 0; v < NS; v++) L.push(Object.assign(FS.passant(sd + v * 31), A));
+    else for (let v = 0; v < Math.max(POOL.length, NS - 4); v++) { /* Runde 350 (Nutzer: the other worlds too): their roles from the catalog in the new kit, colours varied past the first round */
+      const d = Object.assign({}, F.byId(POOL[v % POOL.length])); d.item = null; d.schrift = null;
+      if (v >= POOL.length) { d.oben = tint(d.oben, 1); d.hose = tint(d.hose, .7); d.haar = pick(['#1a1410', '#3a2a1a', '#7a4a22', '#b07a3a', '#d9b05a', '#9a9a9a', d.haar]); d.haut = pick(['#f0c8a8', '#e2b08c', '#d8a27a', '#c98d66', '#8d5a3a', d.haut]); }
+      const f = FS.fromDef(d); f.r.groesse += (rnd() - .5) * .14; f.r.fuelle += (rnd() - .5) * .5; L.push(Object.assign(f, A)); }
     S.nv = L.length; S.fig = {}; const r = FS.rng(sd + 977);
+    if (W !== 'heute' && W !== 'cyber') { S.sprite = FS.crowd(L, MAXN + 40, X.scene); S.cols = S.sprite.cols; return; }
     S.fig.polizist = L.length; L.push(Object.assign(FS.beruf('Polizei', r, { weib: 0 }), A)); S.fig.polizistin = L.length; L.push(Object.assign(FS.beruf('Polizei', r, { weib: 1 }), A));
     S.fig.notaerztin = L.length; L.push(Object.assign(FS.beruf('Sanitäter', r, { weib: 1 }), A));
-    S.sprite = FS.crowd(L, MAXN + 12, X.scene); S.cols = S.sprite.cols; }
+    S.sprite = FS.crowd(L, MAXN + 40, X.scene); S.cols = S.sprite.cols; }
   function build() {
-    S.built = true; if (W === 'heute' && window.HXFS) return buildSprites(); if (!POOL.length) return;
+    S.built = true; if (window.HXFS && (W === 'heute' || POOL.length)) return buildSprites(); if (!POOL.length) return;
     for (let v = 0; v < NV; v++) {
       const d = Object.assign({}, F.byId(POOL[v % POOL.length])); d.item = null; d.schrift = null;
       if (W === 'heute' || v >= POOL.length) { d.oben = tint(d.oben, 1); d.hose = tint(d.hose, .7); d.haar = pick(['#1a1410', '#3a2a1a', '#7a4a22', '#b07a3a', '#d9b05a', '#9a9a9a', d.haar]); d.haut = pick(['#f0c8a8', '#e2b08c', '#d8a27a', '#c98d66', '#8d5a3a', d.haut]); }
@@ -84,13 +89,22 @@
     for (const p of S.list) { const f = p.wait > 0 ? 0 : (p.step | 0) % FR, m = S.meshes[p.var][f]; Q.setFromEuler(E.set(0, p.h, 0)); M4.compose(V3.set(p.x, p.y, p.z), Q, ONE); m.setMatrixAt(cnt[p.var][f]++, M4); }
     S.meshes.forEach((fr, v) => fr.forEach((m, f) => { m.count = cnt[v][f]; m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }));
   }
+  /* Runde 350: standing people from the worker's spots (squares, shop fronts) as sprite figures, the nearest up to a cap, turned at random */
+  const STAT = new Map();
+  function statics(px, pz) { const inL = new Set(S.list), cap = PHONE ? 12 : 22, near = [];
+    for (const [key, a] of window.HX_STATIC) { if (!X.tiles.has(key)) continue; for (let i = 0; i < a.length; i += 2) { const d = Math.hypot(a[i] - px, a[i + 1] - pz); if (d < 120) near.push([d, key + ':' + i, a[i], a[i + 1]]); } }
+    near.sort((u, v) => u[0] - v[0]); const want = new Set(near.slice(0, cap).map(n => n[1]));
+    for (const [k, p] of STAT) if (!want.has(k) || !inL.has(p)) { const j = S.list.indexOf(p); if (j >= 0 && !want.has(k)) S.list.splice(j, 1); if (!want.has(k) || j < 0) STAT.delete(k); }
+    for (const n of near.slice(0, cap)) if (!STAT.has(n[1])) { let h = 0; for (const c of n[1]) h = (h * 31 + c.charCodeAt(0)) | 0;
+      const p = S.add({ x: n[2], z: n[3], h: (h & 1023) / 1023 * 6.283, v: 0, var: Math.abs(h >> 3) % S.nv, stat: true }); if (p) STAT.set(n[1], p); else STAT.set(n[1], { dead: 1 }); } }
   let last = performance.now();
   function loop(now) {
     const dt = Math.min(.1, (now - last) / 1000); last = now; requestAnimationFrame(loop);
     if (!S.built) { if (X.tiles.size) build(); return; }
     const P = X.P; if (!S.on || !P.placed || X.ISO !== null || X.PRUEF !== null) { if (S.list.length) { S.list = []; draw(); } return; }
-    const px = P.x, pz = P.z; S.list = S.list.filter(p => p.unit || (Math.hypot(p.x - px, p.z - pz) < 190 && !(p.free && (p.life = (p.life || 0) + dt) > 40)));
+    const px = P.x, pz = P.z; S.list = S.list.filter(p => p.unit || p.stat || (Math.hypot(p.x - px, p.z - pz) < 190 && !(p.free && (p.life = (p.life || 0) + dt) > 40)));
     if (S.list.length < MAXN && now > S.next) { spawn(px, pz); S.next = now + 120; }
+    if (S.sprite && window.HX_STATIC && now > (S.statT || 0)) { S.statT = now + 500; statics(px, pz); }
     for (const p of S.list) advance(p, dt);
     draw();
   }
