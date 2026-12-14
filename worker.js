@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1042'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1042'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1045'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1045'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1042')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1045')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -869,7 +869,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1042') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1045') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -2239,7 +2239,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
               const t = ((R[j] - line[i]) * fz - (R[j + 1] - line[i + 1]) * fx) / den, u = ((R[j] - line[i]) * ez - (R[j + 1] - line[i + 1]) * ex) / den; if (t < 0 || t > 1 || u < 0 || u > 1) continue; (RAILBR.has(R) ? BP : XP).push([line[i] + ex * t, line[i + 1] + ez * t]); } }
           /* the same track can come twice (from the neighbouring tiles, without its bridge piece): a crossing counts as covered when a bridge crosses within 4 m */
           if (len > 1 && len < 60 && BP.length && XP.every(p => BP.some(b => Math.hypot(b[0] - p[0], b[1] - p[1]) < 4))) { if (!openU) openU = new Set(); openU.add(li); OPENU.push([line, (ROAD[cls][0] || 4) / 2]); } } }
-      if (!pass && f.props.brunnel === 'tunnel' && f.type === 2 && ROAD[cls] && !/^(path|track|bridleway|pier)$/.test(cls)) { let li = -1; for (const line of geomLines(f, toL)) { li++; if (openU && openU.has(li)) continue; map.roads.push({ w: ROAD[cls][0], k: 't', p: Float32Array.from(line), a: cls === 'motorway' ? 1 : 0, rail: cls === 'rail' || cls === 'transit' ? 1 : 0, o: +f.props.oneway || 0 }); } } // tunnels: known to the game (portals), not drawn or driven (Runde 79)
+      if (!pass && f.props.brunnel === 'tunnel' && f.type === 2 && ROAD[cls] && !/^(path|track|bridleway|pier|service)$/.test(cls)) { /* Runde 388c (Nutzer, Bielefeld Kesselbrink: "unter dem Platz ist eine Tiefgarage, die darf gar nicht sichtbar sein"): service ways underground (garage aisles, driveways, delivery tunnels) are no tube for the game */ let li = -1; for (const line of geomLines(f, toL)) { li++; if (openU && openU.has(li)) continue; map.roads.push({ w: ROAD[cls][0], k: 't', p: Float32Array.from(line), a: cls === 'motorway' ? 1 : 0, rail: cls === 'rail' || cls === 'transit' ? 1 : 0, o: +f.props.oneway || 0 }); } } // tunnels: known to the game (portals), not drawn or driven (Runde 79)
       if (!openU && ((f.props.brunnel === 'tunnel' && !pass) || (f.props.layer || 0) < 0)) continue; /* Runde 343: with open pieces only those are drawn (below) */
       /* Runde 319 (Nutzer, Hamburg Jungfernstieg against Google Earth: footways, steps and a platform area of the underground station lay on the
          square and out on the Alster - mapped with level -4/-5 and indoor, no layer): ways and areas below ground level or indoors are not drawn */
@@ -5068,7 +5068,7 @@ function detectDips(layers, tx, ty) {
     /* Runde 94 (phone test Bielefeld Herforder Strasse: a 7 m trench in the street over the Stadtbahn station under the main station):
        a portal needs a surface piece OF THE SAME KIND going on (rail after a rail tunnel, road after a road tunnel) - a street that
        happens to end above a tunnel joint (stations, layer changes) does not count. */
-    for (const rng of L.feats) { const f = readFeature(L, rng), cls = f.props.class; if (f.type !== 2 || f.props.brunnel !== 'tunnel' || !ROAD[cls] || /^(path|track|bridleway|pier)$/.test(cls)) continue;
+    for (const rng of L.feats) { const f = readFeature(L, rng), cls = f.props.class; if (f.type !== 2 || f.props.brunnel !== 'tunnel' || !ROAD[cls] || /^(path|track|bridleway|pier|service)$/.test(cls)) continue; /* Runde 388c: service ways in a tunnel are garage and delivery ramps - no trough */
       const rail = cls === 'rail' || cls === 'transit', D = rail ? 7 : 6, w = ROAD[cls][0];
       const major = /^(motorway|trunk|primary|secondary|tertiary|rail|transit)$/.test(cls);
       for (const line of geomLines(f, toL)) { if (line.length < 4) continue; let len = 0; for (let i = 0; i + 3 < line.length; i += 2) len += Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]);
