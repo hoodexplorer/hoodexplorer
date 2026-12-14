@@ -244,7 +244,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=995' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=996' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -833,7 +833,7 @@ bldMat.onBeforeCompile = sh => {
       /* Runde 353 (Nutzer, Ornbau Oberes Tor: a house across the street): where a street passes through a building the walls open as a gateway -
          a box along the passage (half width x, height y, relative to the player) cuts the building away; passage.js-like lining in passMesh */
       for (int i = 0; i < 8; i++) { if (uPassB[i].y <= 0.0) continue; vec2 a = uPassA[i].xy, e = uPassA[i].zw - a; float l2 = max(dot(e, e), 1e-4), t = dot(vRel.xz - a, e) / l2;
-        if (t < 0.0 || t > 1.0) continue; vec2 q = a + e * t - vRel.xz; if (dot(q, q) < uPassB[i].x * uPassB[i].x && wy < uPassB[i].y && wy > -2.0) discard; }
+        float ex = .4 / sqrt(l2); if (t < -ex || t > 1.0 + ex) continue; vec2 q = a + e * t - vRel.xz; if (dot(q, q) < uPassB[i].x * uPassB[i].x && wy < uPassB[i].y && wy > -2.0) discard; }
       // buildings hiding the player (rotated box around each footprint, whole connected block)
       float occ = 0.0;
       for (int i = 0; i < 8; i++) {
@@ -1126,7 +1126,7 @@ function setItem(id) {
   for (const b of document.querySelectorAll('#itemSeg button')) b.setAttribute('aria-pressed', b.dataset.item === id ? 'true' : 'false'); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=995" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=996" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1895,9 +1895,16 @@ const PASSV = window.HX_PASS = { list: [], key: '', t: 0, mesh: null }, PASSMAT 
 function passFrame() { const now = performance.now(), A = bldUniforms.uPassA.value, B = bldUniforms.uPassB.value;
   if (now - PASSV.t > 1000) { PASSV.t = now; const c = [];
     for (const a of PASS_APP.values()) for (let i = 0; i + 4 < a.length; i += 5) { const mx = (a[i] + a[i + 2]) / 2, mz = (a[i + 1] + a[i + 3]) / 2, d = Math.hypot(mx - P.x, mz - P.z); if (d < 150) c.push([d, a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4]]); }
-    c.sort((u, v) => u[0] - v[0]); const L = c.slice(0, 8).map(([, ax, az, bx, bz, hw]) => { const l = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / l, uz = (bz - az) / l;
-      const b = rawBuildingAt((ax + bx) / 2, (az + bz) / 2) || rawBuildingAt(ax + ux * 1, az + uz * 1), hh = b ? b.h - b.base : 8, top = Math.max(2.6, Math.min(3.8, hh * .6));
-      const shut = !!rawBuildingAt(bx + ux * 2.5, bz + uz * 2.5); return [ax - ux * 1.5, az - uz * 1.5, bx + ux * (shut ? 0 : 1.5), bz + uz * (shut ? 0 : 1.5), Math.min(hw - .3, 4.5), top, shut]; });
+    c.sort((u, v) => u[0] - v[0]); const L = [];
+    /* Runde 355 (Nutzer, Ornbau Altstadt 5: "hier ragt etwas in die Straße"): the lining stood up to 3.5 m out of the house (ends found in 2 m
+       steps, plus 1.5 m), and a house that only clips the edge of the street got a gateway. Now the ends are searched in 0.25 m steps, the
+       lining stays inside the house, and a gateway needs the house over the whole street: both road edges inside it along most of the run */
+    for (const [, ax0, az0, bx0, bz0, hw0] of c) { if (L.length >= 8) break; const l0 = Math.hypot(bx0 - ax0, bz0 - az0) || 1, ux = (bx0 - ax0) / l0, uz = (bz0 - az0) / l0, hw = Math.min(hw0 - .3, 4.5);
+      const inB = (x, z) => { const b = rawBuildingAt(x, z); return !!(b && b.h - b.base > 2.5); };
+      let t0 = null, t1 = null; for (let t = -2.5; t <= l0 + 2.5; t += .25) if (inB(ax0 + ux * t, az0 + uz * t)) { if (t0 === null) t0 = t; t1 = t; } if (t0 === null) continue; const shut = t1 >= l0 + 2.4; if (shut) t1 = l0; if (t1 - t0 < 1.5) continue;
+      let both = 0, n = 0; for (let t = t0; t <= t1; t += .5) { n++; const x = ax0 + ux * t, z = az0 + uz * t; if (inB(x - uz * hw * .9, z + ux * hw * .9) && inB(x + uz * hw * .9, z - ux * hw * .9)) both++; } if (both < n * .6) continue;
+      const ax = ax0 + ux * t0, az = az0 + uz * t0, bx = ax0 + ux * t1, bz = az0 + uz * t1, b = rawBuildingAt((ax + bx) / 2, (az + bz) / 2), hh = b ? b.h - b.base : 8, top = Math.max(2.6, Math.min(3.8, hh * .6));
+      L.push([ax, az, bx, bz, hw, top, shut]); }
     const key = L.map(v => v.slice(0, 4).map(n => n.toFixed(1)).join()).join(';');
     if (key !== PASSV.key) { PASSV.key = key; PASSV.list = L; passLining(L); } }
   const L = PASSV.list; for (let i = 0; i < 8; i++) { const v = L[i]; if (v) { A[i].set(v[0] - P.x, v[1] - P.z, v[2] - P.x, v[3] - P.z); B[i].set(v[4], v[5]); } else B[i].set(0, 0); } }
