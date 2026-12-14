@@ -409,7 +409,7 @@ function bake(g, bodyHex, part) {
     let k = 0, col = [1, 1, 1];
     if (mt === DECAL) k = 5;
     else if (mt.isMeshBasicMaterial) { const L = LIGHTS.find(l => l.m === mt); k = L && L.on.r > L.on.b ? 3 : 2; col = L ? [L.off.r, L.off.g, L.off.b] : [.2, .3, .7]; }
-    else { const hex = '#' + mt.color.getHexString(); col = [mt.color.r, mt.color.g, mt.color.b]; if (hex === C.glass) k = 4; else if (hex === C.head) k = 6; else if (hex === C.tail) k = 7; else if (bodyHex && hex === bodyHex.toLowerCase()) k = 1; }
+    else { const hex = '#' + mt.color.getHexString(); col = [mt.color.r, mt.color.g, mt.color.b]; if (hex === C.glass) k = 4; else if (hex === C.head) k = 6; else if (hex === C.tail) k = 7; else if (bodyHex && hex === bodyHex.toLowerCase()) k = 1; else if (g.userData.tarn && TARN_BASIS.has(hex)) k = 8; }
     for (let i = 0; i < p.count; i++) {
       P.push(p.getX(i), p.getY(i), p.getZ(i)); N.push(n.getX(i), n.getY(i), n.getZ(i)); Co.push(...col); K.push(k);
       if (k === 5) U.push(uv.getX(i), uv.getY(i)); else U.push(wu, wv);
@@ -433,6 +433,10 @@ material.onBeforeCompile = sh => {
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLX = position.x; vLQ = position; vec4 hxw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nhxw = instanceMatrix * hxw;\n#endif\nvWP = (modelMatrix * hxw).xyz;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uNight; varying float vK; varying float vVar; varying float vLX; varying vec3 vWP; varying vec3 vLQ;')
     .replace('#include <color_fragment>', `#include <color_fragment>
+      if (vK > 7.5 && vK < 8.5) { vec3 q = floor(vLQ * 4.0 + 0.5) * 0.25;                                // camouflage (Runde 393): blobs from the local position, 25-cm raster
+        float n1 = sin(q.x * 1.1 + 1.9 * sin(q.z * 0.7 + q.y * 0.9)) + sin(q.z * 0.9 - q.y * 0.6 + 1.6 * sin(q.x * 0.8 + 1.3));
+        float n2 = sin(q.z * 1.4 + 1.7 * sin(q.x * 1.1 - q.y * 0.7) + 2.1) + sin(q.x * 1.3 + q.y * 1.2 + 0.8);
+        if (n1 > 1.25) diffuseColor.rgb = vec3(0.17, 0.17, 0.14); else if (n2 > 0.85) diffuseColor.rgb = vec3(0.36, 0.29, 0.18); else if (n1 < -0.6) diffuseColor.rgb *= 1.18; }
       if (vK > 3.5 && vK < 4.5) { float st = fract((vLQ.x * 0.8 - vLQ.z * 0.8 + vLQ.y * 1.6) * 0.42);   // glass: glint stripes fixed on the car (Runde 109: in world space they scrolled while driving)
         if (st < 0.07 || (st > 0.13 && st < 0.16)) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.93, 0.98), 0.75); }`)
     .replace('#include <dithering_fragment>', `#include <dithering_fragment>
@@ -454,8 +458,11 @@ const CAR_BODY = '#a9adb2', VAN_BODY = '#eeeeea';
 
 /* Runde 107: Militärfahrzeuge in Flecktarn-Oliv. Gewicht 0: nie im Verkehr, nur zum Selbstfahren und für spätere Szenen. */
 const OLIV = '#4b5320', OLIV2 = '#5b6b3a', TARN = ['#3a3f22', '#5c4a2e', '#6b7a3a', '#2b2c28'];
-function tarn(g, W, y0, h, z0, L, n, seed) { let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (const sd of [-1, 1]) for (let i = 0; i < n; i++) box(g, .04, h * (.25 + r() * .35), L * (.08 + r() * .12), sd * (W / 2 + .02), y0 + r() * h * .6, z0 - L / 2 + r() * L, TARN[(r() * 4) | 0]); }
+/* Runde 393 (Nutzer: Tarnflecken nicht als zusätzliche Polygone, sondern als Textur): tarn() setzt nur noch eine Marke. Beim Backen bekommen
+   alle Flächen in den Tarn-Grundfarben die Art 8; der Shader malt darauf große Flecken (Bronzegrün, Lederbraun, Teerschwarz) aus der
+   örtlichen Lage, auf 25 cm gerastert - sie kleben am Fahrzeug, kosten kein Dreieck. */
+const TARN_BASIS = new Set([OLIV, OLIV2, '#454b2a']);
+function tarn(g) { g.userData.tarn = true; }
 B.milWolf = () => { const g = gelaende('Bundeswehr-Geländewagen', { form: 'lang', body: OLIV, dachfarbe: OLIV2, rad: true, dach: true, kanister: true }); const d = g.userData.dims; tarn(g, d.W, d.y0, d.bh, 0, d.L, 6, 7); return g; };
 B.milLkw = () => { const g = truck('Militär-LKW', { L: 8.4, cab: OLIV, body: OLIV2, type: 'plane', bh: 2.3, rear: [-2.0, -3.4] }); const d = g.userData.dims; tarn(g, d.W, .95, d.cabH - 1, d.L / 2 - d.cabL / 2, d.cabL, 3, 11); return g; };
 B.milBoxer = () => { const g = V('Radpanzer 8x8', 'Militär'), L = 7.9, W = 2.95;
@@ -463,7 +470,7 @@ B.milBoxer = () => { const g = V('Radpanzer 8x8', 'Militär'), L = 7.9, W = 2.95
   box(g, W * .92, 1.0, L * .62, 0, 1.95, -1.1, OLIV2); prism(g, W * .9, .4, 1.4, 0, 1.95, 1.4, OLIV2, .9, 0, .9);
   box(g, 1.0, .45, 1.1, .5, 2.95, -.4, '#3a3f22'); cylZ(g, .07, .07, 1.6, .5, 3.15, .7, '#2b2c28', 6);
   for (const z of [2.3, .9, -1.4, -2.8]) axle(g, .62, .45, W + .1, z);
-  box(g, W * .7, .9, .05, 0, 1.0, -L / 2 + .3, '#3a3f22'); for (const sd of [-1, 1]) box(g, .3, .15, .05, sd * .9, 1.3, L / 2 - .3, C.head);
+  for (const sd of [-1, 1]) box(g, .3, .14, .12, sd * .9, .8, L / 2 - .38, C.head); /* Runde 395: in the glacis instead of floating in front of it */
   tarn(g, W, .75, 2.2, -.5, L - 1, 7, 17); g.userData.side = { z: -.5, len: L - 2, y: 1.8, hw: W / 2 }; return g; };
 B.milPanzer = () => { const g = V('Kampfpanzer', 'Militär'), L = 7.7, W = 3.7, tw = .62;
   for (const sd of [-1, 1]) { const x = sd * (W / 2 - tw / 2);
@@ -476,6 +483,79 @@ B.milPanzer = () => { const g = V('Kampfpanzer', 'Militär'), L = 7.7, W = 3.7, 
   add(g, new THREE.CylinderGeometry(.35, .35, .25, 8), '#3a3f22', .6, 2.9, -.8);
   for (const sd of [-1, 1]) box(g, .25, .12, .05, sd * 1.4, 1.3, L / 2 - .2, C.head);
   tarn(g, 2.7, 1.95, .8, -.6, 3.2, 4, 23); tarn(g, W + .1, .95, .5, 0, L - .5, 6, 29); g.userData.side = { z: 0, len: L - 1, y: 1.2, hw: W / 2 + .05 }; return g; };
+/* Runde 392/393: Hubschrauber (Nutzer: Ausbruch-Modus mit Polizei und Militär, "Hubschrauber, die mit Suchscheinwerfern leuchten und
+   Soldaten herunterlassen"; Stilbeispiele des Nutzers: kantige Low-Poly-Rümpfe, Fenster/Bullaugen/Türen als Textur, farbige Rotorspitzen).
+   Rumpf = Teil 0, Rotoren = Teil 1, 2, 3: jeder Rotor wird für sich gebacken (um seine Nabe zentriert) und dreht sich im Spiel selbst.
+   userData.rot = Naben, Achsen, Drehsinn; userData.lamp = Suchscheinwerfer; userData.door = Abseiltür bzw. Heckrampe.
+   Gewicht 0: nie im Verkehr, nicht in der Fahrzeugwahl. Fenster, Türen, Bullaugen, Lüftungsgitter: Aufkleber im 25-cm-Raster. */
+const BWK = alloc('BWKREUZ', 7, 7, c => { const W = '#f2f2ee', K = '#16181c'; px(c, 2, 0, 3, 7, W); px(c, 0, 2, 7, 3, W); px(c, 3, 1, 1, 5, K); px(c, 1, 3, 5, 1, K); });
+/* window sticker: list of [x, y, w, h] panes in sticker pixels; dark glass with a light top row; frame = line colour around (optional) */
+function WIN(key, W, H, panes, frame) { return alloc('WIN|' + key, W, H, c => { if (frame) px(c, 0, 0, W, H, frame); for (const [x, y, w, h] of panes) { px(c, x, y, w, h, '#22303e'); px(c, x, y, w, 1, '#5d82aa'); } }); }
+const LINES = (key, W, H, col, rects) => alloc('LN|' + key, W, H, c => { for (const [x, y, w, h] of rects) px(c, x, y, w, h, col); });
+function beam(g, w0, h0, w1, h1, L, x, y, z, c) { const geo = new THREE.BoxGeometry(1, 1, L), p = geo.attributes.position; /* tapered box, front (+z) w0 x h0, back w1 x h1, y = centre */
+  for (let i = 0; i < p.count; i++) { const f = p.getZ(i) > 0; p.setX(i, p.getX(i) * (f ? w0 : w1)); p.setY(i, p.getY(i) * (f ? h0 : h1)); } geo.computeVertexNormals(); return add(g, geo, c, x, y, z); }
+/* Runde 395 (Nutzer: die Glashaube bildete einen Vorsprung): Nase und Kanzel als EIN Profil - die schräge Vorderkante läuft von der Nasenspitze
+   (y0, zT0) bis zum Kanzeldach (y1, zT1) durch; unter ys Rumpffarbe, darüber Glas, Breite verjüngt sich gleichmäßig. Nichts steht über. */
+function cockpit(g, W, tap, y0, ys, y1, zB, zT0, zT1, cB) { const f = (ys - y0) / (y1 - y0), zs = zT0 + (zT1 - zT0) * f, Ws = W * (1 + (tap - 1) * f);
+  prism(g, W, ys - y0, zT0 - zB, 0, y0, (zB + zT0) / 2, cB, zT0 - zs, 0, Ws / W); prism(g, Ws, y1 - ys, zs - zB, 0, ys, (zB + zs) / 2, C.glass, zs - zT1, 0, W * tap / Ws); }
+const BLATT = alloc('BLATT', 1, 16, c => { px(c, 0, 0, 1, 14, '#2e3136'); px(c, 0, 14, 1, 2, '#e2b520'); }); /* rotor blade: dark, yellow tip - one textured quad pair per blade */
+function rotor(g, p, x, y, z, R, n, w, c, axis, dir) { const P0 = PART; PART = p;
+  for (let i = 0; i < n; i++) { const a = i * Math.PI * 2 / n + .4;
+    for (const up of [1, -1]) { /* Runde 394/395 (Nutzer): flat blades, one quad up and one down, tip colour from the sticker sheet */
+      const geo = new THREE.PlaneGeometry(w, R - .15); setUV(geo, cells[BLATT]); geo.rotateX(-Math.PI / 2); if (up < 0) geo.rotateZ(Math.PI); geo.translate(0, up * .015, (R + .15) / 2); geo.rotateY(a); if (axis === 'x') geo.rotateZ(Math.PI / 2); add(g, geo, DECAL, x, y, z); } }
+  const hub = new THREE.CylinderGeometry(.12 + R * .03, .12 + R * .03, .22, 6); if (axis === 'x') hub.rotateZ(Math.PI / 2); add(g, hub, '#2b2c31', x, y, z);
+  PART = P0; (g.userData.rot || (g.userData.rot = [])).push({ p, x, y, z, axis: axis || 'y', R, dir: dir || 1 }); }
+function lamp(g, x, y, z) { box(g, .34, .34, .42, x, y - .17, z, '#2b2c31'); box(g, .28, .28, .05, x, y - .14, z + .22, C.head); g.userData.lamp = { x, y: y - .1, z: z + .25 }; }
+function skids(g, X, L, z0, D) { for (const s of [-1, 1]) { box(g, .12, .12, L, s * X, 0, z0, D); box(g, .12, .12, .3, s * X, .08, z0 + L / 2 + .05, D); for (const z of [z0 + L * .3, z0 - L * .25]) box(g, .1, .62, .1, s * (X - .1), .06, z, D); } }
+B.heliPol = () => { const g = V('Polizeihubschrauber', 'Luft'), BW = '#eef0f2', D = '#2e3136';
+  skids(g, 1.0, 3.6, .1, D);
+  box(g, 1.7, .72, 3.0, 0, .62, -.15, POLBLAU); box(g, 1.7, .78, 2.6, 0, 1.34, -.35, BW);
+  cockpit(g, 1.7, .8, .62, 1.34, 2.12, .9, 2.6, 1.15, POLBLAU);
+  stk(g, WIN('pol', 11, 3, [[0, 0, 4, 3], [5, 0, 3, 3], [9, 0, 2, 3]]), .0, 1.72, .85); /* Tür- und Kabinenfenster */
+  stk(g, LINES('poltuer', 1, 3, '#9aa3ad', [[0, 0, 1, 3]]), -.68, 1.72, .855); stk(g, T('POLIZEI', '#ffffff'), -.2, .98, .85, { sc: .4 });
+  prism(g, 1.2, .55, 2.2, 0, 2.12, -.7, BW, .45, .7, .85); box(g, .26, .42, .26, 0, 2.55, -.45, D);
+  stk(g, LINES('gitter', 5, 3, '#6b7280', [[0, 0, 5, 1], [0, 2, 5, 1]]), -1.0, 2.38, .52);
+  beam(g, .62, .62, .3, .36, 4.8, 0, 1.6, -4.0, BW); box(g, .64, .12, 4.0, 0, 1.36, -3.6, POLBLAU);
+  prism(g, .22, 1.45, 1.1, 0, 1.35, -6.4, POLBLAU, -.4, .25, 1); box(g, 2.0, .07, .45, 0, 1.6, -5.5, BW); for (const s of [-1, 1]) box(g, .06, .42, .45, s * 1.0, 1.42, -5.5, POLBLAU);
+  box(g, .14, .12, .14, 0, 2.8, -6.6, C.tail); lamp(g, .5, .62, 1.75);
+  rotor(g, 1, 0, 3.02, -.45, 5.1, 4, .32, D); rotor(g, 2, .2, 2.1, -6.5, .65, 2, .14, D, 'x'); return g; };
+B.heliMil = () => { const g = V('Transporthubschrauber', 'Luft'), D = '#2b2c28';
+  box(g, 2.4, 2.2, 6.0, 0, .6, -.2, OLIV); cockpit(g, 2.36, .8, .6, 1.9, 2.85, 2.6, 4.45, 3.0, OLIV);
+  stk(g, WIN('nh', 14, 4, [[0, 0, 3, 3], [6, 0, 6, 4]]), 1.25, 1.85, 1.2); /* Cockpit-Seitenfenster und offene Schiebetür (dunkel) */
+  stk(g, LINES('nhtuer', 7, 6, '#2b2c28', [[0, 0, 7, 1], [0, 5, 7, 1], [0, 0, 1, 6], [6, 0, 1, 6]]), -.7, 1.4, 1.205); stk(g, WIN('nhf', 3, 2, [[0, 0, 3, 2]]), -.7, 2.0, 1.21);
+  prism(g, 2.3, 1.7, 2.4, 0, 1.1, -4.4, OLIV, 0, -.2, .75); beam(g, 1.0, 1.0, .5, .6, 5.4, 0, 2.15, -7.9, OLIV);
+  prism(g, .32, 2.1, 1.5, 0, 2.0, -10.6, OLIV, -.6, .3, 1); box(g, 2.8, .08, .75, 0, 2.55, -9.9, OLIV);
+  prism(g, 1.9, .7, 3.6, 0, 2.8, -.3, OLIV, .6, .5, .85); for (const s of [-1, 1]) box(g, .75, .7, 2.3, s * .62, 2.95, -.6, OLIV2);
+  stk(g, LINES('nhgitter', 6, 2, '#24261e', [[0, 0, 6, 1]]), -1.4, 3.2, 1.0); box(g, .3, .45, .3, 0, 3.4, -.25, D);
+  for (const s of [-1, 1]) { box(g, .55, .6, 1.5, s * 1.38, .35, -1.7, OLIV); wheel(g, .42, .3, s * 1.45, -1.7); }
+  wheel(g, .3, .22, 0, 3.4); stk(g, BWK, -2.65, 1.95, 1.2, { sc: .7 }); tarn(g);
+  box(g, .16, .14, .16, 0, 3.15, -10.9, C.tail); lamp(g, -.6, .62, 3.9);
+  g.userData.door = { x: 1.25, y: .75, z: .9 }; rotor(g, 1, 0, 3.92, -.25, 8.1, 4, .55, D); rotor(g, 2, -.3, 3.55, -10.7, 1.6, 4, .26, D, 'x'); return g; };
+B.heliSchwer = () => { const g = V('Schwerer Transporthubschrauber', 'Luft'), G = '#59604a', G2 = '#4b5140', D = '#26271f';
+  box(g, 2.6, 2.5, 11.2, 0, .7, -.4, G);
+  const rg = new THREE.BoxGeometry(2.6, 2.5, 1.9), rp = rg.attributes.position; /* Heck: Unterseite steigt zur Rampe an */
+  for (let i = 0; i < rp.count; i++) if (rp.getY(i) < 0 && rp.getZ(i) < 0) rp.setY(i, rp.getY(i) + 1.3); rg.computeVertexNormals(); add(g, rg, G, 0, 1.95, -6.95);
+  cockpit(g, 2.56, .84, .7, 2.05, 3.0, 5.0, 6.85, 5.6, G);
+  stk(g, WIN('ch', 7, 3, [[0, 0, 3, 3], [4, 0, 3, 3]]), 4.5, 2.4, 1.3); stk(g, WIN('chb', 26, 2, [0, 4, 8, 12, 16, 20].map(x => [x + 2, 0, 2, 2])), -.6, 2.35, 1.3);
+  stk(g, LINES('chtuer', 4, 7, '#2a2b22', [[0, 0, 4, 7]]), 3.3, 1.55, 1.305, { sides: [1] }); stk(g, WIN('chtf', 2, 2, [[0, 0, 2, 2]]), 3.3, 2.05, 1.31, { sides: [1] });
+  prism(g, 1.5, .9, 2.6, 0, 3.2, 4.1, G, .6, .4, .8); prism(g, 1.7, 2.1, 3.4, 0, 3.2, -5.0, G, 1.5, .2, .75);
+  for (const s of [-1, 1]) { box(g, .7, .7, 2.6, s * 1.15, 3.35, -5.4, G2); box(g, .5, .5, .1, s * 1.15, 3.45, -4.1, D);
+    box(g, .55, .9, 6.6, s * 1.55, .5, -.3, G); wheel(g, .42, .3, s * 1.35, 3.8); wheel(g, .42, .3, s * 1.55, -3.9); }
+  stk(g, LINES('chgitter', 8, 2, '#2a2b22', [[0, 0, 8, 1]]), -5.0, 4.3, .8); stk(g, BWK, -5.6, 2.1, 1.3, { sc: .7 });
+  box(g, .16, .14, .16, 0, 5.35, -6.2, C.tail); lamp(g, .7, .75, 6.3);
+  g.userData.door = { x: 0, y: .7, z: -7.9, rampe: true }; rotor(g, 1, 0, 4.35, 4.5, 9.0, 3, .6, D); rotor(g, 2, 0, 5.55, -5.3, 9.0, 3, .6, D, 'y', -1); return g; };
+B.heliKampf = () => { const g = V('Kampfhubschrauber', 'Luft'), D = '#2b2c28', O = '#454b2a';
+  box(g, 1.15, 1.25, 4.8, 0, .75, -.2, O); prism(g, 1.05, .95, 1.7, 0, .78, 3.0, O, .95, 0, .8);
+  prism(g, .98, .72, 2.8, 0, 2.0, .8, C.glass, 1.0, .5, .8);
+  box(g, 1.35, .75, 2.2, 0, 1.95, -1.6, O); for (const s of [-1, 1]) box(g, .5, .5, .6, s * .62, 2.1, -2.8, '#24251f');
+  stk(g, LINES('tgitter', 6, 2, '#24251f', [[0, 0, 6, 1]]), -1.5, 2.4, .68);
+  box(g, 3.8, .13, .9, 0, 1.35, -.6, O); for (const s of [-1, 1]) { box(g, .45, .45, 1.5, s * 1.55, .85, -.5, D); box(g, .18, .18, 1.7, s * 1.05, .98, -.45, '#5a5e52'); }
+  beam(g, .8, .8, .4, .45, 4.9, 0, 1.6, -5.0, O); prism(g, .24, 1.5, 1.1, 0, 1.55, -7.45, O, -.4, .25, 1);
+  box(g, 2.0, .07, .5, 0, 1.75, -6.8, O); for (const s of [-1, 1]) box(g, .06, .55, .5, s * 1.0, 1.55, -6.8, O);
+  for (const s of [-1, 1]) { box(g, .1, .7, .1, s * .75, .2, 1.2, D); wheel(g, .3, .2, s * .9, 1.2); } wheel(g, .22, .14, 0, -6.6);
+  cylZ(g, .14, .14, .7, 0, .5, 3.2, D, 6); box(g, .3, .35, .3, 0, 3.0, -.9, D); box(g, .6, .5, .6, 0, 3.35, -.9, D);
+  stk(g, BWK, -4.0, 1.6, .42, { sc: .6 }); tarn(g); box(g, .14, .12, .14, 0, 2.95, -7.6, C.tail); lamp(g, .45, .8, 2.9);
+  rotor(g, 1, 0, 3.3, -.9, 6.5, 4, .48, D); rotor(g, 2, .2, 2.4, -7.5, 1.1, 4, .2, D, 'x'); return g; };
 const V8 = [
   ['kombi', () => car('Kombi'), 14, 'car', CAR_BODY], ['schraeg', () => car('Kompakt', { style: 'hatch', L: 4.1 }), 18, 'car', CAR_BODY],
   ['limousine', () => car('Limousine', { style: 'saloon', L: 4.8 }), 10, 'car', CAR_BODY], ['suv', () => car('SUV', { style: 'suv', L: 4.6, W: 1.9 }), 9, 'car', CAR_BODY],
@@ -492,6 +572,7 @@ for (let i = 0; i < FIRMEN.length; i++) V8.push({ id: 'firma' + i, make: B['h' +
 for (const [id, w] of [['umzug', .7], ['kuehl', .5], ['getraenke', .5], ['sattel', .8], ['haenger', .5], ['tank', .25], ['mixer', .3], ['kipper', .35], ['muell', .45], ['stadtbus', 3], ['gelenkbus', 1.2], ['reisebus', .3]]) V8.push({ id, make: B[id], w, cls: null, road: 1, bus: /bus/.test(id) && id !== 'reisebus' });
 for (const [id, w, road] of [['polKombi', .7, 0], ['polSuv', .25, 0], ['polBulli', .35, 0], ['nef', .18, 0], ['rtw', .45, 0], ['ktw', .25, 0], ['fwSuv', .08, 0], ['elw', .08, 0], ['hlf', .2, 1], ['tlf', .08, 1], ['dlk', .06, 1]]) V8.push({ id, make: B[id], w, cls: null, road, em: true });
 for (const id of ['milWolf', 'milLkw', 'milBoxer', 'milPanzer']) V8.push({ id, make: B[id], w: 0, cls: null, road: 1, mil: true }); // Runde 107: never in traffic (w 0)
+for (const id of ['heliPol', 'heliMil', 'heliSchwer', 'heliKampf']) V8.push({ id, make: B[id], w: 0, cls: null, road: 1, heli: true }); // Runde 392: helicopters, only for scenes
 /* Schienenwagen einzeln (Runde 89): ein Zug ist eine Reihe Wagen, jeder folgt dem Gleis - auch durch Kurven. Vorne = +z;
    der hintere Endwagen ist derselbe Wagen, um 180 Grad gedreht. w: 0 = nie im simulierten Verkehr */
 const RAIL = (name, len, o, band) => () => { const g = V(name, 'Schienen-Wagenteil'); railcar(g, len, 0, o); if (band) for (const [rows, y, h] of band) stk(g, Bk(rows), 0, y, (o.W || 2.9) / 2, { len: len - (o.noseF ? o.nose : 0) - 1, stretch: true, h }); if (o.panto) { box(g, 1.0, .15, 1.0, 0, o.H || 4, 0, '#54575d'); for (const s2 of [-1, 1]) { const m = box(g, .12, 1.05, .12, 0, (o.H || 4) + .05, s2 * .25, '#2b2d31'); m.rotation.x = s2 * .55; } } return g; };
@@ -512,7 +593,9 @@ let built = false;
 function build() { // lazily: geometry for every variant, then the sheet goes to the GPU once
   if (built) return V8; built = true;
   for (const v of V8) { const g = v.make(); v.geo = bake(g, v.body); const bb = v.geo.boundingBox; v.len = bb.max.z - bb.min.z; v.tris = v.geo.attributes.position.count / 3; v.name = g.userData.name;
-    if (g.userData.joints) { v.full = v.geo; v.geo = bake(g, v.body, 0); v.parts = g.userData.joints.map(j => Object.assign({ geo: bake(g, v.body, j.p) }, j)); } } // Runde 140: front part + trailer parts
+    if (g.userData.joints) { v.full = v.geo; v.geo = bake(g, v.body, 0); v.parts = g.userData.joints.map(j => Object.assign({ geo: bake(g, v.body, j.p) }, j)); }
+    if (g.userData.rot) { v.full = v.geo; v.geo = bake(g, v.body, 0); v.lamp = g.userData.lamp; v.door = g.userData.door; /* Runde 392: rotors baked apart, centred on their hub */
+      v.rot = g.userData.rot.map(r => { const geo = bake(g, v.body, r.p); geo.translate(-r.x, -r.y, -r.z); geo.computeBoundingSphere(); return Object.assign({ geo }, r); }); } } // Runde 140: front part + trailer parts
   atlasTex.needsUpdate = true; return V8;
 }
 /* Runde 140: articulated vehicles (semi-trailer, drawbar trailer, articulated bus). Each trailer part hangs at a joint of its parent
