@@ -23,7 +23,7 @@ const R = Math.random, rr = (a, b) => a + (b - a) * R(), PHONE = matchMedia('(po
 /* Runde 379 (Nutzer: "Häuser sollen noch früher explodieren und die Feuer sich schneller ausbreiten"): the pace in one place -
    spread = heat a burning cell gives its neighbours per s (max), jump = chance per s a burning cell sets the house next door alight, jumpR its reach,
    boomShare/boomT = a gas house blows when this share of it burns and this many s after it caught fire */
-const F = { houses: [], pools: [], crews: [], gasShare: .45, spread: .3, burnT: 22, jump: .06, jumpR: 6, boomShare: .22, boomT: 16, jumpHeat: 1.2 }; /* jumpHeat: heat one spark brings (it cools by .04/s - before .35 was too little, the house next door hardly ever caught) */
+const F = { houses: [], pools: [], crews: [], trees: [], gasShare: .45, spread: .3, burnT: 22, jump: .06, jumpR: 6, boomShare: .22, boomT: 16, jumpHeat: 1.2 }; /* jumpHeat: heat one spark brings (it cools by .04/s - before .35 was too little, the house next door hardly ever caught) */
 const CELLM = 20, gk = (ix, iz) => ix * 100003 + iz; // the game's building grid (app.js CELL / gk)
 
 // ------------------------------------------------------------------ sprite atlas 128 x 64: flames (row 0, 16 x 32), smoke, disc, chunk (row 1)
@@ -158,7 +158,7 @@ function explode(h) { if (h.boom) return; h.boom = 1; const o = h.obb, it = h.it
     PT.push({ k: 'db', x: o.cx + rr(-o.hu, o.hu) * .6, y: cy + rr(-1, 3), z: o.cz + rr(-o.hv, o.hv) * .6, vx: Math.cos(a) * sp, vy: rr(5, 17), vz: Math.sin(a) * sp, s: rr(.25, .9), life: 0, max: rr(25, 40), r: c[0] * dk, g: c[1] * dk, b: c[2] * dk, rot: R() * 6.28, spin: rr(-9, 9), rest: false }); }
   for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283, gy = X.terrainH(o.cx, o.cz); nSm++; PT.push({ k: 'sm', x: o.cx + Math.cos(a) * r0, y: gy + .8, z: o.cz + Math.sin(a) * r0, vx: Math.cos(a) * rr(5, 8), vy: rr(.1, .4), vz: Math.sin(a) * rr(5, 8), s: rr(1.2, 2), grow: rr(.4, .7), life: 0, max: rr(1.8, 3), r: .62, g: .57, b: .5, y0: gy, rot: R() * 6.28, spin: rr(-.3, .3), u: (R() * 4) | 0, drag: 1 }); }
   for (let i = 0; i < 6; i++) smoke(o.cx + rr(-r0, r0) * .5, cy + rr(0, 6), o.cz + rr(-r0, r0) * .5, rr(4, 7), rr(.12, .2), rr(12, 18), rr(2, 4));
-  shake = Math.max(shake, Math.max(0, 1.2 - d / 120)); sndBoom(d);
+  shake = Math.max(shake, Math.max(0, 1.2 - d / 120)); sndBoom(d); treeHeat(o.cx, o.cz, r0 + 8, 1.3);
   for (const c of h.cells) { if (c.roof) { c.y = it.base + rr(.9, 1.6); c.st = 1; c.heat = 1.7; c.fuel = rr(.5, .9); continue; } /* Runde 376: the rubble inside burns on */ if (c.y > it.base + 2.6) { c.gone = 1; c.st = 2; c.heat = 0; continue; } c.st = 1; c.heat = 1.6; c.fuel = rr(.4, .8); } h.roofDown = 1;
   for (const n of nearHouses(h)) { const dd = distPoly(o.cx, o.cz, n.p); if (dd < r0 + 10) ignite(o.cx + (((n.minx + n.maxx) / 2) - o.cx) * .5, cy, o.cz + (((n.minz + n.maxz) / 2) - o.cz) * .5, 9, 1.3, n); }
   const PS = window.HXPASS, GR = window.HXGORE; if (PS && PS.list) for (let i = PS.list.length - 1; i >= 0; i--) { const p = PS.list[i]; if (p.unit) continue; const dx = p.x - o.cx, dz = p.z - o.cz, dd = Math.hypot(dx, dz);
@@ -184,6 +184,8 @@ F.throw = (x, y, z, yaw) => { const now = performance.now(); if (now - lastThrow
   const x0 = x + Math.sin(yaw) * .5, y0 = y + 1.5, z0 = z + Math.cos(yaw) * .5; let best = null, bs = 1e9;
   for (let k = -11; k <= 11; k++) { const a = yaw + k * .035, fx = Math.sin(a), fz = Math.cos(a);
     for (let d = 1.5; d <= 24; d += .5) { const px = x0 + fx * d, pz = z0 + fz * d, gy = X.terrainH(px, pz); if (wallAt(px, gy + 2, pz)) { const sc = d + Math.abs(k) * 1.6; if (sc < bs) { bs = sc; best = { d: d - .2, fx, fz, gy }; } break; } } }
+  for (const p of ZB()) { const dx = p.x - x0, dz = p.z - z0, d = Math.hypot(dx, dz); if (d < 2 || d > 22) continue; let da = Math.atan2(dx, dz) - yaw; da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da))); if (da > .42) continue;
+    const sc = d * .8 + da * 30; if (sc < bs) { bs = sc; best = { d, fx: dx / d, fz: dz / d, gy: p.y - 1.2, zb: 1 }; } } /* Runde 404: a zombie in front (22 m, 24 deg) is aimed at before a wall - the bottle lands on it */
   let vx = Math.sin(yaw) * 12, vy = 4.2, vz = Math.cos(yaw) * 12;
   if (best) { const T = Math.max(.35, Math.min(1.3, best.d / 12)), ty = best.gy + 2; vx = best.fx * best.d / T; vz = best.fz * best.d / T; vy = (ty - y0 + 4.9 * T * T) / T; }
   PT.push({ k: 'mo', x: x0, y: y0, z: z0, vx, vy, vz, s: .22, life: 0, max: 6, rot: 0, spin: 12 });
@@ -193,7 +195,7 @@ function burstMolotov(m) { const gy = X.terrainH(m.x, m.z), d = Math.hypot(m.x -
   for (let i = 0; i < 10; i++) PT.push({ k: 'gl', x: m.x, y: m.y, z: m.z, vx: rr(-3, 3), vy: rr(1, 4), vz: rr(-3, 3), s: rr(.05, .1), life: 0, max: rr(.5, 1.2) });
   for (let i = 0; i < 16; i++) { const a = R() * 6.283, sp = rr(1, 4); PT.push({ k: 'fb', x: m.x, y: Math.max(gy + .3, m.y), z: m.z, vx: Math.cos(a) * sp, vy: rr(1, 4), vz: Math.sin(a) * sp, s: rr(.6, 1.2), grow: rr(1.5, 3), life: 0, max: rr(.4, .8), rot: R() * 6.28, spin: rr(-2, 2), v: (R() * 2) | 0 }); }
   F.pools.push({ x: m.x, z: m.z, y: gy, r: rr(1.8, 2.6), t: 0, max: rr(12, 16), seed: R() * 100 });
-  ignite(m.x, m.y, m.z, 3.4, 1.6); }
+  ignite(m.x, m.y, m.z, 3.4, 1.6); treeHeat(m.x, m.z, 3, 1.2); for (const p of ZB()) if (Math.hypot(p.x - m.x, p.z - m.z) < 2.2) zIgnite(p); }
 
 // ------------------------------------------------------------------ fire brigade
 let FIGID = -1;
@@ -271,14 +273,54 @@ function simStep(dt) { const now = performance.now() / 1000;
     if (nb >= 3) h.hot += dt; if (h.hot > 5 && !h.crew && !h.crewDone && nb) crewStart(h);
     if (h.gas && !h.boom && n && nb / n > F.boomShare && h.tIgn && now - h.tIgn > F.boomT) explode(h);
     if (!h.boom) collapse(h, now); }
-  for (const p of F.pools) ignite(p.x, X.terrainH(p.x, p.z) + 1.4, p.z, p.r + 1.2, dt * .3); }
+  for (const p of F.pools) { ignite(p.x, X.terrainH(p.x, p.z) + 1.4, p.z, p.r + 1.2, dt * .3); treeHeat(p.x, p.z, p.r + .6, dt * .8); }
+  for (const h of F.houses) if (h.burn) for (const c of h.cells) if (c.st === 1 && !c.gone && c.y - h.it.base < 5 && R() < .3) treeHeat(c.x + c.nx * 2, c.z + c.nz * 2, 3, dt); /* a burning house singes the trees in front */
+  try { treeStep(dt); zombieFire(dt); } catch (e) { console.warn('feuer/zombies', e); } }
+
+/* Runde 404 (Nutzer: Zombies mit dem Molotow anzünden - direkt getroffen (mit Zielhilfe) oder wenn sie durch die Lache laufen; brennende Zombies
+   stecken einander an, und Häuser, gegen die sie laufen; wer gegen ein brennendes Haus läuft, fängt Feuer. Bäume anzünden - bis zum Waldbrand).
+   A zombie burns 5-8 s (flames drawn over the sprite) and then falls - the kill counts, half of them leave a small fire on the ground.
+   Trees: a short list of the trees that got heat (at most 48): heat from fire pools, burning house fronts, burning zombies, explosions and
+   other burning trees (up to 10 m, weaker with distance - that makes a forest fire); a tree burns 14-24 s and stays charred (the sprite shader darkens it and
+   thins its crown, uChar) until its place in the list is needed. At most 40 burn at once. */
+const ZB = () => { const a = [], Z = window.HXZOMBIES, O = window.HXAUSBRUCH; if (Z && Z.on && Z.list) for (const p of Z.list) a.push(p); if (O && O.on && O.list) for (const p of O.list) a.push(p); return a; };
+function zIgnite(p) { if (!(p.brand > 0)) p.brand = rr(5, 8); }
+function zombieFire(dt) { const L = ZB(); if (!L.length) return; const burning = L.filter(p => p.brand > 0);
+  for (const pl of F.pools) for (const p of L) if (!(p.brand > 0) && Math.abs(p.x - pl.x) < pl.r + .3 && Math.hypot(p.x - pl.x, p.z - pl.z) < pl.r + .3) zIgnite(p);
+  for (const h of F.houses) { if (!h.burn) continue; const o = h.obb, R0 = Math.max(o.hu, o.hv) + 3;
+    for (const p of L) { if (p.brand > 0 || Math.hypot(p.x - o.cx, p.z - o.cz) > R0) continue; for (const c of h.cells) if (c.st === 1 && !c.gone && c.y - h.it.base < 4 && Math.hypot(c.x - p.x, c.z - p.z) < 1.8) { zIgnite(p); break; } } }
+  for (const t of F.trees) if (t.st === 1) for (const p of L) if (!(p.brand > 0) && Math.hypot(p.x - t.x, p.z - t.z) < 2.2) zIgnite(p);
+  for (const p of burning) { p.brand -= dt;
+    for (const q of L) if (!(q.brand > 0) && Math.abs(q.x - p.x) < 1.1 && Math.abs(q.z - p.z) < 1.1 && R() < dt * 2.5) zIgnite(q);
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = p.x + dx, z = p.z + dz; if (X.buildingAt(x, z)) { ignite(x, p.y + 1.2, z, 2.6, dt * .9); break; } }
+    treeHeat(p.x, p.z, 1.8, dt * .7);
+    if (p.brand <= 0) { const o = p.own || window.HXZOMBIES; if (o && o.shot) o.shot(p, rr(-1, 1), rr(-1, 1)); if (R() < .5) F.pools.push({ x: p.x, z: p.z, y: X.terrainH(p.x, p.z), r: .7, t: 0, max: rr(3, 5), seed: R() * 100 }); } } }
+F.zIgnite = zIgnite;
+let TH = null, THn = -1; const TMAX = 48;
+function treeHash() { const M = window.HX_TREES; if (!M) return null; let n = 0; for (const a of M.values()) n += a.length; if (TH && n === THn) return TH;
+  THn = n; TH = new Map(); for (const a of M.values()) for (let i = 0; i < a.length; i += 2) { const k = Math.floor(a[i] / 8) * 100003 + Math.floor(a[i + 1] / 8); let b = TH.get(k); if (!b) TH.set(k, b = []); b.push(a[i], a[i + 1]); } return TH; }
+function treeHeat(x, z, r, amt) { const H = treeHash(); if (!H) return; const nB = F.trees.filter(t => t.st === 1).length;
+  for (let ix = Math.floor((x - r) / 8); ix <= Math.floor((x + r) / 8); ix++) for (let iz = Math.floor((z - r) / 8); iz <= Math.floor((z + r) / 8); iz++) { const b = H.get(ix * 100003 + iz); if (!b) continue;
+    for (let i = 0; i < b.length; i += 2) { const tx = b[i], tz = b[i + 1]; if (Math.hypot(tx - x, tz - z) > r) continue; let t = F.trees.find(q => q.x === tx && q.z === tz);
+      if (!t) { if (F.trees.length >= TMAX) { let k = -1, fd = 0; for (let j = 0; j < F.trees.length; j++) { const q = F.trees[j]; if (q.st === 1) continue; const d = Math.hypot(q.x - X.P.x, q.z - X.P.z) + (q.st === 0 ? 1e4 : 0); if (d > fd) { fd = d; k = j; } } if (k < 0) return; F.trees.splice(k, 1); }
+        t = { x: tx, z: tz, y: X.terrainH(tx, tz), heat: 0, st: 0, fuel: rr(14, 24), f0: 1, ch: 0, s: R() }; t.f0 = t.fuel; F.trees.push(t); }
+      if (t.st === 0) { t.heat += amt * (1 - .6 * Math.hypot(tx - x, tz - z) / r); if (t.heat >= 1 && nB < (PHONE ? 24 : 40)) t.st = 1; } } } }
+function treeStep(dt) { for (let i = F.trees.length - 1; i >= 0; i--) { const t = F.trees[i];
+    if (t.st === 0) { t.heat -= dt * .04; if (t.heat <= 0) F.trees.splice(i, 1); continue; }
+    if (t.st === 1) { t.fuel -= dt; t.ch = Math.min(1, 1 - t.fuel / t.f0); treeHeat(t.x, t.z, 10, dt * .15); /* park trees stand 7-10 m apart: the next one catches after ~7-12 s, in a dense wood much faster */
+      if (X.buildingAt(t.x + 2.5, t.z) || X.buildingAt(t.x - 2.5, t.z) || X.buildingAt(t.x, t.z + 2.5) || X.buildingAt(t.x, t.z - 2.5)) ignite(t.x, t.y + 3, t.z, 4.5, dt * .5);
+      if (t.fuel <= 0) { t.st = 2; t.ch = 1; } } } }
+F.extinguish = () => { /* Runde 404 (Nutzer: "alle Feuer stoppen und ausmachen" in den Optionen) - doused, not undone: ruins and charred trees stay */
+  for (const h of F.houses) { for (const c of h.cells) { if (c.st === 1) { c.st = 3; c.wet = 1; } c.heat = 0; } h.burn = 0; }
+  F.pools.length = 0; for (const t of F.trees) if (t.st === 1 || t.st === 0) { t.st = t.ch > .05 ? 2 : 0; t.heat = 0; }
+  for (const p of ZB()) p.brand = 0; for (let i = PT.length - 1; i >= 0; i--) if (PT[i].k === 'fb' || PT[i].k === 'mo' || PT[i].k === 'sp') PT.splice(i, 1); };
 
 // ------------------------------------------------------------------ per frame
 let last = performance.now(), acc = 0;
 const U = X.bldU;
 function loop(now) {
   requestAnimationFrame(loop); const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
-  if (!F.houses.length && !PT.length && !F.pools.length) { if (geo.instanceCount) geo.instanceCount = 0; if (roar) sndFire(0, dt); if (U && U.uBurnB) for (const b of U.uBurnB.value) b.w = 0; if (U && U.uBurnD) for (const b of U.uBurnD.value) b.set(1e4, 0, 0, 0); return; }
+  if (!F.houses.length && !PT.length && !F.pools.length && !F.trees.length && !ZB().some(p => p.brand > 0)) { { const SU = typeof spriteUniforms !== 'undefined' ? spriteUniforms : null; if (SU && SU.uCharN) SU.uCharN.value = 0; } if (geo.instanceCount) geo.instanceCount = 0; if (roar) sndFire(0, dt); if (U && U.uBurnB) for (const b of U.uBurnB.value) b.w = 0; if (U && U.uBurnD) for (const b of U.uBurnD.value) b.set(1e4, 0, 0, 0); return; }
   acc += dt; if (acc > .1) { try { simStep(acc); } catch (e) { console.warn('feuer', e); } acc = 0; }
   for (let i = F.crews.length - 1; i >= 0; i--) try { crewStep(F.crews[i], dt); } catch (e) { console.warn('feuerwehr', e); F.crews.splice(i, 1); }
   shake = Math.max(0, shake - dt * 1.4);
@@ -310,6 +352,16 @@ function loop(now) {
         if (!h.top || c.y > h.top.y) h.top = c; /* the highest burning cell feeds the house's smoke column */ /* Runde 397 (Nutzer: Rauch lag vor dem Feuer): it starts above the flame tip, close to the wall */
         if (PT.length < ptCap && R() < dt * .8 * share) PT.push({ k: 'sp', x: c.x + c.nx * .4, y: c.y + .5, z: c.z + c.nz * .4, vx: rr(-.6, .6), vy: rr(2, 4.5), vz: rr(-.6, .6), s: rr(.06, .11), life: 0, max: rr(.8, 1.8) }); }
       else if (c.st === 2 && c.heat > .15 && R() < dt * .12 && !far) smoke(c.x, c.y + .6, c.z, rr(.8, 1.3), rr(.35, .45), rr(5, 8), rr(.8, 1.5)); } }
+  /* Runde 404: burning zombies and trees */
+  for (const p of ZB()) if (p.brand > 0) { const fr = Math.floor(t * 11 + p.x) % 4, dp = Math.hypot(p.x - P.x, p.z - P.z); if (dp < 30) level += (1 - dp / 30) * .03;
+    put(p.x, p.y + 1.05, p.z, .95, 1.8, 0, UV_FL(fr & 1, fr), 1, 1, 1, 1); if (R() < dt * 2) PT.push({ k: 'sp', x: p.x, y: p.y + 1.5, z: p.z, vx: rr(-.5, .5), vy: rr(1.5, 3), vz: rr(-.5, .5), s: rr(.06, .1), life: 0, max: rr(.5, 1.2) }); }
+  { const SU = typeof spriteUniforms !== 'undefined' ? spriteUniforms : null; let n = 0;
+    for (const tr of F.trees) { if (tr.st === 0) continue;
+      if (tr.st === 1) { const dp = Math.hypot(tr.x - cx, tr.z - cz); if (dp < 40) level += (1 - dp / 40) * .05; if (dp < 320) for (let k = 0; k < 3; k++) { const fr = Math.floor(t * 9 + k * 5 + tr.s * 13) % 4, a = k * 2.1 + tr.s * 6, rd = k ? 1 : 0;
+          put(tr.x + Math.cos(a) * rd * 1.4, tr.y + 3.6 + k * 1.6, tr.z + Math.sin(a) * rd * 1.4, 2.2 - k * .3, 3.4 - k * .4, 0, UV_FL((k + 1) & 1, fr), 1, 1, 1, 1); }
+        if (PT.length < ptCap && R() < dt * .8) smoke(tr.x, tr.y + 6, tr.z, rr(1.4, 2), rr(.14, .22)); }
+      if (SU && SU.uChar && n < TMAX) SU.uChar.value[n++].set(tr.x, tr.z, tr.ch, tr.st === 1 ? 1 : 0); }
+    if (SU && SU.uCharN) SU.uCharN.value = n; }
   // pools of fire
   for (let i = F.pools.length - 1; i >= 0; i--) { const p = F.pools[i]; p.t += dt; if (p.t > p.max) { F.pools.splice(i, 1); continue; } const fade = Math.min(1, (p.max - p.t) / 3), dp = Math.hypot(p.x - P.x, p.z - P.z); if (dp < 30) level += (1 - dp / 30) * .1 * fade;
     for (let k = 0; k < 7; k++) { const a = k * 2.4 + p.seed, rd = p.r * (.25 + .7 * ((k * .37 + p.seed) % 1)), x = p.x + Math.cos(a) * rd, z = p.z + Math.sin(a) * rd, s = (.6 + .5 * ((k * .61) % 1)) * fade, fr = Math.floor(t * 10 + k * 3) % 4;
@@ -322,7 +374,8 @@ function loop(now) {
     else if (s.k === 'db') { if (!s.rest) { s.vy -= 20 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.rot += s.spin * dt; const gy = X.terrainH(s.x, s.z) + s.s * .4;
         if (s.y < gy) { s.y = gy; s.vy = -s.vy * .25; s.vx *= .45; s.vz *= .45; s.spin *= .4; if (Math.abs(s.vy) < .8 && s.vx * s.vx + s.vz * s.vz < .4) s.rest = true; } } }
     else if (s.k === 'mo') { s.vy -= 9.8 * dt; const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt, nz = s.z + s.vz * dt; s.rot += s.spin * dt;
-      if (wallAt(nx, ny, nz) || ny < X.terrainH(nx, nz) + .05) { burstMolotov(s); PT.splice(i, 1); continue; } s.x = nx; s.y = ny; s.z = nz; if (R() < dt * 20) PT.push({ k: 'sp', x: s.x, y: s.y + .2, z: s.z, vx: rr(-.3, .3), vy: rr(.5, 1.5), vz: rr(-.3, .3), s: rr(.05, .09), life: 0, max: rr(.2, .5) }); }
+      let zh = null; for (const p of ZB()) if (Math.abs(p.x - nx) < .6 && Math.abs(p.z - nz) < .6 && ny > p.y - .2 && ny < p.y + 2.1) { zh = p; break; } /* Runde 404: a zombie hit directly */
+      if (zh || wallAt(nx, ny, nz) || ny < X.terrainH(nx, nz) + .05) { if (zh) { zIgnite(zh); s.x = nx; s.y = ny; s.z = nz; } burstMolotov(s); PT.splice(i, 1); continue; } s.x = nx; s.y = ny; s.z = nz; if (R() < dt * 20) PT.push({ k: 'sp', x: s.x, y: s.y + .2, z: s.z, vx: rr(-.3, .3), vy: rr(.5, 1.5), vz: rr(-.3, .3), s: rr(.05, .09), life: 0, max: rr(.2, .5) }); }
     else { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; if (s.k === 'wa' || s.k === 'gl') s.vy -= 9.8 * dt; else { s.vx += rr(-3, 3) * dt; s.vz += rr(-3, 3) * dt; } } }
   for (const s of PT) { const fd = Math.min(1, (s.max - s.life) / Math.max(.2, s.max * .4));
     if (s.k === 'sm') { const a = Math.min(.55, Math.max(0, s.life - .35) * 2.2) * (1 - s.life / s.max) * (1 - Math.min(1, Math.max(0, (s.y - (s.y0 || s.y) - 4) / 7))), /* Runde 397: a puff shows only once it has risen a little */ l = Math.min(1, s.life / s.max * 1.6), c = (s.r + (.62 - s.r) * l * .6) * day; put(s.x, s.y, s.z, s.s, s.s, s.rot, UV_SM(s.u), c, c * .98, c * .95, a); }
@@ -339,5 +392,6 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 F.stats = () => ({ houses: F.houses.map(h => ({ cells: h.cells.length, burn: h.burn, burnt: h.burnt, char: +h.char.toFixed(2), gas: h.gas, boom: h.boom, crew: h.crew ? { cars: h.crew.cars.length, figs: h.crew.figs.length, clean: !!h.crew.clean } : null })), pt: PT.length, pools: F.pools.length, sprites: nI });
+{ const b = document.getElementById('bFeuerAus'); if (b) b.addEventListener('click', () => { F.extinguish(); b.textContent = 'Alle Feuer sind aus'; setTimeout(() => { b.textContent = 'Alle Feuer löschen'; }, 1600); }); }
 window.HXFIRE = F;
 })();

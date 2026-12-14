@@ -195,7 +195,7 @@ const spriteUniforms = {
   uAtlas: { value: null }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) },
   uTime: { value: 0 }, uWind: { value: 1 }, uPlayer: { value: new THREE.Vector3() }, uSee: { value: 0 }, uLight: { value: new THREE.Color(1, 1, 1) },
   uFogColor: { value: new THREE.Color() }, uFogDensity: { value: 0 }, uFwd: { value: new THREE.Vector3(0, 0, 1) }, uFlat: { value: 1 },
-  uTreesF: { value: null }, uAtlasF: { value: null }, uPxM: { value: .002 }, uPxO: { value: 0 }, uTrees: { value: null }, uTreesOn: { value: 0 }, uSlot: { value: new Array(48).fill(-1) }, uDirRows: { value: 1 }
+  uTreesF: { value: null }, uAtlasF: { value: null }, uPxM: { value: .002 }, uPxO: { value: 0 }, uTrees: { value: null }, uTreesOn: { value: 0 }, uSlot: { value: new Array(48).fill(-1) }, uDirRows: { value: 1 }, uChar: { value: Array.from({ length: 48 }, () => new THREE.Vector4()) }, uCharN: { value: 0 } /* Runde 404: burning/charred trees (feuer.js) */
 };
 /* Static assets from 16 directions (werkzeuge/sprite_fabrik.py + sprite_atlas.py -> daten/dirs16.png): trees, bushes, bins, bikes,
    playground, parasols, roof props. Row = asset (dirs16.json "slots": type -> row), column = view (every 22.5 deg). The shader picks the
@@ -210,9 +210,10 @@ const spriteMat = new THREE.ShaderMaterial({
   vertexShader: `
     attribute vec4 iA; // x, z, width, height
     attribute vec2 iB; // type, floor(baseY * 4) + seed
-    uniform vec3 uRight, uUp, uPlayer, uFwd; uniform float uTime, uWind, uSee, uFlat, uTreesOn, uDirRows, uSlot[48]; uniform float uPxM, uPxO;
-    varying vec2 vUv, vUvB; varying float vSeed, vFogDepth, vSee, vH, vProp, vPerson, vMirror, vTree, vMix, vLamp, vPlant, vThick;
+    uniform vec3 uRight, uUp, uPlayer, uFwd; uniform float uTime, uWind, uSee, uFlat, uTreesOn, uDirRows, uSlot[48]; uniform float uPxM, uPxO; uniform vec4 uChar[48]; uniform float uCharN;
+    varying vec2 vUv, vUvB; varying float vSeed, vFogDepth, vSee, vH, vProp, vPerson, vMirror, vTree, vMix, vLamp, vPlant, vThick, vChar;
     void main() {
+      vChar = 0.0; for (int i = 0; i < 48; i++) { if (float(i) >= uCharN) break; if (abs(iA.x - uChar[i].x) < .05 && abs(iA.y - uChar[i].y) < .05) { vChar = uChar[i].z + uChar[i].w * 2.0; break; } }
       float h = position.y; vH = h;
       vPerson = (iB.x > 17.5 && iB.x < 21.5) ? 1.0 : 0.0; vLamp = abs(iB.x - 42.0) < 0.5 ? 1.0 : 0.0; vPlant = (iB.x > 42.5 && iB.x < 47.5) ? 1.0 : 0.0;
       // wind: the crown sways, the foot stays put; every tree has its own phase, gusts roll through the town
@@ -278,7 +279,7 @@ const spriteMat = new THREE.ShaderMaterial({
     }`,
   fragmentShader: `
     uniform sampler2D uAtlas, uTrees, uAtlasF, uTreesF; uniform vec3 uLight, uFogColor; uniform float uFogDensity;
-    varying vec2 vUv, vUvB; varying float vSeed, vFogDepth, vSee, vH, vProp, vPerson, vMirror, vTree, vMix, vLamp, vPlant, vThick; uniform float uTime, uDirRows, uTreesOn;
+    varying vec2 vUv, vUvB; varying float vSeed, vFogDepth, vSee, vH, vProp, vPerson, vMirror, vTree, vMix, vLamp, vPlant, vThick, vChar; uniform float uTime, uDirRows, uTreesOn;
     float hxB2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);}
     float hh(float k){ return fract(sin(vSeed * k + k * 0.37) * 43758.5453); }
     bool mk(vec3 c, vec3 m){ return all(lessThan(abs(c - m), vec3(0.08))); }
@@ -328,6 +329,8 @@ const spriteMat = new THREE.ShaderMaterial({
       // each tree a little different: brightness and a slight shift towards yellow or blue-green
       vec3 tint = vProp > 0.5 ? vec3(1.0) : vec3(0.9 + vSeed * 0.2, 0.92 + fract(vSeed * 7.0) * 0.16, 0.88 + fract(vSeed * 13.0) * 0.18);
       vec3 col = c.rgb * tint * uLight;
+      if (vChar > 0.0 && vProp < 0.5) { float ch = vChar > 1.5 ? vChar - 2.0 : vChar; if (ch > .5 && vH > .3 && hxBayer(gl_FragCoord.xy) < (ch - .5) * 1.3) discard; /* Runde 404: a burnt crown thins out */
+        col = mix(col, vec3(.07, .06, .05) * (.6 + .4 * dot(uLight, vec3(.333))), clamp(ch * 1.1, 0.0, .92)); if (vChar > 1.5) col += vec3(.35, .12, .02) * (1.0 - ch) * step(.5, fract(vSeed * 9.0 + uTime * 3.0 + vH * 4.0)); }
       if (vLamp > 0.5 && c.r > 0.9 && c.g > 0.7) col = max(col, c.rgb * (1.0 + 0.6 * (1.0 - min(1.0, dot(uLight, vec3(.333)))))); // the flame keeps its light at night
       float f = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
       gl_FragColor = vec4(mix(col, uFogColor, clamp(f, 0.0, 1.0)), 1.0);
