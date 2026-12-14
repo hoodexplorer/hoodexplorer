@@ -159,6 +159,10 @@ function explode(h) { if (h.boom) return; h.boom = 1; const o = h.obb, it = h.it
   const Z = window.HXZOMBIES; if (Z && Z.list) for (const zb of Z.list.slice()) { const dx = zb.x - o.cx, dz = zb.z - o.cz, dd = Math.hypot(dx, dz); if (dd < r0 + 9) Z.shot(zb, dx / (dd || 1) * 12, dz / (dd || 1) * 12); }
 }
 F.explode = h => explode(h || F.houses[0]);
+/* Runde 378: a blast from outside (TNT): every house whose wall is within r is blown open (same ruin as a gas explosion), houses up to 2.5 r
+   catch fire at the side facing the blast */
+F.blast = (x, y, z, r) => { let n = 0; for (const it of itemsNear(x, z, r * 2.5)) { const d = distPoly(x, z, it.p); if (d > r * 2.5) continue; let h = houseOf(it) || makeHouse(it); if (!h) continue;
+  if (d <= r) { if (!h.tIgn) h.tIgn = performance.now() / 1000; h.ign = h.ign || { x, y, z }; explode(h); n++; } else ignite(x, y, z, r * 2.5, 1.4, it); } return n; };
 
 // ------------------------------------------------------------------ Molotov: thrown, bursts, a pool of fire
 let lastThrow = 0;
