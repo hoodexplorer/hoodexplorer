@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1011'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1011'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1012'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1012'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1011')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1012')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -869,7 +869,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1011') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1012') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -4456,7 +4456,13 @@ function meadow(G, toL, f) {
   if (!f) { const n = 8; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const ax = x0 + (x1 - x0) * i / n, bx = x0 + (x1 - x0) * (i + 1) / n, az = z0 + (z1 - z0) * j / n, bz = z0 + (z1 - z0) * (j + 1) / n;
       G.quad([ax, -0.08, az], [bx, -0.08, az], [bx, -0.08, bz], [ax, -0.08, bz], MW, 0, 1, 0); } return; }
   // land as polygons from the simplified shore outline (outer loops with their lakes as holes) - smooth banks, far fewer triangles
-  const outer = f.loops.filter(o => o.land), holes = f.loops.filter(o => !o.land), groups = outer.map(o => [o.ring]);
+  /* Runde 373 (Nutzer, Ornbau: a blue dashed line across a field - "Kachelgrenzen?"): the raster's first cell column often counts as water
+     (the tile edge runs slanted through it), so the land outline began a metre inside the tile while the neighbour's meadow ended exactly
+     at the edge: a crack, the sky showed through. Outline points up to 1.5 m from the tile box move onto the edge and 0.3 m past it -
+     neighbouring meadows overlap (same layer, same colour), a real shore at the edge only grows by that strip */
+  const snapE = r => { const o = r.slice(); for (let i = 0; i < o.length; i += 2) { if (o[i] - x0 < 1.5) o[i] = x0 - .3; else if (x1 - o[i] < 1.5) o[i] = x1 + .3;
+      if (o[i + 1] - z0 < 1.5) o[i + 1] = z0 - .3; else if (z1 - o[i + 1] < 1.5) o[i + 1] = z1 + .3; } return o; };
+  const outer = f.loops.filter(o => o.land).map(o => ({ ring: snapE(o.ring) })), holes = f.loops.filter(o => !o.land), groups = outer.map(o => [o.ring]);
   const area = r => { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1]; return Math.abs(a / 2); };
   for (const hl of holes) { let best = -1, ba = Infinity; for (let k = 0; k < outer.length; k++) if (inPoly(hl.ring[0], hl.ring[1], outer[k].ring)) { const a = area(outer[k].ring); if (a < ba) { ba = a; best = k; } } if (best >= 0) groups[best].push(hl.ring); }
   for (const g of groups) G.flat(g, -0.08, MW);
