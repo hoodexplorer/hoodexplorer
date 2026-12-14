@@ -23,7 +23,7 @@ const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.k
 const col = h => { const c = new THREE.Color(self.HXPAL ? HXPAL.hex(h) : h); return [c.r, c.g, c.b]; };
 
 // ------------------------------------------------------------------ data: OSM, per cell, cached a week
-const CLAT = .04, CLON = .06, DATV = 1, cells = new Map(); let busy = false, offUntil = 0;
+const CLAT = .04, CLON = .06, DATV = 3, cells = new Map(); let busy = false, offUntil = 0;
 function cellKey(lat, lon) { return Math.floor(lat / CLAT) + ':' + Math.floor(lon / CLON); }
 async function fetchCell(key) {
   const [a, b] = key.split(':').map(Number), s = a * CLAT, w = b * CLON, n = s + CLAT, e = w + CLON, ck = 'hx.mk.' + key;
@@ -54,10 +54,10 @@ function openNow(oh, d) { if (!oh || oh === '24/7') return true; let known = fal
 function advent(d) { const m = d.getMonth(), day = d.getDate(); return (m === 10 && day >= 20) || (m === 11 && day <= 30); }
 function sitesFor(els) { const out = [], d = new Date(), km = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * .62) * 111;
   const size = e => { if (!e.poly) return 0; let ar = 0; const P = e.poly; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) ar += (P[j + 1] * P[i] - P[i + 1] * P[j]); return Math.abs(ar) / 2 * 111e3 * 68e3; };
-  for (const e of els) { if (e.xm && !MK.xmas) continue; if (!e.xm && !MK.on) continue; if (MK.tage) { if (e.xm ? !advent(d) : !openNow(e.oh, d)) continue; } out.push(Object.assign({ kind: e.xm ? 'x' : 'w' }, e)); }
-  if (MK.xmas && (!MK.tage || advent(d))) { /* christmas markets are rarely mapped: every place without one gets one on its biggest marketplace (one per 1.5 km) */
-    const W = els.filter(e => !e.xm).map(e => [size(e), e]).sort((a, b) => b[0] - a[0]), X = els.filter(e => e.xm);
-    for (const [, e] of W) { if (X.some(x => km(x, e) < 1.5)) continue; X.push(e);
+  for (const e of els) { if (e.sq) continue; /* squares only carry christmas markets (below) */ if (e.xm && !MK.xmas) continue; if (!e.xm && !MK.on) continue; if (MK.tage) { if (e.xm ? !advent(d) : !openNow(e.oh, d)) continue; } out.push(Object.assign({ kind: e.xm ? 'x' : 'w' }, e)); }
+  if (MK.xmas && (!MK.tage || advent(d))) { /* christmas markets are rarely mapped: every place without one gets one on its biggest marketplace or square (one per 800 m) */
+    const W = els.filter(e => !e.xm).map(e => [(e.ar || size(e)) * (e.sq ? (e.ped ? 1.6 : .8) : 1.3), e]) /* pedestrian squares and marketplaces first, a square may be a roundabout */.sort((a, b) => b[0] - a[0]), X = els.filter(e => e.xm);
+    for (const [, e] of W) { if (X.some(x => km(x, e) < .8)) continue; X.push(e);
       for (let i = out.length - 1; i >= 0; i--) if (out[i].id === e.id) out.splice(i, 1); out.push(Object.assign({}, e, { kind: 'x', id: e.id + 'x' })); } }
   return out; }
 
@@ -135,12 +135,15 @@ function wagon(f, art) { const [kc, zc, sorte] = WAGEN[art], K = col(kc), Z = co
   return { w: L + .4, d: 3.2, boom: art === 'imbiss' || art === 'haehnchen' || art === 'kaffee' }; }
 /* christmas: a wooden hut (Bude) with a snowy gable roof, a fir garland, a lit inside, chains of lights along the eaves, a star */
 const BUDE = ['#7a4a22', '#5a3a22', '#8a2a22', '#2f5a3a', '#8a6a42'], LICHT = ['#ffd27a', '#ff7a5a', '#fff2c0', '#7ad0ff', '#ffb04a'];
-function bude(f, glueh) { const w = 3, H = 2.3, wood = col(pick(BUDE)), dk = col('#3a2416'), snow = col('#f2f6fa'), roof = col(pick(['#6a2a22', '#3a4a3a', '#4a3424']));
+function bude(f, glueh) { const w = 3, H = 2.3, wood = col(pick(BUDE)), dk = col('#3a2416'), snow = col('#f2f6fa'), roof = col(pick(['#a8342a', '#8a2a22', '#2f6a3a', '#6a4a2a', '#3a4a6a', '#b0583a']));
   BOX(f, 0, .35, 0, w, 1.5, H, wood); BOX(f, 0, -.42, 0, w, .1, .95, wood); BOX(f, 0, -.55, .95, w + .1, .4, .07, dk);   /* walls, counter */
   for (const sx of [-w / 2 + .06, w / 2 - .06]) BOX(f, sx, -.45, .95, .12, .12, H - .95, wood);
   BOX(f, 0, -.38, 1.02, w - .25, .02, H - 1.1, col('#ffcf7a'), null, true); light(f, 0, -.9, 1.5, '#ffcf7a', 0, 3.4);                                              /* lit inside (night) */
   f.quad([-w / 2 - .3, -.85, H], [w / 2 + .3, -.85, H], [w / 2 + .3, .35, H + .95], [-w / 2 - .3, .35, H + .95], roof); f.quad([w / 2 + .3, 1.55, H], [-w / 2 - .3, 1.55, H], [-w / 2 - .3, .35, H + .95], [w / 2 + .3, .35, H + .95], roof);
-  f.quad([-w / 2 - .3, -.8, H + .06], [w / 2 + .3, -.8, H + .06], [w / 2 + .3, .3, H + 1.02], [-w / 2 - .3, .3, H + 1.02], snow); f.quad([w / 2 + .3, 1.5, H + .06], [-w / 2 - .3, 1.5, H + .06], [-w / 2 - .3, .4, H + 1.02], [w / 2 + .3, .4, H + 1.02], snow);
+  const sn = R() < .3 ? 0 : .3 + R() * .5; /* Runde 383b: snow only on part of the roof (from the ridge down), some roofs without; the roof colour shows */
+  if (sn) for (const sd of [-1, 1]) { const e = sd < 0 ? -.85 : 1.55, vr = .35, ve = vr + (e - vr) * sn, he = H + .95 - .95 * sn;
+    f.quad([-w / 2 - .3, ve, he + .06], [w / 2 + .3, ve, he + .06], [w / 2 + .3, vr, H + 1.02], [-w / 2 - .3, vr, H + 1.02], snow);
+    for (let k = 0; k < 6; k++) { const u = -w / 2 + R() * w, l = .2 + R() * .35; BOX(f, u, ve + (sd < 0 ? -.04 : .04), he - .02, l, .06, .08, snow); } }   /* ragged lower edge */
   f.poly([[-w / 2, -.85, H], [-w / 2, 1.55, H], [-w / 2, .35, H + .95]], wood); f.poly([[w / 2, 1.55, H], [w / 2, -.85, H], [w / 2, .35, H + .95]], wood);
   for (let i = 0; i < 9; i++) BOX(f, -w / 2 + .15 + i * (w - .3) / 8, -.82, H - .22 - (i % 2) * .05, .24, .16, .2, col(i % 3 ? '#2f6a34' : '#3f7a3a'));     /* fir garland */
   const lc = pick(LICHT); for (let i = 0; i < 13; i++) BOX(f, -w / 2 - .25 + i * (w + .5) / 12, -.9, H - .08 - Math.sin(i / 12 * Math.PI) * .12, .07, .07, .07, col(R() < .3 ? pick(LICHT) : lc), null, true); light(f, 0, -.9, H - .1, lc, 0, 4.2); for (const u of [-w / 2, 0, w / 2]) light(f, u, -.9, H - .15, lc, .7, 0);
@@ -172,36 +175,81 @@ matGlow.onBeforeCompile = sh => { sh.uniforms.uDead = U.uDead; sh.uniforms.uNigh
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = pow(diffuseColor.rgb, mix(vec3(1.0), vec3(1.0, 1.6, 3.0), uNight)) * mix(.62, 1.12, uNight); /* saturated at night: the blue night grading of the post pass would turn pale warm light white (like the windows) */'); };
 
 // ------------------------------------------------------------------ layout on the real square
-function freeAt(x, z) { return !X.buildingAt(x, z) && !(X.waterAt && X.waterAt(x, z)); }
+let TREEG = null, TREEV = -1;   /* trees near the markets in a 4 m grid, rebuilt when tiles change */
+function treeNear(x, z, r) { const T = window.HX_TREES; if (!T) return false; if (!TREEG || TREEV !== T.size) { TREEG = new Map(); TREEV = T.size;
+    for (const [k, a] of T) { if (!X.tiles.has(k)) continue; for (let i = 0; i < a.length; i += 2) { const g = Math.floor(a[i] / 4) + ':' + Math.floor(a[i + 1] / 4); let l = TREEG.get(g); if (!l) TREEG.set(g, l = []); l.push(a[i], a[i + 1]); } } }
+  for (let gx = Math.floor((x - r) / 4); gx <= Math.floor((x + r) / 4); gx++) for (let gz = Math.floor((z - r) / 4); gz <= Math.floor((z + r) / 4); gz++) { const l = TREEG.get(gx + ':' + gz); if (l) for (let i = 0; i < l.length; i += 2) if (Math.hypot(l[i] - x, l[i + 1] - z) < r) return true; }
+  return false; }
+/* roads for cars and trams (the car graph's lines): no stall on a carriageway, e.g. a square that is a roundabout */
+let ROADG = null, ROADV = -1;
+function roadNear(x, z) { if (!ROADG || ROADV !== X.tiles.size) { ROADG = new Map(); ROADV = X.tiles.size;
+    for (const t of X.tiles.values()) for (const r of t.roads || []) { if (r.k !== 'm' && r.k !== 'r') continue; const p = r.p, hw = (r.w || 6) / 2 + 1.2;
+      for (let i = 0; i + 3 < p.length; i += 2) { const L = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), n = Math.max(1, Math.ceil(L / 2));
+        for (let k = 0; k <= n; k++) { const sx = p[i] + (p[i + 2] - p[i]) * k / n, sz = p[i + 1] + (p[i + 3] - p[i + 1]) * k / n, g = Math.floor(sx / 4) + ':' + Math.floor(sz / 4); let l = ROADG.get(g); if (!l) ROADG.set(g, l = []); l.push(sx, sz, hw); } } } }
+  for (let gx = Math.floor(x / 4) - 2; gx <= Math.floor(x / 4) + 2; gx++) for (let gz = Math.floor(z / 4) - 2; gz <= Math.floor(z / 4) + 2; gz++) { const l = ROADG.get(gx + ':' + gz); if (l) for (let i = 0; i < l.length; i += 3) if (Math.hypot(l[i] - x, l[i + 1] - z) < l[i + 2]) return true; }
+  return false; }
+function freeAt(x, z) { return !X.buildingAt(x, z) && !(X.waterAt && X.waterAt(x, z)) && !roadNear(x, z); }
 function inSite(S, x, z) { return S.P ? X.inPoly(x, z, S.P) : Math.hypot(x - S.x, z - S.z) < S.r; }
-function layout(S) { const per = S.kind === 'x' ? 3.9 : 3.7, aisle = S.kind === 'x' ? 4.6 : 3.8, dep = 3.2, period = aisle + 2 * dep + 1.4, R0 = S.r;
-  const angs = [0, Math.PI / 4, Math.PI / 2, Math.PI * 3 / 4]; if (S.P) { let bl = 0, ba = 0; for (let i = 0, j = S.P.length - 2; i < S.P.length; j = i, i += 2) { const dx = S.P[i] - S.P[j], dz = S.P[i + 1] - S.P[j + 1], l = Math.hypot(dx, dz); if (l > bl) { bl = l; ba = Math.atan2(dx, dz); } } angs.unshift(ba - Math.PI / 2, ba); }
-  let best = null;
-  for (const a of angs) for (const off of [0, period / 2]) { const ca = Math.cos(a), sa = Math.sin(a), out = [];
-    const W = (u, v) => [S.x + u * ca + v * sa, S.z - u * sa + v * ca];
-    for (let v = -R0 + off; v <= R0; v += period) for (const side of [-1, 1]) { const vv = v + side * (aisle / 2 + dep / 2);
-      for (let u = -R0; u <= R0; u += per) { let ok = true, hmin = 1e9, hmax = -1e9;
-        for (const [du, dv] of [[-1.7, -1.6], [1.7, -1.6], [-1.7, 1.6], [1.7, 1.6], [0, 0]]) { const [x, z] = W(u + du, vv + dv * side); if (!inSite(S, x, z) || !freeAt(x, z)) { ok = false; break; } const h = X.terrainH(x, z); hmin = Math.min(hmin, h); hmax = Math.max(hmax, h); }
-        if (ok && hmax - hmin < .9) { const [x, z] = W(u, vv); out.push({ x, z, a: a + (side < 0 ? Math.PI : 0), u, v: vv, side, row: v }); } } }
-    if (!best || out.length > best.length) best = out; }
-  return best || []; }
+/* Runde 383b (Nutzer: organischer, nach der Form des Platzes statt nur paralleler Reihen): a focus point on the square, around it
+   - stalls along the outline of the square, facing inwards (they follow bends and corners),
+   - islands inside: 2-4 stalls in a row or back to back, each island turned its own way (often like a nearby edge),
+   - christmas: an arc of huts round the tree at the focus; everything a little turned and shifted, gaps stay as aisles. */
+function layout(S) { const out = [], RM = S.kind === 'x' ? 26 : 28, aisle = S.kind === 'x' ? 4.8 : 4.2;
+  const fits = (x, z, a) => { const ca = Math.cos(a), sa = Math.sin(a); let hmin = 1e9, hmax = -1e9;
+    for (const [du, dv] of [[-1.7, -1.6], [1.7, -1.6], [-1.7, 1.6], [1.7, 1.6], [0, 0], [0, -3]]) { const px = x + du * ca + dv * sa, pz = z - du * sa + dv * ca; if (!inSite(S, px, pz) || !freeAt(px, pz)) return false; if (du === 0 && dv === 0 && treeNear(px, pz, 2.8)) return false; const h = X.terrainH(px, pz); hmin = Math.min(hmin, h); hmax = Math.max(hmax, h); }
+    return hmax - hmin < .9; };
+  const front = (x, z, a, d) => [x - Math.sin(a) * d, z - Math.cos(a) * d];
+  const clear = (L, x, z, a, g) => { const [fx, fz] = front(x, z, a, 2.6);
+    const fx0 = -Math.sin(a), fz0 = -Math.cos(a);
+    for (const o of L) { const d = Math.hypot(o.x - x, o.z - z); if (d < 3.1) return false;
+      const b2b = fx0 * -Math.sin(o.a) + fz0 * -Math.cos(o.a) < -.8 && (o.x - x) * fx0 + (o.z - z) * fz0 < -2.5; /* back to back: the other stands behind me */
+      if (d < (o.g === g ? 3.4 : 5.6) && !b2b) return false; const [ox, oz] = front(o.x, o.z, o.a, 2.6);
+      if (Math.hypot(ox - x, oz - z) < 2.9 || Math.hypot(fx - o.x, fz - o.z) < 2.9) return false; } return true; };
+  const face = (x, z, tx, tz) => Math.atan2(-(tx - x), -(tz - z));
+  const J = () => (R() - .5) * .14;
+  function grow(F) { const L = [], add = (x, z, a, g, u) => { if (Math.hypot(x - F[0], z - F[1]) > RM || !fits(x, z, a) || !clear(L, x, z, a, g)) return false; L.push({ x, z, a, g, row: g, side: 0, u }); return true; };
+    if (S.kind === 'x') { const r0 = 9 + R() * 3, n = Math.floor(2 * Math.PI * r0 / 4.1), a0 = R() * 6.28; /* arc round the tree */
+      for (let k = 0; k < n; k++) { const t = a0 + k / n * 6.283, x = F[0] + Math.sin(t) * r0, z = F[1] + Math.cos(t) * r0; add(x, z, face(x, z, F[0], F[1]) + J(), 'arc', k * 4.1); } }
+    if (S.P) { const P = S.P; let ar = 0; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) ar += P[j] * P[i + 1] - P[i] * P[j + 1]; const sg = ar > 0 ? 1 : -1;
+      for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) { const dx = P[i] - P[j], dz = P[i + 1] - P[j + 1], l = Math.hypot(dx, dz); if (l < 4) continue;
+        const ux = dx / l, uz = dz / l, nx = -uz * sg, nz = ux * sg, a = Math.atan2(-nx, -nz), off = 2.9 + R() * 1.2;   /* inward normal, stall front faces inwards */
+        for (let t = 2 + R() * 1.5; t < l - 1.5; t += 3.45 + (R() < .08 ? 3.5 : 0)) { const w = off + (R() - .5) * .2; add(P[j] + ux * t + nx * w, P[j + 1] + uz * t + nz * w, a + J() * .3, 'e' + i, t); }
+        /* lanes: one or two double rows (back to back) parallel to this edge, an aisle further in - they bend with the outline */
+        for (let k = 1; k <= 2; k++) { const mid = off + 1.6 + k * (aisle + 3.2) + (k - 1) * 3.2 + 1.6;
+          for (const sd of [-1, 1]) { const w = mid + sd * 1.6, aa = sd < 0 ? a + Math.PI : a;
+            for (let t = 3.5; t < l - 3; t += 3.45) add(P[j] + ux * t + nx * w, P[j + 1] + uz * t + nz * w, aa + J() * .3, 'l' + i + '_' + k + sd, t); } } } }
+    else { const r0 = Math.min(S.r * .7, 15), n = Math.floor(2 * Math.PI * r0 / 3.9); for (let k = 0; k < n; k++) { const t = k / n * 6.283, x = S.x + Math.sin(t) * r0, z = S.z + Math.cos(t) * r0; add(x, z, face(x, z, S.x, S.z) + J(), 'ring', k * 3.9); } }
+    const dirs = [R() * 3.14]; if (S.P) for (let i = 0, j = S.P.length - 2; i < S.P.length; j = i, i += 2) dirs.push(Math.atan2(S.P[i] - S.P[j], S.P[i + 1] - S.P[j + 1]));
+    for (let k = 0; k < 40 && L.length < 30; k++) { const cx = F[0] + (R() - .5) * RM * 1.6, cz = F[1] + (R() - .5) * RM * 1.6, b = pick(dirs) + (R() < .3 ? (R() - .5) * .9 : 0), n = 4 + (R() * 6 | 0), two = R() < .75, g = 'i' + k;
+      const ub = Math.cos(b), vb = Math.sin(b); /* row direction (along b) */
+      for (let m = 0; m < n; m++) for (const sd of two ? [1, -1] : [1]) { const t = (m - (n - 1) / 2) * 3.45, x = cx + Math.sin(b) * t + Math.cos(b) * sd * 1.75 * (two ? 1 : 0), z = cz + Math.cos(b) * t - Math.sin(b) * sd * 1.75 * (two ? 1 : 0);
+        const a = Math.atan2(-Math.cos(b) * sd, Math.sin(b) * sd) + J(); /* back to back: each faces outwards */ add(x, z, two ? a : a + (R() < .5 ? Math.PI : 0), g + sd, t); } }
+    return L; }
+  /* the focus: the middle of the square or a few random free points on it; the one with the most stalls (plus a little luck) */
+  const cand = [[S.x, S.z]]; for (let k = 0; k < 30 && cand.length < 5; k++) { const x = S.x + (R() - .5) * S.r * 1.6, z = S.z + (R() - .5) * S.r * 1.6; if (inSite(S, x, z) && freeAt(x, z)) cand.push([x, z]); }
+  let best = [], bs = -1; for (const F of cand) { const L = grow(F); const sc = L.length * (.8 + R() * .4); if (sc > bs) { bs = sc; best = L; best.F = F; } }
+  return best; }
 
 function buildMarket(S, base) { const G = new Geo(), slots = layout(S), items = []; if (slots.length < 3) return null;
   const cap = S.kind === 'x' ? 26 : 28; let wag = 0;
   /* a compact market: the slots nearest to the middle of all free slots, then in row order (wagons need two neighbours in a row) */
-  let mx = 0, mz = 0; for (const q of slots) { mx += q.x / slots.length; mz += q.z / slots.length; }
-  const used = slots.slice().sort((a, b) => Math.hypot(a.x - mx, a.z - mz) - Math.hypot(b.x - mx, b.z - mz)).slice(0, cap).sort((a, b) => a.row - b.row || a.side - b.side || a.u - b.u);
+  let mx = 0, mz = 0; if (slots.F) [mx, mz] = slots.F; else for (const q of slots) { mx += q.x / slots.length; mz += q.z / slots.length; }
+  const used = slots.slice().sort((a, b) => Math.hypot(a.x - mx, a.z - mz) - Math.hypot(b.x - mx, b.z - mz)).slice(0, cap).sort((a, b) => (a.row < b.row ? -1 : a.row > b.row ? 1 : 0) || a.u - b.u);
   for (let i = 0; i < used.length; i++) { let sl = used[i]; G.si = base + items.length; let info, f;
     const nx = used[i + 1], pair = S.kind !== 'x' && wag < 3 && i % 7 === 3 && nx && nx.row === sl.row && nx.side === sl.side && Math.abs(nx.u - sl.u) < 4;
     if (pair) { sl = Object.assign({}, sl, { x: (sl.x + nx.x) / 2, z: (sl.z + nx.z) / 2 }); i++; }   /* a wagon takes two places and stands between them */
     const y = X.terrainH(sl.x, sl.z); f = new Frame(G, sl.x, y, sl.z, sl.a);
     if (S.kind === 'x') info = bude(f, i % 5 === 2); else if (pair) { info = wagon(f, pick(Object.keys(WAGEN))); wag++; } else info = stall(f, R);
     items.push(Object.assign({ x: sl.x, z: sl.z, y, a: sl.a, dead: 0, people: [] }, info)); }
-  if (S.kind === 'x') { G.si = base + items.length; let tx = S.x, tz = S.z; if (!freeAt(tx, tz) || used.some(s => Math.hypot(s.x - tx, s.z - tz) < 4)) { for (const s of used) { const px = s.x - Math.sin(s.a) * 3.5, pz = s.z - Math.cos(s.a) * 3.5; if (freeAt(px, pz) && !used.some(o => Math.hypot(o.x - px, o.z - pz) < 3.2)) { tx = px; tz = pz; break; } } }
+  if (S.kind === 'x') { G.si = base + items.length; let tx = slots.F ? slots.F[0] : S.x, tz = slots.F ? slots.F[1] : S.z; if (!freeAt(tx, tz) || used.some(s => Math.hypot(s.x - tx, s.z - tz) < 5.5)) { for (const s of used) { const px = s.x - Math.sin(s.a) * 3.5, pz = s.z - Math.cos(s.a) * 3.5; if (freeAt(px, pz) && !used.some(o => Math.hypot(o.x - px, o.z - pz) < 3.2)) { tx = px; tz = pz; break; } } }
     tree(new Frame(G, tx, X.terrainH(tx, tz), tz, 0), 9); items.push({ x: tx, z: tz, y: X.terrainH(tx, tz), a: 0, w: 4, d: 4, boom: false, dead: 0, people: [], tree: 1 });
-    for (let i = 0; i + 1 < used.length; i++) { const a = used[i], b = used.find(o => o.row === a.row && o.side === -a.side && Math.abs(o.u - a.u) < .5); if (!b || a.side > 0 || i % 2) continue; /* lights across the aisle */
-      G.si = base + items.indexOf(items.find(t => t.x === a.x && t.z === a.z)); const ya = X.terrainH(a.x, a.z) + 3.4, yb = X.terrainH(b.x, b.z) + 3.4, c = col(pick(LICHT));
-      for (let k = 0; k <= 12; k++) { const t = k / 12, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, yy = ya + (yb - ya) * t - Math.sin(t * Math.PI) * .7; G.tri([x - .05, yy, z], [x + .05, yy, z], [x, yy + .1, z], c, null, true); G.tri([x, yy - .05, z - .05], [x, yy - .05, z + .05], [x, yy + .07, z], c, null, true); } } }
+    const chain = (ax, ay, az, bx, by, bz, c, sag) => { for (let k = 0; k <= 14; k++) { const t = k / 14, x = ax + (bx - ax) * t, z = az + (bz - az) * t, yy = ay + (by - ay) * t - Math.sin(t * Math.PI) * sag;
+      G.tri([x - .06, yy, z], [x + .06, yy, z], [x, yy + .12, z], c, null, true); G.tri([x, yy - .06, z - .06], [x, yy - .06, z + .06], [x, yy + .08, z], c, null, true); } };
+    /* chains of lights: across the aisles between huts facing each other, and like a star from the tree top to every third hut */
+    used.forEach((a, i) => { const fa = [-Math.sin(a.a), -Math.cos(a.a)]; G.si = base + i;
+      const b = used.find(o => { if (o === a) return false; const d = Math.hypot(o.x - a.x, o.z - a.z); return d > 4.5 && d < 11 && fa[0] * -Math.sin(o.a) + fa[1] * -Math.cos(o.a) < -.6 && ((o.x - a.x) * fa[0] + (o.z - a.z) * fa[1]) > 3; });
+      if (b && i % 2 === 0) chain(a.x, X.terrainH(a.x, a.z) + 3.4, a.z, b.x, X.terrainH(b.x, b.z) + 3.4, b.z, col(pick(LICHT)), .7);
+      if (a.g === 'arc' && i % 3 === 0) { const ty = X.terrainH(tx, tz); chain(tx, ty + 8, tz, a.x - fa[0] * .9, X.terrainH(a.x, a.z) + 3.2, a.z - fa[1] * .9, col(pick(LICHT)), .4); } }); }
   const mk = (p, n, c, s, f, mat) => { if (!p.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); if (n) g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(s, 1)); if (f) g.setAttribute('aF', new THREE.Float32BufferAttribute(f, 4)); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat); m.frustumCulled = true; X.scene.add(m); return m; };
