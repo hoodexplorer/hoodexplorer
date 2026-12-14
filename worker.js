@@ -1991,7 +1991,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < ln.length; i += 2) { a = Math.min(a, ln[i]); b = Math.max(b, ln[i]); c = Math.min(c, ln[i + 1]); d = Math.max(d, ln[i + 1]); }
       const it = { p: ln, a, b, c, d }; for (let i = Math.floor(a / 8); i <= Math.floor(b / 8); i++) for (let j = Math.floor(c / 8); j <= Math.floor(d / 8); j++) { const k = i * 100003 + j; let l = BRG.get(k); if (!l) BRG.set(k, l = []); l.push(it); } } } }
   const inBld = (x, z) => { for (const it of (BRG.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)) || [])) if (x >= it.a && x <= it.b && z >= it.c && z <= it.d && inPoly(x, z, it.p)) return true; return !!fpAt(x, z); };
-  /* free width across a line: every 2 m (not within 4 m of its ends - junctions), the distance to the first house on each side; a house on
+  /* free width across a line: every 2 m, the distance to the first house on each side; a house on
      one side only counts twice its distance (the ribbon is centred). The lower quartile over the samples that meet a house, if a fifth do (Ornbau Altstadt: 18 of 58) */
   const gapW = (line, w) => { const vals = []; let n = 0, along = 0;
     for (let i = 0; i + 3 < line.length; i += 2) { const x0 = line[i], z0 = line[i + 1], L = Math.hypot(line[i + 2] - x0, line[i + 3] - z0); if (L < .1) continue; const ux = (line[i + 2] - x0) / L, uz = (line[i + 3] - z0) / L;
