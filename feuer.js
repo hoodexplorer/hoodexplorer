@@ -29,8 +29,11 @@ const ATL = (() => { const cv = document.createElement('canvas'); cv.width = AW;
   let sd = 7; const q = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
   for (let v = 0; v < 2; v++) for (let f = 0; f < 4; f++) { const ox = (v * 4 + f) * 16;
     for (let y = 0; y < 32; y++) for (let x = 0; x < 16; x++) { const t = y / 31; // 0 tip .. 1 base
-      const w = (v ? 6.8 : 5.6) * Math.pow(t, .6) + Math.sin(y * .55 + f * 1.6 + v) * .9 * (1 - t), cx = 7.5 + Math.sin(y * .33 + f * 1.57 + v * 2) * 1.7 * (1 - t);
-      const dx = Math.abs(x - cx); if (dx > w || t < .05) continue; if (t < .4 && q() < .28 * (1 - t / .4)) continue; // ragged tips
+      /* Runde 375 (Nutzer: "dieser flache Rand unten ... wenn die Feuer in der Luft schweben, sieht das komisch aus"): the flame no longer
+         ends in a straight cut at its widest - the lower quarter rounds off to a ragged root, a tongue licking out of the window */
+      const tb = t > .72 ? Math.sqrt(Math.max(0, 1 - ((t - .72) / .28) ** 2)) : 1;
+      const w = ((v ? 6.8 : 5.6) * Math.pow(Math.min(t, .72) / .72 * .72, .6) * 1.15 + Math.sin(y * .55 + f * 1.6 + v) * .9 * (1 - t)) * tb, cx = 7.5 + Math.sin(y * .33 + f * 1.57 + v * 2) * 1.7 * (1 - t);
+      const dx = Math.abs(x - cx); if (dx > w || t < .05) continue; if (t < .4 && q() < .28 * (1 - t / .4)) continue; if (t > .85 && dx > w - 1.2 && q() < .5) continue; // ragged tips and root
       const k = dx / Math.max(.6, w) * .62 + (1 - t) * .6;
       g.fillStyle = k > .92 ? '#a8281e' : k > .72 ? '#e0521f' : k > .52 ? '#f4902a' : k > .32 ? '#ffd040' : '#fff4b0'; g.fillRect(ox + x, y, 1, 1); } }
   for (let c = 0; c < 4; c++) { const ox = c * 16, oy = 32; // smoke puffs: lumpy discs, a light top left
@@ -225,7 +228,7 @@ function loop(now) {
     for (const c of h.cells) { if (c.gone) continue;
       if (c.st === 1) { const dp = Math.hypot(c.x - P.x, c.z - P.z); if (dp < 40) level += (1 - dp / 40) * .08;
         if (far) continue; const k = Math.min(1.35, .55 + c.heat * .4) * (c.roof ? 1.7 : 1), w = 1.25 * k, hh = 2.1 * k, fr = Math.floor(t * 9 + c.s * 13) % 4, v = c.s > .5 ? 1 : 0;
-        put(c.x + c.nx * .25, c.y - .7 + hh / 2, c.z + c.nz * .25, w, hh, 0, UV_FL(v, fr), 1, 1, 1, 1);
+        put(c.x + c.nx * .25, c.y - .95 + hh / 2, c.z + c.nz * .25, w, hh, 0, UV_FL(v, fr), 1, 1, 1, 1);
         if (c.heat > 1.3) { const fr2 = (fr + 2) % 4; put(c.x + c.nx * .5 + Math.sin(t * 3 + c.s * 9) * .3, c.y - .4 + hh * .4, c.z + c.nz * .5, w * .7, hh * .8, 0, UV_FL(1 - v, fr2), 1, 1, 1, 1); }
         if (R() < dt * (c.roof ? 1.6 : .7)) smoke(c.x + c.nx * .6, c.y + 1.2, c.z + c.nz * .6, rr(1, 1.6), rr(.16, .26));
         if (R() < dt * .8) PT.push({ k: 'sp', x: c.x + c.nx * .4, y: c.y + .5, z: c.z + c.nz * .4, vx: rr(-.6, .6), vy: rr(2, 4.5), vz: rr(-.6, .6), s: rr(.06, .11), life: 0, max: rr(.8, 1.8) }); }
