@@ -122,6 +122,18 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .act4.on{background:var(--gold);color:#2a1d08}
 .act5{position:absolute;right:calc(33px + env(safe-area-inset-right,0px));bottom:calc(140px + env(safe-area-inset-bottom,0px));width:64px;height:64px;border-radius:50%;border:0;color:var(--ink);font-family:var(--f-display);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;touch-action:none;padding:0}
 .act5:active{transform:scale(.95)}
+/* Runde 368: item wheel (hold, slide, release - like the weapon wheel in action games; or tap and pick) */
+#bRun,#bCall,#bCar{display:none!important} #bTalk.on{background:var(--gold);color:#2a1d08} /* Runde 368: both live in the item wheel now */
+#wheel svg{width:26px;height:26px}
+.act6{position:absolute;right:calc(43px + env(safe-area-inset-right,0px));bottom:calc(214px + env(safe-area-inset-bottom,0px));width:44px;height:44px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;touch-action:none}
+.act6 img,#wheel img{image-rendering:pixelated;width:30px;height:auto}
+.act6:empty::after{content:'';width:14px;height:14px;border-radius:50%;border:2px solid var(--ink);opacity:.7}
+#wheel{position:fixed;inset:0;z-index:40;background:rgba(8,12,10,.45);touch-action:none}
+#wheel .wring{position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px 0 0 -150px;border-radius:50%;background:rgba(18,24,20,.78);box-shadow:0 0 0 2px rgba(255,255,255,.12)}
+#wheel .wseg{position:absolute;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;display:grid;place-items:center;align-content:center;gap:4px;color:#e8e2cf;font:600 10px/1.1 sans-serif;text-align:center;transition:transform .08s,background .08s}
+#wheel .wseg.on{background:rgba(232,183,92,.92);color:#20160a;transform:scale(1.15)}
+#wheel .wseg.cur{box-shadow:inset 0 0 0 2px rgba(232,183,92,.9)}
+#wheel .wmid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;font:700 15px/1.2 sans-serif;text-align:center;pointer-events:none;max-width:110px}
 .speedo{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(30px + env(safe-area-inset-bottom,0px));padding:6px 14px;border-radius:14px;display:flex;align-items:baseline;gap:6px;pointer-events:none}
 .speedo b{font-family:var(--f-display);font-size:30px;min-width:2.2em;text-align:right;color:#f3ead6}
 .speedo small{color:#c9c0aa;font-size:12px}
@@ -238,8 +250,8 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
    gleitet von unten herein; schmaler als 720 px bleibt es über dem Joystick-Ring (dort ist unten kein Platz zwischen den Knöpfen) */
 .li{top:auto;bottom:calc(26px + env(safe-area-inset-bottom,0px));transform:translate(-50%,12px) scale(.97)}.li.out{transform:translate(-50%,16px) scale(.96)} /* Runde 125: on every screen; the controls are hidden while loading */
 /* Runde 125: while the world builds (.hud.laden) the steering controls are hidden and cannot be tapped; they fade in when it is ready */
-#stick,#rot,#bTalk,#bRun,#bCar,#bCall,#bModel,#speedo,#bJump,#bUse{transition:opacity .45s ease,visibility 0s}
-.hud.laden :is(#stick,#rot,#bTalk,#bRun,#bCar,#bCall,#bModel,#speedo,#bJump,#bUse){opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s,visibility 0s .2s}
+#stick,#rot,#bTalk,#bRun,#bCar,#bCall,#bModel,#speedo,#bJump,#bUse,#bWheel{transition:opacity .45s ease,visibility 0s}
+.hud.laden :is(#stick,#rot,#bTalk,#bRun,#bCar,#bCall,#bModel,#speedo,#bJump,#bUse,#bWheel){opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s,visibility 0s .2s}
 /* Runde 128: FPS-Anzeige oben links neben den Münzen; Farbe nach Bildrate */
 .pill.fps{font-family:var(--f-body);font-size:13px;gap:5px;padding:0 10px;font-variant-numeric:tabular-nums}
 .pill.fps b{font-family:var(--f-display);font-weight:400;font-size:16px;min-width:2ch;text-align:right}

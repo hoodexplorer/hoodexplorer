@@ -43,7 +43,10 @@
   const badge = document.createElement('div'); badge.id = 'zombieZaehler';
   badge.style.cssText = 'position:fixed;left:10px;top:76px;z-index:5;padding:3px 9px;border-radius:12px;background:rgba(20,28,18,.82);color:#b9d98a;font:600 12px/1.4 sans-serif;pointer-events:none;display:none';
   document.body.appendChild(badge);
-  const showCount = () => { badge.style.display = Z.on ? 'block' : 'none'; badge.textContent = 'Zombies überfahren: ' + Z.count; };
+  const showCount = () => { badge.style.display = Z.on ? 'block' : 'none'; badge.textContent = 'Zombies erledigt: ' + Z.count; };
+  /* Runde 367 (Nutzer: "die Zombies abschießen können, die dann zerplatzen"): a hit from the rifle bursts the zombie like a car does */
+  Z.shot = (p, vx, vz) => { const i = Z.list.indexOf(p); if (i < 0) return; Z.list.splice(i, 1); Z.count++; showCount();
+    if (window.HXGORE && HXGORE.burst) HXGORE.burst({ x: p.x, y: p.y, z: p.z, var: 0, cols: Z.cols[p.var], blut: .55 }, vx, vz, 9); };
 
   function hits() {
     const D = X.DRV, V = X.DV; if (!D.on || !D.car || !Z.list.length) return;

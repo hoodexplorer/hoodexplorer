@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1007' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1008' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1132,27 +1132,38 @@ function setItem(id) {
     m.matrixAutoUpdate = false; m.frustumCulled = false; m.userData.len = AXIS[id].sz * w; m.userData.h = AXIS[id].sz; const an = new THREE.Object3D(); an.position.set(0, -.04, .08); player.userData.hand[0].add(an); m.userData.anchor = an; scene.add(m); HAND.spr = m; }
   else if (id !== 'nichts') { const { t, w } = itemTex(id), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, alphaTest: .5 }));
     const sz = ITEM_SZ[id] || .4; s.scale.set(sz * w, sz, 1); s.position.set(0, -.04, .08); s.center.set(id === 'gewehr' ? .25 : .5, .38); s.userData.w = w; /* Runde 107: held items oversized, like in pixel games */ player.userData.hand[0].add(s); HAND.spr = s; }
-  for (const b of document.querySelectorAll('#itemSeg button')) b.setAttribute('aria-pressed', b.dataset.item === id ? 'true' : 'false'); if ($('bUse')) $('bUse').textContent = USE_LBL[id] || 'Benutzen'; if (LAMP.on && id !== 'lampe') lampSet(false); }
+  for (const b of document.querySelectorAll('#itemSeg button')) b.setAttribute('aria-pressed', b.dataset.item === id ? 'true' : 'false'); if ($('bUse')) $('bUse').textContent = USE_LBL[id] || 'Benutzen'; wheelIcon(); if (LAMP.on && id !== 'lampe') lampSet(false); }
 /* Runde 362 (Nutzer: "einen Knopf über dem Springen, wo ich das, was ich in der Hand habe, benutzen kann - das Gewehr schießen; wenn ich nichts
    in der Hand habe, ein allgemeiner Benutzen-Knopf"): one use button above the jump button, named after the item in the hand */
 function lampSet(on) { LAMP.on = on; if (on && !LAMP.l) { LAMP.l = new THREE.PointLight(0xfff1c0, 1.4, 16, 1.6); scene.add(LAMP.l); } if (LAMP.l) LAMP.l.visible = on; }
 function lookAhead() { const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw); for (let d = 1; d <= 30; d += .5) { if (buildingAt(P.x + fx * d, P.z + fz * d)) return d; } return 0; }
 let shotT = 0;
-function shoot() { const now = performance.now(); if (now - shotT < 380) return; shotT = now;
-  const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), m = new THREE.Vector3(P.x + fx * .9, P.y + 1.25, P.z + fz * .9);
+const FIRE = { on: false };
+/* Runde 367 (Nutzer: "Dauerfeuer; Zombies abschießen, die zerplatzen; ein bisschen Auto-Aim"): holding the button fires every 0.12 s;
+   the shot turns towards the nearest zombie within 14° and 45 m that no house hides (the smaller the angle and the nearer, the better) */
+function aimYaw() { const ZL = window.HXZOMBIES && HXZOMBIES.on ? HXZOMBIES.list : null; if (!ZL || !ZL.length) return P.yaw; let best = null, bs = 1e9;
+  for (const p of ZL) { const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz); if (d > 45 || d < .5 || Math.abs(p.y - P.y) > 4) continue;
+    let da = Math.atan2(dx, dz) - P.yaw; da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da))); if (da > .245) continue; const sc = da * 40 + d; if (sc >= bs) continue;
+    let clear = true; for (let s = 1; s < d; s += .8) if (buildingAt(P.x + dx / d * s, P.z + dz / d * s)) { clear = false; break; } if (clear) { bs = sc; best = Math.atan2(dx, dz); } }
+  return best === null ? P.yaw : best; }
+function shoot() { const now = performance.now(); if (now - shotT < 120) return; shotT = now;
+  const ay = aimYaw(), fx = Math.sin(ay), fz = Math.cos(ay), m = new THREE.Vector3(P.x + fx * .9, P.y + 1.25, P.z + fz * .9);
   if (HAND.spr && HAND.spr.userData.anchor) { HAND.spr.userData.anchor.getWorldPosition(m); m.x += fx * .8; m.z += fz * .8; m.y += .05; }
   let hx = m.x, hy = m.y, hz = m.z, what = null; ramGrid();
   for (let d = .5; d <= 90; d += .4) { const x = m.x + fx * d, z = m.z + fz * d, y = m.y; hx = x; hy = y; hz = z;
     if (terrainH(x, z, y) > y) { what = 'boden'; break; } if (buildingAt(x, z)) { what = 'haus'; break; }
     const l = RAMG.g.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)); let hit = false;
     if (l) for (let q = 0; q < l.length; q += 2) { const arr = l[q], i = l[q + 1]; if (arr[i + 3] < 0) continue; if (Math.hypot(arr[i] - x, arr[i + 1] - z) < 1.2) { knock(arr, i, 10, { x: P.x, z: P.z, vx: fx * 7, vz: fz * 7 }); hit = true; break; } }
-    if (hit) { what = 'auto'; break; } }
+    if (hit) { what = 'auto'; break; }
+    const ZL = window.HXZOMBIES && HXZOMBIES.on ? HXZOMBIES.list : null; let zh = null;
+    if (ZL) for (const p of ZL) if (Math.abs(p.x - x) < .6 && Math.abs(p.z - z) < .6 && y > p.y - .2 && y < p.y + 2.2) { zh = p; break; }
+    if (zh) { HXZOMBIES.shot(zh, fx * 9, fz * 9); what = 'zombie'; break; } }
   if (!FX.fire) { FX.fire = fxMesh(FX_F, true); FX.smoke = fxMesh(FX_S, false); }
   for (let k = 0; k < 3; k++) fxPart(true, { x: m.x, y: m.y, z: m.z, vx: fx * (3 + k * 2), vy: 0, vz: fz * (3 + k * 2), s0: .35 - k * .07, s1: .1, L: .07, t: 0, rot: 0, wr: 0, tex: 6, pal: [[1, .97, .75], [1, .75, .3], [.9, .4, .1]], g: 0, drag: 0, a0: 1 }); // muzzle flash
   fxPart(false, { x: m.x, y: m.y, z: m.z, vx: fx, vy: .6, vz: fz, s0: .2, s1: .9, L: .7, t: 0, rot: Math.random() * 6.283, wr: .5, tex: 0, c: [.7, .7, .7], g: 0, drag: 1.5, a0: .35 });
   { const g = new THREE.BufferGeometry().setFromPoints([m.clone(), new THREE.Vector3(hx, hy, hz)]), ln = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: .8 })); scene.add(ln);
     setTimeout(() => { scene.remove(ln); g.dispose(); ln.material.dispose(); }, 70); } // tracer
-  if (what) { debris(hx - fx * .2, hy, hz - fz * .2, -fx * 2, -fz * 2, what === 'boden' ? [.36, .3, .22] : [.55, .5, .45], 4, true);
+  if (what && what !== 'zombie') { debris(hx - fx * .2, hy, hz - fz * .2, -fx * 2, -fz * 2, what === 'boden' ? [.36, .3, .22] : [.55, .5, .45], 4, true);
     fxPart(false, { x: hx - fx * .3, y: hy, z: hz - fz * .3, vx: -fx * .8, vy: .5, vz: -fz * .8, s0: .3, s1: 1.1, L: .9, t: 0, rot: Math.random() * 6.283, wr: .3, tex: 1, c: what === 'boden' ? [.5, .43, .32] : [.6, .58, .55], g: 0, drag: 1.2, a0: .45 }); }
   snd.shot(); }
 function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
@@ -1165,7 +1176,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1007" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1008" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1583,7 +1594,20 @@ $('bCam').addEventListener('click', () => setCam(camMode === 'chase' ? 'dio' : '
     const el = D.documentElement, q = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : undefined;
     if (q && q.catch) q.catch(() => toast('Vollbild geht hier nicht', 1600)); else if (q === undefined && !el.webkitRequestFullscreen) toast('Vollbild geht hier nicht', 1600); });
   D.addEventListener('fullscreenchange', show); D.addEventListener('webkitfullscreenchange', show); show(); }
-$('bTalk').addEventListener('click', () => { const s = streetAt(P.x, P.z, 40); toast(s ? 'Du bist hier: ' + s : 'Hier hat die Straße keinen Namen.', 2200); });
+/* Runde 369 (Nutzer: "das Sprechen-Symbol als allgemeiner Benutzen-Knopf: vor einer Person sprechen, vor einem Auto einsteigen, sonst später
+   Benutzen"): one context button. In the car: get out; next to a parked or stopped car: get in; next to a passer-by: talk (the person stops
+   and turns round); otherwise: where am I. The separate car button is gone */
+const TALK = ['Moin!', 'Schönes Wetter heute, oder?', 'Ich muss weiter, entschuldige.', 'Hast du die Zombies gesehen?', 'Na, auch unterwegs?', 'Kennst du dich hier aus?', 'Pass auf die Autos auf!', 'Hier wohne ich schon ewig.'];
+function nearPerson() { const S = window.HXPASS; if (!S || !S.list) return null; let b = null, bd = 2.8; for (const p of S.list) { const d = Math.hypot(p.x - P.x, p.z - P.z); if (d < bd && Math.abs(p.y - P.y) < 2) { bd = d; b = p; } } return b; }
+const ACT_ICON = { talk: $('bTalk').innerHTML, car: $('bCar').innerHTML };
+let actMode = '';
+function actUpdate() { const m = DRV.on ? 'aus' : (DRV.near || DRV.jack) ? 'ein' : nearPerson() ? 'talk' : 'wo'; if (m === actMode) return; actMode = m;
+  const b = $('bTalk'); b.innerHTML = m === 'aus' || m === 'ein' ? ACT_ICON.car : ACT_ICON.talk; b.classList.toggle('on', m !== 'wo');
+  b.setAttribute('aria-label', m === 'aus' ? 'Aussteigen' : m === 'ein' ? (DRV.jack ? 'Auto kapern' : 'Einsteigen') : m === 'talk' ? 'Sprechen' : 'Wo bin ich?'); }
+setInterval(() => { if (started) actUpdate(); }, 150);
+$('bTalk').addEventListener('click', () => { actMode = ''; if (DRV.on) return leaveCar(); if (DRV.near || DRV.jack) return enterCar();
+  const p = nearPerson(); if (p) { p.h = Math.atan2(P.x - p.x, P.z - p.z); p.wait = Math.max(p.wait || 0, 4); toast('„' + TALK[(Math.random() * TALK.length) | 0] + '“', 2400); return; }
+  const s = streetAt(P.x, P.z, 40); toast(s ? 'Du bist hier: ' + s : 'Hier hat die Straße keinen Namen.', 2200); });
 
 /* input */
 const stick = $('stick'), knob = $('knob'); let jx = 0, jy = 0, sid = null;
@@ -1654,7 +1678,34 @@ function jump() { if (DRV.on || P.hold) return; // P.hold: inside a telephone bo
       tr = (vy - Math.sqrt(Math.max(0, vy * vy - 2 * G * (rise + .1)))) / G; v = dl / tl; if (v * tr <= d1 - .15) break; } // above the edge before reaching it
   P.vy = vy; P.ground = false; P.hop = { vx: fx * v, vz: fz * v, t: 0 }; P.speed = Math.max(P.speed, Math.min(v, 6)); }
 $('bJump').addEventListener('pointerdown', e => { e.preventDefault(); jump(); });
-$('bUse').addEventListener('pointerdown', e => { e.preventDefault(); useItem(); }); $('bUse').addEventListener('click', e => { if (e.detail === 0) useItem(); }); /* Runde 362 */
+$('bUse').addEventListener('pointerdown', e => { e.preventDefault(); useItem(); if (HAND.id === 'gewehr') { FIRE.on = true; try { $('bUse').setPointerCapture(e.pointerId); } catch (_) { } } });
+/* Runde 368 (Nutzer: "ein Auswahlrad übers UI, wie bei Battlefield oder GTA; zusätzlich in den Optionen"): hold the small button above
+   "Benutzen", slide towards an item, let go = it is in the hand; a short tap leaves the wheel open to tap an item. Key: hold Tab. */
+var WICON = {}; function wIcon(id) { if (id === 'nichts') return ''; if (!WICON[id]) { const { t } = itemTex(id); WICON[id] = '<img alt="" src="' + t.image.toDataURL() + '">'; t.dispose(); } return WICON[id]; }
+function wheelIcon() { if (!WICON) return; const b = $('bWheel'); if (b) b.innerHTML = wIcon(HAND.id); }
+{ const w = document.createElement('div'); w.id = 'wheel'; w.hidden = true; w.innerHTML = '<div class="wring"></div><div class="wmid"></div>'; document.body.appendChild(w); }
+/* Runde 368 (Nutzer: "damit es weniger Knöpfe werden, auch das Auto herbeirufen und das Sprinten mit ins Auswahlrad"): two actions in the ring */
+const WACT = { '@rennen': () => running ? 'Gehen' : 'Rennen', '@auto': () => 'Auto rufen' };
+const WH = { open: false, sel: null, t0: 0, ids: Object.keys(ITEMS).concat(Object.keys(WACT)) };
+const wName = id => WACT[id] ? WACT[id]() : (ITEMS[id] || 'Nichts');
+const wPic = id => id === '@rennen' ? $('bRun').innerHTML : id === '@auto' ? $('bCall').innerHTML : wIcon(id);
+function wheelOpen() { const w = $('wheel'), ring = w.querySelector('.wring'); ring.querySelectorAll('.wseg').forEach(e => e.remove());
+  WH.ids.forEach((id, k) => { const a = k / WH.ids.length * 6.2832, e = document.createElement('div'); e.className = 'wseg' + (id === HAND.id ? ' cur' : ''); e.dataset.id = id;
+    e.style.left = 150 + Math.sin(a) * 108 + 'px'; e.style.top = 150 - Math.cos(a) * 108 + 'px'; e.innerHTML = wPic(id) + '<span>' + wName(id) + '</span>'; ring.appendChild(e); });
+  w.hidden = false; WH.open = true; WH.sel = null; WH.t0 = performance.now(); wheelMark(null); }
+function wheelMark(id) { WH.sel = id; for (const e of $('wheel').querySelectorAll('.wseg')) e.classList.toggle('on', e.dataset.id === id); $('wheel').querySelector('.wmid').textContent = id ? wName(id) : 'Auswahl'; }
+function wheelAt(x, y) { const dx = x - innerWidth / 2, dy = y - innerHeight / 2; if (Math.hypot(dx, dy) < 40) return null; const a = (Math.atan2(dx, -dy) + 6.2832) % 6.2832, n = WH.ids.length; return WH.ids[Math.round(a / 6.2832 * n) % n]; }
+function wheelClose(pick) { if (pick && WH.sel) { if (WH.sel === '@rennen') { setRun(!running); toast(running ? 'Rennen' : 'Gehen', 900); } else if (WH.sel === '@auto') { if (!DRV.on) callCar(); } else { store.set('hx.itemSet', true); setItem(WH.sel); } } $('wheel').hidden = true; WH.open = false; }
+$('bWheel').addEventListener('pointerdown', e => { e.preventDefault(); if (WH.open) return wheelClose(false); wheelOpen(); WH.sx = e.clientX; WH.sy = e.clientY; WH.slid = false; try { $('bWheel').setPointerCapture(e.pointerId); } catch (_) { } });
+$('bWheel').addEventListener('pointermove', e => { if (!WH.open || !e.buttons) return; if (Math.hypot(e.clientX - WH.sx, e.clientY - WH.sy) > 24) WH.slid = true; if (WH.slid) wheelMark(wheelAt(e.clientX, e.clientY)); });
+$('bWheel').addEventListener('pointerup', e => { if (!WH.open || !WH.slid) return; const id = wheelAt(e.clientX, e.clientY); if (id) { wheelMark(id); wheelClose(true); } }); /* a tap without sliding keeps the wheel open */
+$('wheel').addEventListener('pointermove', e => { if (WH.open) wheelMark(wheelAt(e.clientX, e.clientY)); });
+$('wheel').addEventListener('pointerup', e => { if (!WH.open || performance.now() - WH.t0 < 150) return; const id = wheelAt(e.clientX, e.clientY); if (id) wheelMark(id); wheelClose(!!id); });
+addEventListener('keydown', e => { if (e.key === 'Tab' && started && e.target.tagName !== 'INPUT') { e.preventDefault(); if (!e.repeat && !WH.open && !DRV.on) wheelOpen(); } });
+addEventListener('keyup', e => { if (e.key === 'Tab' && WH.open) wheelClose(true); });
+addEventListener('mousemove', e => { if (WH.open) wheelMark(wheelAt(e.clientX, e.clientY)); });
+wheelIcon();
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('bUse').addEventListener(ev, () => { FIRE.on = false; }); $('bUse').addEventListener('click', e => { if (e.detail === 0) useItem(); }); /* Runde 362 */
 let running = !!store.get('hx.run');
 function setRun(v) { running = v; store.set('hx.run', v); $('bRun').classList.toggle('on', v); $('bRun').setAttribute('aria-pressed', v); }
 $('bRun').addEventListener('click', () => { setRun(!running); toast(running ? 'Rennen' : 'Gehen', 900); });
@@ -2401,7 +2452,7 @@ function freeDistance(px, py, pz, dx, dy, dz, maxD) {
   for (let s = 1.2; s < maxD; s += .7) { const x = px + dx * s, y = py + dy * s, z = pz + dz * s; const b = buildingAt(x, z); if (b && b.h + 0.8 > y) return Math.max(1.5, s - 1.2); }
   return maxD;
 }
-let armD = 16, armPitch = .42, look = 0; // look: -1 (down onto the street) … 0 (normal) … 1 (up at the sky)
+let armD = 16, armPitch = .42, armHold = .42, armLowT = 0, look = 0; // look: -1 (down onto the street) … 0 (normal) … 1 (up at the sky)
 function tilt(d) { // positive = look up
   if (camMode === 'dio') isoPitch = Math.max(0.3, Math.min(1.45, isoPitch - d * 0.9));
   else look = Math.max(-1, Math.min(1, look + d));
@@ -2526,6 +2577,7 @@ function step(now) {
     else if (d2 > 450 * 450) { scene.remove(o.m); orbs.splice(k, 1); }
   }
 
+  if (FIRE.on) { if (HAND.id === 'gewehr' && !DRV.on) shoot(); else FIRE.on = false; } /* Runde 367: continuous fire while the button is held */
   // camera
   let vyaw;
   if (camMode === 'chase' && DRV.on) { vyaw = driveCam(dt); camYaw = DV.camYaw; }
@@ -2538,15 +2590,21 @@ function step(now) {
     if (keys.r || keys.pageup) tilt(dt * 1.2); if (keys.f || keys.pagedown) tilt(-dt * 1.2);
     // tilted by the player: looking up lowers the camera behind the figure, looking down lifts it over the figure
     const base = look > 0 ? .42 - look * .36 : .42 - look * .85;
-    let pitch = base, free = tryArm(base);
-    if (free < want * .9) { const f2 = tryArm(Math.max(base, .85)); if (f2 > free) { pitch = Math.max(base, 1.05); free = f2; } if (free < want * .9) { const f3 = tryArm(1.35); if (f3 > free) { pitch = 1.35; free = f3; } } }
-    armPitch += (pitch - armPitch) * Math.min(1, dt * 4);
+    /* Runde 366 (phone, narrow lanes: "the camera flips back and forth, the figure is not visible"): before, every frame picked one of three
+       angles (normal / 1.05 / 1.35) by which had more room - in a lane every small turn changed the winner, and the arm also shrank to 1.5 m
+       against the wall. Now: the lowest angle (steps of 0.1 from the normal one up to straight over the figure) whose arm is free; going up
+       happens at once, coming down only after the lower angle has stayed free for 1.2 s - in a lane the camera stays calmly above the figure */
+    let need = 1.45; for (let p = base; p < 1.45; p += .1) if (tryArm(p) >= want * .9) { need = p; break; }
+    if (need >= armHold - .02) { armHold = Math.max(armHold, need); armLowT = 0; }
+    else if ((armLowT += dt) > 1.2) armHold = Math.max(need, armHold - dt * .5);
+    armHold = Math.max(armHold, base);
+    armPitch += (armHold - armPitch) * Math.min(1, dt * 3);
     const freeNow = tryArm(armPitch);
     armD = freeNow < armD ? freeNow : armD + (Math.min(want, freeNow) - armD) * Math.min(1, dt * 2);
     const ch = Math.cos(armPitch);
     camera.position.set(P.x - fx * ch * armD, py + Math.sin(armPitch) * armD, P.z - fz * ch * armD);
     { const gh = terrainH(camera.position.x, camera.position.z) + .6; if (camera.position.y < gh) camera.position.y = gh; } // never below the slope
-    { const ahead = 8 * (1 - Math.max(0, -look) * 0.85); camera.lookAt(P.x + fx * ahead, P.y + 2.2 + Math.max(0, look) * 9, P.z + fz * ahead); } // looking down: aim at the figure
+    { const hi = Math.max(0, Math.min(1, (armPitch - .6) / .7)), ahead = 8 * (1 - Math.max(0, -look) * 0.85) * (1 - .85 * hi); camera.lookAt(P.x + fx * ahead, P.y + 2.2 + Math.max(0, look) * 9, P.z + fz * ahead); } // looking down: aim at the figure
     /* Runde 164 (phone test: inside a telephone booth only its roof showed above the menu): snap in front of the door, 14 m out,
        aimed a little below the booth - the whole booth stands in the upper half, clear of the booth menu */
     if (window.HXZ && HXZ.inside) { const bz = HXZ.inside, dx = Math.sin(bz.yaw), dz = Math.cos(bz.yaw);
@@ -2634,7 +2692,7 @@ function step(now) {
       else if (ftGood >= 1 && pxSize > userPx && !fast && time - pxT > 1.5 && !((pxBan.get(pxSize - 1) || 0) > time)) { pxSize--; makeRT(); markPx(); pxT = pxUpT = time; ftGood = 0; } } }
 }
 
-window.HX = { meshes, tiles, P, keys, buildingAt, rawBuildingAt, get ter() { return { near: TER.tiles.size, far: TER.far.size, h0: TER.h0, farMesh: farMesh ? farMesh.geometry.attributes.position.count : 0 }; }, get occ() { return occSlots.map(o => [o.a.toFixed(2), o.b.h, o.b.p.length / 2]); }, get toCam() { return bldUniforms.uToCam.value.toArray(); }, get worker() { return worker; }, get arm() { return [armPitch, armD]; } }; // for debugging in the browser console
+window.HX = { meshes, tiles, P, keys,  buildingAt, rawBuildingAt, get ter() { return { near: TER.tiles.size, far: TER.far.size, h0: TER.h0, farMesh: farMesh ? farMesh.geometry.attributes.position.count : 0 }; }, get occ() { return occSlots.map(o => [o.a.toFixed(2), o.b.h, o.b.p.length / 2]); }, get toCam() { return bldUniforms.uToCam.value.toArray(); }, get worker() { return worker; }, get arm() { return [armPitch, armD]; } }; // for debugging in the browser console
 
 /* ================================================================ boot */
 setMood(moodId, true); cur = clone(to); tMix = 1; applyMood(cur);
@@ -2750,7 +2808,7 @@ function enterCar(pick) {
   Object.assign(DV, { safe: null, stuck: 0, arm: 0, x: a[i], z: a[i + 1], h: a[i + 2], vx: 0, vz: 0, vy: 0, air: false, yawRate: 0, lean: 0, dip: 0, camYaw: a[i + 2], shake: 0, slip: 0, steer: 0 });
   DV.y = DV.gPrev = terrainH(DV.x, DV.z);
   DRV.on = true; player.visible = false; P.speed = 0;
-  $('bJump').textContent = 'Drift'; $('bUse').hidden = true; $('bCar').setAttribute('aria-label', 'Aussteigen'); $('bCar').classList.add('on');
+  $('bJump').textContent = 'Drift'; $('bUse').hidden = true; $('bWheel').hidden = true; $('bCar').setAttribute('aria-label', 'Aussteigen'); $('bCar').classList.add('on');
   $('bRun').hidden = true; $('bCall').hidden = true; $('speedo').hidden = false;
   snd.start(); toast('Losfahren: Joystick hoch = Gas, runter = Bremse · Drift-Knopf = Handbremse', 3200);
   $('bModel').hidden = false; const fm = store.get('hx.fzModel'); if (fm && window.HXFZ) setDriveModel(HXFZ.index(fm));
@@ -2823,7 +2881,7 @@ function leaveCar() {
   if (blocked(ox, oz)) { ox = DV.x - lx * 1.8; oz = DV.z - lz * 1.8; }
   P.x = ox; P.z = oz; P.y = terrainH(ox, oz); P.yaw = DV.h; P.speed = 0; P.vy = 0;
   DRV.on = false; player.visible = true;
-  $('bJump').textContent = 'Sprung'; $('bUse').hidden = false; $('bCar').setAttribute('aria-label', 'Einsteigen'); $('bCar').classList.remove('on');
+  $('bJump').textContent = 'Sprung'; $('bUse').hidden = false; $('bWheel').hidden = false; $('bCar').setAttribute('aria-label', 'Einsteigen'); $('bCar').classList.remove('on');
   $('bRun').hidden = false; $('speedo').hidden = true; $('bModel').hidden = true; $('fzSheet').hidden = true;
   if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); }
   snd.stop();
