@@ -71,7 +71,11 @@ function put(x, y, z, w, h, rot, uv, r, g, b, a) { if (nI >= MAX) return; aPos.s
 // particles: {k: kind, x,y,z, vx,vy,vz, s, grow, life, max, r,g,b, rot, spin, ...}
 const PT = [];
 const WIND = { x: .7, z: .35 };
-function smoke(x, y, z, s, dark, life, vy) { if (PT.length > 2400) return; const c = dark; PT.push({ k: 'sm', x, y, z, vx: rr(-.2, .2), vy: vy || rr(1.4, 2.4), vz: rr(-.2, .2), s, grow: rr(.6, 1.1), life: 0, max: life || rr(7, 11), r: c, g: c * .97, b: c * .94, rot: R() * 6.28, spin: rr(-.3, .3), u: (R() * 4) | 0 }); }
+/* Runde 403 (Nutzer: "der Rauch ist nur noch eine merkwürdige Pixelwolke, die alles überdeckt"): smoke is thin wisps now - small puffs (at most 1.4 m,
+   growing slowly), short lives (at most 5 s), at most 90 at a time, half transparent, and they fade out within ~10 m of rising: in the diorama
+   view the camera looks down, so anything that climbs higher only lies between the camera and the scene */
+let nSm = 0;
+function smoke(x, y, z, s, dark, life, vy) { if (PT.length > 2400 || nSm >= 90) return; const c = dark; nSm++; PT.push({ k: 'sm', x, y, z, y0: y, vx: rr(-.2, .2), vy: Math.min(2, vy || rr(1.2, 2)), vz: rr(-.2, .2), s: Math.min(1.4, s * .5), grow: rr(.2, .4), life: 0, max: Math.min(5, life || rr(4, 5)), r: c, g: c * .97, b: c * .94, rot: R() * 6.28, spin: rr(-.3, .3), u: (R() * 4) | 0 }); }
 
 // ------------------------------------------------------------------ houses: cells from the outline
 function polyArea(p) { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return a / 2; }
@@ -152,8 +156,8 @@ function explode(h) { if (h.boom) return; h.boom = 1; const o = h.obb, it = h.it
   const COL = [[.72, .64, .54], [.66, .27, .18], [.35, .31, .28], [.55, .55, .55], [.8, .74, .62]];
   for (let i = 0; i < 80; i++) { const a = R() * 6.283, sp = rr(6, 20), c = COL[(R() * COL.length) | 0], dk = rr(.7, 1);
     PT.push({ k: 'db', x: o.cx + rr(-o.hu, o.hu) * .6, y: cy + rr(-1, 3), z: o.cz + rr(-o.hv, o.hv) * .6, vx: Math.cos(a) * sp, vy: rr(5, 17), vz: Math.sin(a) * sp, s: rr(.25, .9), life: 0, max: rr(25, 40), r: c[0] * dk, g: c[1] * dk, b: c[2] * dk, rot: R() * 6.28, spin: rr(-9, 9), rest: false }); }
-  for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283, gy = X.terrainH(o.cx, o.cz); PT.push({ k: 'sm', x: o.cx + Math.cos(a) * r0, y: gy + .8, z: o.cz + Math.sin(a) * r0, vx: Math.cos(a) * rr(6, 10), vy: rr(.2, .8), vz: Math.sin(a) * rr(6, 10), s: rr(2.5, 4), grow: rr(1.2, 2), life: 0, max: rr(5, 8), r: .62, g: .57, b: .5, rot: R() * 6.28, spin: rr(-.3, .3), u: (R() * 4) | 0, drag: 1 }); }
-  for (let i = 0; i < 20; i++) smoke(o.cx + rr(-r0, r0) * .5, cy + rr(0, 6), o.cz + rr(-r0, r0) * .5, rr(4, 7), rr(.12, .2), rr(12, 18), rr(2, 4));
+  for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283, gy = X.terrainH(o.cx, o.cz); nSm++; PT.push({ k: 'sm', x: o.cx + Math.cos(a) * r0, y: gy + .8, z: o.cz + Math.sin(a) * r0, vx: Math.cos(a) * rr(5, 8), vy: rr(.1, .4), vz: Math.sin(a) * rr(5, 8), s: rr(1.2, 2), grow: rr(.4, .7), life: 0, max: rr(1.8, 3), r: .62, g: .57, b: .5, y0: gy, rot: R() * 6.28, spin: rr(-.3, .3), u: (R() * 4) | 0, drag: 1 }); }
+  for (let i = 0; i < 6; i++) smoke(o.cx + rr(-r0, r0) * .5, cy + rr(0, 6), o.cz + rr(-r0, r0) * .5, rr(4, 7), rr(.12, .2), rr(12, 18), rr(2, 4));
   shake = Math.max(shake, Math.max(0, 1.2 - d / 120)); sndBoom(d);
   for (const c of h.cells) { if (c.roof) { c.y = it.base + rr(.9, 1.6); c.st = 1; c.heat = 1.7; c.fuel = rr(.5, .9); continue; } /* Runde 376: the rubble inside burns on */ if (c.y > it.base + 2.6) { c.gone = 1; c.st = 2; c.heat = 0; continue; } c.st = 1; c.heat = 1.6; c.fuel = rr(.4, .8); } h.roofDown = 1;
   for (const n of nearHouses(h)) { const dd = distPoly(o.cx, o.cz, n.p); if (dd < r0 + 10) ignite(o.cx + (((n.minx + n.maxx) / 2) - o.cx) * .5, cy, o.cz + (((n.minz + n.maxz) / 2) - o.cz) * .5, 9, 1.3, n); }
@@ -229,7 +233,7 @@ function cool(c, k) { if (!c) return; c.heat -= k; if (c.st === 1 && c.heat < .5
    Cost: four numbers per burning house and a few particles per fall. */
 function fallKind(hh) { const r = R(); return { fk: hh < 4.5 ? 'einsturz' : r < .38 ? 'stufen' : r < .72 ? 'einsturz' : 'teil', trig: rr(.35, .65), keep: rr(.35, .6), tilt: rr(-.12, .12), cut: 1e4, cutS: 1e4, drop: 0, fallV: 0, fall: 0, lean: 0, nextStep: 0 }; }
 function dustAt(h, y, n, out) { const o = h.obb, r0 = Math.max(o.hu, o.hv);
-  for (let i = 0; i < n; i++) { const a = R() * 6.283, rr0 = r0 * rr(.5, 1.05); PT.push({ k: 'sm', x: o.cx + Math.cos(a) * rr0, y: y + rr(-.5, 1), z: o.cz + Math.sin(a) * rr0, vx: Math.cos(a) * rr(1, out), vy: rr(.2, 1.2), vz: Math.sin(a) * rr(1, out), s: rr(2, 3.5), grow: rr(1, 1.8), life: 0, max: rr(4, 7), r: .6, g: .56, b: .5, rot: R() * 6.28, spin: rr(-.3, .3), u: (R() * 4) | 0, drag: 1 }); } }
+  for (let i = 0; i < n; i++) { const a = R() * 6.283, rr0 = r0 * rr(.5, 1.05); nSm++; PT.push({ k: 'sm', x: o.cx + Math.cos(a) * rr0, y: y + rr(-.5, 1), z: o.cz + Math.sin(a) * rr0, vx: Math.cos(a) * rr(1, out), vy: rr(.1, .5), vz: Math.sin(a) * rr(1, out), s: rr(1, 1.8), grow: rr(.3, .6), life: 0, max: rr(1.5, 2.8), r: .6, g: .56, b: .5, y0: y, rot: R() * 6.28, spin: rr(-.3, .3), u: (R() * 4) | 0, drag: 1 }); } }
 function debrisAt(h, y, n) { const o = h.obb, COL = [[.62, .56, .5], [.6, .3, .2], [.3, .28, .26], [.5, .5, .5]];
   for (let i = 0; i < n; i++) { const a = R() * 6.283, sp = rr(1.5, 6), c = COL[(R() * COL.length) | 0], e = R() < .5 ? 1 : -1, t = rr(-1, 1);
     const x = o.cx + o.c * o.hu * t * (R() < .5 ? 1 : .6) - o.s * o.hv * e, z = o.cz + o.s * o.hu * t + o.c * o.hv * e; /* along the long walls */
@@ -312,7 +316,7 @@ function loop(now) {
       put(x, X.terrainH(x, z) + s * .9, z, s * 1.1, s * 1.9, 0, UV_FL(k & 1, fr), 1, 1, 1, 1); }
     if (R() < dt * 2 * fade) smoke(p.x + rr(-1, 1), p.y + 1.2, p.z + rr(-1, 1), rr(.8, 1.2), rr(.12, .2), rr(5, 8)); }
   // particles
-  for (let i = PT.length - 1; i >= 0; i--) { const s = PT[i]; s.life += dt; if (s.life > s.max) { if (s.k === 'fb' && R() < .5) smoke(s.x, s.y, s.z, s.s * .7, rr(.1, .18), rr(8, 13), rr(1.5, 3)); if (s.k === 'wa') cool(s.tgt, .07); PT.splice(i, 1); continue; }
+  for (let i = PT.length - 1; i >= 0; i--) { const s = PT[i]; s.life += dt; if (s.life > s.max) { if (s.k === 'sm' && nSm > 0) nSm--; if (s.k === 'fb' && R() < .2) smoke(s.x, s.y, s.z, s.s * .7, rr(.1, .18), rr(8, 13), rr(1.5, 3)); if (s.k === 'wa') cool(s.tgt, .07); PT.splice(i, 1); continue; }
     if (s.k === 'sm') { const hf = Math.min(1, s.life / 3); s.x += (s.vx + WIND.x * hf) * dt; s.z += (s.vz + WIND.z * hf) * dt; s.y += s.vy * dt; if (s.drag) { s.vx *= 1 - dt * 1.5; s.vz *= 1 - dt * 1.5; } s.vy *= 1 - dt * .08; s.s += s.grow * dt; s.rot += s.spin * dt; }
     else if (s.k === 'fb') { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.vx *= 1 - dt * 3; s.vy = s.vy * (1 - dt * 3) + dt * 4; s.vz *= 1 - dt * 3; s.s += s.grow * dt; s.rot += s.spin * dt; }
     else if (s.k === 'db') { if (!s.rest) { s.vy -= 20 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.rot += s.spin * dt; const gy = X.terrainH(s.x, s.z) + s.s * .4;
@@ -321,7 +325,7 @@ function loop(now) {
       if (wallAt(nx, ny, nz) || ny < X.terrainH(nx, nz) + .05) { burstMolotov(s); PT.splice(i, 1); continue; } s.x = nx; s.y = ny; s.z = nz; if (R() < dt * 20) PT.push({ k: 'sp', x: s.x, y: s.y + .2, z: s.z, vx: rr(-.3, .3), vy: rr(.5, 1.5), vz: rr(-.3, .3), s: rr(.05, .09), life: 0, max: rr(.2, .5) }); }
     else { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; if (s.k === 'wa' || s.k === 'gl') s.vy -= 9.8 * dt; else { s.vx += rr(-3, 3) * dt; s.vz += rr(-3, 3) * dt; } } }
   for (const s of PT) { const fd = Math.min(1, (s.max - s.life) / Math.max(.2, s.max * .4));
-    if (s.k === 'sm') { const a = Math.min(.85, Math.max(0, s.life - .35) * 2.2) * (1 - s.life / s.max) * .95, /* Runde 397: a puff shows only once it has risen a little */ l = Math.min(1, s.life / s.max * 1.6), c = (s.r + (.62 - s.r) * l * .6) * day; put(s.x, s.y, s.z, s.s, s.s, s.rot, UV_SM(s.u), c, c * .98, c * .95, a); }
+    if (s.k === 'sm') { const a = Math.min(.55, Math.max(0, s.life - .35) * 2.2) * (1 - s.life / s.max) * (1 - Math.min(1, Math.max(0, (s.y - (s.y0 || s.y) - 4) / 7))), /* Runde 397: a puff shows only once it has risen a little */ l = Math.min(1, s.life / s.max * 1.6), c = (s.r + (.62 - s.r) * l * .6) * day; put(s.x, s.y, s.z, s.s, s.s, s.rot, UV_SM(s.u), c, c * .98, c * .95, a); }
     else if (s.k === 'fb') { const fr = Math.min(3, Math.floor(s.life / s.max * 4)); put(s.x, s.y, s.z, s.s, s.s * 1.3, s.rot, UV_FL(s.v, fr), 1, 1, 1, Math.min(1, (s.max - s.life) / (s.max * .5))); }
     else if (s.k === 'db') put(s.x, s.y, s.z, s.s, s.s * .8, s.rot, UV_CHUNK, s.r * day, s.g * day, s.b * day, Math.min(1, (s.max - s.life) / 3));
     else if (s.k === 'mo') { put(s.x, s.y, s.z, .16, .3, s.rot, UV_DISC, .25 * day, .45 * day, .25 * day, 1); put(s.x, s.y + .22, s.z, .2, .32, 0, UV_FL(0, Math.floor(t * 12) % 4), 1, 1, 1, 1); }
