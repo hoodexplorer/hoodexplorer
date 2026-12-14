@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1048' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1049' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1190,7 +1190,9 @@ let shotT = 0;
 const FIRE = { on: false };
 /* Runde 367 (Nutzer: "Dauerfeuer; Zombies abschießen, die zerplatzen; ein bisschen Auto-Aim"): holding the button fires every 0.12 s;
    the shot turns towards the nearest zombie within 14° and 45 m that no house hides (the smaller the angle and the nearer, the better) */
-function aimYaw(cone, range) { cone = cone || .245; range = range || 45; const ZL = window.HXZOMBIES && HXZOMBIES.on ? HXZOMBIES.list : null; if (!ZL || !ZL.length) return P.yaw; let best = null, bs = 1e9;
+/* Runde 396: zombies of the option and of an outbreak (ausbruch.js) together; each zombie knows its owner (p.own) for the kill */
+function zAll() { const a = window.HXZOMBIES && HXZOMBIES.on && HXZOMBIES.list.length ? HXZOMBIES.list : null, b = window.HXAUSBRUCH && HXAUSBRUCH.list.length ? HXAUSBRUCH.list : null; return a && b ? a.concat(b) : a || b; }
+function aimYaw(cone, range) { cone = cone || .245; range = range || 45; const ZL = zAll(); if (!ZL || !ZL.length) return P.yaw; let best = null, bs = 1e9;
   for (const p of ZL) { const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz); if (d > range || d < .5 || Math.abs(p.y - P.y) > 4) continue;
     let da = Math.atan2(dx, dz) - P.yaw; da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da))); if (da > cone) continue; const sc = da * 40 + d; if (sc >= bs) continue;
     let clear = true; for (let s = 1; s < d; s += .8) if (buildingAt(P.x + dx / d * s, P.z + dz / d * s)) { clear = false; break; } if (clear) { bs = sc; best = Math.atan2(dx, dz); } }
@@ -1206,7 +1208,7 @@ function shoot() { const now = performance.now(), Wf = window.HXWAFFEN && HXWAFF
   if (Wf.magazin) { MG[HAND.id]--; if (MG[HAND.id] <= 0) reloadGun(HAND.id, Wf, now); else if ($('bUse')) $('bUse').innerHTML = useLabel(HAND.id); }
   const ay = aimYaw(Wf.ziel, Wf.weite), fx0 = Math.sin(ay), fz0 = Math.cos(ay), m = new THREE.Vector3(P.x + fx0 * .9, P.y + 1.25, P.z + fz0 * .9);
   if (HAND.spr && HAND.spr.userData.anchor) { HAND.spr.userData.anchor.getWorldPosition(m); m.x += fx0 * .8; m.z += fz0 * .8; m.y += .05; }
-  ramGrid(); const ZL = window.HXZOMBIES && HXZOMBIES.on ? HXZOMBIES.list : null, hitZ = new Set(); let carHit = false;
+  ramGrid(); const ZL = zAll(), hitZ = new Set(); let carHit = false;
   const spread = Wf.streu + (FIRE.bloom || 0); if (Wf.bloom) FIRE.bloom = Math.min(Wf.bloomMax || .1, (FIRE.bloom || 0) + Wf.bloom);
   for (let k = 0; k < Wf.kugeln; k++) { const a = ay + (Wf.kugeln > 1 ? ((k + Math.random()) / Wf.kugeln * 2 - 1) : (Math.random() + Math.random() - 1)) * spread, /* pellets spread evenly over the cone */ fx = Math.sin(a), fz = Math.cos(a), dy = Wf.kugeln > 1 ? (Math.random() - .5) * spread * .6 : 0;
     let hx = m.x, hy = m.y, hz = m.z, what = null;
@@ -1217,7 +1219,7 @@ function shoot() { const now = performance.now(), Wf = window.HXWAFFEN && HXWAFF
       if (hit) { what = 'auto'; break; }
       let zh = null; if (ZL) for (const p of ZL) if (Math.abs(p.x - x) < .6 && Math.abs(p.z - z) < .6 && y > p.y - .2 && y < p.y + 2.2) { zh = p; break; }
       if (zh) { what = 'zombie'; if (!hitZ.has(zh)) { hitZ.add(zh); zh.treffer = (zh.treffer || 0) + 1;
-          if (zh.treffer >= Wf.treffer || (zh.treffer === 1 && Math.random() < Wf.erster)) HXZOMBIES.shot(zh, fx * 9, fz * 9);
+          if (zh.treffer >= Wf.treffer || (zh.treffer === 1 && Math.random() < Wf.erster)) (zh.own || HXZOMBIES).shot(zh, fx * 9, fz * 9);
           else { zh.x += fx * .45; zh.z += fz * .45; debris(zh.x, zh.y + 1.3, zh.z, fx * 3, fz * 3, [.55, .05, .06], 7, false); } }
         break; } }
     { const g = new THREE.BufferGeometry().setFromPoints([m.clone(), new THREE.Vector3(hx, hy, hz)]), ln = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: Wf.kugeln > 1 ? .5 : .8 })); scene.add(ln);
@@ -1240,7 +1242,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1048" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1049" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2249,6 +2251,7 @@ function drawMini(viewYaw) {
   drawRouteMini(mctx, MS);
   if (window.HXZ) HXZ.drawMini(mctx, MS); // Runde 144: telephone booths (layer)
   if (window.HXMARKT && HXMARKT.drawMini && LAYERS.maerkte) HXMARKT.drawMini(mctx, MS); // Runde 383c: markets (layer)
+  if (window.HXAUSBRUCH && HXAUSBRUCH.on) HXAUSBRUCH.drawMini(mctx, MS); // Runde 396: outbreak area
   if (!MITTEL) for (const a of EINR.values()) for (const e of a) { if (!LAYERS['einr' + e[0]]) continue; mctx.fillStyle = 'rgba(255,248,224,.95)'; mctx.beginPath(); mctx.arc(e[1] * MS, e[2] * MS, 19, 0, 7); mctx.fill(); einrIcon(mctx, e[0], e[1] * MS, e[2] * MS, 12); } // Runde 252: like the castles
   if (LAYERS.burgen) for (const b of burgList()) { mctx.fillStyle = 'rgba(255,248,224,.95)'; mctx.beginPath(); mctx.arc(b.x * MS, b.z * MS, 19, 0, 7); mctx.fill(); burgIcon(mctx, b.x * MS, b.z * MS, 14); } // Runde 154/163: larger, on a light disc
   if (LAYERS.sights) for (const list of SIGHTS.values()) for (const s of list) { if (s.quiet) continue; mctx.fillStyle = 'rgba(255,248,224,.95)'; mctx.beginPath(); mctx.arc(s.x * MS, s.z * MS, 12, 0, 7); mctx.fill(); mctx.fillStyle = seen.has(s.name) ? T.ss : T.s; mctx.strokeStyle = '#1a1206'; mctx.lineWidth = 2.5; mctx.beginPath(); mctx.arc(s.x * MS, s.z * MS, 9, 0, 7); mctx.fill(); mctx.stroke(); } // Runde 163: larger, light halo, dark rim
@@ -2323,6 +2326,7 @@ function drawBig() {
   const mark = (x, z, col, r) => { const [sx, sy] = toScr(x, z); g.fillStyle = col; g.strokeStyle = '#1a1206'; g.lineWidth = 2; g.beginPath(); g.arc(sx, sy, r, 0, 7); g.fill(); g.stroke(); };
   if (window.HXZ) HXZ.drawBig(g, toScr, W / bigCv.clientWidth, bm.s); // Runde 144
   if (window.HXMARKT && HXMARKT.drawBig && LAYERS.maerkte) HXMARKT.drawBig(g, toScr, W / bigCv.clientWidth, bm.s); // Runde 383c
+  if (window.HXAUSBRUCH && HXAUSBRUCH.on) HXAUSBRUCH.drawBig(g, toScr, W / bigCv.clientWidth); // Runde 396
   if (window.HXGORE && HXGORE.scene) { const d = W / bigCv.clientWidth, [sx, sy] = toScr(HXGORE.scene.x, HXGORE.scene.z); einsatzIcon(g, sx, sy, 11 * d); g.font = '600 ' + (12 * d) + 'px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3 * d; g.strokeStyle = '#1a1206'; g.fillStyle = '#f3ead6'; g.strokeText('Einsatz', sx, sy + 24 * d); g.fillText('Einsatz', sx, sy + 24 * d); g.textAlign = 'start'; } // Runde 171
   if (!MITTEL && bm.s >= .03) { const d = W / bigCv.clientWidth; for (const a of EINR.values()) for (const e of a) { if (!LAYERS['einr' + e[0]]) continue; const [sx, sy] = toScr(e[1], e[2]); g.fillStyle = 'rgba(255,248,224,.95)'; g.beginPath(); g.arc(sx, sy, 17 * d, 0, 7); g.fill(); einrIcon(g, e[0], sx, sy, 12 * d); /* Runde 252: as big as the castles - small ones were lost between the telephone booths */
       if (bm.s >= .12) { const t = e[3] || EINR_NAME[e[0]]; g.font = '600 ' + (11 * d) + 'px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3 * d; g.strokeStyle = '#1a1206'; g.fillStyle = '#f3ead6'; g.strokeText(t, sx, sy + 30 * d); g.fillText(t, sx, sy + 30 * d); g.textAlign = 'start'; } } }
@@ -2928,7 +2932,7 @@ function fzPictures(done) {
   requestAnimationFrame(step); done(); }
 function renderFz() {
   const V = HXFZ.build(), cur = DRV.car && DRV.car.fz !== undefined ? DRV.car.fz : -1, T = $('fzTrack'), list = [-1];
-  V.forEach((v, i) => { if (v.heli) return; if (FZ.cat === 'alle' || fzCat(v) === FZ.cat) list.push(i); });
+  V.forEach((v, i) => { if (v.heli || v.deko) return; if (FZ.cat === 'alle' || fzCat(v) === FZ.cat) list.push(i); });
   if (FZ.cat !== 'alle') list.shift(); // 'Standard' only under 'Alle'
   const key = FZ.cat + '|' + list.length; if (T.dataset.key !== key) { T.dataset.key = key; T.innerHTML = '';
     for (const vi of list) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.vi = vi;

@@ -465,24 +465,34 @@ const TARN_BASIS = new Set([OLIV, OLIV2, '#454b2a']);
 function tarn(g) { g.userData.tarn = true; }
 B.milWolf = () => { const g = gelaende('Bundeswehr-Geländewagen', { form: 'lang', body: OLIV, dachfarbe: OLIV2, rad: true, dach: true, kanister: true }); const d = g.userData.dims; tarn(g, d.W, d.y0, d.bh, 0, d.L, 6, 7); return g; };
 B.milLkw = () => { const g = truck('Militär-LKW', { L: 8.4, cab: OLIV, body: OLIV2, type: 'plane', bh: 2.3, rear: [-2.0, -3.4] }); const d = g.userData.dims; tarn(g, d.W, .95, d.cabH - 1, d.L / 2 - d.cabL / 2, d.cabL, 3, 11); return g; };
+/* Runde 396 (Nutzer: Front des Radpanzers wirkte wie ein Schneepflug, Turm des Kampfpanzers zu flach): Radpanzer mit EINER steilen
+   Bugschräge vom Boden bis zum Dach, Kampfpanzer mit breitem, flachem Pfeilkeil-Turm, Heckkorb und langem Rohr. */
+function keilX(g, w, h, l, x, y, z, c, k) { const geo = new THREE.BoxGeometry(w, h, l), p = geo.attributes.position; /* front (+z) end narrowed to k: an arrow wedge seen from above */
+  for (let i = 0; i < p.count; i++) if (p.getZ(i) > 0) p.setX(i, p.getX(i) * k); geo.computeVertexNormals(); return add(g, geo, c, x, y + h / 2, z); }
 B.milBoxer = () => { const g = V('Radpanzer 8x8', 'Militär'), L = 7.9, W = 2.95;
-  box(g, W, 1.2, L - 1.6, 0, .75, -.5, OLIV); prism(g, W, 1.2, 1.6, 0, .75, L / 2 - 1.1, OLIV, 1.1, 0, .92);
-  box(g, W * .92, 1.0, L * .62, 0, 1.95, -1.1, OLIV2); prism(g, W * .9, .4, 1.4, 0, 1.95, 1.4, OLIV2, .9, 0, .9);
-  box(g, 1.0, .45, 1.1, .5, 2.95, -.4, '#3a3f22'); cylZ(g, .07, .07, 1.6, .5, 3.15, .7, '#2b2c28', 6);
+  box(g, W, 2.2, 6.3, 0, .75, -.8, OLIV); prism(g, W, 2.2, 1.6, 0, .75, 3.15, OLIV, 1.5, 0, .96);
+  box(g, W * .9, .22, 4.6, 0, 2.95, -1.3, OLIV2); box(g, 1.0, .45, 1.1, .5, 3.17, -.4, '#3a3f22'); cylZ(g, .07, .07, 1.6, .5, 3.38, .7, '#2b2c28', 6);
   for (const z of [2.3, .9, -1.4, -2.8]) axle(g, .62, .45, W + .1, z);
-  for (const sd of [-1, 1]) box(g, .3, .14, .12, sd * .9, .8, L / 2 - .38, C.head); /* Runde 395: in the glacis instead of floating in front of it */
-  tarn(g, W, .75, 2.2, -.5, L - 1, 7, 17); g.userData.side = { z: -.5, len: L - 2, y: 1.8, hw: W / 2 }; return g; };
+  for (const sd of [-1, 1]) box(g, .3, .14, .12, sd * .9, .82, 3.86, C.head);
+  tarn(g); g.userData.side = { z: -.5, len: L - 2, y: 1.8, hw: W / 2 }; return g; };
 B.milPanzer = () => { const g = V('Kampfpanzer', 'Militär'), L = 7.7, W = 3.7, tw = .62;
   for (const sd of [-1, 1]) { const x = sd * (W / 2 - tw / 2);
     box(g, tw, .95, L - .9, x, .05, 0, '#2b2c28'); cylZ(g, .45, .45, tw, x, .55, L / 2 - .5, '#2b2c28', 8, Math.PI / 2); cylZ(g, .45, .45, tw, x, .55, -L / 2 + .5, '#2b2c28', 8, Math.PI / 2);
     for (let i = 0; i < 7; i++) { const t = new THREE.CylinderGeometry(.36, .36, tw + .04, 8); t.rotateZ(Math.PI / 2); add(g, t, '#4a4d48', x, .42, -L / 2 + 1.0 + i * (L - 2) / 6); }
-    box(g, tw + .06, .55, L - .4, x, .95, 0, OLIV); }
-  box(g, W - 2 * tw, .9, L - 1.2, 0, .6, -.2, OLIV); prism(g, W - .1, .5, L - .6, 0, 1.4, 0, OLIV, 1.6, .2, .95);
-  prism(g, 2.6, .9, 3.4, 0, 1.9, -.6, OLIV2, .8, .3, .85); box(g, 2.7, .3, 1.0, 0, 1.95, -2.6, '#3a3f22');
-  cylZ(g, .14, .11, 5.2, 0, 2.3, 3.6, '#3a3f22', 8); cylZ(g, .2, .2, .7, 0, 2.3, 1.3, OLIV2, 8);
-  add(g, new THREE.CylinderGeometry(.35, .35, .25, 8), '#3a3f22', .6, 2.9, -.8);
-  for (const sd of [-1, 1]) box(g, .25, .12, .05, sd * 1.4, 1.3, L / 2 - .2, C.head);
-  tarn(g, 2.7, 1.95, .8, -.6, 3.2, 4, 23); tarn(g, W + .1, .95, .5, 0, L - .5, 6, 29); g.userData.side = { z: 0, len: L - 1, y: 1.2, hw: W / 2 + .05 }; return g; };
+    box(g, tw + .08, .55, L - .3, x, .95, .05, OLIV); }
+  box(g, W - 2 * tw, .9, L - 1.2, 0, .55, -.2, OLIV); prism(g, W + .05, .5, L - .2, 0, 1.45, -.1, OLIV, 1.5, .25, .97);
+  box(g, 3.2, .78, 2.9, 0, 1.95, -1.05, OLIV2); keilX(g, 3.2, .78, 1.5, 0, 1.95, 1.15, OLIV2, .5); box(g, 2.7, .62, 1.0, 0, 2.02, -2.95, OLIV2);
+  box(g, .8, .55, .45, 0, 2.05, 2.05, '#3a3f22'); cylZ(g, .14, .11, 5.4, 0, 2.33, 4.9, '#3a3f22', 8);
+  box(g, .55, .3, .55, .75, 2.73, -1.0, '#3a3f22'); box(g, .4, .35, .4, -.75, 2.73, -.4, '#3a3f22');
+  for (const sd of [-1, 1]) box(g, .25, .12, .1, sd * 1.4, 1.5, L / 2 - .12, C.head);
+  tarn(g); g.userData.side = { z: 0, len: L - 1, y: 1.2, hw: W / 2 + .05 }; return g; };
+/* Runde 396: Absperrgitter für den Ausbruch - Bretter rot-weiß aus dem Aufkleberbogen (je eine Fläche vorn und hinten), Pfosten, Füße,
+   gelbe Warnleuchte (blinkt über das Blaulicht-Bit). deko: nicht in der Fahrzeugwahl, nie im Verkehr. */
+const STREIF = alloc('STREIF', 8, 1, c => { for (let i = 0; i < 8; i++) px(c, i, 0, 1, 1, i % 2 ? '#f2f2ee' : '#d8202a'); });
+B.sperre = () => { const g = V('Absperrgitter', 'Deko');
+  for (const y of [.45, .9]) for (const sd of [1, -1]) { const geo = new THREE.PlaneGeometry(6, .3); setUV(geo, cells[STREIF]); if (sd < 0) geo.rotateY(Math.PI); add(g, geo, DECAL, 0, y, sd * .035); }
+  for (const x of [-2.8, -.9, .9, 2.8]) { box(g, .1, 1.1, .06, x, 0, 0, '#dcdcd6'); box(g, .14, .1, .9, x, 0, 0, '#2b2c31'); }
+  beacon(g, 2.8, 1.1, 0, .3, true, .5); return g; };
 /* Runde 392/393: Hubschrauber (Nutzer: Ausbruch-Modus mit Polizei und Militär, "Hubschrauber, die mit Suchscheinwerfern leuchten und
    Soldaten herunterlassen"; Stilbeispiele des Nutzers: kantige Low-Poly-Rümpfe, Fenster/Bullaugen/Türen als Textur, farbige Rotorspitzen).
    Rumpf = Teil 0, Rotoren = Teil 1, 2, 3: jeder Rotor wird für sich gebacken (um seine Nabe zentriert) und dreht sich im Spiel selbst.
@@ -572,6 +582,7 @@ for (let i = 0; i < FIRMEN.length; i++) V8.push({ id: 'firma' + i, make: B['h' +
 for (const [id, w] of [['umzug', .7], ['kuehl', .5], ['getraenke', .5], ['sattel', .8], ['haenger', .5], ['tank', .25], ['mixer', .3], ['kipper', .35], ['muell', .45], ['stadtbus', 3], ['gelenkbus', 1.2], ['reisebus', .3]]) V8.push({ id, make: B[id], w, cls: null, road: 1, bus: /bus/.test(id) && id !== 'reisebus' });
 for (const [id, w, road] of [['polKombi', .7, 0], ['polSuv', .25, 0], ['polBulli', .35, 0], ['nef', .18, 0], ['rtw', .45, 0], ['ktw', .25, 0], ['fwSuv', .08, 0], ['elw', .08, 0], ['hlf', .2, 1], ['tlf', .08, 1], ['dlk', .06, 1]]) V8.push({ id, make: B[id], w, cls: null, road, em: true });
 for (const id of ['milWolf', 'milLkw', 'milBoxer', 'milPanzer']) V8.push({ id, make: B[id], w: 0, cls: null, road: 1, mil: true }); // Runde 107: never in traffic (w 0)
+V8.push({ id: 'sperre', make: B.sperre, w: 0, cls: null, road: 1, deko: true }); // Runde 396
 for (const id of ['heliPol', 'heliMil', 'heliSchwer']) V8.push({ id, make: B[id], w: 0, cls: null, road: 1, heli: true }); // Runde 392: helicopters, only for scenes; Runde 396 (Nutzer): Kampfhubschrauber vorerst weg (B.heliKampf bleibt, nicht eingetragen)
 /* Schienenwagen einzeln (Runde 89): ein Zug ist eine Reihe Wagen, jeder folgt dem Gleis - auch durch Kurven. Vorne = +z;
    der hintere Endwagen ist derselbe Wagen, um 180 Grad gedreht. w: 0 = nie im simulierten Verkehr */

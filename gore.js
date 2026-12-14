@@ -83,22 +83,28 @@ function coloursOf(p) { // the pedestrian's own colours: sampled from its baked 
   if (!c.length) c.push([.6, .5, .4]); colCache.set(p.var, c); return c;
 }
 let tireBlood = 0, tireAcc = 0;
+/* Runde 397 (Nutzer: Einbrüche bei Dauerfeuer in eine Menge Zombies): a burst budget. LOAD counts recent bursts (decays ~0.5 s half-life);
+   the more at once and the farther from the camera, the fewer pieces and drops (pool stain always, smear and sound only now and then).
+   Full buffer: the oldest are dropped in ONE splice instead of a shift per particle (that was O(n) for each of ~200 particles). */
+let LOAD = 0, LT = 0, lastSplat = 0;
 function burst(p, vx, vz, sp) {
+  const now = performance.now() / 1000; LOAD = LOAD * Math.exp(-(now - LT) * 1.5) + 1; LT = now;
+  const cam = X.camera.position, dist = Math.hypot(p.x - cam.x, p.z - cam.z), q = Math.min(1, 1.6 / LOAD) * (dist > 70 ? .35 : dist > 40 ? .65 : 1);
   const k = Math.max(.45, Math.min(1.6, sp / 18)), cols = coloursOf(p), y0 = p.y, h = Math.atan2(vx, vz);
-  const nC = Math.round(12 + R() * 10 + k * 12), big = 1 + (R() * 3 | 0); // pieces: flesh and cloth as splats that fly, bounce and lie a while
-  for (let i = 0; i < nC; i++) { if (SP.length >= MAXS) SP.shift();
+  const nC = Math.max(4, Math.round((12 + R() * 10 + k * 12) * Math.max(.3, q))), big = 1 + (R() * 3 | 0); // pieces: flesh and cloth as splats that fly, bounce and lie a while
+  const nS = Math.round((70 + 110 * k * rr(.7, 1.2)) * q), nM = q > .5 ? 5 : 2, over = SP.length + nC + nS + nM - MAXS; if (over > 0) SP.splice(0, over);
+  for (let i = 0; i < nC; i++) {
     const flesh = R() < .4, c = flesh ? [rr(.45, .7), rr(.03, .1), rr(.04, .1)] : cols[(R() * cols.length) | 0], spread = rr(1.5, 5) * k, a = R() * 6.283;
     SP.push({ x: p.x + rr(-.2, .2), y: y0 + rr(.3, 1.6), z: p.z + rr(-.2, .2), vx: vx * rr(.45, 1.15) + Math.cos(a) * spread, vy: rr(1.5, 6.5) * k, vz: vz * rr(.45, 1.15) + Math.sin(a) * spread,
       s: i < big ? rr(.26, .36) : rr(.1, .22), grow: 0, r: c[0], g: c[1], b: c[2], life: 0, max: curSc ? 1e9 : Math.min(rr(22, 34), G.spur * rr(.6, .9)), mist: false, piece: true, rest: false, stain: true, sc: curSc }); } // with a scene the pieces lie until it is cleared
-  const nS = Math.round(70 + 110 * k * rr(.7, 1.2));
-  for (let i = 0; i < nS; i++) { if (SP.length >= MAXS) SP.shift(); const a = R() * 6.283, spread = rr(.5, 6) * k, dk = rr(.55, 1);
+  for (let i = 0; i < nS; i++) { const a = R() * 6.283, spread = rr(.5, 6) * k, dk = rr(.55, 1);
     SP.push({ x: p.x + rr(-.25, .25), y: y0 + rr(.4, 1.5), z: p.z + rr(-.25, .25), vx: vx * rr(.3, 1.1) + Math.cos(a) * spread, vy: rr(.5, 7) * k, vz: vz * rr(.3, 1.1) + Math.sin(a) * spread,
       s: rr(.05, .13), grow: 0, r: .62 * dk, g: .04 * dk, b: .05 * dk, life: 0, max: rr(.8, 2.2), mist: false }); }
-  for (let i = 0; i < 5; i++) { if (SP.length >= MAXS) SP.shift(); // a short red burst where it hit
+  for (let i = 0; i < nM; i++) { // a short red burst where it hit
     SP.push({ x: p.x + rr(-.4, .4), y: y0 + rr(.6, 1.3), z: p.z + rr(-.4, .4), vx: vx * .25 + rr(-1, 1), vy: rr(.2, 1.2), vz: vz * .25 + rr(-1, 1), s: rr(.3, .6), grow: rr(2.2, 3.6), r: .55, g: .03, b: .04, life: 0, max: rr(.35, .6), mist: true }); }
   stain(p.x, p.z, rr(1.4, 2.4) * Math.min(1.3, k + .3), 1, R() * 6.283, true); // pool
-  const sl = rr(2, 5) * Math.min(1.4, k); stain(p.x + Math.sin(h) * sl * .5, p.z + Math.cos(h) * sl * .5, rr(.8, 1.3), sl / 1.1, h, false); // smear along the car
-  tireBlood = rr(25, 45); splat(k);
+  if (q > .5) { const sl = rr(2, 5) * Math.min(1.4, k); stain(p.x + Math.sin(h) * sl * .5, p.z + Math.cos(h) * sl * .5, rr(.8, 1.3), sl / 1.1, h, false); } // smear along the car
+  tireBlood = rr(25, 45); if (now - lastSplat > .09) { lastSplat = now; splat(k * (dist > 60 ? .5 : 1)); }
 }
 
 // ------------------------------------------------------------------ hits: the car's box against the pedestrians
@@ -256,14 +262,18 @@ function loop(now) {
   if (!SP.length) { if (sGeo.instanceCount) sGeo.instanceCount = 0; return; }
   // splats
   let m = 0;
-  for (let i = SP.length - 1; i >= 0; i--) { const s = SP[i]; s.life += dt;
+  /* Runde 397: ground height cached per particle (again only after 1 m of flight), dead particles compacted in one pass instead of a splice each */
+  const gh = s => { if (s.gy === undefined || Math.abs(s.x - s.gx) + Math.abs(s.z - s.gz) > 1) { s.gx = s.x; s.gz = s.z; s.gy = X.terrainH(s.x, s.z); } return s.gy; };
+  const dropStain = LOAD > 2 ? .04 : .12; let w = 0;
+  for (let i = 0; i < SP.length; i++) { const s = SP[i]; s.life += dt;
     if (s.mist) { s.s += s.grow * dt; s.vy *= .9; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; }
-    else if (s.piece) { if (!s.rest) { s.vy -= 20 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; const gy = X.terrainH(s.x, s.z) + s.s * .45;
+    else if (s.piece) { if (!s.rest) { s.vy -= 20 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; const gy = gh(s) + s.s * .45;
         if (s.y < gy) { s.y = gy; if (s.stain && Math.abs(s.vy) > 3) { stain(s.x, s.z, rr(.3, .7), rr(1, 1.8), Math.atan2(s.vx, s.vz), false); s.stain = R() < .4; }
           s.vy = -s.vy * .28; s.vx *= .5; s.vz *= .5; if (Math.abs(s.vy) < .6 && s.vx * s.vx + s.vz * s.vz < .3) s.rest = true; } } } // lying pieces cost nothing but their draw
     else { s.vy -= 20 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
-      const gy = X.terrainH(s.x, s.z); if (s.y < gy + .02) { if (R() < .12) stain(s.x, s.z, rr(.14, .4), rr(1, 2.2), Math.atan2(s.vx, s.vz), false); SP.splice(i, 1); continue; } }
-    if (s.life > s.max) { SP.splice(i, 1); continue; } }
+      if (s.y < gh(s) + .02) { if (R() < dropStain) stain(s.x, s.z, rr(.14, .4), rr(1, 2.2), Math.atan2(s.vx, s.vz), false); continue; } }
+    if (s.life > s.max) continue; SP[w++] = s; }
+  SP.length = w;
   for (const s of SP) { sPos.setXYZ(m, s.x, s.y, s.z); sCol.setXYZ(m, s.r, s.g, s.b); sSA.setXY(m, s.s, s.mist ? Math.max(0, 1 - s.life / s.max) * .9 : s.piece ? Math.min(1, (s.max - s.life) / 2) : 1); m++; }
   sGeo.instanceCount = m; sPos.needsUpdate = sCol.needsUpdate = sSA.needsUpdate = true;
   sU.uDim.value = 1 - .55 * (X.night || 0);

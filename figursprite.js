@@ -93,6 +93,7 @@
     if (kl.schuerze) { box(J.chest, g.schulter * .5, R * .22, .015, 0, R * .62, front(R * .72), kl.schuerze); lathe(J.chest, [[g.taille * 1.04 + g.bauch * .16, -.03], [g.taille * 1.04 + g.bauch * .16, .03]], kl.schuerze, sg, bz); { const ap = new T.Mesh(new T.LatheGeometry([[g.huefte * 1.2, -tl * .85], [g.huefte * 1.12, -tl * .3], [g.huefte * 1.06, .0]].map(([r, y]) => new T.Vector2(r, y)), 8, -1.05, 2.1), M2(kl.schuerze)); ap.scale.z = g.tiefe * 1.15 + g.bauch * 1.5; J.hips.add(ap); } } /* apron: the front half of a skirt */
     if (kl.werkzeug) { ring(J.chest, g.taille * 1.07 + g.bauch * .2, .04, .05, kl.werkzeug, bz * 1.02); for (const sx of [-1, 1]) box(J.chest, .07, .13, .11, sx * (g.taille * 1.05 + g.bauch * .3), -.06, .02, dk(kl.werkzeug, .85)); } /* tool belt with pouches */
     if (kl.holster) for (const sx of [-1, 1]) box(J.chest, .06, .11, .09, sx * (g.taille * 1.06 + g.bauch * .3), -.04, -.02, kl.holster);
+    if (kl.gewehr) { const fz = g.schulter * .9 * g.tiefe; box(J.chest, .07, .1, .8, -.07, R * .72, fz + .28, kl.gewehr); box(J.chest, .06, .16, .08, -.07, R * .6, fz + .2, kl.gewehr); } /* Runde 396: rifle held at the shoulder (Einsatzkräfte im Ausbruch) */
     if (kl.rucksack) { const bk = g.schulter * .9 * g.tiefe; box(J.chest, g.schulter * 1.15, R * .56, .14, 0, R * .3, -bk - .07, kl.rucksack); box(J.chest, g.schulter * .9, R * .18, .07, 0, R * .14, -bk - .17, dk(kl.rucksack, .8)); }
     if (kl.tarn) { let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647; /* camouflage blobs sitting in the surface */
       for (let i = 0; i < 40; i++) { const a = rnd() * 6.283, y = rnd() * R * .85, r = rAt(y), c = kl.tarn[i % kl.tarn.length], m = box(J.chest, .04 + rnd() * .035, .035 + rnd() * .03, .06, Math.sin(a) * r * .97, y, Math.cos(a) * r * g.tiefe * .97, c); m.rotation.y = a; } }
@@ -164,9 +165,12 @@
   }
   /* poses: 'stehen' upright with a little weight on one leg; 'zombie' bent forward, arms out, a dragged leg */
   function pose(J, g, art, ph) {
-    const zb = art === 'zombie' || art === 'zombie2'; F.pose(J, { walk: zb ? .5 : art === 'gehen' ? .85 : 0, run: 0, phase: ph !== undefined ? ph : 1.1, air: 0, tuck: 0, crouch: zb ? .2 : 0, t: 0 }); J.hips.position.y += J.hipH - .92;
+    const zb = art === 'zombie' || art === 'zombie2'; F.pose(J, { walk: zb ? .5 : art === 'gehen' || art === 'zielen' ? .85 : 0, run: 0, phase: ph !== undefined ? ph : 1.1, air: 0, tuck: 0, crouch: zb ? .2 : 0, t: 0 }); J.hips.position.y += J.hipH - .92;
     if (art === 'stehen') { J.hips.rotation.z = .035; J.chest.rotation.z = -.05; J.thigh[1].rotation.x = -.06; J.shin[1].rotation.x = .14; J.thigh[1].rotation.z = .03; J.hips.position.y -= .005;
       for (let i = 0; i < 2; i++) { J.upper[i].rotation.set(.04 * (i ? 1 : -1), 0, (i ? 1 : -1) * .07); J.fore[i].rotation.x = -.18 - i * .08; } J.neck.rotation.set(-.04, .08, 0); J.chest.rotation.x = g.haltung; J.neck.rotation.x -= g.haltung * .8; }
+    else if (art === 'zielen' || art === 'anschlag') { J.chest.rotation.x = .08; J.neck.rotation.x = -.08; /* Runde 396: rifle raised, both arms forward to it */
+      J.upper[0].rotation.set(-1.2, 0, .32); J.fore[0].rotation.x = -.35; J.upper[1].rotation.set(-1.0, 0, -.12); J.fore[1].rotation.x = -.9;
+      if (art === 'anschlag') { J.thigh[0].rotation.x = -.18; J.shin[0].rotation.x = .1; J.thigh[1].rotation.x = .14; J.shin[1].rotation.x = .12; } }
     else if (art === 'gehen') { J.chest.rotation.x += g.haltung; J.neck.rotation.x -= g.haltung * .8; }
     else if (art === 'zombie2') { J.thigh[1].rotation.x *= .5; J.shin[1].rotation.x *= .5; J.chest.rotation.set(.3, .15, .12); J.neck.rotation.set(-.12, -.2, .45); /* slumped: arms hang, head lolls to one side */
       J.upper[0].rotation.set(.1, 0, -.05); J.fore[0].rotation.x = -.1; J.upper[1].rotation.set(-.45, 0, .15); J.fore[1].rotation.x = -.5; }
