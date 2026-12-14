@@ -151,7 +151,7 @@ function explode(h) { if (h.boom) return; h.boom = 1; const o = h.obb, it = h.it
   for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283, gy = X.terrainH(o.cx, o.cz); PT.push({ k: 'sm', x: o.cx + Math.cos(a) * r0, y: gy + .8, z: o.cz + Math.sin(a) * r0, vx: Math.cos(a) * rr(6, 10), vy: rr(.2, .8), vz: Math.sin(a) * rr(6, 10), s: rr(2.5, 4), grow: rr(1.2, 2), life: 0, max: rr(5, 8), r: .62, g: .57, b: .5, rot: R() * 6.28, spin: rr(-.3, .3), u: (R() * 4) | 0, drag: 1 }); }
   for (let i = 0; i < 20; i++) smoke(o.cx + rr(-r0, r0) * .5, cy + rr(0, 6), o.cz + rr(-r0, r0) * .5, rr(4, 7), rr(.12, .2), rr(12, 18), rr(2, 4));
   shake = Math.max(shake, Math.max(0, 1.2 - d / 120)); sndBoom(d);
-  for (const c of h.cells) { if (c.roof || c.y > it.base + 2.6) { c.gone = 1; c.st = 2; c.heat = 0; continue; } c.st = 1; c.heat = 1.6; c.fuel = rr(.4, .8); }
+  for (const c of h.cells) { if (c.roof) { c.y = it.base + rr(.9, 1.6); c.st = 1; c.heat = 1.7; c.fuel = rr(.5, .9); continue; } /* Runde 376: the rubble inside burns on */ if (c.y > it.base + 2.6) { c.gone = 1; c.st = 2; c.heat = 0; continue; } c.st = 1; c.heat = 1.6; c.fuel = rr(.4, .8); } h.roofDown = 1;
   for (const n of nearHouses(h)) { const dd = distPoly(o.cx, o.cz, n.p); if (dd < r0 + 10) ignite(o.cx + (((n.minx + n.maxx) / 2) - o.cx) * .5, cy, o.cz + (((n.minz + n.maxz) / 2) - o.cz) * .5, 9, 1.3, n); }
   const PS = window.HXPASS, GR = window.HXGORE; if (PS && PS.list) for (let i = PS.list.length - 1; i >= 0; i--) { const p = PS.list[i]; if (p.unit) continue; const dx = p.x - o.cx, dz = p.z - o.cz, dd = Math.hypot(dx, dz);
     if (dd < r0 + 7 && GR && GR.on && GR.burst) { GR.burst(p, dx / (dd || 1) * 14, dz / (dd || 1) * 14, 16); PS.list.splice(i, 1); }
@@ -203,8 +203,10 @@ function simStep(dt) { const now = performance.now() / 1000;
       if (c.st === 1) { nb++; c.fuel -= dt / (70 + c.s * 60); c.heat = Math.min(2, c.heat + dt * .25);
         for (const [o, w] of c.nb) if (o.st === 0 || o.st === 3) o.heat += w * dt * rr(0, .055);
         if (c.fuel <= 0) { c.st = 2; c.heat = .6; } else if (R() < dt * .012) { const L = nearHouses(h); if (L.length) { const it = L[(R() * L.length) | 0], d = distPoly(c.x, c.z, it.p); if (d < 4.5 && c.y < it.h + 1) ignite(c.x, c.y, c.z, 4.5, .35 * (1 - d / 4.5) + .05, it); } } }
-      else if (c.st === 0 || c.st === 3) { if (c.heat >= (c.st === 3 ? 1.4 : 1)) { c.st = 1; if (!h.tIgn) h.tIgn = now; } else c.heat = Math.max(0, c.heat - dt * (c.st === 3 ? .02 : .04)); }
+      else if (c.st === 0 || c.st === 3) { if (c.heat >= (c.st === 3 ? 1.4 : 1)) { c.st = 1; if (!h.tIgn) h.tIgn = now; if (!h.ign) h.ign = { x: c.x, y: c.y, z: c.z }; } else c.heat = Math.max(0, c.heat - dt * (c.st === 3 ? .02 : .04)); }
       else { nbt++; c.heat = Math.max(0, c.heat - dt * .05); } }
+    if (h.ign) { let R = 0; for (const c of h.cells) if (c.st && !c.gone && !c.roof) R = Math.max(R, Math.hypot(c.x - h.ign.x, (c.y - h.ign.y) * .55, c.z - h.ign.z)); h.R = R + 1.2; } /* Runde 376: how far the front has come (shader) */
+    if (!h.roofDown && h.char > .8) { h.roofDown = 1; const it = h.it; for (const c of h.cells) if (c.roof) c.y = Math.max(it.base + 1.2, it.h - 2.6); } /* the roof burnt away: its fire now burns inside the open house */
     h.burn = nb; h.burnt = nbt; h.char = Math.min(1, (nbt + nb * .45) / Math.max(1, n) * 1.25 + (h.boom ? 1 : 0));
     if (nb >= 3) h.hot += dt; if (h.hot > 5 && !h.crew && !h.crewDone && nb) crewStart(h);
     if (h.gas && !h.boom && n && nb / n > .45 && h.tIgn && now - h.tIgn > 45) explode(h); }
@@ -223,7 +225,9 @@ function loop(now) {
   nI = 0; let level = 0;
   // the houses: shader boxes, flames, smoke, sparks
   if (U && U.uBurnA) { const A = U.uBurnA.value, B = U.uBurnB.value; for (let i = 0; i < SLOTS; i++) { const h = slotUsed[i]; if (!h) { B[i].w = 0; continue; } const o = h.obb;
-      A[i].set(o.cx - P.x, o.cz - P.z, o.c, o.s); B[i].set(o.hu + .7, o.hv + .7, h.char, h.boom ? 2 : h.char > .02 ? 1 : 0); } }
+      A[i].set(o.cx - P.x, o.cz - P.z, o.c, o.s); B[i].set(o.hu + .7, o.hv + .7, h.char, h.boom ? 2 : h.burn ? 1.3 : h.char > .02 ? 1 : 0);
+      const ig = h.ign; if (ig && U.uBurnC) U.uBurnC.value[i].set(ig.x - P.x, ig.y, ig.z - P.z, h.R || 0); }
+    if (U.uFireT) U.uFireT.value = t; }
   for (const h of F.houses) { if (!h.burn && !h.burnt) continue; const far = Math.hypot(h.obb.cx - cx, h.obb.cz - cz) > 320;
     for (const c of h.cells) { if (c.gone) continue;
       if (c.st === 1) { const dp = Math.hypot(c.x - P.x, c.z - P.z); if (dp < 40) level += (1 - dp / 40) * .08;

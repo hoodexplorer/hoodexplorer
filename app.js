@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1014' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1015' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -688,7 +688,7 @@ const bldUniforms = { uGlass: { value: new THREE.Color('#46566a') }, uGlow: { va
   uPassA: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uPassB: { value: Array.from({ length: 8 }, () => new THREE.Vector2(0, 0)) }, /* Runde 353: gateways */
   uPlayer: { value: new THREE.Vector3() }, uOrg: { value: new THREE.Vector3() }, uOrgCell: { value: new THREE.Vector2() }, uCamRel: { value: new THREE.Vector3() }, uFocusRel: { value: new THREE.Vector3() }, uToCam: { value: new THREE.Vector3(0, 1, 0) }, uCamDist: { value: 1 }, uFocus: { value: new THREE.Vector3() }, uSeeR: { value: 0 }, uSimple: { value: 0 }, uOccFull: { value: 0 },
   uOccA: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uOccB: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uOccG: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector2(0, 0)) },
-  uBurnA: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 1, 0)) }, uBurnB: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 0, 0)) } }; /* Runde 374: burning houses (feuer.js) */
+  uBurnA: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 1, 0)) }, uBurnB: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uBurnC: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uFireT: { value: 0 } }; /* Runde 374/376: burning houses (feuer.js) */
 /* Cutaway like in The Sims: buildings between camera and player (plus the parts built onto them) are lowered
    to the ground floor; the inside of the walls shows as a dark section, the floor plan becomes visible. */
 const OCC = 8, CUT_Y = 2.6, occSlots = [], OCC_HOLD = new Map(), OCC_HOLDH = new Map(), OCC_HOLDG = new Map();
@@ -832,7 +832,7 @@ bldMat.onBeforeCompile = sh => {
   // then only works with small numbers, which also stays exact on phone GPUs with reduced precision
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aFac;\nattribute vec3 aWall;\nattribute float aBase;\nvarying float vBase;\nvarying vec2 vFac;\nvarying vec3 vWall;\nvarying vec3 vWNor;\nvarying vec3 vRel;\nvarying float vAlong;\nvarying vec2 vCell29;\nvarying vec2 vRoof;\nuniform vec3 uPlayer;\nuniform vec3 uOrg;\nattribute float aGid;\nuniform vec2 uOccG[8];\nvarying float vGo;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBase=aBase;\nvFac=aFac;\nvWall=aWall;\nvec3 vWPos=(modelMatrix*vec4(transformed,1.0)).xyz;\nvRel=vWPos-uPlayer;\nvWNor=normalize(mat3(modelMatrix)*objectNormal);\nvec2 hxT=normalize(vec2(-vWNor.z,vWNor.x)+1e-5);\nvAlong=dot(vWPos.xz,hxT)-aWall.x;\nvCell29=(vWPos.xz-uOrg.xz)/29.0;\nvec2 hxS=length(vWNor.xz)>0.05?normalize(vWNor.xz):vec2(0.0,1.0);\nvec3 hxL=vWPos-uOrg;\nvRoof=vec2(dot(hxL.xz,vec2(-hxS.y,hxS.x)),dot(hxL.xz,hxS))/1.6;\nvGo=0.0;\nif(aGid>0.5){for(int i=0;i<8;i++){if(abs(aGid-uOccG[i].x)<0.5)vGo=max(vGo,uOccG[i].y);}}');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uBurnA[16];\nuniform vec4 uBurnB[16];\nuniform vec3 uPlayer;\nvarying float vGo;\nvarying float vAlong;\nvarying vec2 vCell29;\nuniform vec2 uOrgCell;\nvarying vec2 vRoof;\nuniform vec3 uCamRel;\nuniform vec3 uFocusRel;\nvarying float vBase;\nvarying vec2 vFac;\nvarying vec3 vWall;\nvarying vec3 vWNor;\nvarying vec3 vRel;\nuniform vec3 uGlass;\nuniform vec3 uGlow;\nuniform sampler2D uAtlas;\nuniform vec3 uToCam;\nuniform float uCamDist;\nuniform vec3 uFocus;\nuniform float uSeeR;\nuniform float uSimple;\nuniform float uOccFull;\nuniform vec4 uOccA[8];\nuniform vec4 uOccB[8];\nuniform vec4 uPassA[8];\nuniform vec2 uPassB[8];\nfloat hxB2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);}\nfloat hxBayer(vec2 a){return hxB2(0.5*a)*0.25+hxB2(a);}')
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uBurnA[16];\nuniform vec4 uBurnB[16];\nuniform vec4 uBurnC[16];\nuniform float uFireT;\nfloat hxH3(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }\nfloat hxVn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(hxH3(i), hxH3(i + vec3(1,0,0)), f.x), mix(hxH3(i + vec3(0,1,0)), hxH3(i + vec3(1,1,0)), f.x), f.y), mix(mix(hxH3(i + vec3(0,0,1)), hxH3(i + vec3(1,0,1)), f.x), mix(hxH3(i + vec3(0,1,1)), hxH3(i + vec3(1,1,1)), f.x), f.y), f.z); }\nuniform vec3 uPlayer;\nvarying float vGo;\nvarying float vAlong;\nvarying vec2 vCell29;\nuniform vec2 uOrgCell;\nvarying vec2 vRoof;\nuniform vec3 uCamRel;\nuniform vec3 uFocusRel;\nvarying float vBase;\nvarying vec2 vFac;\nvarying vec3 vWall;\nvarying vec3 vWNor;\nvarying vec3 vRel;\nuniform vec3 uGlass;\nuniform vec3 uGlow;\nuniform sampler2D uAtlas;\nuniform vec3 uToCam;\nuniform float uCamDist;\nuniform vec3 uFocus;\nuniform float uSeeR;\nuniform float uSimple;\nuniform float uOccFull;\nuniform vec4 uOccA[8];\nuniform vec4 uOccB[8];\nuniform vec4 uPassA[8];\nuniform vec2 uPassB[8];\nfloat hxB2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);}\nfloat hxBayer(vec2 a){return hxB2(0.5*a)*0.25+hxB2(a);}')
     .replace('#include <color_fragment>', `#include <color_fragment>
       float wy = vRel.y + uPlayer.y - vBase; // (Runde 64: no world position varying any more) // height above the house's own ground (terrain)
       /* Runde 353 (Nutzer, Ornbau Oberes Tor: a house across the street): where a street passes through a building the walls open as a gateway -
@@ -861,16 +861,24 @@ bldMat.onBeforeCompile = sh => {
           if (dl < rad && (uOccFull > 0.5 ? dl < rad * 0.8 : hxBayer(gl_FragCoord.xy) < 0.85 * (1.0 - smoothstep(rad * 0.55, rad, dl)))) discard;
         }
       }
-      /* Runde 374 (feuer.js): a box per burning house - soot spreads as it burns (patches of 1 m, denser higher up), a burnt-out house loses its
-         roof, an exploded one is cut down to jagged ruin walls 0.8 - 2.4 m high */
+      /* Runde 376 (Nutzer chose "C": burn front with embers, soot plumes over the windows, glowing windows; feuer.js): a box per burning house.
+         The front: distance from the ignition point (climbing counts double) against the radius the cell fire has reached, plus soft noise
+         in 25 cm pixels - charred behind it, a glowing seam on it while the house burns. Burnt out: no roof. Exploded: walls cut at a noisy
+         height 0.8 - 2.7 m with a glowing broken edge. uBurnB.w: 1 charred, 1.3 burning, 2 ruin */
+      float hxCh = 0.0, hxRim = 0.0, hxBurning = 0.0; vec4 hxC = vec4(0.0); bool hxIn = false;
       for (int i = 0; i < 16; i++) { if (uBurnB[i].w <= 0.0) continue; vec2 bd = vRel.xz - uBurnA[i].xy; vec2 bl = vec2(dot(bd, uBurnA[i].zw), dot(bd, vec2(-uBurnA[i].w, uBurnA[i].z)));
         if (abs(bl.x) > uBurnB[i].x || abs(bl.y) > uBurnB[i].y) continue;
-        float ch = uBurnB[i].z; vec3 bn = normalize(vWNor); vec2 bw = floor((vRel.xz + uPlayer.xz) * 2.0);
-        if (uBurnB[i].w > 1.5) { float jag = 0.8 + 1.6 * fract(sin(dot(floor((vRel.xz + uPlayer.xz) * .8), vec2(12.9898, 78.233))) * 43758.5453); if (wy > jag) discard; ch = 1.0; }
-        else if (ch > 0.8 && bn.y > 0.3 && wy > 2.2) discard;
-        float bsp = fract(sin(dot(floor(bw * .5) + vec2(floor(wy * .7), floor(wy * .7) * 1.7), vec2(12.9898, 78.233))) * 43758.5453); /* 1 m patches, 1.4 m bands */
-        float bam = clamp(ch * 1.5 - (1.0 - bsp) * .55 + clamp(wy / 12.0, 0.0, .25) * ch, 0.0, 1.0); /* patchy, denser higher up (soot rises) */
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.07, 0.065), bam * .88);
+        hxIn = true; hxC = uBurnC[i]; hxBurning = step(1.15, uBurnB[i].w) * step(uBurnB[i].w, 1.5);
+        vec3 lp = floor(vec3(bl.x, wy, bl.y) * 4.0) / 4.0;
+        float nz = hxVn(lp * .45) * .65 + hxVn(lp * .9 + 7.0) * .35;
+        vec3 dd = vec3(vRel.x - hxC.x, vRel.y + uPlayer.y - hxC.y, vRel.z - hxC.z) * vec3(1.0, .55, 1.0);
+        float fr = hxC.w - length(dd) + (nz - .5) * 5.0;
+        hxCh = smoothstep(0.0, 2.5, fr) * clamp(.45 + uBurnB[i].z, 0.0, 1.0);
+        hxRim = hxBurning * (1.0 - smoothstep(0.0, .35, abs(fr - .2))) * (.6 + .4 * hxVn(vec3(lp.xz * 2.0, uFireT * 4.0)));
+        vec3 bn = normalize(vWNor);
+        if (uBurnB[i].w > 1.5) { float top = .8 + 1.9 * (hxVn(vec3(lp.xz * .5, 3.0)) * .7 + hxVn(vec3(lp.xz * 1.3, 9.0)) * .3); if (wy > top) discard;
+          hxCh = max(hxCh, .92); hxRim = max(hxRim, (1.0 - smoothstep(0.0, .3, top - wy)) * .6); }
+        else if (uBurnB[i].z > 0.8 && bn.y > 0.3 && wy > 2.2) discard;
         break; }
       vec3 nn = normalize(vWNor);
       if (abs(nn.y) < 0.3) diffuseColor.rgb *= 1.15; // walls only get side light; lift them so light render reads as light, like on the photos
@@ -1034,6 +1042,14 @@ bldMat.onBeforeCompile = sh => {
           if (fy > 0.8 && fy < 0.95) { wall = sc * 0.92; if (abs(fract(u) - 0.5) < 0.28 && fy > 0.84 && fy < 0.91) wall = vec3(0.96, 0.94, 0.88); signGlow = 1.0; }
           else if (fy > 0.62 && fy <= 0.8) { wall = mod(floor(fract(u) * 6.0), 2.0) > 0.5 ? sc : vec3(0.95, 0.93, 0.88); if (fy < 0.66) wall *= 0.8; }
         }
+        if (hxIn && !plain) { /* Runde 376: each window by its own place on the front - burning: glows, burnt out: black hole; soot plume above it */
+          float bw2 = L / nb, wcy = plinth + (cell.y + .5) * sh;
+          vec2 wc = vRel.xz + tg * ((cell.x + .5 - u) * bw2);
+          float cf = hxC.w - length(vec3(wc.x - hxC.x, (vRel.y + uPlayer.y + wcy - wy - hxC.y) * .55, wc.y - hxC.z)) + (hxH3(vec3(cell, 5.0)) - .5) * 3.0;
+          if (tx.r > .5 && cf > 0.0) { if (hxBurning > .5 && cf < 6.0) { float fl = .65 + .35 * hxVn(vec3(cell * 3.0, uFireT * 6.0)); wall = vec3(1.0, .55, .18) * fl; totalEmissiveRadiance += vec3(.9, .35, .08) * fl; } else wall = vec3(.06, .05, .05); }
+          float ab = fy > .78 ? (fy - .78) * sh : (fy + .22) * sh; vec2 pc = fy > .78 ? cell : cell - vec2(0.0, 1.0);
+          float pf = hxC.w - length(vec3(wc.x - hxC.x, (vRel.y + uPlayer.y + plinth + (pc.y + .5) * sh - wy - hxC.y) * .55, wc.y - hxC.z)) + (hxH3(vec3(pc, 5.0)) - .5) * 3.0;
+          if (pc.y >= 0.0 && pf > 0.0 && tx.r < .5 && abs(fract(u) - .5) < .17 + ab * .09) wall = mix(wall, vec3(.07, .06, .055), (1.0 - smoothstep(.0, 2.7, ab)) * smoothstep(0.0, 2.0, pf) * .95); }
         diffuseColor.rgb = mix(diffuseColor.rgb, wall, fd);
         totalEmissiveRadiance += (tx.r * step(0.45, rnd) + signGlow * 0.6) * uGlow * fd;
       } else if (fd > 0.0 && nn.y >= 0.3) {
@@ -1046,6 +1062,10 @@ bldMat.onBeforeCompile = sh => {
         rc = mix(rc, mix(diffuseColor.rgb, vec3(0.85), 0.5), tx.b);
         diffuseColor.rgb = mix(diffuseColor.rgb, rc, fd);
       }
+      if (hxIn) { /* Runde 376: soot behind the front, the glowing seam on it; inside faces of an open house charred */
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.08, .07, .065), hxCh * .9);
+        if (hxCh > .5 && dot(normalize(vWNor), normalize(uCamRel - vRel)) < -0.02) diffuseColor.rgb = vec3(.1, .08, .07);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, .45, .1), hxRim * .9); totalEmissiveRadiance += vec3(1.0, .4, .08) * hxRim; }
       if (cutaway) {
         if (inner) diffuseColor.rgb = vec3(0.34, 0.29, 0.25);                     // inside of the walls: section colour
         totalEmissiveRadiance *= 0.3;
@@ -1193,7 +1213,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1014" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1015" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
