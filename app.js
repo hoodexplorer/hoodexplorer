@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1052' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1053' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -681,7 +681,7 @@ function makeAtlas() {
     set(5, 7, x, y, 0, x % 4 === 0 ? 150 : 124, 0);                                                                       // metal
   }
   g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(cv); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter; t.generateMipmaps = true; /* Runde 401 (Nutzer: Krisseln/Moiré in der Diorama-Ansicht): mip levels - 16-px cells stay apart down to 1 px per cell; read with textureGrad (hxAtl), so the bay seams pick no wrong level */
   return t;
 }
 const bldUniforms = { uGlass: { value: new THREE.Color('#46566a') }, uGlow: { value: new THREE.Color(0, 0, 0) }, uAtlas: { value: makeAtlas() },
@@ -832,7 +832,7 @@ bldMat.onBeforeCompile = sh => {
   // then only works with small numbers, which also stays exact on phone GPUs with reduced precision
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aFac;\nattribute vec3 aWall;\nattribute float aBase;\nvarying float vBase;\nvarying vec2 vFac;\nvarying vec3 vWall;\nvarying vec3 vWNor;\nvarying vec3 vRel;\nvarying float vAlong;\nvarying vec2 vCell29;\nvarying vec2 vRoof;\nuniform vec3 uPlayer;\nuniform vec3 uOrg;\nattribute float aGid;\nuniform vec2 uOccG[8];\nvarying float vGo;\nuniform vec4 uBurnA[16];\nuniform vec4 uBurnB[16];\nuniform vec4 uBurnD[16];\nvarying float vDrop;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDrop=0.0;\n{ vec3 hxW=(modelMatrix*vec4(transformed,1.0)).xyz-uPlayer; for(int i=0;i<16;i++){ if(uBurnD[i].y<=0.0) continue; vec2 bd=hxW.xz-uBurnA[i].xy; vec2 bl=vec2(dot(bd,uBurnA[i].zw),dot(bd,vec2(-uBurnA[i].w,uBurnA[i].z))); if(abs(bl.x)>uBurnB[i].x||abs(bl.y)>uBurnB[i].y) continue; vDrop=max(0.0,uBurnD[i].y+uBurnD[i].w*bl.x); transformed.y-=vDrop; break; } }\nvBase=aBase;\nvFac=aFac;\nvWall=aWall;\nvec3 vWPos=(modelMatrix*vec4(transformed,1.0)).xyz;\nvRel=vWPos-uPlayer;\nvWNor=normalize(mat3(modelMatrix)*objectNormal);\nvec2 hxT=normalize(vec2(-vWNor.z,vWNor.x)+1e-5);\nvAlong=dot(vWPos.xz,hxT)-aWall.x;\nvCell29=(vWPos.xz-uOrg.xz)/29.0;\nvec2 hxS=length(vWNor.xz)>0.05?normalize(vWNor.xz):vec2(0.0,1.0);\nvec3 hxL=vWPos-uOrg;\nvRoof=vec2(dot(hxL.xz,vec2(-hxS.y,hxS.x)),dot(hxL.xz,hxS))/1.6;\nvGo=0.0;\nif(aGid>0.5){for(int i=0;i<8;i++){if(abs(aGid-uOccG[i].x)<0.5)vGo=max(vGo,uOccG[i].y);}}');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uBurnA[16];\nuniform vec4 uBurnB[16];\nuniform vec4 uBurnC[16];\nuniform vec4 uBurnD[16];\nvarying float vDrop;\nuniform float uFireT;\nfloat hxH3(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }\nfloat hxVn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(hxH3(i), hxH3(i + vec3(1,0,0)), f.x), mix(hxH3(i + vec3(0,1,0)), hxH3(i + vec3(1,1,0)), f.x), f.y), mix(mix(hxH3(i + vec3(0,0,1)), hxH3(i + vec3(1,0,1)), f.x), mix(hxH3(i + vec3(0,1,1)), hxH3(i + vec3(1,1,1)), f.x), f.y), f.z); }\nuniform vec3 uPlayer;\nvarying float vGo;\nvarying float vAlong;\nvarying vec2 vCell29;\nuniform vec2 uOrgCell;\nvarying vec2 vRoof;\nuniform vec3 uCamRel;\nuniform vec3 uFocusRel;\nvarying float vBase;\nvarying vec2 vFac;\nvarying vec3 vWall;\nvarying vec3 vWNor;\nvarying vec3 vRel;\nuniform vec3 uGlass;\nuniform vec3 uGlow;\nuniform sampler2D uAtlas;\nuniform vec3 uToCam;\nuniform float uCamDist;\nuniform vec3 uFocus;\nuniform float uSeeR;\nuniform float uSimple;\nuniform float uOccFull;\nuniform vec4 uOccA[8];\nuniform vec4 uOccB[8];\nuniform vec4 uPassA[8];\nuniform vec2 uPassB[8];\nfloat hxB2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);}\nfloat hxBayer(vec2 a){return hxB2(0.5*a)*0.25+hxB2(a);}')
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uBurnA[16];\nuniform vec4 uBurnB[16];\nuniform vec4 uBurnC[16];\nuniform vec4 uBurnD[16];\nvarying float vDrop;\nuniform float uFireT;\nfloat hxH3(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }\nfloat hxVn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(hxH3(i), hxH3(i + vec3(1,0,0)), f.x), mix(hxH3(i + vec3(0,1,0)), hxH3(i + vec3(1,1,0)), f.x), f.y), mix(mix(hxH3(i + vec3(0,0,1)), hxH3(i + vec3(1,0,1)), f.x), mix(hxH3(i + vec3(0,1,1)), hxH3(i + vec3(1,1,1)), f.x), f.y), f.z); }\nuniform vec3 uPlayer;\nvarying float vGo;\nvarying float vAlong;\nvarying vec2 vCell29;\nuniform vec2 uOrgCell;\nvarying vec2 vRoof;\nuniform vec3 uCamRel;\nuniform vec3 uFocusRel;\nvarying float vBase;\nvarying vec2 vFac;\nvarying vec3 vWall;\nvarying vec3 vWNor;\nvarying vec3 vRel;\nuniform vec3 uGlass;\nuniform vec3 uGlow;\nuniform sampler2D uAtlas;\nuniform vec3 uToCam;\nuniform float uCamDist;\nuniform vec3 uFocus;\nuniform float uSeeR;\nuniform float uSimple;\nuniform float uOccFull;\nuniform vec4 uOccA[8];\nuniform vec4 uOccB[8];\nuniform vec4 uPassA[8];\nuniform vec2 uPassB[8];\nfloat hxB2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);}\nfloat hxBayer(vec2 a){return hxB2(0.5*a)*0.25+hxB2(a);}\nvec4 hxAtl(vec2 c, vec2 q){ vec2 p = (c + fract(q)) / 8.0;\n#if __VERSION__ >= 300\nreturn textureGrad(uAtlas, p, dFdx(q) / 8.0, dFdy(q) / 8.0);\n#else\nreturn texture2D(uAtlas, p, -16.0);\n#endif\n}')
     .replace('#include <color_fragment>', `#include <color_fragment>
       float wy = vRel.y + uPlayer.y - vBase + vDrop; // (Runde 64: no world position varying any more) // height above the house's own ground (terrain)
       /* Runde 353 (Nutzer, Ornbau Oberes Tor: a house across the street): where a street passes through a building the walls open as a gateway -
@@ -967,7 +967,7 @@ bldMat.onBeforeCompile = sh => {
           }
           if (cell.y < 0.5 && f.y < 0.07) tx.g = 0.42;                                              // plinth
           if (det && era < 2.5 && cell.y > 0.5 && f.y > 1.0 - pw.y * 1.2) tx = vec4(0.0, 0.5, 0.6, 1.0);   // storey cornice
-        } else tx = texture2D(uAtlas, (vec2(colI, 8.0 - era) + fract(vec2(u, v))) / 8.0);
+        } else tx = hxAtl(vec2(colI, 8.0 - era), vec2(u, v));
         // facades by building type (OSM building/amenity/historic): no residential window grid on churches, towers, castles …
         if (style > 0.5 && era < 5.5) {
           float t0 = vAlong, pwx = max(fwidth(t0), 0.02), pwy = max(fwidth(wy), 0.02);
@@ -1064,7 +1064,7 @@ bldMat.onBeforeCompile = sh => {
         vec2 uv = vRoof;
         float rT = vFac.y < 7.5 ? vFac.y : 2.0; /* Runde 247 (Berlin Ostkreuz: the hall roof comes as wall faces and carries the wall code 2003 - the atlas was read far outside and the roof turned black): flat faces with a wall code get the flat-roof tile */
         vec4 tx = uSimple > 0.5 ? vec4(0.0, (rT < 0.5 || rT > 4.5) ? mix(mod(floor(uv.y * 3.0), 2.0) > 0.5 ? 0.5 : 0.46, 0.48, smoothstep(.3, .55, fwidth(uv.y * 3.0))) : 0.5, 0.0, 1.0) // calm tile rows (Runde 400: blend to their mean once a row is under ~2 px - they made moiré)
-                                : texture2D(uAtlas, (vec2(rT, 0.0) + fract(uv)) / 8.0);
+                                : hxAtl(vec2(rT, 0.0), uv);
         vec3 rc = diffuseColor.rgb * (tx.g * 2.0);
         rc = mix(rc, mix(diffuseColor.rgb, vec3(0.85), 0.5), tx.b);
         diffuseColor.rgb = mix(diffuseColor.rgb, rc, fd);
@@ -1249,7 +1249,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1052" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1053" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
