@@ -240,7 +240,22 @@
   A.start = start; A.stop = stop;
   A.callMil = () => { if (!A.on) return; let k = 0; for (const e of A.plan) if (e[1] === 'mil' || e[1] === 'heli') e[0] = A.t + .5 + (k++) * 1.5; A.plan.sort((a, b) => a[0] - b[0]); }; /* Runde 405: called from a phone booth - the army (and the helicopters) come now */
   let last = performance.now(), sec = 0, frame = 0;
-  function loop(now) { requestAnimationFrame(loop); const dt = Math.min(.1, (now - last) / 1000); last = now; if (!A.on) return;
+  /* Runde 407 (Nutzer: nachts sollen Militär und Feuerwehr die Szene mit Scheinwerfern ausleuchten, oben auf den Wagen montiert): every
+     parked army vehicle and fire engine at a scene points a roof floodlight - a light cone (the helicopter's material) and a lit spot on the
+     ground - at the nearest zombie within 45 m (else the middle of the horde) or at the burning house; it pans slowly. At most 6, only at night */
+  const FL = []; const FMAT = coneMat.clone(); FMAT.uniforms = { uA: { value: 0 } };
+  function floods(t) { const night = X.night || 0, a = Math.max(0, Math.min(1, (night - .2) / .6)); FMAT.uniforms.uA.value = a * 2.2; const src = [];
+    if (a > .02) { if (A.on) for (const e of A.cars) { const c = e.c; if (!c || !c.park || e.kind !== 'mil' || e.id === 'milPanzer') continue; let tx = A.cx, tz = A.cz, bd = 45;
+        for (const p of A.list) { const d = Math.hypot(p.x - c.x, p.z - c.z); if (d < bd) { bd = d; tx = p.x; tz = p.z; } } src.push([c, tx, tz, e.id === 'milLkw' ? 3.4 : 2.3]); }
+      const F = window.HXFIRE; if (F && F.crews) for (const S of F.crews) { const o = S.h && S.h.obb; if (o) for (const c of S.cars) if (c.park) src.push([c, o.cx, o.cz, 3.3]); } }
+    if (src.length > 6) src.length = 6;
+    while (FL.length < src.length) { const f = { cone: new T.Mesh(coneGeo, FMAT), spot: new T.Mesh(spotGeo, spotMat.clone()), lamp: new T.Sprite(new T.SpriteMaterial({ map: spotMat.map, color: 0xfff4d0, transparent: true, depthWrite: false, blending: T.AdditiveBlending })), ph: Math.random() * 6 }; f.lamp.scale.setScalar(1.6); f.cone.frustumCulled = f.spot.frustumCulled = false; X.scene.add(f.cone); X.scene.add(f.spot); X.scene.add(f.lamp); FL.push(f); }
+    FL.forEach((f, i) => { const s = src[i]; f.cone.visible = f.spot.visible = f.lamp.visible = !!s; if (!s) return; const [c, tx0, tz0, hh] = s, sw = Math.sin(t * .4 + f.ph) * 2.5,
+        dx0 = tx0 - c.x, dz0 = tz0 - c.z, d0 = Math.hypot(dx0, dz0) || 1, tx = tx0 + dz0 / d0 * sw, tz = tz0 - dx0 / d0 * sw, gy = X.terrainH(tx, tz), oy = X.terrainH(c.x, c.z) + hh;
+      _p.set(c.x, oy, c.z); _d.set(tx - c.x, gy - oy, tz - c.z); const len = Math.min(60, _d.length()), rad = Math.max(1.6, len * .2); _d.normalize();
+      f.cone.position.copy(_p); f.cone.quaternion.setFromUnitVectors(DOWN, _d); f.cone.scale.set(rad, len, rad);
+      f.spot.position.set(c.x + _d.x * len, gy + .3, c.z + _d.z * len); f.spot.scale.setScalar(rad * 2.2); f.spot.material.opacity = a; f.lamp.position.copy(_p); f.lamp.visible = true; f.lamp.material.opacity = a; }); }
+  function loop(now) { requestAnimationFrame(loop); const dt = Math.min(.1, (now - last) / 1000); last = now; try { floods(now / 1000); } catch (e) { } if (!A.on) return;
     if (X.ISO !== null || X.PRUEF !== null) return; const P = X.P, D = X.DRV, px = D.on ? X.DV.x : P.x, pz = D.on ? X.DV.z : P.z;
     if (Math.hypot(px - A.cx, pz - A.cz) > 750) { stop(); return; } /* left the area: the run is over */
     A.t += dt; frame++; const s = S();
