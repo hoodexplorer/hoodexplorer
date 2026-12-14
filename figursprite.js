@@ -60,8 +60,7 @@
     if (un === 'rock' || un === 'kleid' || ob === 'mantel') { const mt = ob === 'mantel', c = mt ? kl.jacke : rockC, L = mt ? tl + sl * .3 : .06 + tl * (kl.kurz ? .75 : 1.0) + (un === 'kleid' ? sl * .12 : 0), fl = mt ? 1.18 : un === 'kleid' ? 1.24 : 1.26, hb = g.huefte * 1.04;
       /* A-line: snug at the hips, flaring smoothly, a straight hem; many segments so the hem pixels stay even */
       const sk = [[g.taille * 1.03 + g.bauch * .3, .07], [hb, -.05], [hb * (1 + (fl - 1) * .3), -L * .4], [hb * (1 + (fl - 1) * .7), -L * .75], [hb * fl, -L]];
-      lathe(J.hips, sk, c, 16, g.tiefe * 1.1, 0, 0, 0, mt ? .5 : 0);
-      lathe(J.hips, [[hb * fl * 1.005, -L + .045], [hb * fl * 1.01, -L]], dk(c, .72), 16, g.tiefe * 1.1, 0, 0, 0, mt ? .5 : 0); } /* hem band */
+      J.rockT = { sk, c, L, mt, hb, fl }; } /* built with the legs: each half swings with its thigh */
     J.chest = piv(J.hips, 0, .06, 0); const R = g.rumpf - .06;
     /* torso: waist -> belly -> chest -> shoulders -> neck */
     const TP = [[g.taille, 0], [g.taille + g.bauch * .3, R * .18], [g.taille * .98 + g.bauch * .25 + (g.schulter - g.taille) * .25, R * .4], [g.schulter * .9, R * .68], [g.schulter, R * .86], [g.schulter * .62, R * .97], [g.hals * .25 + .045, R]];
@@ -108,10 +107,10 @@
     for (const s of [-1, 1]) { box(J.neck, w * .26, K * .09, .012, s * w * .36, K * .5, w * .955, kl.augen || '#1e1612'); if (kl.hoehlen) box(J.neck, w * .46, K * .19, .01, s * w * .36, K * .5, w * .945, kl.hoehlen); } if (kl.mund) box(J.neck, w * (kl.mundB || .5), K * (kl.mundH || .07), .012, w * .05, K * (kl.mundH ? .16 : .22), w * .86, kl.mund); /* eyes: flat, so their sides catch no light */
     const fr = kl.frisur || (kl.lang ? 'lang' : 'kurz'), hc = kl.haar, kc = kl.kopfFarbe || '#3a3a3a';
     if (fr !== 'glatze') lathe(J.neck, [[w * 1.05, K * .66], [w * 1.02, K * .78], [w * .86, K * .93], [w * .32, K * 1.04], [.001, K * 1.06]], hc, 9, 1.04);
-    if (fr === 'kurz') box(J.neck, w * 1.9, K * .4, w * .5, 0, K * .3, -w * .66, hc);
-    if (fr === 'lang') { box(J.neck, w * 2.02, K * .95, w * .42, 0, -K * .22, -w * .78, hc); for (const s of [-1, 1]) box(J.neck, w * .28, K * .62, w * 1.1, s * w * .92, K * .06, -w * .2, hc); }
-    if (fr === 'zopf') { box(J.neck, w * 1.8, K * .32, w * .4, 0, K * .36, -w * .72, hc); box(J.neck, w * .42, K * .55, w * .4, 0, -K * .1, -w * 1.08, hc); }
-    if (fr === 'glatze') box(J.neck, w * 2.04, K * .17, w * .9, 0, K * .4, -w * .42, hc);
+    if (fr === 'kurz') box(J.neck, w * 1.8, K * .5, w * .5, 0, K * .2, -w * .82, hc); /* Runde 352: back hair reaches past the skull (it lay inside it - bald from behind) */
+    if (fr === 'lang') { box(J.neck, w * 2.02, K * 1.0, w * .42, 0, -K * .22, -w * .86, hc); for (const s of [-1, 1]) box(J.neck, w * .28, K * .62, w * 1.1, s * w * .92, K * .06, -w * .2, hc); }
+    if (fr === 'zopf') { box(J.neck, w * 1.8, K * .45, w * .4, 0, K * .25, -w * .84, hc); box(J.neck, w * .42, K * .55, w * .4, 0, -K * .1, -w * 1.12, hc); }
+    if (fr === 'glatze') box(J.neck, w * 2.04, K * .17, w * 1.2, 0, K * .4, -w * .5, hc);
     if (kl.kopf === 'muetze') { lathe(J.neck, [[w * 1.1, K * .64], [w * 1.08, K * .8], [w * .9, K * .98], [w * .3, K * 1.1], [.001, K * 1.12]], kc, 9, 1.05); lathe(J.neck, [[w * 1.13, K * .62], [w * 1.13, K * .72]], dk(kc, .8), 9, 1.06); }
     if (kl.kopf === 'kappe') { lathe(J.neck, [[w * 1.08, K * .7], [w * 1.05, K * .82], [w * .88, K * .96], [w * .3, K * 1.06], [.001, K * 1.07]], kc, 9, 1.05); box(J.neck, w * 1.5, K * .05, w * .9, 0, K * .7, w * 1.15, kc); }
     if (kl.kopf === 'hut') { lathe(J.neck, [[w * 1.5, K * .84], [w * 1.5, K * .88], [w * 1.0, K * .9], [w * .98, K * 1.16], [.001, K * 1.17]], kc, 12, 1, 0, 0, -w * .12); lathe(J.neck, [[w * 1.01, K * .91], [w * 1.01, K * .98]], dk(kc, .55), 12, 1.01, 0, 0, -w * .12); /* brim high and set back so the face stays visible from above */ }
@@ -148,6 +147,10 @@
       if (un === 'shorts') { const sw = Math.max(gl * 1.7, g.huefte * .58); lathe(hp, [[sw, .04], [sw * 1.02, -tl * .15], [sw * .96, -tl * .6]], kl.hose, sg); lathe(hp, [[gl * 1.3, -tl * .55], [gl * 1.1, -tl * .8], [gl * .98, -tl]], kl.bein || kl.haut, sg); }
       else lathe(hp, [[gl * 1.55, .04], [gl * 1.6, -tl * .15], [gl * 1.38, -tl * .55], [gl * 1.0, -tl * .95], [gl * .98, -tl]], legT, sg);
       if (kl.tarn) { let sd = 11 + s * 5; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 12; i++) { const a = rnd() * 6.283, y = -rnd() * tl * .9, r = gl * (1.5 - .45 * (-y / tl)), m = box(hp, .035 + rnd() * .03, .04 + rnd() * .03, .05, Math.sin(a) * r * .95, y, Math.cos(a) * r * .95, kl.tarn[i % kl.tarn.length]); m.rotation.y = a; } }
+      if (J.rockT) { const { sk, c, L, mt, hb, fl } = J.rockT, gp = mt ? .25 : 0, a0 = s > 0 ? gp : Math.PI, a1 = s > 0 ? Math.PI : Math.PI * 2 - gp; /* Runde 352 (Nutzer: the coat cuts through when walking):
+           coat tails, skirts and dresses in two halves hung on the thighs, so the legs never pass through the cloth */
+        for (const [pr, col] of [[sk, c], [[[hb * fl * 1.005, -L + .045], [hb * fl * 1.01, -L]], dk(c, .72)]]) { const pp = pr[0][1] > pr[pr.length - 1][1] ? pr.slice().reverse() : pr;
+          const m = new T.Mesh(new T.LatheGeometry(pp.map(([r, yy]) => new T.Vector2(Math.max(.001, r), yy)), 9, a0, a1 - a0), M2(col)); m.position.set(-s * g.huefte * .52, .06, 0); m.scale.z = g.tiefe * 1.1; hp.add(m); } }
       J.thigh.push(hp);
       const kn = piv(hp, 0, -tl, 0);
       const rip = kl.hosenRiss && s > 0; lathe(kn, [[gl * 1.0, 0], [gl * 1.18, -sl * .3], [gl * .9, -sl * .65], [gl * .66, -sl * .95], [gl * .64, -sl]], un === 'shorts' || rip ? (kl.bein || kl.haut) : legS, sg); J.shin.push(kn);
@@ -305,14 +308,15 @@
   /* ---------- the player as a live sprite: every frame the jointed figure is drawn small (base colours + light, own layer, own scene)
      and a quad facing the camera turns it into the same pixel look on the GPU: 3 light steps with hue shift, inner lines, outline ---------- */
   function live(player) {
-    const LY = 5, mk = () => new T.WebGLRenderTarget(FW, FH, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, generateMipmaps: false });
-    const tB = mk(), tL = mk(), pS = new T.Scene(), cam = new T.OrthographicCamera(-FW / 2 / PPM, FW / 2 / PPM, FH / PPM - .25, -.25, -30, 30); cam.layers.set(LY);
+    const LW = FW * 2; /* Runde 352: twice as wide as a crowd cell, so the figure lying flat mid-flip (1.8 m) still fits */
+    const LY = 5, mk = () => new T.WebGLRenderTarget(LW, FH, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, generateMipmaps: false });
+    const tB = mk(), tL = mk(), pS = new T.Scene(), cam = new T.OrthographicCamera(-LW / 2 / PPM, LW / 2 / PPM, FH / PPM - .25, -.25, -30, 30); cam.layers.set(LY);
     const sun = new T.DirectionalLight(0xffffff, 1), amb = new T.AmbientLight(0xffffff, .28); sun.layers.set(LY); amb.layers.set(LY); pS.add(sun, amb, sun.target);
     const SU = typeof spriteUniforms !== 'undefined' ? spriteUniforms : null, BASIC = new Map(), WHITE = new T.MeshLambertMaterial({ color: 0xffffff });
-    const U = { tB: { value: tB.texture }, tL: { value: tL.texture }, uRes: { value: new T.Vector2(FW, FH) }, uPos: { value: new T.Vector3() }, uLight: SU ? SU.uLight : { value: new T.Color(1, 1, 1) }, uFogColor: SU ? SU.uFogColor : { value: new T.Color() }, uFogDensity: SU ? SU.uFogDensity : { value: 0 } };
+    const U = { tB: { value: tB.texture }, tL: { value: tL.texture }, uRes: { value: new T.Vector2(LW, FH) }, uPos: { value: new T.Vector3() }, uLight: SU ? SU.uLight : { value: new T.Color(1, 1, 1) }, uFogColor: SU ? SU.uFogColor : { value: new T.Color() }, uFogDensity: SU ? SU.uFogDensity : { value: 0 } };
     const mat = new T.ShaderMaterial({ uniforms: U, side: T.DoubleSide,
       vertexShader: `uniform vec3 uPos; varying vec2 vUv; varying float vFog;
-        void main() { vec4 mv = viewMatrix * vec4(uPos, 1.0); mv.xy += vec2(position.x * ${(FW / PPM).toFixed(3)}, position.y * ${(FH / PPM).toFixed(3)} - .25); mv.z += .6; gl_Position = projectionMatrix * mv; vUv = vec2(position.x + .5, position.y); vFog = -mv.z; }`,
+        void main() { vec4 mv = viewMatrix * vec4(uPos, 1.0); mv.xy += vec2(position.x * ${(LW / PPM).toFixed(3)}, position.y * ${(FH / PPM).toFixed(3)} - .25); mv.z += .6; gl_Position = projectionMatrix * mv; vUv = vec2(position.x + .5, position.y); vFog = -mv.z; }`,
       fragmentShader: `uniform sampler2D tB, tL; uniform vec2 uRes; uniform vec3 uLight, uFogColor; uniform float uFogDensity; varying vec2 vUv; varying float vFog;
         vec3 rgb2hsl(vec3 c) { float mx = max(max(c.r, c.g), c.b), mn = min(min(c.r, c.g), c.b), l = (mx + mn) * .5, h = 0., s = 0.;
           if (mx > mn) { float d = mx - mn; s = l > .5 ? d / (2. - mx - mn) : d / (mx + mn); if (mx == c.r) h = (c.g - c.b) / d + (c.g < c.b ? 6. : 0.); else if (mx == c.g) h = (c.b - c.r) / d + 2.; else h = (c.r - c.g) / d + 4.; h /= 6.; } return vec3(h, s, l); }
@@ -329,13 +333,16 @@
           col *= min(uLight * 1.05, vec3(1.15)); float f = 1.0 - exp(-uFogDensity * uFogDensity * vFog * vFog); gl_FragColor = vec4(mix(col, uFogColor, clamp(f, 0.0, 1.0)), 1.0); }` });
     const g4 = new T.BufferGeometry(); g4.setAttribute('position', QUAD.getAttribute('position')); g4.setIndex(QUAD.index);
     const quad = new T.Mesh(g4, mat); quad.frustumCulled = false; quad.renderOrder = 1; quad.visible = false;
-    const cc = new T.Color(), dir = new T.Vector3(), left = new T.Vector3();
+    const cc = new T.Color(), dir = new T.Vector3(), left = new T.Vector3(), foot = new T.Vector3();
     const L = { quad, on: true,
       render(R, gameCam) { const par = player.parent; if (!quad.parent && par) par.add(quad);
         if (!L.on || !player.visible || !par) { quad.visible = false; player.traverse(o => o.layers.enableAll()); return; }
         player.traverse(o => o.layers.set(LY)); /* hidden from the game camera, seen by the sprite camera */
         if (gameCam.isOrthographicCamera) dir.setFromMatrixColumn(gameCam.matrixWorld, 2); else dir.copy(gameCam.position).sub(player.position); dir.normalize();
-        cam.position.copy(player.position).addScaledVector(dir, 12); cam.up.set(0, 1, 0); cam.lookAt(player.position); cam.updateMatrixWorld();
+        /* Runde 352 (Nutzer: in the double-jump flip the figure vanishes for a moment): the frame follows the body's middle, not the feet -
+           upside down the body hung below the picture. foot = where the feet would be if the figure stood upright at its middle */
+        player.updateMatrixWorld(true); foot.set(0, .9, 0); player.localToWorld(foot); foot.y -= .9;
+        cam.position.copy(foot).addScaledVector(dir, 12); cam.up.set(0, 1, 0); cam.lookAt(foot); cam.updateMatrixWorld();
         left.set(-1, 0, 0).applyQuaternion(cam.quaternion); sun.position.set(player.position.x + dir.x * 4 + left.x * 3, player.position.y + 5.5, player.position.z + dir.z * 4 + left.z * 3); sun.target.position.copy(player.position); sun.target.updateMatrixWorld();
         const ms = []; player.traverse(o => { if (o.isMesh && o.material && o.material.color && !o.material.map) ms.push(o); });
         R.getClearColor(cc); const ca = R.getClearAlpha(), rt0 = R.getRenderTarget(); pS.add(player); R.setClearColor(0, 0);
@@ -343,7 +350,7 @@
         R.setRenderTarget(tB); R.clear(); R.render(pS, cam);
         for (const m of ms) m.material = WHITE; R.setRenderTarget(tL); R.clear(); R.render(pS, cam);
         for (const m of ms) m.material = m.userData.lam; par.add(player); R.setRenderTarget(rt0); R.setClearColor(cc, ca);
-        U.uPos.value.copy(player.position); quad.visible = true; } };
+        U.uPos.value.copy(foot); quad.visible = true; } };
     return L; }
   /* a variant { r, kl } as 3D model (tests: side by side with its sprite) */
   function model(v, grp, art) { const g = masse(STIL, v.r), J = build(g, v.kl, grp); pose(J, g, art || 'stehen'); return J; }
