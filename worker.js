@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1072'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1072'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1073'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1073'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1072')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1073')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -869,7 +869,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1072') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1073') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -4928,13 +4928,18 @@ function post(msg, transfer) { self.postMessage(msg, transfer || []); }
 function status() { let a = 0, b = 0; for (const v of mvt.values()) if (v.state === 'loading') a++; for (const v of lod2.values()) if (v.state === 'loading' || v.state === 'colour') b++; post({ type: 'status', loading: a + b + queue.length }); }
 
 function enqueue(job) { queue.push(job); pump(); }
+/* Runde 422 (Nutzer, Bielefeld Schildesche, Handy: hinter der Figur Himmel statt Boden, "Lade Daten (57)"): the load order used the distance
+   to a tile's CENTRE - a map tile is 1.5 km wide, so the ground tile the player stands in (its centre 500-1000 m away) waited behind houses
+   tiles and other ground tiles. Now the distance to the tile's edge counts (0 inside), the same in the first rank and in every new rank */
+function jobDist(j, X, Y, AX, AY) { const h = j.hs || 0, bx = (x, y) => Math.hypot(Math.max(0, Math.abs(j.at[0] - x) - h), Math.max(0, Math.abs(j.at[1] - y) - h));
+  return Math.min(bx(X, Y), bx(AX, AY) * 1.15); }
 function pump() {
   /* Runde 61 (phone: teleporting back and forth, the new place got no streets): priorities are worked out again from where the player
      is NOW, and jobs for places that are far away by now are dropped (they are asked for again when needed) - before, the jobs of the
      old place kept their good rank and ran first, dozens of them after a few jumps */
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
-      const d = Math.min(Math.hypot(j.at[0] - pos.X, j.at[1] - pos.Y), Math.hypot(j.at[0] - AX, j.at[1] - AY) * 1.15) * c;
+      const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
       j.prio = d + j.base + (d > j.dropDist() ? 1e5 : 0); } } // far by now: to the back, but still built (ready when the player jumps back)
   while (running < 3 && queue.length) {
     queue.sort((a, b) => a.prio - b.prio);
@@ -4979,10 +4984,10 @@ async function update() {
     try { l2 = await lod2TilesNear(X, Y, L2_RADIUS / c); } catch (e) { post({ type: 'warn', msg: 'LoD2-Index: ' + e.message }); }
     const AX = pos.AX || X, AY = pos.AY || Y; if (Math.hypot(AX - X, AY - Y) * c > 150) { try { for (const t of await lod2TilesNear(AX, AY, L2_RADIUS / c)) if (!l2.some(q => q.id === t.id)) l2.push(t); } catch (e) { } }
     for (const t of l2) {
-      const d = Math.max(0, Math.min(Math.hypot(t.cx - X, t.cy - Y), Math.hypot(t.cx - AX, t.cy - AY) * 1.15) - 500) * c;
-      if (WELT !== 'heute' || d > L2_RADIUS || lod2.has(t.id)) continue;
+      const dR = Math.max(0, Math.min(Math.hypot(t.cx - X, t.cy - Y), Math.hypot(t.cx - AX, t.cy - AY) * 1.15) - 500) * c, d = jobDist({ at: [t.cx, t.cy], hs: 500 }, X, Y, AX, AY) * c; /* which tiles: as before; rank: edge distance */
+      if (WELT !== 'heute' || dR > L2_RADIUS || lod2.has(t.id)) continue;
       const rec = { state: 'loading', tile: t, data: null }; lod2.set(t.id, rec);
-      enqueue({ kind: 'LoD2', prio: d + 250, at: [t.cx, t.cy], base: -250, dropDist: () => L2_DROP, cancel: () => { if (lod2.get(t.id) === rec) lod2.delete(t.id); }, run: () => loadLod2(rec) }); // after the ground tiles nearby (Runde 58: ground, streets, then houses)
+      enqueue({ kind: 'LoD2', prio: d + 250, at: [t.cx, t.cy], hs: 500, base: 250, dropDist: () => L2_DROP, cancel: () => { if (lod2.get(t.id) === rec) lod2.delete(t.id); }, run: () => loadLod2(rec) }); // after the ground tiles nearby (Runde 58: ground, streets, then houses)
     }
     // vector tiles
     const n = 1 << Z, rM = MVT_RADIUS / c;
@@ -4993,7 +4998,7 @@ async function update() {
       const cx = (tx + .5) / n * WORLD - HALF, cy = HALF - (ty + .5) / n * WORLD, dC = Math.hypot(cx - X, cy - Y), dA = Math.hypot(cx - AX, cy - AY);
       if (Math.min(dC, dA) > rM + WORLD / n * .75) continue; // only tiles near the player or near where they will be
       const rec = { state: 'loading', tx, ty }; mvt.set(key, rec);
-      enqueue({ kind: 'Karte', prio: Math.min(dC, dA * 1.15) * c - 400, at: [cx, cy], base: -400, dropDist: () => MVT_DROP * .8, cancel: () => { if (mvt.get(key) === rec) mvt.delete(key); }, run: () => loadMVT(rec, key).catch(e => { mvt.delete(key); const fl = mvtFail.get(key) || { n: 0 }; fl.n++; fl.until = Date.now() + Math.min(60000, 4000 * Math.pow(2, fl.n - 1)); mvtFail.set(key, fl); post({ type: 'quelle', q: 'karte', ok: false }); throw e; }) });
+      enqueue({ kind: 'Karte', prio: jobDist({ at: [cx, cy], hs: WORLD / n / 2 }, X, Y, AX, AY) * c - 400, at: [cx, cy], hs: WORLD / n / 2, base: -400, dropDist: () => MVT_DROP * .8, cancel: () => { if (mvt.get(key) === rec) mvt.delete(key); }, run: () => loadMVT(rec, key).catch(e => { mvt.delete(key); const fl = mvtFail.get(key) || { n: 0 }; fl.n++; fl.until = Date.now() + Math.min(60000, 4000 * Math.pow(2, fl.n - 1)); mvtFail.set(key, fl); post({ type: 'quelle', q: 'karte', ok: false }); throw e; }) });
     }
     // drop far data
     for (const [key, rec] of mvt) {
