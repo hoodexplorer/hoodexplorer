@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1079' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1080' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '') + (RAS_ON ? '&boden=raster&tx=' + (new URLSearchParams(location.search).get('tx') || '') : '')); /* Runde 429: raster ground (experiment); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -457,6 +457,39 @@ groundMat.onBeforeCompile = sh => {
   sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n{ vec3 hn = normalize(cross(dFdx(vGW), dFdy(vGW))); if (abs(hn.y) > .9) gl_FragColor.a = .5; }');
 };
 groundMat.extensions = { derivatives: true };
+/* Runde 429 (experiment, ?boden=raster): the flat ground of a tile comes as one 4 m grid plus a colour texture (worker.js rasterGround).
+   Each tile gets a copy of the ground material with its texture; the shader is the ground shader (with weather and lamps), and where the
+   corner colour is the mark (255, 0, shade) the colour comes from the texture - codes (blue 2-4: fields, river bed) unshaded as before */
+const RAS_ON = new URLSearchParams(location.search).get('boden') === 'raster', RASM = new Map();
+function rasMat(key, t) {
+  const old = RASM.get(key); if (old) { old.userData.pal.dispose(); old.userData.tex.dispose(); old.dispose(); }
+  /* two bytes per texel: number of the colour (in a 256 x 1 palette) and distance to the next edge (0..1 texel) */
+  const tex = new THREE.DataTexture(t.img, t.W, t.H, renderer.capabilities.isWebGL2 ? THREE.RGFormat : THREE.LuminanceAlphaFormat, THREE.UnsignedByteType); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.flipY = false; tex.unpackAlignment = 1; if (renderer.capabilities.isWebGL2) tex.internalFormat = 'RG8'; tex.needsUpdate = true;
+  const pal = new THREE.DataTexture(t.pal, 256, 1, THREE.RGBAFormat, THREE.UnsignedByteType); pal.magFilter = pal.minFilter = THREE.NearestFilter; pal.generateMipmaps = false; pal.needsUpdate = true;
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true }); mat.extensions = { derivatives: true }; mat.userData.gRas = true; mat.userData.tex = tex; mat.userData.pal = pal; mat.userData.tb = [t.x0, t.z0, t.px];
+  const U = { uGPal: { value: pal }, uGTex: { value: tex }, uGTB: { value: new THREE.Vector4(t.x0, t.z0, t.W * t.px, t.H * t.px) }, uGTS: { value: new THREE.Vector2(t.W, t.H) } };
+  mat.onBeforeCompile = function (sh, r) { groundMat.onBeforeCompile.call(this, sh, r); Object.assign(sh.uniforms, U);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uGTex, uGPal; uniform vec4 uGTB; uniform vec2 uGTS;\n' + (r.capabilities.isWebGL2 ? '' : '#define GRAS_LA\n') + '#define GSD(t, m) (abs(t.x - (m)) < .002 ? t.y : -t.y)\n#define GPHI(m) (w00 * GSD(t00, m) + w10 * GSD(t10, m) + w01 * GSD(t01, m) + w11 * GSD(t11, m))').replace('#include <color_fragment>', `#include <color_fragment>
+    if (vColor.r > .996 && vColor.g < .004 && vColor.b > .07) {
+      /* edges from the distance field: each texel knows its colour and its distance to the next edge. For each colour of the four nearest
+         texels the distances are interpolated, positive where the texel has that colour, negative where not; the largest sum wins - the
+         border lies exactly where it lay in the map, straight and sharp, even with texels of one metre */
+      vec2 uv = (vGW.xz - uGTB.xy) / uGTB.zw; if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) discard; /* the grid reaches up to 4 m past the tile: the neighbour draws there */
+      vec2 ts = uGTS, q = uv * ts - .5, f = fract(q), b0 = (floor(q) + .5) / ts, d = 1.0 / ts;
+      vec4 T00 = texture2D(uGTex, b0), T10 = texture2D(uGTex, b0 + vec2(d.x, 0.)), T01 = texture2D(uGTex, b0 + vec2(0., d.y)), T11 = texture2D(uGTex, b0 + d);
+#ifdef GRAS_LA
+      vec2 t00 = T00.ra, t10 = T10.ra, t01 = T01.ra, t11 = T11.ra;
+#else
+      vec2 t00 = T00.rg, t10 = T10.rg, t01 = T01.rg, t11 = T11.rg;
+#endif
+      float w00 = (1. - f.x) * (1. - f.y), w10 = f.x * (1. - f.y), w01 = (1. - f.x) * f.y, w11 = f.x * f.y;
+      float ti = t00.x, sm = GPHI(t00.x); float sq = GPHI(t10.x); if (sq > sm) { ti = t10.x; sm = sq; } sq = GPHI(t01.x); if (sq > sm) { ti = t01.x; sm = sq; } sq = GPHI(t11.x); if (sq > sm) { ti = t11.x; }
+      if (ti < .5 / 255.) discard;
+      vec4 tx = texture2D(uGPal, vec2((ti * 255. + .5) / 256., .5));
+      vec3 hk = floor(tx.rgb * 255.0 + .5); float hs = .7 + (vColor.b * 255.0 - 20.0) / 235.0 * .45;
+      diffuseColor.rgb = (hk.b > 1.5 && hk.b < 4.5) ? tx.rgb : tx.rgb * hs; }`); };
+  mat.customProgramCacheKey = () => (groundMat.customProgramCacheKey ? groundMat.customProgramCacheKey() : '') + 'ras';
+  RASM.set(key, mat); return mat; }
 /* Water: one material per map tile with the tile's shore field (distance to the shore, hard or natural shore; 2 m raster).
    Pixel-art water from it: depth bands with dithered edges, waves rolling towards natural banks, foam at the waterline,
    the dark shadow strip of quay walls, short glints on open water, a slow swell. All in this one shader pass. */
@@ -1250,7 +1283,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1079" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1080" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1800,7 +1833,7 @@ function onData(e) {
   if (window.HXLI) HXLI.msg(m); // Runde 122: loading info panel
   if (m.type === 'ground') {
     farDirty = true;
-    addMesh(m.key, m, groundMat);
+    addMesh(m.key, m, m.gtex ? rasMat(m.key, m.gtex) : groundMat);
     if (m.glow && m.glow.pos.length) addMesh(m.key + ':glow', m.glow, lampMat);
     addSprites(m.key, m.spr);
     if (m.refl && m.refl.length) { const k = m.key + ':sprr', old = meshes.get(k); if (old) { scene.remove(old); old.geometry.dispose(); } const rm = makeSpriteMesh(m.refl, false); rm.renderOrder = 1; scene.add(rm); meshes.set(k, rm); } // tree reflections on the water
@@ -1843,6 +1876,7 @@ function onData(e) {
   else if (m.type === 'recolour') { const o = meshes.get(m.key); if (o) { const a = o.geometry.attributes; a.color.array.set(m.col); a.color.needsUpdate = true; if (m.fac && a.aFac) { a.aFac.array.set(m.fac); a.aFac.needsUpdate = true; } if (m.wal && a.aWall) { a.aWall.array.set(m.wal); a.aWall.needsUpdate = true; } } }
   else if (m.type === 'signs') setSigns(m.key, m.list); /* Runde 255 */
   else if (m.type === 'drop') { for (const k of [...SIGNG.keys()]) if (k.startsWith(m.prefix)) setSigns(k, null);
+    for (const [k, mt] of RASM) if (k.startsWith(m.prefix)) { mt.userData.pal.dispose(); mt.userData.tex.dispose(); mt.dispose(); RASM.delete(k); } /* Runde 429 */
     if (m.prefix.startsWith('l:') || [...bgrid.values()].some(a => a.some(i => i.l2 && i.tile.startsWith(m.prefix)))) for (const [gkey, arr] of bgrid) { const b = arr.filter(i => !(i.l2 && i.tile.startsWith(m.prefix))); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } }
     for (const k of [...L2B.keys()]) if (k.startsWith(m.prefix)) { L2B.delete(k); L2VER++; }
     for (const k of [...L2H.keys()]) if (k.startsWith(m.prefix)) { L2H.delete(k); const gm = L2G.get(k); if (gm) for (const g of new Set(gm.values())) L2GC.delete(g); L2G.delete(k); }
@@ -1921,7 +1955,7 @@ function addMesh(key, m, mat) {
   if (m.fac) g.setAttribute('aBase', new THREE.BufferAttribute(m.base && m.base.length ? m.base : new Float32Array(m.pos.length / 3), 1));
   if (m.idx) g.setIndex(new THREE.BufferAttribute(m.idx, 1));
   dropChunks(key);
-  if (BLOCKS && /^m:/.test(key) && (mat === groundMat || mat === bldMat || mat === lampMat)) { addChunks(key, g, mat, m.det, m.cidx, m.cinfo); return; }
+  if (BLOCKS && /^m:/.test(key) && (mat === groundMat || mat.userData.gRas || mat === bldMat || mat === lampMat)) { addChunks(key, g, mat, m.det, m.cidx, m.cinfo); return; }
   g.computeBoundingSphere();
   const old = meshes.get(key); if (old) { scene.remove(old); old.geometry.dispose(); }
   const mesh = new THREE.Mesh(g, mat); mesh.matrixAutoUpdate = false; scene.add(mesh); meshes.set(key, mesh);
@@ -2028,7 +2062,7 @@ function addChunks(key, g, mat, det, cidx, cinfo) {
     const Q = JOBQ[mat === bldMat ? 1 : 0]; for (let c = 0; c < cinfo.length; c += 10) Q.push(() => { if (CHGEN.get(key) !== gen) return; const start = cinfo[c], nBase = cinfo[c + 1], nMid = cinfo[c + 2], nAll = cinfo[c + 3]; /* Runde 286: + thin pieces */
       const gg = new THREE.BufferGeometry(); for (const n in g.attributes) gg.setAttribute(n, g.attributes[n]); gg.setIndex(new THREE.BufferAttribute(cidx.subarray(start, start + nAll), 1));
       gg.boundingBox = new THREE.Box3(new THREE.Vector3(cinfo[c + 4], cinfo[c + 5], cinfo[c + 6]), new THREE.Vector3(cinfo[c + 7], cinfo[c + 8], cinfo[c + 9])); gg.boundingSphere = gg.boundingBox.getBoundingSphere(new THREE.Sphere());
-      const mesh = new THREE.Mesh(gg, mat); mesh.matrixAutoUpdate = false; mesh.userData.nBase = nBase; mesh.userData.nMid = nMid; mesh.userData.nAll = nAll; scene.add(mesh); const ck = key + '#' + keys.length; meshes.set(ck, mesh); keys.push(ck); if (mat === groundMat) FARPEND = true; });
+      const mesh = new THREE.Mesh(gg, mat); mesh.matrixAutoUpdate = false; mesh.userData.nBase = nBase; mesh.userData.nMid = nMid; mesh.userData.nAll = nAll; scene.add(mesh); const ck = key + '#' + keys.length; meshes.set(ck, mesh); keys.push(ck); if (mat === groundMat || mat.userData.gRas) FARPEND = true; });
     return; }
   const p = g.attributes.position.array, ix = g.index ? g.index.array : null, nt = (ix ? ix.length : p.length / 3) / 3, groups = new Map();
   for (let t = 0; t < nt; t++) { const a = ix ? ix[t * 3] : t * 3, b = ix ? ix[t * 3 + 1] : t * 3 + 1, c = ix ? ix[t * 3 + 2] : t * 3 + 2;
@@ -2485,7 +2519,7 @@ function toLocal(lat, lon) { const m = merc(lat, lon); return { x: (m.X - O.X0) 
 // once streets and buildings are in, the Matrix style fades into the chosen style (mxIntro 1 -> 0)
 let worldReady = false, mxIntro = 1, veil = 1;
 function groundAround(R) { // how many of 9 points (figure + 8 around it at R m) lie on built ground blocks
-  const boxes = []; for (const o of meshes.values()) if (o.material === groundMat && o.geometry) { const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); boxes.push(g.boundingBox); }
+  const boxes = []; for (const o of meshes.values()) if ((o.material === groundMat || o.material.userData.gRas) && o.geometry) { const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); boxes.push(g.boundingBox); }
   let n = 0; for (let k = -1; k < 8; k++) { const x = P.x + (k < 0 ? 0 : Math.cos(k * Math.PI / 4) * R), z = P.z + (k < 0 ? 0 : Math.sin(k * Math.PI / 4) * R);
     if (boxes.some(b => x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z)) n++; }
   return n; }
