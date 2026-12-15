@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1089'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1089'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1090'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1090'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1089')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1090')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -908,7 +908,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1089') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1090') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -1546,10 +1546,11 @@ class Geo {
             for (const [l2, hw2] of UW) if (l2 !== l && dSeg(fx + nx * .8, fz + nz * .8, l2) < hw2 + 1.5) return null; /* the other line of the same opening */
             const foot = sH(x + nx * hw * .7, z + nz * hw * .7); let top = -Infinity; for (const o of [1, 2, 3, 4]) { const r = rH(fx + nx * o, fz + nz * o); top = Math.max(top, r === r ? r : -Infinity); } /* the ground before levelling: the embankment */
             let ca = 4; for (let o = 2; o <= 12; o++) { const r = rH(fx + nx * o, fz + nz * o), v = sH(fx + nx * o, fz + nz * o); ca = o; if (!(v === v) || Math.abs(v - r) < .05) break; } /* the top reaches back to where the levelling ends */
-            return [fx, fz, nx, nz, foot, top, 0, sH(fx + nx * ca, fz + nz * ca), ca]; });
+            const SA = this.streetAcross; let lim = Infinity; if (SA) { if (SA(fx, fz)) return null; for (let o = .5; o <= 12 + DZC; o += .5) { const qx = fx + nx * o, qz = fz + nz * o; if ((TB && (qx < TB[0] || qx > TB[2] || qz < TB[1] || qz > TB[3])) || SA(qx, qz)) { lim = Math.max(.5, o - .5); break; } } } /* Runde 442 */
+            return [fx, fz, nx, nz, foot, top, 0, sH(fx + nx * Math.min(ca, lim), fz + nz * Math.min(ca, lim)), Math.min(ca, lim), lim]; });
           for (let k = 0; k < S.length; k++) if (S[k]) S[k][6] = Math.max(...S.slice(Math.max(0, k - 4), k + 5).filter(Boolean).map(v => v[5])); /* the top over nine samples (16 m): straight, not wavy, and up to the bridge (the laser ground dips under its edge) */
           for (let k = 0; k < S.length; k++) { if (!S[k]) continue; let e = k; while (e + 1 < S.length && S[e + 1]) e++; const cm = Math.max(...S.slice(k, e + 1).map(v => v[8])) + DZC; /* one raster cell further: the cells where the levelling ends rise in steps (jagged from above) - the top lies over them */
-            for (let q = k; q <= e; q++) { const v = S[q], r = sH(v[0] + v[2] * cm, v[1] + v[3] * cm); v[8] = cm; if (r === r) v[7] = r; } k = e; } /* the top's outer edge parallel to the wall: one depth per run */
+            for (let q = k; q <= e; q++) { const v = S[q], c = Math.min(cm, v[9]), r = sH(v[0] + v[2] * c, v[1] + v[3] * c); v[8] = c; if (r === r) v[7] = r; } k = e; } /* the top's outer edge parallel to the wall: one depth per run */
           for (let k = 0; k + 1 < S.length; k++) { const a = S[k], b = S[k + 1]; if (!a || !b || [a[4], a[6], a[7], b[4], b[6], b[7]].some(v => v !== v)) continue; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; if (mx < x0 || mx > x1 || mz < z0 || mz > z1) continue;
             const ha = a[6] - a[4], hb = b[6] - b[4]; if (ha < .3 && hb < .3) continue; const ta = Math.max(a[6], a[4] + .05), tb = Math.max(b[6], b[4] + .05), nx = -(a[2] + b[2]) / 2, nz = -(a[3] + b[3]) / 2; /* faces into the street */
             quad([a[0], a[4] - .3, a[1]], [b[0], b[4] - .3, b[1]], [b[0], tb + .12, b[1]], [a[0], ta + .12, a[1]], nx, 0, nz, WALL);
@@ -4276,6 +4277,16 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
   const deckEnds = []; if (BODEN_RASTER && spanSegs.length) { const cnt = new Map(), key = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
     for (let i = 0; i < spanSegs.length; i += 7) for (const e of [0, 1]) { const k = key(spanSegs[i + e * 2], spanSegs[i + 1 + e * 2]); cnt.set(k, (cnt.get(k) || 0) + 1); }
     for (let i = 0; i < spanSegs.length; i += 7) { if (spanSegs[i + 4] < 0) continue; for (const e of [0, 1]) { const x = spanSegs[i + e * 2], z = spanSegs[i + 1 + e * 2]; if (cnt.get(key(x, z)) === 1) { const ox = x - spanSegs[i + (1 - e) * 2], oz = z - spanSegs[i + 1 + (1 - e) * 2], ol = Math.hypot(ox, oz) || 1; deckEnds.push([x, z, spanSegs[i + 5 + e], spanKind[i / 7] === 2 ? .2 : .06, ox / ol, oz / ol, spanSegs[i + 4]]); } } } }
+  /* Runde 442 (Nutzer, Unterführung Stapenhorststraße: "Fehler unter der Unterführung"): the walls of an open underpass and their grass top
+     (Runde 415) ran on to where the levelled strip ends - under the rail bridge that was across the other carriageway, and the top lay
+     1.1-1.4 m over it. A wall and its top end before any other street (2 m wide or more; a wall of a footway beside the road stood on the
+     road) and at the edge of this tile (the neighbour's streets are unknown here) */
+  if (ground.walls && ground.uw && ground.ribs) { const SG = new Map(), C2 = 16;
+    for (const r of ground.ribs) { if (r[4] === 1 || r[1] < 2) continue; const L = r[0], hw = r[1] / 2; for (let i = 0; i + 3 < L.length; i += 2) { const sg = [L[i], L[i + 1], L[i + 2], L[i + 3], hw];
+        for (let a = Math.floor((Math.min(L[i], L[i + 2]) - hw) / C2); a <= Math.floor((Math.max(L[i], L[i + 2]) + hw) / C2); a++) for (let b = Math.floor((Math.min(L[i + 1], L[i + 3]) - hw) / C2); b <= Math.floor((Math.max(L[i + 1], L[i + 3]) + hw) / C2); b++) { const k = a * 100003 + b; let l = SG.get(k); if (!l) SG.set(k, l = []); l.push(sg); } } }
+    ground.streetAcross = (x, z) => { const l = SG.get(Math.floor(x / C2) * 100003 + Math.floor(z / C2)); if (!l) return false;
+      for (const [ax, az, bx, bz, hw] of l) { const fx = bx - ax, fz = bz - az, L2 = fx * fx + fz * fz; if (!L2) continue; const t = Math.max(0, Math.min(1, ((x - ax) * fx + (z - az) * fz) / L2));
+        if (Math.hypot(ax + fx * t - x, az + fz * t - z) <= hw + .3) return true; } return false; }; }
   const RAS = BODEN_RASTER ? rasterGround(ground, hAt, deckAt, deckOwn, deckEnds) : null; /* Runde 429 */
   if (!RAS && ground.ribs) { for (const r of ground.ribs) { if (r[4]) dashes(ground, r[0], r[2]); else ribbon(ground, r[0], r[1], r[2], r[3]); } ground.ribs = null; }
   if (!RAS && ground.bribs) { const t0 = bridgeG.tagNow; for (const r of ground.bribs) { bridgeG.tagNow = r[7]; if (r[4]) dashes(bridgeG, r[0], r[2]); else ribbon(bridgeG, r[0], r[1], r[2], r[3]); } bridgeG.tagNow = t0; ground.bribs = null; } /* Runde 430: no grid - the ribbons as before */
