@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1087'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1087'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1088'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1088'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1087')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1088')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -908,7 +908,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1087') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1088') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -916,11 +916,21 @@ function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (H
     for (let i = 0; i < n; i++) { const w = new Worker(url);
       w.onmessage = e => { const m = e.data, cb = helfWait.get(m.id); if (cb) { helfWait.delete(m.id); cb(m); } }; HELF.push(w); }
     helfOk = HELF.length > 0; } catch (e) { helfOk = false; } return helfOk; }
+/* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
+   near them; null = not beside such a line (the raster decides). Plain numbers, so the drape helpers get them too */
+const NWC = new WeakMap();
+function nwTest(S, x, z) { if (!S || !S.length) return null; let g = NWC.get(S); if (!g) { g = new Map(); for (let i = 0; i < S.length; i += 5) { const r = S[i + 4] + 4.5;
+      for (let cx = Math.floor((Math.min(S[i], S[i + 2]) - r) / 8); cx <= Math.floor((Math.max(S[i], S[i + 2]) + r) / 8); cx++) for (let cz = Math.floor((Math.min(S[i + 1], S[i + 3]) - r) / 8); cz <= Math.floor((Math.max(S[i + 1], S[i + 3]) + r) / 8); cz++) { const k = cx * 100003 + cz; let l = g.get(k); if (!l) g.set(k, l = []); l.push(i); } }
+    NWC.set(S, g); }
+  const l = g.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)); if (!l) return null; let bd = Infinity, wet = false;
+  for (const i of l) { const ax = S[i], az = S[i + 1], ex = S[i + 2] - ax, ez = S[i + 3] - az, L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)), d = Math.hypot(ax + ex * u - x, az + ez * u - z), e = d - S[i + 4];
+    if (e < bd) { bd = e; wet = e <= 0; } }
+  return bd <= 4.5 ? wet : null; }
 function drapeTask(m) { // one part of a ground; runs in a helper (or here, if a helper did not answer)
   const keep = [TERRAIN_ON, MERGE, DZF]; TERRAIN_ON = true; MERGE = m.merge; DZF = m.dz;
   try { const g = new Geo(); g.p = m.p; g.n = m.n; g.c = m.c; g.pre = m.pre; g.dips = m.dips; g.tileBox = m.tb; g.walls = m.walls; g.uw = m.uw; g.part = m.part;
     const f = m.wf, wfD = (x, z) => { if (!f) return 0; const gx = Math.floor((x - f.x0) / f.c), gz = Math.floor((z - f.z0) / f.c); return gx >= 0 && gz >= 0 && gx < f.w && gz < f.h ? f.data[(gz * f.w + gx) * 2] : 0; };
-    if (m.shore) g.shore = { grid: m.shore.grid, K: m.shore.K, wet: (x, z) => wfD(x, z) > 0 };
+    if (m.shore) g.shore = { grid: m.shore.grid, K: m.shore.K, nw: m.shore.nw, wet: (x, z) => { const n = nwTest(m.shore.nw, x, z); return n !== null ? n : wfD(x, z) > 0; } };
     if (m.sink) { g.sinkAt = (x, z) => wfD(x, z) > 4 ? WL() + .05 + exField(f, x, z) : 0; g.sinkAt.depth = WL() + .05; }
     g.drape(() => { throw new Error('Gitterpunkt fehlt'); });
     return { p: Float64Array.from(g.p), n: Float64Array.from(g.n), c: Float64Array.from(g.c), gf: Uint8Array.from(g.gf || []), dt: Int32Array.from(g.dt || []), th: Int32Array.from(g.th || []) };
@@ -943,7 +953,7 @@ function drapePack(g, hf) { // the frozen inputs of a ground, split into one job
       to = []; for (let k = 0; k < H; k++) { for (let ci = c0; ci <= c1; ci++) if (((ci % H) + H) % H === k) { to.push(k); break; } } }
     else to = [0];
     for (const k of to) { const q = parts[k]; for (let a = 0; a < 9; a++) { q[0].push(P[i + a]); q[1].push(N[i + a]); q[2].push(C[i + a]); } } }
-  const f = g.wfSnap, base = { pre: PR, dz: DZF, dips: g.dips || [], uw: g.uw || null, tb: g.tileBox, walls: !!g.walls, merge: MERGE, shore: g.shore ? { grid: g.shore.grid, K: g.shore.K } : null,
+  const f = g.wfSnap, base = { pre: PR, dz: DZF, dips: g.dips || [], uw: g.uw || null, tb: g.tileBox, walls: !!g.walls, merge: MERGE, shore: g.shore ? { grid: g.shore.grid, K: g.shore.K, nw: g.shore.nw || null } : null,
     wf: f ? { x0: f.x0, z0: f.z0, c: f.c, w: f.w, h: f.h, data: f.data, ex: f.ex } : null, sink: !!g.sinkAt };
   g.S = PR.S;
   return parts.map((q, k) => Object.assign({ type: 'drape', part: { k, n: H }, p: Float64Array.from(q[0]), n: Float64Array.from(q[1]), c: Float64Array.from(q[2]) }, base)); }
@@ -4157,7 +4167,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     const f = wfield, grid = new Map(), K = 24;
     for (const { ring: r } of f.loops) for (let a = 0, n = r.length / 2; a < n; a++) { const b = (a + 1) % n, ax = r[a * 2], az = r[a * 2 + 1], bx = r[b * 2], bz = r[b * 2 + 1];
       for (let i = Math.floor(Math.min(ax, bx) / K); i <= Math.floor(Math.max(ax, bx) / K); i++) for (let j = Math.floor(Math.min(az, bz) / K); j <= Math.floor(Math.max(az, bz) / K); j++) { const k = i * 100003 + j; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(ax, az, bx, bz); } }
-    ground.shore = { grid, K, wet: (x, z) => wfD(x, z) > 0 }; }
+    ground.shore = { grid, K, nw: f.nw, wet: (x, z) => { const n = nwTest(f.nw, x, z); return n !== null ? n : wfD(x, z) > 0; } }; }
   if (wfield && WL() > 0) { const f = wfield; ground.sinkAt = (x, z) => wfD(x, z) > 4 ? WL() + .05 + exField(f, x, z) /* Runde 313: below a deeper channel */ : 0; ground.sinkAt.depth = WL() + .05; }
   if (wfield) { const f = wfield; for (let z = 0; z < f.h; z += 2) for (let x = 0; x < f.w; x += 2) if (f.m[z * f.w + x] & 1) wetCells.add(wk(f.x0 + (x + .5) * f.c, f.z0 + (z + .5) * f.c)); delete wfield.m; }
   // boats: along both sides of jetties and at quays with open water in front (harbours, marinas, city rivers)
@@ -4852,7 +4862,8 @@ function waterField(polys, lines, toL, cls, G) {
     for (let gz = Math.max(0, Math.floor((b0 - 3 - z0) / C)); gz <= Math.min(H - 1, Math.floor((b1 + 3 - z0) / C)); gz++) for (let gx = Math.max(0, Math.floor((a0 - 3 - x0) / C)); gx <= Math.min(W - 1, Math.floor((a1 + 3 - x0) / C)); gx++)
       if (nearRing(x0 + (gx + .5) * C, z0 + (gz + .5) * C, r, 2.2)) m[gz * W + gx] |= 1; } /* Runde 263: 2.2 m (phone: the simplified shore cut a green corner into the basin) - the shore lies under the 3.6 m deck */
   const inFrei = (x, z) => FREI.some(r => nearRing(x, z, r, 4.6));
-  for (let k = 0; k < lines.length; k += 2) { const l = lines[k], lw = lines[k + 1], r = lines[k + 1] / 2, rc0 = Math.ceil(r / C); // rivers and streams drawn as lines
+  const NARROW = BODEN_RASTER && TERRAIN_ON; /* Runde 439: narrow line water is stamped 1.2 m wider than its smooth cut (below) - the land covers the rest, no raster step shows inside the cut */
+  for (let k = 0; k < lines.length; k += 2) { const l = lines[k], lw = lines[k + 1], r = NARROW && lw <= 2.6 ? Math.max(1.2, lw / 2 + .5) + 1.2 : lines[k + 1] / 2, rc0 = Math.ceil(r / C); // rivers and streams drawn as lines
     for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.ceil(L) + 1;
       for (let s = 0; s <= n; s++) { const x = l[i] + (l[i + 2] - l[i]) * s / n, z = l[i + 1] + (l[i + 3] - l[i + 1]) * s / n, cx = Math.floor((x - x0) / C), cz = Math.floor((z - z0) / C);
         for (let u = -rc0; u <= rc0; u++) for (let v = -rc0; v <= rc0; v++) { const X = cx + u, Z = cz + v; if (X < 0 || Z < 0 || X >= W || Z >= H) continue; if ((u * C) ** 2 + (v * C) ** 2 <= r * r + 1) { m[Z * W + X] |= 1; KB[Z * W + X] |= lw >= 10 ? 1 : lw >= 7 ? 2 : lw >= 2 ? 16 : 32; } } } } }
@@ -4911,6 +4922,36 @@ function waterField(polys, lines, toL, cls, G) {
   const hWX = (x, z) => hWater(x, z) - exAt(x, z);
   const WLv = WL();
   const loops = shoreLoops((i, j) => !wat(j * W + i), W, H, x0, z0, C);
+  /* Runde 439 (Nutzer: the old stream look is better - "da soll nur der Schnitt im Gelände via Spline erfolgen"): the cut of a narrow
+     stream, ditch or drain (line water up to 2.6 m) followed the 2 m raster - jagged, stepped edges. With the grid ground the shore
+     outline near such a line is cut into pieces of at most 1.5 m and each point moves onto the parallel curve of the line at half its width
+     + 0.5 m (at least 1.2 m); round at its ends. Banks, quay faces, the meadow edge and the cut of the area layers all use this outline;
+     material, glitter and bed stay. Not where a water area (pond, lake) lies within 4 m, not on the tile edge */
+  let NW = null; if (BODEN_RASTER && TERRAIN_ON) { const NL = [], K8 = 8, grid = new Map();
+    for (let k = 0; k < lines.length; k += 2) { const l = lines[k], lw = lines[k + 1]; if (lw > 2.6) continue; const re = Math.max(1.2, lw / 2 + .5);
+      for (let i = 0; i + 3 < l.length; i += 2) { const si = NL.length; NL.push([l[i], l[i + 1], l[i + 2], l[i + 3], re]);
+        for (let cx = Math.floor((Math.min(l[i], l[i + 2]) - 6) / K8); cx <= Math.floor((Math.max(l[i], l[i + 2]) + 6) / K8); cx++) for (let cz = Math.floor((Math.min(l[i + 1], l[i + 3]) - 6) / K8); cz <= Math.floor((Math.max(l[i + 1], l[i + 3]) + 6) / K8); cz++) {
+          const kk = cx * 100003 + cz; let g2 = grid.get(kk); if (!g2) grid.set(kk, g2 = []); g2.push(si); } } }
+    if (NL.length) { const X1 = x0 + W * C, Z1 = z0 + H * C;
+      const near = (x, z) => { const g2 = grid.get(Math.floor(x / K8) * 100003 + Math.floor(z / K8)); if (!g2) return null; let best = null, bd = Infinity;
+        for (const si of g2) { const [ax, az, bx, bz, re] = NL[si], ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)), px = ax + ex * u, pz = az + ez * u, d = Math.hypot(x - px, z - pz);
+          if (d - re < bd) { bd = d - re; best = [px, pz, d, re]; } } return best; };
+      const PB = polys.map(pl => { const r = pl[0]; let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (let i = 0; i < r.length; i += 2) { a0 = Math.min(a0, r[i]); a1 = Math.max(a1, r[i]); b0 = Math.min(b0, r[i + 1]); b1 = Math.max(b1, r[i + 1]); } return [a0 - 4, b0 - 4, a1 + 4, b1 + 4, r]; });
+      const pondNear = (x, z) => PB.some(q => x >= q[0] && x <= q[2] && z >= q[1] && z <= q[3] && (inPoly(x, z, q[4]) || nearRing(x, z, q[4], 4)));
+      const onEdge = (x, z) => x - x0 < .6 || z - z0 < .6 || X1 - x < .6 || Z1 - z < .6;
+      /* wet or dry beside such a line: by its smooth cut, not by the wider raster (the area layers kept a pale halo) - segments near a pond left out */
+      { const o = []; for (const q of NL) if (!pondNear(q[0], q[1]) && !pondNear(q[2], q[3]) && !pondNear((q[0] + q[2]) / 2, (q[1] + q[3]) / 2)) o.push(q[0], q[1], q[2], q[3], q[4]); if (o.length) NW = new Float32Array(o); }
+      const snap = (x, z) => { if (onEdge(x, z)) return null; const q = near(x, z); if (!q || q[2] > q[3] + 4.5 || pondNear(x, z)) return null; const d = q[2] || 1e-6, dx = (x - q[0]) / d, dz = (z - q[1]) / d; return [q[0] + dx * q[3], q[1] + dz * q[3]]; };
+      for (const o of loops) { const r = o.ring, n = r.length / 2, out = []; let any = false;
+        for (let a = 0; a < n; a++) { const b = (a + 1) % n, ax = r[a * 2], az = r[a * 2 + 1], bx = r[b * 2], bz = r[b * 2 + 1], sa = snap(ax, az), sb = snap(bx, bz);
+          if (!sa && !sb) { out.push(ax, az); continue; } any = true; const m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 1.5));
+          for (let k = 0; k < m; k++) { const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m, sp = snap(x, z); if (sp) out.push(sp[0], sp[1]); else out.push(x, z); } }
+        if (!any || out.length < 6) continue;
+        /* back to few points (at most 0.2 m off): the area layers are cut piece by piece along every outline segment (up to 64 pieces) */
+        const n2 = out.length / 2, keep = new Uint8Array(n2); keep[0] = keep[n2 - 1] = 1; const st = [[0, n2 - 1]];
+        while (st.length) { const [a0, b0] = st.pop(); const ax = out[a0 * 2], az = out[a0 * 2 + 1], ex = out[b0 * 2] - ax, ez = out[b0 * 2 + 1] - az, l = Math.hypot(ex, ez) || 1; let md = 0, mi = -1;
+          for (let i = a0 + 1; i < b0; i++) { const dd = Math.abs((out[i * 2] - ax) * ez - (out[i * 2 + 1] - az) * ex) / l; if (dd > md) { md = dd; mi = i; } } if (md > .2) { keep[mi] = 1; st.push([a0, mi], [mi, b0]); } }
+        const o2 = []; for (let i = 0; i < n2; i++) if (keep[i]) o2.push(out[i * 2], out[i * 2 + 1]); if (o2.length >= 6) o.ring = Float32Array.from(o2); } } }
   if (G) { let nw = 0; const BANK = hex('#76704e'), X1 = x0 + W * C, Z1 = z0 + H * C, edge = (x, z) => x < x0 + .01 || z < z0 + .01 || x > X1 - .01 || z > Z1 - .01;
     const cellW = (x, z) => { const gi = Math.floor((x - x0) / C), gj = Math.floor((z - z0) / C); return gi >= 0 && gj >= 0 && gi < W && gj < H && wat(gj * W + gi); };
     // bank / quay faces along the simplified outline: long straight pieces instead of 2 m steps
@@ -4979,7 +5020,7 @@ function waterField(polys, lines, toL, cls, G) {
         if (ok(i)) { src = i; break; } if (!wat(i)) for (const j of [i - 1, i + 1, i - W, i + W]) if (j >= 0 && j < N && ok(j)) { src = j; break; } if (src >= 0) break; }
       if (src < 0) continue; const hd = lab[src] === 2 && !((KB[src] & 48) && d[src] * C <= 2.5) /* Runde 356: a narrow ditch or stream keeps a shallow bed, even between quay walls */, dep = bedDepth(d[src] * C, hd), ax = x0 + x * C, az = z0 + z * C, B = 2 * C, col = [bed[src * 2] / 255, Math.min(1, dep / 4), 4 / 255];
       BG.quad([ax, corner(x, z, hd), az], [ax + B, corner(x + 2, z, hd), az], [ax + B, corner(x + 2, z + 2, hd), az + B], [ax, corner(x, z + 2, hd), az + B], col, 0, 1, 0); nq++; } }
-  return { data, flow, dry: nDry ? dry : null, bed, w: W, h: H, x0, z0, c: C, m, loops, ex: EXA.some(v => Math.abs(v) > .02) ? { c: EXC, w: EW, h: EH, a: EXA } : null };
+  return { data, flow, dry: nDry ? dry : null, bed, w: W, h: H, x0, z0, c: C, m, loops, nw: NW, ex: EXA.some(v => Math.abs(v) > .02) ? { c: EXC, w: EW, h: EH, a: EXA } : null };
 }
 // base ground of a tile with terrain: meadow quads per row run of land cells, so the lowered water is not covered
 function meadow(G, toL, f) {
