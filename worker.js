@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1083'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1083'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1084'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1084'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1083')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1084')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -908,7 +908,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1083') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1084') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -1033,7 +1033,7 @@ function ribBuild(ribs, hf, shade, TB) {
       else { station(ex, ez, nx, nz); endCap(ex, ez); } } }
   return { p: Float32Array.from(p), n: Float32Array.from(n), c: Float32Array.from(c), i: Uint32Array.from(I), d: Uint8Array.from(D) };
 }
-function rasterGround(g, hf, deckAt, deckOwn) {
+function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
   const TB = g.tileBox; if (!TB || !TERRAIN_ON) return null;
   const P = g.p, N = g.n, C = g.c, kp = [], kn = [], kc = [], tri = [];
   for (let i = 0; i < P.length; i += 9) {
@@ -1154,7 +1154,23 @@ function rasterGround(g, hf, deckAt, deckOwn) {
      cross section: level across, never the deck of a crossing bridge); where no deck lies under a line it lies on the ground, without the
      lift a line on a deck has over its slab */
   const BR = (g.bribs || []).map(r => { const lift = r[6] || 0; return [r[0], r[1], r[2], r[3], r[4], r[5], lift, (x, z, cx, cz) => { const d = deckOwn ? deckOwn(cx, cz) : null; return d !== null ? d : gridH(x, z) - lift; }]; });
-  const RB = ribBuild((g.ribs || []).concat(BR), gridH,
+  /* Runde 434 (Nutzer, Ostwestfalendamm: "der Übergang funktioniert da nicht"): where a line on the ground starts at the end of a deck, it
+     starts at the deck's height and runs to the ground with a limited grade (road 8 %, track 3 %, cosine-smoothed) - a ramp along the line.
+     Raised above the ground it gets an embankment to both sides (1 : 1.5, grass); below the ground no walls yet */
+  const GR = (g.ribs || []).slice(), DE = deckEnds || [], EMB = [128 / 255, 140 / 255, 97 / 255], rampOf = new Map();
+  if (DE.length) for (const r of GR) { const L = r[0]; if (r[4] === 1 || L.length < 4 || rampOf.has(L)) continue; const n = L.length;
+    const cum = [0]; for (let i = 2; i < n; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(L[i] - L[i - 2], L[i + 1] - L[i - 1])); const T = cum[cum.length - 1];
+    const R = []; for (const [ex, ez, side] of [[L[0], L[1], 0], [L[n - 2], L[n - 1], 1]]) { let best = null, bd = 1.5; for (const d of DE) { const dd = Math.hypot(d[0] - ex, d[1] - ez); if (dd < bd) { bd = dd; best = d; } }
+      if (!best) continue; const D = best[2] + best[3] - gridH(ex, ez); if (Math.abs(D) < .3) continue; const Lr = Math.abs(D) / (Math.abs(r[3][0] - 95 / 255) < .004 && Math.abs(r[3][1] - 89 / 255) < .004 && Math.abs(r[3][2] - 82 / 255) < .004 ? .03 : .08); R.push({ side, D, Lr }); }
+    rampOf.set(L, R.length ? { R, cum, T } : null); }
+  const rampAt = (L, cx, cz) => { const A = rampOf.get(L); if (!A) return 0; let bi = 0, bd = Infinity, bu = 0; for (let i = 0; i + 3 < L.length; i += 2) { const ex = L[i + 2] - L[i], ez = L[i + 3] - L[i + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((cx - L[i]) * ex + (cz - L[i + 1]) * ez) / L2)), d = Math.hypot(L[i] + ex * u - cx, L[i + 1] + ez * u - cz); if (d < bd) { bd = d; bi = i >> 1; bu = u; } }
+    const sv = A.cum[bi] + (A.cum[bi + 1] - A.cum[bi]) * bu; let h = 0; for (const q of A.R) { const sd = q.side ? A.T - sv : sv; if (sd < q.Lr) h += q.D * .5 * (1 + Math.cos(Math.PI * sd / q.Lr)); } return h; };
+  const wMax = new Map(); for (const r of GR) if (r[4] !== 1 && rampOf.get(r[0])) wMax.set(r[0], Math.max(wMax.get(r[0]) || 0, r[1]));
+  const embDone = new Set();
+  for (let k = 0, n0 = GR.length; k < n0; k++) { const r = GR[k], A = rampOf.get(r[0]); if (!A) continue; const L = r[0]; GR[k] = [r[0], r[1], r[2], r[3], r[4], r[5], 0, (x, z, cx, cz) => gridH(x, z) + rampAt(L, cx, cz)];
+    if (r[4] === 1 || r[1] < 1.5 || embDone.has(L)) continue; const up = Math.max(0, ...A.R.map(q => q.D)); if (up < .3) continue; embDone.add(L); /* one embankment per line: beside its widest ribbon */
+    const hw = wMax.get(L) / 2, sw = up * 1.5 + .5; GR.push([L, 2 * hw + 2 * sw, .004, EMB, 0, hw - .05, 0, (x, z, cx, cz) => { const t = rampAt(L, cx, cz), off = Math.hypot(x - cx, z - cz), k2 = Math.max(0, Math.min(1, (off - hw) / (Math.max(t, .01) * 1.5 + .01))); return gridH(x, z) + Math.max(0, t) * (1 - k2); }]); }
+  const RB = ribBuild(GR.concat(BR), gridH,
     (x, z) => { const d = S * .5, gx = sH(x + d, z) - sH(x - d, z), gz = sH(x, z + d) - sH(x, z - d), l2 = Math.hypot(gx, 2 * d, gz), mx = -gx / l2, my = 2 * d / l2, mz = -gz / l2, lit = mx * SUN_L[0] + my * SUN_L[1] + mz * SUN_L[2] - SUN_L[1];
       return [Math.max(0.7, Math.min(1.15, 1 + lit * 2.6)), mx, my, mz]; }, TB);
   g.ribs = null; g.bribs = null;
@@ -4194,7 +4210,11 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     return (x, z) => { const l = SG.get(Math.floor(x / C) * 100003 + Math.floor(z / C)); if (!l) return null; let best = null, bd = 1.5;
       for (const i of l) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2)), d = Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q) + (spanSegs[i + 4] < 0 ? .5 : 0);
         if (d < bd) { bd = d; best = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } } return best; }; })() : null;
-  const RAS = BODEN_RASTER ? rasterGround(ground, hAt, deckAt, deckOwn) : null; /* Runde 429 */
+  /* Runde 434: the ends of decks (a point of the span net no other piece continues from; [x, z, deck height, lift of a line on it]) */
+  const deckEnds = []; if (BODEN_RASTER && spanSegs.length) { const cnt = new Map(), key = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
+    for (let i = 0; i < spanSegs.length; i += 7) for (const e of [0, 1]) { const k = key(spanSegs[i + e * 2], spanSegs[i + 1 + e * 2]); cnt.set(k, (cnt.get(k) || 0) + 1); }
+    for (let i = 0; i < spanSegs.length; i += 7) { if (spanSegs[i + 4] < 0) continue; for (const e of [0, 1]) { const x = spanSegs[i + e * 2], z = spanSegs[i + 1 + e * 2]; if (cnt.get(key(x, z)) === 1) deckEnds.push([x, z, spanSegs[i + 5 + e], spanKind[i / 7] === 2 ? .2 : .06]); } } }
+  const RAS = BODEN_RASTER ? rasterGround(ground, hAt, deckAt, deckOwn, deckEnds) : null; /* Runde 429 */
   if (!RAS && ground.ribs) { for (const r of ground.ribs) { if (r[4]) dashes(ground, r[0], r[2]); else ribbon(ground, r[0], r[1], r[2], r[3]); } ground.ribs = null; }
   if (!RAS && ground.bribs) { const t0 = bridgeG.tagNow; for (const r of ground.bribs) { bridgeG.tagNow = r[7]; if (r[4]) dashes(bridgeG, r[0], r[2]); else ribbon(bridgeG, r[0], r[1], r[2], r[3]); } bridgeG.tagNow = t0; ground.bribs = null; } /* Runde 430: no grid - the ribbons as before */
   const gJob = RAS ? (ground.drape(hAt), null) : ground.drapeAsync(hAt), gTail = []; /* Runde 429: with the grid little is left to lay - the helpers' transfer would cost more */ /* Runde 338: laid by the helper workers (or here); what needs the laid ground waits in finG */
