@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1069'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1069'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1070'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1070'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1069')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1070')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -869,7 +869,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1069') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1070') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -5436,9 +5436,11 @@ async function loadLod2(rec) {
     const gRaw = gm.slice(), gTop = new Float32Array(d.ng); /* strays reaching below the foot ring: the building was meant to stand - a data error, never a skyway */
     { const byG = new Map(); for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; let l = byG.get(g); if (!l) byG.set(g, l = []); l.push(k); }
       for (const [g, l] of byG) { l.sort((a, b) => P[a * 3 + 1] - P[b * 3 + 1]); gTop[g] = P[l[l.length - 1] * 3 + 1];
-        for (let i = 0; i < l.length; i++) { const y0 = P[l[i] * 3 + 1], seen = new Set(); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-          for (let j = i; j < l.length && P[l[j] * 3 + 1] <= y0 + 1.5; j++) { const x = P[l[j] * 3], z = P[l[j] * 3 + 2]; seen.add(Math.round(x * 2) + ',' + Math.round(z * 2)); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
-          if (seen.size >= 3 && Math.hypot(x1 - x0, z1 - z0) >= 2) { if (gTop[g] - y0 >= 6) gm[g] = y0; break; } } } } /* low pieces (roof parts on a neighbour) keep their lowest point */
+        if (gTop[g] - P[l[0] * 3 + 1] < 6) continue; /* low pieces (roof parts on a neighbour) keep their lowest point */
+        for (let i = 0; i < l.length; i++) { const y0 = P[l[i] * 3 + 1], seen = new Set(); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, ok = false;
+          for (let j = i; j < l.length && P[l[j] * 3 + 1] <= y0 + 1.5; j++) { const x = P[l[j] * 3], z = P[l[j] * 3 + 2]; seen.add(Math.round(x * 2) * 65536 + Math.round(z * 2)); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
+            if (seen.size >= 3 && (x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0) >= 4) { ok = true; break; } } /* Runde 418: numeric keys, stop as soon as the ring is proven */
+          if (ok) { if (gTop[g] - y0 >= 6) gm[g] = y0; break; } } } }
     /* Runde 405 (Nutzer, Koeln Heumarkt: a hotel 60 m in the air, its ground plan an empty square): a group lying high above the zero of the
        data but at least 18 m wide both ways is no skyway or bridge between houses (those are narrow) - a data error: it stands on the ground too */
     const bx0 = new Float32Array(d.ng).fill(Infinity), bx1 = new Float32Array(d.ng).fill(-Infinity), bz0 = new Float32Array(d.ng).fill(Infinity), bz1 = new Float32Array(d.ng).fill(-Infinity);
