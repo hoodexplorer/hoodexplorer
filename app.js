@@ -247,7 +247,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1078' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1079' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1250,7 +1250,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1078" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1079" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1529,11 +1529,13 @@ MOODS.forEach(m => {
   b.addEventListener('click', () => { userPx = pxSize = n; store.set('hx.px', n); makeRT(); markPx(); }); $('seg').appendChild(b); });
 /* Runde 128: FPS display (options -> "FPS-Anzeige", hx.fps): frames per second over the last half second, the slowest frame
    in it and the pixel level - "auto" when the slow-device brake has made it coarser than the chosen one */
-{ const el = $('fps'), n = $('fpsN'), pxl = $('fpsPx'), rk = $('fpsRk'), tg = $('tFps'); let on = !!store.get('hx.fps'), cnt = 0, worst = 0, t0 = performance.now(), tl = t0;
+{ const el = $('fps'), n = $('fpsN'), pxl = $('fpsPx'), rk = $('fpsRk'), lt = $('fpsLd'), tg = $('tFps'); let on = !!store.get('hx.fps'), cnt = 0, worst = 0, t0 = performance.now(), tl = t0;
   const show = v => { on = v; tg.checked = v; el.hidden = !v; store.set('hx.fps', v); if (v) { cnt = 0; worst = 0; t0 = tl = performance.now(); requestAnimationFrame(tick); } };
   let fl = -1; function tick(t) { if (!on) return; if (frame !== fl) { fl = frame; cnt++; worst = Math.max(worst, t - tl); tl = t; } /* Runde 132: counts drawn frames (game loop), not screen refreshes - matters with the 30 fps cap */
     if (t - t0 >= 500) { const f = cnt * 1000 / (t - t0); n.textContent = Math.round(f); el.dataset.q = f >= (CAP30 ? 28 : 45) ? 'gut' : f >= 24 ? 'mittel' : 'schlecht';
-      pxl.textContent = 'Px ' + pxSize + (pxSize > userPx ? ' auto' : '') + (pxNoGain > time ? ' · CPU' : ''); /* Runde 131: CPU = coarser pixels would not help right now */ rk.textContent = worst > 100 ? 'Ruckler ' + Math.round(worst) + ' ms' : ''; cnt = 0; worst = 0; t0 = t; }
+      pxl.textContent = 'Px ' + pxSize + (pxSize > userPx ? ' auto' : '') + (pxNoGain > time ? ' · CPU' : ''); /* Runde 131: CPU = coarser pixels would not help right now */ rk.textContent = worst > 100 ? 'Ruckler ' + Math.round(worst) + ' ms' : ''; cnt = 0; worst = 0; t0 = t;
+      if (LOADT.ready && !LOADT.all && !LOADT.open && !JOBQ[0].length && !JOBQ[1].length && !JOBQ[2].length && t - LOADT.last > 3000) LOADT.all = LOADT.last;
+      const ld = LOADT.ready ? 'Lad. ' + (LOADT.ready / 1000).toFixed(1).replace('.', ',') + ' s' + (LOADT.all ? ' · alles ' + Math.round(LOADT.all / 1000) + ' s' : '') : ''; if (lt.textContent !== ld) lt.textContent = ld; }
     requestAnimationFrame(tick); }
   tg.addEventListener('change', e => show(e.target.checked)); show(on); }
 function markPx() { document.querySelectorAll('[data-px]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.px === pxSize)); }
@@ -1794,6 +1796,7 @@ const CELL = 20, bgrid = new Map();
 const gk = (ix, iz) => ix * 100003 + iz;
 function onData(e) {
   const m = e.data;
+  if (m.type !== 'status' && m.type !== 'info') LOADT.last = performance.now(); /* Runde 428: last build result (load time in the FPS display) */
   if (window.HXLI) HXLI.msg(m); // Runde 122: loading info panel
   if (m.type === 'ground') {
     farDirty = true;
@@ -1862,7 +1865,7 @@ function onData(e) {
     for (const k of [...SPAN_APP.keys()]) if (k.startsWith(m.prefix)) SPAN_APP.delete(k);
     for (const k of [...CHUNKS.keys()]) if (k.startsWith(m.prefix)) { CHGEN.set(k, (CHGEN.get(k) || 0) + 1); CHUNKS.delete(k); }
     for (const [k, t] of tiles) if (k.startsWith(m.prefix)) { tiles.delete(k); TILEVER++; for (const [gkey, arr] of bgrid) { const b = arr.filter(i => i.tile !== k); if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } }
-  } else if (m.type === 'status') { /* Runde 122: while loading, the info panel shows the open requests */ $('net').hidden = !m.loading || !started || !worldReady; $('netText').textContent = 'Lade Daten (' + m.loading + ')'; }
+  } else if (m.type === 'status') { LOADT.open = m.loading || 0; /* Runde 122: while loading, the info panel shows the open requests */ $('net').hidden = !m.loading || !started || !worldReady; $('netText').textContent = 'Lade Daten (' + m.loading + ')'; }
   else if (m.type === 'lights') addLighthouses(m.key, m.lights); /* Runde 244 */
   else if (m.type === 'arena') { ARENA_R.set(m.key, m.rects); L2VER++; for (const [gkey, arr] of bgrid) { const b = arr.filter(i => i.tile !== m.key); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } } addCollide(m.key, m.collide, true, true); } /* Runde 245 */
   else if (m.type === 'sights') { SIGHTS.set(m.key, MITTEL ? m.sights.filter(s => s.quiet) : m.sights); } // Runde 154: no sights in the medieval world
@@ -2014,6 +2017,9 @@ function dropChunks(key) { CHGEN.set(key, (CHGEN.get(key) || 0) + 1); const l = 
 /* blocks are made a few per frame (at most ~3 ms), not all in the frame the tile arrives (Runde 56) */
 /* Runde 58: the world fills in layers - ground and streets first (all tiles that arrived), then houses, then trees and the
    small things: three queues, always the lowest one first, ~3 ms per frame */
+/* Runde 428: load times for the FPS display - ready (world playable) and all (nothing left to build around: no open request, no job,
+   no new result for 3 s; the time of the last result counts) */
+const LOADT = { ready: 0, all: 0, last: 0, open: 0 };
 const JOBQ = [[], [], []], CHGEN = new Map(), JOBS = { push: f => JOBQ[0].push(f) };
 function runJobs() { const t0 = performance.now(); for (const q of JOBQ) while (q.length && performance.now() - t0 < 3) q.shift()(); }
 function addChunks(key, g, mat, det, cidx, cinfo) {
@@ -2497,7 +2503,7 @@ function checkReady() {
   if (!loaded.ground) return; // Runde 120 (simulated map outage): without a single ground tile the world is not shown - the veil stays, a toast says why
   if (waited < 30000 && !(loaded.ground && (loaded.bld || waited > 8000) && JOBQ[0].length + JOBQ[1].length < 4 && groundAround(100) >= 7)) return;
   {
-    worldReady = true; $('stick').closest('.hud').classList.remove('laden'); // Runde 125: controls fade in
+    worldReady = true; if (!LOADT.ready) LOADT.ready = performance.now(); $('stick').closest('.hud').classList.remove('laden'); // Runde 125: controls fade in
     const hi = profile.name ? 'Hallo ' + profile.name + '! ' : '';
     const lab = (profile.label || '').split(',')[0].trim(), wo = lab && !/^link/i.test(lab) && !LASTPOS ? 'in ' + lab : (() => { const st = streetAt(P.x, P.z, 40); return st ? 'rund um ' + st : ''; })(); // Runde 92: greeting instead of the lights game
     setTimeout(() => toast(hi + 'Willkommen' + (wo ? ' ' + wo : '') + '! ' + ({ west: 'Willkommen im Wilden Westen – schau dich zu Fuß um.', cyber: 'Neonstadt bei Nacht – zu Fuß oder mit dem Auto.', mittel: 'Eine Stadt im Mittelalter – schau dich zu Fuß um.' }[WELT] || 'Schau dich um – zu Fuß, mit dem Auto oder mit Bus und Bahn.'), 4200), 500);

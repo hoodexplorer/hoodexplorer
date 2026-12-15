@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1078'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1078'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1079'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1079'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1078')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1079')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -908,7 +908,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1078') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1079') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -1029,6 +1029,9 @@ class Geo {
       const h11 = G(i + 1, j + 1); return h11 + (G(i, j + 1) - h11) * (1 - u) + (G(i + 1, j) - h11) * (1 - v);
     };
     this.tH = tH;
+    /* Runde 428 (loading speed): the deck height of a bridge piece (elev) searched the decks again for every corner - about 160 000 times per
+       tile, two thirds of them for a corner already asked (neighbouring pieces share their corners). Asked once per corner and kind of piece */
+    const ELV = this.elev ? (() => { const f = this.elev, M = new Map(); return (x, z) => { const k = x + ',' + z + ',' + DRAPE_TAG; let v = M.get(k); if (v === undefined) { v = f(x, z); M.set(k, v); } return v; }; })() : null;
     const sH = (x, z) => { // smooth (bilinear) terrain for the shading normal
       const i = Math.floor(x / S), j = Math.floor(z / S), u = x / S - i, v = z / S - j;
       return (G(i, j) * (1 - u) + G(i + 1, j) * u) * (1 - v) + (G(i, j + 1) * (1 - u) + G(i + 1, j + 1) * u) * v; };
@@ -1134,7 +1137,7 @@ class Geo {
             if (col !== stC || y0 !== stY || sink !== stS) { stC = col; stY = y0; stS = sink; stK = '|' + y0.toFixed(4) + '|' + sink.toFixed(3) + '|' + col[0].toFixed(4) + ',' + col[1].toFixed(4) + ',' + col[2].toFixed(4); stI = SID.get(stK); if (stI === undefined) SID.set(stK, stI = SID.size); } /* Runde 337: the layer part of the key once per source triangle, not per piece */
             const key = typeof cell === 'number' && stI < 2097152 ? cell * 2097152 + stI : cell + stK; /* Runde 337: a number key (cell, layer) - same groups, same order, faster */
             let g = MG.get(key); if (!g) MG.set(key, g = { polys: [], y: y0, sink, col, cell, par, isD: !!dzd }); g.polys.push(poly.map(v => [v[0], v[2]])); return; } } }
-      const EL = this.elev, L = poly.map(v => [v[0], (EL ? EL(v[0], v[2]) : 0) + v[1] + tHz(v[0], v[2]) - sink - (inDip.length ? dipV(v[0], v[2]) : 0), v[2]]);
+      const EL = ELV, L = poly.map(v => [v[0], (EL ? EL(v[0], v[2]) : 0) + v[1] + tHz(v[0], v[2]) - sink - (inDip.length ? dipV(v[0], v[2]) : 0), v[2]]);
       // normal over all corners (Newell): clipped pieces often start with three corners on one line (phone test: holes in the ground)
       let nx = 0, ny = 0, nz = 0;
       for (let k = 0; k < L.length; k++) { const p = L[k], q = L[(k + 1) % L.length]; nx += (p[1] - q[1]) * (p[2] + q[2]); ny += (p[2] - q[2]) * (p[0] + q[0]); nz += (p[0] - q[0]) * (p[1] + q[1]); }
@@ -1192,7 +1195,14 @@ class Geo {
       if (N[i + 1] > 0.9 && a[1] < 0.25 && b[1] < 0.25 && c[1] < 0.25) { // ground layer: cut along the terrain grid
         const ci0 = Math.floor(Math.min(a[0], b[0], c[0]) / S), ci1 = Math.floor(Math.max(a[0], b[0], c[0]) / S);
         const cj0 = Math.floor(Math.min(a[2], b[2], c[2]) / S), cj1 = Math.floor(Math.max(a[2], b[2], c[2]) / S);
+        /* Runde 428 (loading speed): a long thin triangle (earcut of a big area, a bridge deck) has a box of hundreds of cells but touches
+           only a band of them. Per row of cells the triangle's x range in that row: cells outside it are skipped (they gave nothing - an
+           empty or zero-area cut). Same cells, same order, same pieces as before */
+        let RX = null; if (ci1 - ci0 > 1 && cj1 - cj0 > 1) { RX = new Float64Array((cj1 - cj0 + 1) * 2);
+          for (let cj = cj0; cj <= cj1; cj++) { const r = clip(clip([a, b, c], 0, 1, -cj * S), 0, -1, cj * S + S), o = (cj - cj0) * 2; if (r.length < 3) { RX[o] = Infinity; RX[o + 1] = -Infinity; continue; }
+            let lo = Infinity, hi = -Infinity; for (const v of r) { if (v[0] < lo) lo = v[0]; if (v[0] > hi) hi = v[0]; } RX[o] = Math.floor(lo / S - 1e-6); RX[o + 1] = Math.floor(hi / S + 1e-6); } }
         for (let ci = ci0; ci <= ci1; ci++) for (let cj = cj0; cj <= cj1; cj++) {
+          if (RX && (ci < RX[(cj - cj0) * 2] || ci > RX[(cj - cj0) * 2 + 1])) continue;
           if (PART && ((ci % PART.n) + PART.n) % PART.n !== PART.k) continue; const gx = ci * S, gz = cj * S;
           let cell = clip(clip(clip(clip([a, b, c], 1, 0, -gx), -1, 0, gx + S), 0, 1, -gz), 0, -1, gz + S); if (cell.length < 3) continue;
           emit(clip(cell, -1, -1, gx + gz + S), col); // lower-left half of the cell
@@ -1200,7 +1210,7 @@ class Geo {
         }
       } else if (!PART || PART.k === 0) { // objects (poles, crowns, boxes): each vertex lifted by the terrain at its own x/z (corners shared by faces stay together)
         if (this.clipAll && TB) { const cx = (a[0] + b[0] + c[0]) / 3, cz = (a[2] + b[2] + c[2]) / 3; if (cx < TB[0] || cx > TB[2] || cz < TB[1] || cz > TB[3]) continue; } /* Runde 426: bridge objects of the tile's own square only */
-        for (const v of [a, b, c]) np.push(v[0], v[1] + tHz(v[0], v[2]) - (DL.length ? dipAtList(DL, v[0], v[2]) : 0) + (this.elev ? this.elev(v[0], v[2]) : 0), v[2]); gf.push(0);
+        for (const v of [a, b, c]) np.push(v[0], v[1] + tHz(v[0], v[2]) - (DL.length ? dipAtList(DL, v[0], v[2]) : 0) + (ELV ? ELV(v[0], v[2]) : 0), v[2]); gf.push(0);
         { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
           if (thinTri(a, b, c)) th.push(gf.length - 1); else if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1) dt.push(gf.length - 1); } /* small object faces; Runde 286: thin ones (rails, wires, posts, laths) apart */
         for (let k = 0; k < 3; k++) { nn.push(N[i + k * 3], N[i + k * 3 + 1], N[i + k * 3 + 2]); nc.push(col[0], col[1], col[2]); }
