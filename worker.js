@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1080'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1080'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1081'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1081'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1080')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1081')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -908,7 +908,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1080') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1081') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -969,8 +969,69 @@ const RAS_Q = (() => { try { return new URLSearchParams(self.location.search); }
 const RAS_MARK = new Set([[240, 240, 234], [226, 185, 58], [242, 242, 238], [227, 220, 203], [167, 171, 177]].map(([r, g, b]) => r * 65536 + g * 256 + b));
 const BODEN_RASTER = RAS_Q.get('boden') === 'raster', RAS_PX = Math.max(.25, Math.min(2, +RAS_Q.get('tx') || 1)), RAS_G = 4;
 /* layers from this height up stay geometry: kerb (.036), road edge band, carriageway - visible strips narrower than a texel (later: road ribbons) */
-const RAS_TOP = +RAS_Q.get('rtop') || .035;
-function rasterGround(g, hf) {
+const RAS_TOP = +RAS_Q.get('rtop') || .035, RAS_ERR = +RAS_Q.get('rerr') || .015;
+/* RTIN triangle corners for a grid of size K (power of two), kept per size */
+const RTINC = new Map(); function rtinCoords(K) { let c = RTINC.get(K); if (c) return c; const n = K * K * 2 - 2; c = new Uint16Array(n * 4);
+  for (let i = 0; i < n; i++) { let id = i + 2, ax = 0, ay = 0, bx = 0, by = 0, cx = 0, cy = 0; if (id & 1) { bx = by = cx = K; } else { ax = ay = cy = K; }
+    while ((id >>= 1) > 1) { const mx = (ax + bx) >> 1, my = (ay + by) >> 1; if (id & 1) { bx = ax; by = ay; ax = cx; ay = cy; } else { ax = bx; ay = by; bx = cx; by = cy; } cx = mx; cy = my; }
+    c[i * 4] = ax; c[i * 4 + 1] = ay; c[i * 4 + 2] = bx; c[i * 4 + 3] = by; }
+  RTINC.set(K, c); return c; }
+/* Runde 430: street ribbons along the ground grid. A line becomes cross sections every 4 m - the grid's cell (and at each corner, the corner on the
+   bisector, at most twice as wide); across, columns at most 4 m apart; an underlay (pavement, kerb) only its side strips beyond the carriageway. Heights come straight from the grid surface (hf) plus the layer
+   height, the hill shade like the laid ground. Ends and sharp bends (over 60 degrees) get a round disc like the old joints. Dashes:
+   2.5 m every 6 m, 16 cm wide, as before (in 0.5 m pieces). Returns positions, normals, colours, index, detail per triangle (dashes 1) */
+function ribBuild(ribs, hf, shade, TB) {
+  const p = [], n = [], c = [], I = [], D = [];
+  /* heights from the grid as it lies under bridge decks already (pushed down at its corners); the ribbon's own 3-8 cm keep it below the deck */
+  const V = (x, z, y, col) => { const s = shade(x, z); p.push(x, hf(x, z) + y, z); n.push(s[1], s[2], s[3]); c.push(col[0] * s[0], col[1] * s[0], col[2] * s[0]); return p.length / 3 - 1; };
+  const T0 = (a, b, q, d) => { const ax = p[a * 3], az = p[a * 3 + 2]; if ((p[b * 3 + 2] - az) * (p[q * 3] - ax) - (p[b * 3] - ax) * (p[q * 3 + 2] - az) < 0) I.push(a, q, b); else I.push(a, b, q); D.push(d); };
+  /* a piece of a line (4 m) belongs to the tile its middle lies in (a disc: its centre) and is drawn there whole - cut at the tile edge, a
+     line the neighbour has a little differently left gaps; drawn by both, overlaps */
+  const T = T0, own = (x, z) => !TB || (x >= TB[0] && x < TB[2] && z >= TB[1] && z < TB[3]);
+  const disc = (x, z, h, y, col) => { if (!own(x, z)) return; const nr = Math.max(1, Math.ceil(h / 5)), K = 8, ctr = V(x, z, y, col); let prev = null;
+    for (let r = 1; r <= nr; r++) { const ring = []; for (let k = 0; k < K; k++) { const a = k / K * Math.PI * 2; ring.push(V(x + Math.cos(a) * h * r / nr, z + Math.sin(a) * h * r / nr, y, col)); }
+      for (let k = 0; k < K; k++) { const k2 = (k + 1) % K; if (!prev) T(ctr, ring[k], ring[k2], 0); else { T(prev[k], ring[k], ring[k2], 0); T(prev[k], ring[k2], prev[k2], 0); } } prev = ring; } };
+  for (const [l0, w, y, col, kind, inner] of ribs) {
+    const L = []; for (let i = 0; i + 1 < l0.length; i += 2) { const x = l0[i], z = l0[i + 1]; if (!L.length || Math.hypot(x - L[L.length - 2], z - L[L.length - 1]) > .01) L.push(x, z); }
+    if (L.length < 4) continue;
+    if (kind === 1) { let acc = 0; /* dashes */
+      for (let i = 0; i + 3 < L.length; i += 2) { const ax = L[i], az = L[i + 1], dx = L[i + 2] - ax, dz = L[i + 3] - az, Ls = Math.hypot(dx, dz), ux = dx / Ls, uz = dz / Ls, nx = -uz * w / 2, nz = ux * w / 2;
+        for (let t = (6 - acc % 6) % 6; t + 2.5 < Ls; t += 6) { const sx = ax + ux * t, sz = az + uz * t, ex = sx + ux * 2.5, ez = sz + uz * 2.5; if (!own(sx + ux * 1.25, sz + uz * 1.25)) continue;
+          let a = V(sx + nx, sz + nz, y, col), r = V(sx - nx, sz - nz, y, col); /* in five pieces: over a crest a straight dash would sink into the street */
+          for (let k = 1; k <= 5; k++) { const fx = sx + ux * .5 * k, fz = sz + uz * .5 * k, b = V(fx + nx, fz + nz, y, col), q = V(fx - nx, fz - nz, y, col); T(a, b, q, 1); T(a, q, r, 1); a = b; r = q; } }
+        acc += Ls; } continue; }
+    /* columns: across the whole width, or (inner > 0: an underlay like pavement and kerb) only the two side strips beyond inner */
+    const h = w / 2, TS = []; if (inner > 0) { const m = Math.max(1, Math.ceil((h - inner) / 4)); for (let k = 0; k <= m; k++) TS.push(-h + (h - inner) * k / m); for (let k = 0; k <= m; k++) TS.push(inner + (h - inner) * k / m); }
+    else { const m = Math.max(1, Math.ceil(w / 4)); for (let k = 0; k <= m; k++) TS.push(-h + w * k / m); }
+    const half = inner > 0 ? TS.length / 2 : 0, np_ = L.length / 2;
+    const dir = []; for (let i = 0; i + 1 < np_; i++) { const dx = L[i * 2 + 2] - L[i * 2], dz = L[i * 2 + 3] - L[i * 2 + 1], Ls = Math.hypot(dx, dz); dir.push(dx / Ls, dz / Ls, Ls); }
+    const mc = TS.length >> 1; let row = null, rowP = null;
+    const emitRow = pts => { const r = pts.map(q => V(q[0], q[1], y, col));
+      if (row && own((rowP[mc][0] + pts[mc][0]) / 2, (rowP[mc][1] + pts[mc][1]) / 2)) /* each piece: the tile its middle lies in */
+        for (let k = 0; k + 1 < r.length; k++) { if (half && k === half - 1) continue; T(row[k], r[k], r[k + 1], 0); T(row[k], r[k + 1], row[k + 1], 0); }
+      row = r; rowP = pts; };
+    /* where the ground bends between two cross sections (embankment edge, cut) the straight piece would cut the corner and sink below the
+       grid: halved while the middle of a column lies more than 1.5 cm off the ground, down to 0.5 m */
+    const refine = (B, dep) => { const A = rowP, Ar = row;
+      if (dep < 3 && own((A[mc][0] + B[mc][0]) / 2, (A[mc][1] + B[mc][1]) / 2)) { let bad = false;
+        for (let k = 0; k < B.length && !bad; k++) { const hA = p[Ar[k] * 3 + 1] - y, hB = hf(B[k][0], B[k][1]); if (Math.abs(hf((A[k][0] + B[k][0]) / 2, (A[k][1] + B[k][1]) / 2) - (hA + hB) / 2) > .015) bad = true; }
+        if (bad) { const M = A.map((a, k) => [(a[0] + B[k][0]) / 2, (a[1] + B[k][1]) / 2]); refine(M, dep + 1); refine(B, dep + 1); return; } }
+      emitRow(B); };
+    const station = (x, z, nx, nz) => { const pts = TS.map(t => [x + nx * t, z + nz * t]); if (row) refine(pts, 0); else emitRow(pts); };
+    const cap = (x, z) => { if (w >= 3) disc(x, z, h, y, col); };
+    cap(L[0], L[1]);
+    for (let s = 0; s + 1 < np_; s++) { const ux = dir[s * 3], uz = dir[s * 3 + 1], Ls = dir[s * 3 + 2], nx = -uz, nz = ux; /* a segment far from this tile: only its corners (its pieces are the neighbour's) */
+      const far = !own(L[s * 2], L[s * 2 + 1]) && !own(L[s * 2 + 2], L[s * 2 + 3]) && !own(L[s * 2] + ux * Ls / 2, L[s * 2 + 1] + uz * Ls / 2) && (L[s * 2] < TB[0] - Ls && L[s * 2 + 2] < TB[0] - Ls || L[s * 2] > TB[2] + Ls && L[s * 2 + 2] > TB[2] + Ls || L[s * 2 + 1] < TB[1] - Ls && L[s * 2 + 3] < TB[1] - Ls || L[s * 2 + 1] > TB[3] + Ls && L[s * 2 + 3] > TB[3] + Ls);
+      if (s === 0) { row = rowP = null; station(L[0], L[1], nx, nz); }
+      const m = far ? 1 : Math.max(1, Math.ceil(Ls / 4)); for (let k = 1; k < m; k++) station(L[s * 2] + ux * Ls * k / m, L[s * 2 + 1] + uz * Ls * k / m, nx, nz);
+      const ex = L[s * 2 + 2], ez = L[s * 2 + 3];
+      if (s + 2 < np_) { const vx = dir[s * 3 + 3], vz = dir[s * 3 + 4], cs = ux * vx + uz * vz;
+        if (cs < .5) { station(ex, ez, nx, nz); cap(ex, ez); row = rowP = null; station(ex, ez, -vz, vx); } /* sharp bend: end, disc, start again */
+        else { let bx = nx - vz, bz = nz + vx; const bl = Math.hypot(bx, bz); bx /= bl; bz /= bl; const sc = 1 / Math.max(.5, bx * nx + bz * nz); station(ex, ez, bx * sc, bz * sc); } }
+      else { station(ex, ez, nx, nz); cap(ex, ez); } } }
+  return { p: Float32Array.from(p), n: Float32Array.from(n), c: Float32Array.from(c), i: Uint32Array.from(I), d: Uint8Array.from(D) };
+}
+function rasterGround(g, hf, deckAt) {
   const TB = g.tileBox; if (!TB || !TERRAIN_ON) return null;
   const P = g.p, N = g.n, C = g.c, kp = [], kn = [], kc = [], tri = [];
   for (let i = 0; i < P.length; i += 9) {
@@ -1049,25 +1110,51 @@ function rasterGround(g, hf) {
     if (DL.length) { const l = DLB.get(Math.floor(x / DLC) * 100003 + Math.floor(z / DLC)); if (l) b -= dipAtList(l, x, z); }
     if (SK) { const sk = SK(x, z); if (sk) b -= typeof sk === 'number' ? sk : SK.depth; }
     return b; };
-  const gi0 = Math.floor(TB[0] / RAS_G), gj0 = Math.floor(TB[1] / RAS_G), gi1 = Math.ceil(TB[2] / RAS_G), gj1 = Math.ceil(TB[3] / RAS_G), nI = gi1 - gi0 + 1, nJ = gj1 - gj0 + 1;
+  /* heights reach 24 m past the tile: a street piece this tile owns may stick out that far (the grid itself is drawn only over painted texels) */
+  const GM = 24, gi0 = Math.floor((TB[0] - GM) / RAS_G), gj0 = Math.floor((TB[1] - GM) / RAS_G), gi1 = Math.ceil((TB[2] + GM) / RAS_G), gj1 = Math.ceil((TB[3] + GM) / RAS_G), nI = gi1 - gi0 + 1, nJ = gj1 - gj0 + 1;
   const HN = new Float64Array(nI * nJ), SHD = new Float64Array(nI * nJ * 4);
   for (let j = 0; j < nJ; j++) for (let i = 0; i < nI; i++) { const x = (gi0 + i) * RAS_G, z = (gj0 + j) * RAS_G, o = j * nI + i; HN[o] = hNode(x, z);
+    if (deckAt) { const d = deckAt(x, z); if (d !== null && HN[o] > d - .12) HN[o] = d - .12; } /* under bridge decks, before the grid is thinned (Runde 430) */
     const d = S * .5, gx = sH(x + d, z) - sH(x - d, z), gz = sH(x, z + d) - sH(x, z - d), l2 = Math.hypot(gx, 2 * d, gz), mx = -gx / l2, my = 2 * d / l2, mz = -gz / l2, lit = mx * SUN_L[0] + my * SUN_L[1] + mz * SUN_L[2] - SUN_L[1];
     SHD[o * 4] = Math.max(0.7, Math.min(1.15, 1 + lit * 2.6)); SHD[o * 4 + 1] = mx; SHD[o * 4 + 2] = my; SHD[o * 4 + 3] = mz; }
-  /* a cell is left out where no texel of it is painted (open water, outside the map) */
-  const cellUsed = (x0, z0) => { const a = Math.max(0, Math.floor((x0 - TB[0]) / px)), b = Math.min(W - 1, Math.floor((x0 + RAS_G - TB[0]) / px)), c = Math.max(0, Math.floor((z0 - TB[1]) / px)), d = Math.min(H - 1, Math.floor((z0 + RAS_G - TB[1]) / px));
-    for (let r = c; r <= d; r++) for (let q = a; q <= b; q++) if (img[r * W + q]) return true; return false; };
-  /* the grid as shared corners and an index (a corner is used by six triangles) */
-  const sc = v => (20 + Math.round((Math.max(.7, Math.min(1.15, v)) - .7) / .45 * 235)) / 255, nV = nI * nJ, GP = new Float32Array(nV * 3), GN = new Float32Array(nV * 3), GC = new Float32Array(nV * 3), GI = [];
-  for (let o = 0; o < nV; o++) { const ii = o % nI, jj = (o - ii) / nI; GP[o * 3] = (gi0 + ii) * RAS_G; GP[o * 3 + 1] = HN[o]; GP[o * 3 + 2] = (gj0 + jj) * RAS_G; GN[o * 3] = SHD[o * 4 + 1]; GN[o * 3 + 1] = SHD[o * 4 + 2]; GN[o * 3 + 2] = SHD[o * 4 + 3]; GC[o * 3] = 1; GC[o * 3 + 2] = sc(SHD[o * 4]); }
-  for (let j = 0; j + 1 < nJ; j++) for (let i = 0; i + 1 < nI; i++) { if (!cellUsed((gi0 + i) * RAS_G, (gj0 + j) * RAS_G)) continue; const o00 = j * nI + i, o10 = o00 + 1, o01 = o00 + nI, o11 = o01 + 1;
-    GI.push(o00, o01, o10, o11, o10, o01); } /* the diagonal like the terrain grid (x + z = const), wound to face up */
-  return { img: tex, pal, W, H, px, x0: TB[0], z0: TB[1], GP,
+  /* Runde 430: the grid thinned where the ground is plane (RTIN, as map engines do: a right-triangle tree over a (2^k+1)^2 grid; a triangle
+     is split only where the height in the middle of its long side differs from the straight line by more than RAS_ERR) - plains need few
+     triangles, slopes and street edges keep every 4 m corner. Corners beyond the tile repeat the edge heights (no error there). Triangles
+     over no painted texel are left out (a sum table of the painted texels answers per box) */
+  const sc = v => (20 + Math.round((Math.max(.7, Math.min(1.15, v)) - .7) / .45 * 235)) / 255;
+  let K2 = 2; while (K2 < Math.max(nI, nJ) - 1) K2 *= 2; const GS = K2 + 1, TT = new Float64Array(GS * GS);
+  for (let j = 0; j < GS; j++) for (let i = 0; i < GS; i++) TT[j * GS + i] = HN[Math.min(nJ - 1, j) * nI + Math.min(nI - 1, i)];
+  const CO = rtinCoords(K2), NT = CO.length / 4, NP = NT - K2 * K2, ER = new Float32Array(GS * GS);
+  for (let i = NT - 1; i >= 0; i--) { const k = i * 4, ax = CO[k], ay = CO[k + 1], bx = CO[k + 2], by = CO[k + 3], mx = (ax + bx) >> 1, my = (ay + by) >> 1, cx = mx + my - ay, cy = my + ax - mx, mi = my * GS + mx;
+    const e = Math.abs((TT[ay * GS + ax] + TT[by * GS + bx]) / 2 - TT[mi]); if (e > ER[mi]) ER[mi] = e;
+    if (i < NP) { const l = ((ay + cy) >> 1) * GS + ((ax + cx) >> 1), r = ((by + cy) >> 1) * GS + ((bx + cx) >> 1); if (ER[l] > ER[mi]) ER[mi] = ER[l]; if (ER[r] > ER[mi]) ER[mi] = ER[r]; } }
+  const SAT = new Int32Array((W + 1) * (H + 1)); for (let r = 0; r < H; r++) { let acc = 0; for (let q = 0; q < W; q++) { if (img[r * W + q]) acc++; SAT[(r + 1) * (W + 1) + q + 1] = SAT[r * (W + 1) + q + 1] + acc; } }
+  const painted = (x0, z0, x1, z1) => { const a = Math.max(0, Math.floor((x0 - TB[0]) / px)), b = Math.min(W, Math.ceil((x1 - TB[0]) / px)), c = Math.max(0, Math.floor((z0 - TB[1]) / px)), d = Math.min(H, Math.ceil((z1 - TB[1]) / px)); if (b <= a || d <= c) return false;
+    return SAT[d * (W + 1) + b] - SAT[c * (W + 1) + b] - SAT[d * (W + 1) + a] + SAT[c * (W + 1) + a] > 0; };
+  const VI = new Int32Array(GS * GS).fill(-1), gp = [], gn = [], gc = [], GI = [];
+  const gv = (i, j) => { const o = j * GS + i; let v = VI[o]; if (v >= 0) return v; v = VI[o] = gp.length / 3; const q = Math.min(nJ - 1, j) * nI + Math.min(nI - 1, i);
+    gp.push((gi0 + i) * RAS_G, TT[o], (gj0 + j) * RAS_G); gn.push(SHD[q * 4 + 1], SHD[q * 4 + 2], SHD[q * 4 + 3]); gc.push(1, 0, sc(SHD[q * 4])); return v; };
+  const emitT = (ax, ay, bx, by, cx, cy) => { const X0 = (gi0 + Math.min(ax, bx, cx)) * RAS_G, X1 = (gi0 + Math.max(ax, bx, cx)) * RAS_G, Z0 = (gj0 + Math.min(ay, by, cy)) * RAS_G, Z1 = (gj0 + Math.max(ay, by, cy)) * RAS_G;
+    if (!painted(X0, Z0, X1, Z1)) return; const a = gv(ax, ay), b = gv(bx, by), c = gv(cx, cy);
+    if ((by - ay) * (cx - ax) - (bx - ax) * (cy - ay) < 0) GI.push(a, c, b); else GI.push(a, b, c); }; /* wound to face up (y = +z of the grid) */
+  const proc = (ax, ay, bx, by, cx, cy) => { const mx = (ax + bx) >> 1, my = (ay + by) >> 1;
+    if (Math.abs(ax - cx) + Math.abs(ay - cy) > 1 && ER[my * GS + mx] > RAS_ERR) { proc(cx, cy, ax, ay, mx, my); proc(bx, by, cx, cy, mx, my); } else emitT(ax, ay, bx, by, cx, cy); };
+  proc(0, 0, K2, K2, K2, 0); proc(K2, K2, 0, 0, 0, K2);
+  const GP = Float32Array.from(gp), GN = Float32Array.from(gn), GC = Float32Array.from(gc);
+  const RB = ribBuild(g.ribs || [], (x, z) => { /* height of the grid surface (its two triangles per cell) */
+    let fi = x / RAS_G - gi0, fj = z / RAS_G - gj0, i = Math.max(0, Math.min(nI - 2, Math.floor(fi))), j = Math.max(0, Math.min(nJ - 2, Math.floor(fj))), u = fi - i, v = fj - j, o = j * nI + i;
+    const h00 = HN[o], h10 = HN[o + 1], h01 = HN[o + nI], h11 = HN[o + nI + 1]; /* both diagonals, the higher: the thinned grid may cut the cell either way */
+    const d1 = u + v <= 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v), d2 = u >= v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h01 - h00) * v + (h11 - h01) * u;
+    return Math.max(d1, d2); },
+    (x, z) => { const d = S * .5, gx = sH(x + d, z) - sH(x - d, z), gz = sH(x, z + d) - sH(x, z - d), l2 = Math.hypot(gx, 2 * d, gz), mx = -gx / l2, my = 2 * d / l2, mz = -gz / l2, lit = mx * SUN_L[0] + my * SUN_L[1] + mz * SUN_L[2] - SUN_L[1];
+      return [Math.max(0.7, Math.min(1.15, 1 + lit * 2.6)), mx, my, mz]; }, TB);
+  g.ribs = null;
+  return { img: tex, pal, W, H, px, x0: TB[0], z0: TB[1], GP, RB,
     merge(r) { /* the laid rest (not indexed) and the grid in one indexed geometry; det 0 for the grid */
-      const n0 = r.pos.length / 3, pos = new Float32Array(r.pos.length + GP.length), nor = new Float32Array(pos.length), col = new Float32Array(pos.length), idx = new Uint32Array(n0 + GI.length);
-      pos.set(r.pos); pos.set(GP, r.pos.length); nor.set(r.nor); nor.set(GN, r.nor.length); col.set(r.col); col.set(GC, r.col.length);
-      for (let k = 0; k < n0; k++) idx[k] = k; for (let k = 0; k < GI.length; k++) idx[n0 + k] = GI[k] + n0;
-      const det = r.det ? new r.det.constructor(r.det.length + GI.length / 3) : null; if (det) det.set(r.det);
+      const n0 = r.pos.length / 3, n1 = n0 + GP.length / 3, pos = new Float32Array(r.pos.length + GP.length + RB.p.length), nor = new Float32Array(pos.length), col = new Float32Array(pos.length), idx = new Uint32Array(n0 + GI.length + RB.i.length);
+      pos.set(r.pos); pos.set(GP, r.pos.length); pos.set(RB.p, r.pos.length + GP.length); nor.set(r.nor); nor.set(GN, r.nor.length); nor.set(RB.n, r.nor.length + GN.length); col.set(r.col); col.set(GC, r.col.length); col.set(RB.c, r.col.length + GC.length);
+      for (let k = 0; k < n0; k++) idx[k] = k; for (let k = 0; k < GI.length; k++) idx[n0 + k] = GI[k] + n0; for (let k = 0; k < RB.i.length; k++) idx[n0 + GI.length + k] = RB.i[k] + n1;
+      const nd = (r.det ? r.det.length : n0 / 3), det = new (r.det ? r.det.constructor : Uint8Array)(nd + GI.length / 3 + RB.d.length); if (r.det) det.set(r.det); det.set(RB.d, nd + GI.length / 3);
       r.pos = pos; r.nor = nor; r.col = col; r.idx = idx; r.det = det; return r; } };
 }
 /* grid size from the roughness of this piece of map and the grid of terrain heights (filled lazily); Runde 338: own function, so helper workers get the same grid */
@@ -2172,6 +2259,9 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
   const kerbFree = (x, z, nx, nz) => { if (self.KERBOFF) return [x, z]; for (let k = 0; k <= 16; k++) { const px = x + nx * k * .5, pz = z + nz * k * .5; if (!onRoad(px, pz)) return [px, pz]; } return null; };
   const mk = ext => (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; };
   const brRings = [] /* Runde 320 */, brOutG = new Geo(), OUTL = [] /* Runde 325: outlines of whole bridges and their main line */, ground = new Geo(), brAreaG = new Geo() /* Runde 299: walking areas on bridges, laid on the nearest deck */, pierG = new Geo() /* Runde 294: jetties and pontoons, laid on the water level (hWater), not the ground */, bridgeG = new Geo(), waterG = new Geo(), poolG = new Geo() /* Runde 263: see-through surface of outdoor pools */, bedG = new Geo() /* Runde 264: bed of rivers and lakes */, glow = new Geo(), buckets = new Map(), collide = [], names = [], nameIdx = new Map(), samples = [], spawn = [], start = [], sqNames = [], pedNames = new Set();
+  /* Runde 430 (street ribbons): with the ground grid the street ribbons are not cut and laid like areas - they are kept as lines and built
+     later along the grid (rasterGround: cross sections every 4 m, heights straight from the grid). Without the grid: drawn as before */
+  const ribG = BODEN_RASTER && TERRAIN_ON ? (ground.ribs = []) : null, RIB = (G, l, w, y, c, inner) => { if (G === ground && ribG) ribG.push([l, w, y, c, 0, inner || 0]); else ribbon(G, l, w, y, c); };
   { const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0); ground.tileBox = [Math.min(c0[0], c1[0]), Math.min(c0[1], c1[1]), Math.max(c0[0], c1[0]), Math.max(c0[1], c1[1])]; } // Runde 186: areas end at the tile edge
   /* Runde 335: one tile-edge test for everything a tile builds alone (areas, signs, lighthouses, playgrounds, graves, memorials, markers) */
   const TBX = ground.tileBox, inTB = (x, z) => x >= TBX[0] && x <= TBX[2] && z >= TBX[1] && z <= TBX[3];
@@ -2519,9 +2609,9 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         if (!walk && !isBr && !pass && self.GASSEN !== false && (/^(minor|service)$/.test(cls) || (cls === 'path' && (sub === 'pedestrian' || sub === 'living_street')))) PAVEL.push(line, w);
         if (walk) { // sidewalks with a curb on both sides, and street lamps on them
           walkLines.push(line, w, cls);
-          if (swSide) { const sl = offsetLine(line, swSide * 1.15); ribbon(ground, sl, w + 2.3, .033, SIDEWALK); ribbon(ground, line, w + 0.5, .036, CURB); }
-          else { ribbon(ground, line, w + 4.6, .033, SIDEWALK);
-          ribbon(ground, line, w + 0.5, .036, CURB); }
+          if (swSide) { const sl = offsetLine(line, swSide * 1.15); RIB(ground, sl, w + 2.3, .033, SIDEWALK); RIB(ground, line, w + 0.5, .036, CURB); }
+          else { RIB(ground, line, w + 4.6, .033, SIDEWALK, w / 2 - .05);
+          RIB(ground, line, w + 0.5, .036, CURB, w / 2 - .05); } /* Runde 430: under the carriageway nothing of them shows - only the side strips are built */
           let side = 1;
           if (synthLamps) sampleLineDir(line, 27, (x, z, dx, dz) => {
             const off = w / 2 + 1.7, px = x - dz * off * side, pz = z + dx * off * side; side = -side;
@@ -2531,10 +2621,10 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         }
         if (cls === 'transit' && sub === 'tram') { /* Runde 90: tram tracks in the street - a grey track bed above the carriageway (it lay below it,
            invisible in streets) and two steel rails, 1435 mm gauge: two more ribbons per tram line */
-          ribbon(RG, line, 2.6, .105 + (isBr ? .06 : 0), TRAMBED); for (const sd of [-1, 1]) ribbon(RG, offsetLine(line, sd * .72), .14, .111 + (isBr ? .06 : 0), TRAMRAIL); }
-        else ribbon(RG, line, w, y, col);
+          RIB(RG, line, 2.6, .105 + (isBr ? .06 : 0), TRAMBED); for (const sd of [-1, 1]) RIB(RG, offsetLine(line, sd * .72), .14, .111 + (isBr ? .06 : 0), TRAMRAIL); }
+        else RIB(RG, line, w, y, col);
         { const rr = (cls === 'path' || cls === 'track') ? 0 : Math.ceil((w / 2 + 1.5) / 3); /* footpaths: trees may stand right next to them */ sampleLine(line, 2.5, (x, z) => { const ix = Math.floor(x / 3), iz = Math.floor(z / 3); for (let a = -rr; a <= rr; a++) for (let b = -rr; b <= rr; b++) roadCells.add((ix + a) * 100003 + iz + b); if (cls !== 'rail' && cls !== 'transit') roadGrid.add(rg(x, z)); }); }
-        if (w >= 7 && cls !== 'rail' && (WELT === 'heute' || WELT === 'cyber')) dashes(RG, line, y + .012);
+        if (w >= 7 && cls !== 'rail' && (WELT === 'heute' || WELT === 'cyber')) { if (RG === ground && ribG) ribG.push([line, .16, y + .012, MARK, 1]); else dashes(RG, line, y + .012); }
         map.roads.push({ w, k: cls === 'rail' || cls === 'transit' ? 'r' : (cls === 'path' || cls === 'track' ? 'p' : 'm'), p: Float32Array.from(line), o: +f.props.oneway || 0, a: cls === 'motorway' ? 1 : 0, t: cls === 'trunk' ? 1 : 0, r: +f.props.ramp || 0, b: f.props.brunnel ? 1 : 0, rk: cls === 'transit' ? (sub === 'tram' ? 1 : 2) : cls === 'rail' ? (f.props.service ? 4 : 3) : 0 }); // rk (Runde 91): 1 tram, 2 U-/Stadtbahn, 3 main line, 4 siding/yard // o: one-way; t: trunk road (Kraftfahrstrasse), r: ramp (Runde 83) (1 along, -1 against the line), a: motorway (Runde 76)
         if (cls === 'minor' || cls === 'service' || cls === 'path' || cls === 'tertiary') sampleLine(line, 22, (x, z) => spawn.push(x, z));
         if ((/^(minor|tertiary|secondary|primary)$/.test(cls) || (cls === 'path' && sub === 'pedestrian')) && f.props.brunnel !== 'bridge') sampleLine(line, 8, (x, z) => start.push(x, z)); // start points: middle of real streets only
@@ -4082,18 +4172,20 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         const ex = x1 - x0, ez = z1 - z0, sl = Math.hypot(ex, ez); if (sl < .5) continue; const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
         if (main.some(i => { const fx = spanSegs[i + 2] - spanSegs[i], fz = spanSegs[i + 3] - spanSegs[i + 1], fl = Math.hypot(fx, fz) || 1; if (Math.abs((ex * fx + ez * fz) / (sl * fl)) < .85) return false; const q = Math.max(0, Math.min(1, ((mx - spanSegs[i]) * fx + (mz - spanSegs[i + 1]) * fz) / (fl * fl))); return Math.hypot(spanSegs[i] + fx * q - mx, spanSegs[i + 1] + fz * q - mz) < 40; })) par.push(x0, z0, x1, z1, hw); } }
     OUTL.push({ r, bb: [a, b, c, d], mainH, par }); }
-  const RAS = BODEN_RASTER ? rasterGround(ground, hAt) : null; /* Runde 429 */
+  /* Runde 430: the deck height under bridge spans, built once (the grid and the street ribbons need it before the grid is thinned) */
+  const deckAt = spanSegs.length ? (() => { const SG = new Map(), C = 8;
+    for (let i = 0; i < spanSegs.length; i += 7) { const r = Math.abs(spanSegs[i + 4]); for (let gx = Math.floor((Math.min(spanSegs[i], spanSegs[i + 2]) - r) / C); gx <= Math.floor((Math.max(spanSegs[i], spanSegs[i + 2]) + r) / C); gx++) for (let gz = Math.floor((Math.min(spanSegs[i + 1], spanSegs[i + 3]) - r) / C); gz <= Math.floor((Math.max(spanSegs[i + 1], spanSegs[i + 3]) + r) / C); gz++) { const k = gx * 100003 + gz; let l = SG.get(k); if (!l) SG.set(k, l = []); l.push(i); } }
+    return (x, z) => { const l = SG.get(Math.floor(x / C) * 100003 + Math.floor(z / C)); if (!l) return null; let best = null;
+      for (const i of l) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2));
+        if (Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q) < Math.abs(spanSegs[i + 4]) - 1.6) { const h = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; if (best === null || h < best) best = h; } } return best; }; })() : null;
+  const RAS = BODEN_RASTER ? rasterGround(ground, hAt, deckAt) : null; /* Runde 429 */
+  if (!RAS && ground.ribs) { for (const r of ground.ribs) { if (r[4]) dashes(ground, r[0], r[2]); else ribbon(ground, r[0], r[1], r[2], r[3]); } ground.ribs = null; } /* Runde 430: no grid - the ribbons as before */
   const gJob = RAS ? (ground.drape(hAt), null) : ground.drapeAsync(hAt), gTail = []; /* Runde 429: with the grid little is left to lay - the helpers' transfer would cost more */ /* Runde 338: laid by the helper workers (or here); what needs the laid ground waits in finG */
   /* Runde 288 (Nutzer, Munich Corneliusbruecke: a pale patch on the road where it becomes a bridge): the levelled street ends in a round
      cap of the height raster that reached 10 m onto the bridge and lifted the bank there to street height - 0.6 m above the deck, which runs
      straight down from the abutment. Rule: no ground under a spanning deck lies higher than 12 cm below it (ground layer only). */
   const deckClamp = () => {
-  if (spanSegs.length && ground.gf) { const SG = new Map(), C = 8;
-    for (let i = 0; i < spanSegs.length; i += 7) { const r = Math.abs(spanSegs[i + 4]); for (let gx = Math.floor((Math.min(spanSegs[i], spanSegs[i + 2]) - r) / C); gx <= Math.floor((Math.max(spanSegs[i], spanSegs[i + 2]) + r) / C); gx++) for (let gz = Math.floor((Math.min(spanSegs[i + 1], spanSegs[i + 3]) - r) / C); gz <= Math.floor((Math.max(spanSegs[i + 1], spanSegs[i + 3]) + r) / C); gz++) { const k = gx * 100003 + gz; let l = SG.get(k); if (!l) SG.set(k, l = []); l.push(i); } }
-    const deckAt = (x, z) => { const l = SG.get(Math.floor(x / C) * 100003 + Math.floor(z / C)); if (!l) return null; let best = null;
-      for (const i of l) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2));
-        if (Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q) < Math.abs(spanSegs[i + 4]) - 1.6) { const h = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; if (best === null || h < best) best = h; } } return best; };
-    if (RAS) { const G = RAS.GP; for (let o = 0; o < G.length; o += 3) { const d = deckAt(G[o], G[o + 2]); if (d !== null && G[o + 1] > d - .12) G[o + 1] = d - .12; } } /* Runde 429: the grid too */
+  if (deckAt && ground.gf) {
     const Pp = ground.p, gf = ground.gf; for (let t = 0; t < gf.length; t++) { if (gf[t] !== 1) continue; for (let k = 0; k < 3; k++) { const o = t * 9 + k * 3, d = deckAt(Pp[o], Pp[o + 2]); if (d !== null && Pp[o + 1] > d - .12) Pp[o + 1] = d - .12; } } }
   };
   glow.forceS = ground.S; glow.drape(hAt); waterG.noShade = true; waterG.forceS = ground.S; waterG.drape(hWT); poolG.noShade = true; poolG.forceS = ground.S; poolG.drape(hAt); bedG.noShade = true; bedG.forceS = ground.S; bedG.drape(hWT); // everything on the ground's terrain grid: a pond on its own (coarser) grid lay above the meadow on slopes (phone test, Hohenschwangau)
