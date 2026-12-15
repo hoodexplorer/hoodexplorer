@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1088'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1088'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1089'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1089'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1088')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1089')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -908,7 +908,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1088') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1089') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -1131,6 +1131,67 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
     if (deckAt) { const d = deckAt(x, z); if (d !== null && HN[o] > d - .12) HN[o] = d - .12; } /* under bridge decks, before the grid is thinned (Runde 430) */
     const d = S * .5, gx = sH(x + d, z) - sH(x - d, z), gz = sH(x, z + d) - sH(x, z - d), l2 = Math.hypot(gx, 2 * d, gz), mx = -gx / l2, my = 2 * d / l2, mz = -gz / l2, lit = mx * SUN_L[0] + my * SUN_L[1] + mz * SUN_L[2] - SUN_L[1];
     SHD[o * 4] = Math.max(0.7, Math.min(1.15, 1 + lit * 2.6)); SHD[o * 4 + 1] = mx; SHD[o * 4 + 2] = my; SHD[o * 4 + 3] = mz; }
+  /* Runde 441 (Nutzer, OWD: "die Verbindungen der Straßen sind nicht sauber", "grüne Dinge scheinen durch"; Runde 440 showed that
+     single fixes on ramp, embankment band and grid do not add up): deck, ramp and the street beyond are one height line per carriageway
+     chain, and the ground follows the bands, not the other way round.
+     1. Before the grid is thinned: where a ground line crosses the end plane of a deck (within its half width + 1 m, along the deck,
+        |cos| > 0.7) or begins just beyond it, its height runs from the deck (+ its lift) to the original ground, cosine-smoothed over
+        |difference| / grade (road 8 %, track 3 %). A line too short hands the rest of the same profile on to the lines that begin at
+        its end. The profile blends deck and ground - never over or under both (a fixed rise on a rising dam made a 2.6 m hump).
+     2. The grid itself is fitted to these bands: under the band and one 4 m cell beside it the ground lies at the band, then a slope
+        1 : 1.5 back to the original ground - the slope is the ground (its own texture), no separate embankment band that could lie
+        over a neighbouring road. Where another street lies, only the band itself counts (no slope over it). Under lines on a deck the
+        grid only goes down (12 cm under the deck), never up.
+     Every other street band rides on the fitted grid and so meets the ramp without a step. */
+  const HN0 = HN.slice(), g0 = (x, z) => { let fi = x / RAS_G - gi0, fj = z / RAS_G - gj0, i = Math.max(0, Math.min(nI - 2, Math.floor(fi))), j = Math.max(0, Math.min(nJ - 2, Math.floor(fj))), u = fi - i, v = fj - j, o = j * nI + i;
+    const h00 = HN0[o], h10 = HN0[o + 1], h01 = HN0[o + nI], h11 = HN0[o + nI + 1]; return u + v <= 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v); };
+  const GR = (g.ribs || []).slice(), DE = deckEnds || [], rampOf = new Map();
+  const isRail = col => Math.abs(col[0] - 95 / 255) < .004 && Math.abs(col[1] - 89 / 255) < .004 && Math.abs(col[2] - 82 / 255) < .004;
+  const LI = new Map(), lineOf = L => { let A = LI.get(L); if (!A) { const cum = [0]; for (let i = 2; i < L.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(L[i] - L[i - 2], L[i + 1] - L[i - 1])); A = { R: [], cum, T: cum[cum.length - 1], seen: new Set() }; LI.set(L, A); } return A; };
+  const ptAt = (L, A, sv) => { let i = 0; while (i + 1 < A.cum.length - 1 && A.cum[i + 1] < sv) i++; const u = Math.max(0, Math.min(1, (sv - A.cum[i]) / ((A.cum[i + 1] - A.cum[i]) || 1))); return [L[i * 2] + (L[i * 2 + 2] - L[i * 2]) * u, L[i * 2 + 1] + (L[i * 2 + 3] - L[i * 2 + 1]) * u]; };
+  const lines = [], wMax = new Map(); for (const r of GR) { if (r[4] === 1 || r[0].length < 4) continue; wMax.set(r[0], Math.max(wMax.get(r[0]) || 0, r[1])); if (!lines.some(q => q[0] === r[0])) lines.push([r[0], isRail(r[3]) ? .03 : .08]); }
+  const Q = [];
+  const addR = (L, A, sv0, dir, Lr, s0, tag, Ha) => { if (A.seen.has(tag)) return; A.seen.add(tag); A.R.push({ sv0, dir, Lr, s0, Ha });
+    const room = dir > 0 ? A.T - sv0 : sv0; if (s0 + room < Lr) { const e = ptAt(L, A, dir > 0 ? A.T : 0); Q.push({ x: e[0], z: e[1], Lr, s0: s0 + room, src: L, Ha }); } };
+  for (const d of DE) { const [ex, ez, dh, lift, ox, oz, dhw] = d;
+    for (const [L, grade] of lines) { const A = lineOf(L), n = L.length;
+      const al = (x, z) => (x - ex) * ox + (z - ez) * oz, la = (x, z) => Math.abs((x - ex) * oz - (z - ez) * ox);
+      let hit = null;
+      for (let i = 0; i + 3 < n && !hit; i += 2) { const a0 = al(L[i], L[i + 1]), a1 = al(L[i + 2], L[i + 3]); if ((a0 < 0) === (a1 < 0) || a0 === a1) continue;
+        const u = a0 / (a0 - a1), x = L[i] + (L[i + 2] - L[i]) * u, z = L[i + 1] + (L[i + 3] - L[i + 1]) * u, sl = A.cum[i >> 1] + (A.cum[(i >> 1) + 1] - A.cum[i >> 1]) * u;
+        const tx = L[i + 2] - L[i], tz = L[i + 3] - L[i + 1], tl = Math.hypot(tx, tz) || 1, c = (tx * ox + tz * oz) / tl;
+        if (la(x, z) <= dhw + 1 && Math.abs(c) > .7) hit = [sl, c > 0 ? 1 : -1, x, z]; }
+      if (!hit) for (const [k, dir] of [[0, 1], [n - 2, -1]]) { const x = L[k], z = L[k + 1], a = al(x, z); if (a < -.5 || a > 3 || la(x, z) > dhw + 1) continue;
+        const j = dir > 0 ? 2 : n - 4, tx = L[j] - x, tz = L[j + 1] - z, tl = Math.hypot(tx, tz) || 1; if ((tx * ox + tz * oz) / tl < .7) continue; hit = [dir > 0 ? 0 : A.T, dir, x, z]; break; }
+      if (!hit) continue; const D = dh + lift - g0(hit[2], hit[3]); if (Math.abs(D) < .3) continue;
+      addR(L, A, hit[0], hit[1], Math.abs(D) / grade, 0, 'd' + ex.toFixed(1) + ',' + ez.toFixed(1), dh + lift); } }
+  for (let qi = 0; qi < Q.length && qi < 4000; qi++) { const q = Q[qi];
+    for (const [L] of lines) { if (L === q.src) continue; const A = lineOf(L), n = L.length;
+      for (const [k, dir] of [[0, 1], [n - 2, -1]]) if (Math.hypot(L[k] - q.x, L[k + 1] - q.z) < 1.5) addR(L, A, dir > 0 ? 0 : A.T, dir, q.Lr, q.s0, 'c' + q.x.toFixed(1) + ',' + q.z.toFixed(1), q.Ha); } }
+  for (const [L, A] of LI) if (A.R.length) rampOf.set(L, A);
+  /* height of a ramped line at position sv along it, centre (cx, cz): the original ground blended towards each deck it comes from */
+  const profAt = (A, sv, cx, cz) => { const gc = g0(cx, cz); let h = gc; for (const q of A.R) { const sd = (sv - q.sv0) * q.dir + q.s0; if (sd >= q.s0 && sd < q.Lr) h += (q.Ha - gc) * .5 * (1 + Math.cos(Math.PI * sd / q.Lr)); } return h; };
+  const projL = (L, A, x, z) => { let bi = 0, bd = Infinity, bu = 0; for (let i = 0; i + 3 < L.length; i += 2) { const ex = L[i + 2] - L[i], ez = L[i + 3] - L[i + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - L[i]) * ex + (z - L[i + 1]) * ez) / L2)), d = Math.hypot(L[i] + ex * u - x, L[i + 1] + ez * u - z); if (d < bd) { bd = d; bi = i >> 1; bu = u; } }
+    return [A.cum[bi] + (A.cum[bi + 1] - A.cum[bi]) * bu, L[bi * 2] + (L[bi * 2 + 2] - L[bi * 2]) * bu, L[bi * 2 + 1] + (L[bi * 2 + 3] - L[bi * 2 + 1]) * bu, bd]; };
+  const rampH = (L, cx, cz) => { const A = rampOf.get(L); if (!A) return null; const p = projL(L, A, cx, cz); return profAt(A, p[0], p[1], p[2]); };
+  /* 2. the grid fitted to the bands: nodes covered by other streets (not ramped) take no slope */
+  const idx = (x, z) => { const i = Math.round(x / RAS_G) - gi0, j = Math.round(z / RAS_G) - gj0; return i >= 0 && j >= 0 && i < nI && j < nJ ? j * nI + i : -1; };
+  const forEachNode = (L, reach, f) => { for (let k = 0; k + 3 < L.length; k += 2) { const ax = L[k], az = L[k + 1], ex = L[k + 2] - ax, ez = L[k + 3] - az, L2 = ex * ex + ez * ez || 1;
+      const i0 = Math.max(0, Math.floor((Math.min(ax, ax + ex) - reach) / RAS_G) - gi0), i1 = Math.min(nI - 1, Math.ceil((Math.max(ax, ax + ex) + reach) / RAS_G) - gi0), j0 = Math.max(0, Math.floor((Math.min(az, az + ez) - reach) / RAS_G) - gj0), j1 = Math.min(nJ - 1, Math.ceil((Math.max(az, az + ez) + reach) / RAS_G) - gj0);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = (gi0 + i) * RAS_G, z = (gj0 + j) * RAS_G, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)), cx = ax + ex * u, cz = az + ez * u, d = Math.hypot(x - cx, z - cz); if (d <= reach) f(j * nI + i, x, z, cx, cz, d); } } };
+  if (rampOf.size) { const other = new Uint8Array(nI * nJ);
+    for (const r of GR) { if (r[4] === 1 || r[1] < 1.5 || rampOf.has(r[0])) continue; forEachNode(r[0], r[1] / 2 + RAS_G, o => { other[o] = 1; }); } /* one cell beyond the other street: a slope node next to it lifted the cell under its edge */
+    const best = new Float64Array(nI * nJ).fill(NaN), rank = new Float64Array(nI * nJ).fill(Infinity);
+    for (const [L, A] of rampOf) { const hw = (wMax.get(L) || 3) / 2, core = hw + RAS_G;
+      let maxO = 0; for (const q of A.R) maxO = Math.max(maxO, Math.abs(q.Ha - g0(...ptAt(L, A, q.sv0)))); const reach = core + maxO * 1.5 + 1;
+      forEachNode(L, reach, (o, x, z, cx, cz, d) => { if (d > hw && other[o]) return; const p = projL(L, A, cx, cz), P = profAt(A, p[0], p[1], p[2]) - .02, h0 = HN0[o];
+        /* under a band (and one cell beside it) the lowest band wins - a node between two carriageways at different heights must lie under
+           both, else the cell rises over the lower one's edge in 4 m steps; beside the bands the nearest slope wins */
+        if (d <= core) { if (rank[o] >= 1000 || P < best[o]) { rank[o] = 0; best[o] = P; } return; }
+        const sw = Math.abs(P - h0) * 1.5 + 1, t = (d - core) / sw; if (t >= 1) return; const sm = t * t * (3 - 2 * t), h = P + (h0 - P) * sm, rk = 1000 + t;
+        if (rk < rank[o]) { rank[o] = rk; best[o] = h; } }); }
+    for (let o = 0; o < nI * nJ; o++) if (best[o] === best[o]) HN[o] = best[o]; }
+  if (deckOwn && g.bribs) for (const r of g.bribs) forEachNode(r[0], r[1] / 2 + RAS_G, (o, x, z, cx, cz) => { const d = deckOwn(cx, cz); if (d !== null && HN[o] > d - .12) HN[o] = d - .12; });
   /* Runde 430: the grid thinned where the ground is plane (RTIN, as map engines do: a right-triangle tree over a (2^k+1)^2 grid; a triangle
      is split only where the height in the middle of its long side differs from the straight line by more than RAS_ERR) - plains need few
      triangles, slopes and street edges keep every 4 m corner. Corners beyond the tile repeat the edge heights (no error there). Triangles
@@ -1164,51 +1225,13 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
      cross section: level across, never the deck of a crossing bridge); where no deck lies under a line it lies on the ground, without the
      lift a line on a deck has over its slab */
   const BR = (g.bribs || []).map(r => { const lift = r[6] || 0; return [r[0], r[1], r[2], r[3], r[4], r[5], lift, (x, z, cx, cz) => { const d = deckOwn ? deckOwn(cx, cz) : null; return d !== null ? d : gridH(x, z) - lift; }]; });
-  /* Runde 434 (Nutzer, Ostwestfalendamm: "der Übergang funktioniert da nicht"): where a line on the ground starts at the end of a deck, it
-     starts at the deck's height and runs to the ground with a limited grade (road 8 %, track 3 %, cosine-smoothed) - a ramp along the line.
-     Raised above the ground it gets an embankment to both sides (1 : 1.5, grass); below the ground no walls yet */
-  /* Runde 438 (Nutzer: "die Splines der Brücken und Straßen sollen so verbunden werden, dass sie nicht nach unten wegknicken" - at the
-     Ostwestfalendamm the road dropped straight down at a deck end: its line did not start within 1.5 m of the end, it ran past it): a ramp
-     starts wherever a ground line crosses the end plane of a deck (across the deck within its half width + 1 m, running along the deck,
-     |cos| > 0.7) or begins just beyond it; it runs away from the deck. A line too short for the whole ramp hands the rest on, with the
-     same profile (no new start, no kink), to the lines that begin where it ends */
-  const GR = (g.ribs || []).slice(), DE = deckEnds || [], EMB = [128 / 255, 140 / 255, 97 / 255], rampOf = new Map();
-  const isRail = col => Math.abs(col[0] - 95 / 255) < .004 && Math.abs(col[1] - 89 / 255) < .004 && Math.abs(col[2] - 82 / 255) < .004;
-  const LI = new Map(), lineOf = L => { let A = LI.get(L); if (!A) { const cum = [0]; for (let i = 2; i < L.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(L[i] - L[i - 2], L[i + 1] - L[i - 1])); A = { R: [], cum, T: cum[cum.length - 1], seen: new Set() }; LI.set(L, A); } return A; };
-  const ptAt = (L, A, sv) => { let i = 0; while (i + 1 < A.cum.length - 1 && A.cum[i + 1] < sv) i++; const u = Math.max(0, Math.min(1, (sv - A.cum[i]) / ((A.cum[i + 1] - A.cum[i]) || 1))); return [L[i * 2] + (L[i * 2 + 2] - L[i * 2]) * u, L[i * 2 + 1] + (L[i * 2 + 3] - L[i * 2 + 1]) * u]; };
-  const lines = []; for (const r of GR) { if (r[4] === 1 || r[0].length < 4) continue; if (!lines.some(q => q[0] === r[0])) lines.push([r[0], isRail(r[3]) ? .03 : .08]); }
-  const Q = [];
-  const addR = (L, A, sv0, dir, D, Lr, s0, tag) => { if (A.seen.has(tag)) return; A.seen.add(tag); A.R.push({ sv0, dir, D, Lr, s0 });
-    const room = dir > 0 ? A.T - sv0 : sv0; if (s0 + room < Lr) { const e = ptAt(L, A, dir > 0 ? A.T : 0); Q.push({ x: e[0], z: e[1], D, Lr, s0: s0 + room, src: L }); } };
-  for (const d of DE) { const [ex, ez, dh, lift, ox, oz, dhw] = d;
-    for (const [L, grade] of lines) { const A = lineOf(L), n = L.length;
-      const al = (x, z) => (x - ex) * ox + (z - ez) * oz, la = (x, z) => Math.abs((x - ex) * oz - (z - ez) * ox);
-      let hit = null;
-      for (let i = 0; i + 3 < n && !hit; i += 2) { const a0 = al(L[i], L[i + 1]), a1 = al(L[i + 2], L[i + 3]); if ((a0 < 0) === (a1 < 0) || a0 === a1) continue;
-        const u = a0 / (a0 - a1), x = L[i] + (L[i + 2] - L[i]) * u, z = L[i + 1] + (L[i + 3] - L[i + 1]) * u, sl = A.cum[i >> 1] + (A.cum[(i >> 1) + 1] - A.cum[i >> 1]) * u;
-        const tx = L[i + 2] - L[i], tz = L[i + 3] - L[i + 1], tl = Math.hypot(tx, tz) || 1, c = (tx * ox + tz * oz) / tl;
-        if (la(x, z) <= dhw + 1 && Math.abs(c) > .7) hit = [sl, c > 0 ? 1 : -1, x, z]; }
-      if (!hit) for (const [k, dir] of [[0, 1], [n - 2, -1]]) { const x = L[k], z = L[k + 1], a = al(x, z); if (a < -.5 || a > 3 || la(x, z) > dhw + 1) continue;
-        const j = dir > 0 ? 2 : n - 4, tx = L[j] - x, tz = L[j + 1] - z, tl = Math.hypot(tx, tz) || 1; if ((tx * ox + tz * oz) / tl < .7) continue; hit = [dir > 0 ? 0 : A.T, dir, x, z]; break; }
-      if (!hit) continue; const D = dh + lift - gridH(hit[2], hit[3]); if (Math.abs(D) < .3) continue;
-      addR(L, A, hit[0], hit[1], D, Math.abs(D) / grade, 0, 'd' + ex.toFixed(1) + ',' + ez.toFixed(1)); } }
-  for (let qi = 0; qi < Q.length && qi < 4000; qi++) { const q = Q[qi];
-    for (const [L] of lines) { if (L === q.src) continue; const A = lineOf(L), n = L.length;
-      for (const [k, dir] of [[0, 1], [n - 2, -1]]) if (Math.hypot(L[k] - q.x, L[k + 1] - q.z) < 1.5) addR(L, A, dir > 0 ? 0 : A.T, dir, q.D, q.Lr, q.s0, 'c' + q.x.toFixed(1) + ',' + q.z.toFixed(1)); } }
-  for (const [L, A] of LI) rampOf.set(L, A.R.length ? A : null);
-  const rampAt = (L, cx, cz) => { const A = rampOf.get(L); if (!A) return 0; let bi = 0, bd = Infinity, bu = 0; for (let i = 0; i + 3 < L.length; i += 2) { const ex = L[i + 2] - L[i], ez = L[i + 3] - L[i + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((cx - L[i]) * ex + (cz - L[i + 1]) * ez) / L2)), d = Math.hypot(L[i] + ex * u - cx, L[i + 1] + ez * u - cz); if (d < bd) { bd = d; bi = i >> 1; bu = u; } }
-    const sv = A.cum[bi] + (A.cum[bi + 1] - A.cum[bi]) * bu; let h = 0; for (const q of A.R) { const sd = (sv - q.sv0) * q.dir + q.s0; if (sd >= q.s0 && sd < q.Lr) h += q.D * .5 * (1 + Math.cos(Math.PI * sd / q.Lr)); } return h; };
-  const wMax = new Map(); for (const r of GR) if (r[4] !== 1 && rampOf.get(r[0])) wMax.set(r[0], Math.max(wMax.get(r[0]) || 0, r[1]));
-  const embDone = new Set();
-  for (let k = 0, n0 = GR.length; k < n0; k++) { const r = GR[k], A = rampOf.get(r[0]); if (!A) continue; const L = r[0]; GR[k] = [r[0], r[1], r[2], r[3], r[4], r[5], 0, (x, z, cx, cz) => gridH(x, z) + rampAt(L, cx, cz)];
-    if (r[4] === 1 || r[1] < 1.5 || embDone.has(L)) continue; const up = Math.max(0, ...A.R.map(q => q.D)); if (up < .3) continue; embDone.add(L); /* one embankment per line: beside its widest ribbon */
-    const hw = wMax.get(L) / 2, sw = up * 1.5 + .5; GR.push([L, 2 * hw + 2 * sw, .004, EMB, 0, hw - .05, 0, (x, z, cx, cz) => { const t = rampAt(L, cx, cz), off = Math.hypot(x - cx, z - cz), k2 = Math.max(0, Math.min(1, (off - hw) / (Math.max(t, .01) * 1.5 + .01))); return gridH(x, z) + Math.max(0, t) * (1 - k2); }]); }
+  /* Runde 441: ramped lines lie on their own height line (see above); the ground under them was fitted to it */
+  for (let k = 0; k < GR.length; k++) { const r = GR[k], L = r[0]; if (!rampOf.has(L)) continue; GR[k] = [r[0], r[1], r[2], r[3], r[4], r[5], 0, (x, z, cx, cz) => rampH(L, cx, cz)]; }
   /* Runde 437 (vehicles on the line net): the ramps go to the game as segments [x0, z0, o0, x1, z1, o1, half width, embankment] - o is the
      rise over the ground along the centre line; cars, trains and the figure add it (and the embankment beside) to their ground height */
-  const RS = []; for (const [L, A] of rampOf) { if (!A) continue; const hw = (wMax.get(L) || 3) / 2, emb = embDone.has(L) ? 1 : 0, n = L.length;
-    const at = sv => { let i = 0; while (i + 1 < A.cum.length - 1 && A.cum[i + 1] < sv) i++; const u = (sv - A.cum[i]) / ((A.cum[i + 1] - A.cum[i]) || 1); return [L[i * 2] + (L[i * 2 + 2] - L[i * 2]) * u, L[i * 2 + 1] + (L[i * 2 + 3] - L[i * 2 + 1]) * u]; };
+  const RS = []; for (const [L, A] of rampOf) { const hw = (wMax.get(L) || 3) / 2 + RAS_G;
     for (const q of A.R) { const len = Math.min(q.Lr - q.s0, q.dir > 0 ? A.T - q.sv0 : q.sv0), m = Math.max(1, Math.ceil(len / 2)); let prev = null;
-      for (let k = 0; k <= m; k++) { const sv = q.sv0 + q.dir * len * k / m, [x, z] = at(sv), o = rampAt(L, x, z); if (prev) RS.push(prev[0], prev[1], prev[2], x, z, o, hw, emb); prev = [x, z, o]; } } }
+      for (let k = 0; k <= m; k++) { const sv = q.sv0 + q.dir * len * k / m, [x, z] = ptAt(L, A, sv), o = profAt(A, sv, x, z) - g0(x, z); if (prev) RS.push(prev[0], prev[1], prev[2], x, z, o, hw, 1); prev = [x, z, o]; } } }
   const RB = ribBuild(GR.concat(BR), gridH,
     (x, z) => { const d = S * .5, gx = sH(x + d, z) - sH(x - d, z), gz = sH(x, z + d) - sH(x, z - d), l2 = Math.hypot(gx, 2 * d, gz), mx = -gx / l2, my = 2 * d / l2, mz = -gz / l2, lit = mx * SUN_L[0] + my * SUN_L[1] + mz * SUN_L[2] - SUN_L[1];
       return [Math.max(0.7, Math.min(1.15, 1 + lit * 2.6)), mx, my, mz]; }, TB);
