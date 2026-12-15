@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1090'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1090'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1091'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1091'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1090')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1091')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -908,7 +908,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1090') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1091') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -3067,6 +3067,13 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
               if (Math.hypot(Q[j][0] + ex * u - x, Q[j][1] + ez * u - z) < 6 && sv > 3 && sv < e.r.T - 3) on = true; c += L; } } /* another track runs on past it (not ending there too) */
           if (on) unfix.push(k); }
         for (const k of unfix) { fix[k] = null; H[k] = Math.max(lo[k], H[k]); } }
+      /* Runde 443 (Nutzer, Bielefeld Herforder Strasse / Beckhausstrasse, against Google Earth: the single track crosses the junction on a steel
+         arch bridge and runs on west on a brick viaduct about 6 m up; in the game the deck fell from its east end on the dam (5.3 m) to the
+         street (0.3 m) at 7 % - its west end was held to the laser ground, which is the street under the arches, the viaduct being no bridge
+         in the map). A track deck cannot fall faster than a train climbs: a held end of a track piece lies at least as high as its other end
+         minus 4 % of the length (a few passes along chains); the line beyond it then runs down from there at the track grade (Runde 441) */
+      for (let pass = 0; pass < 4; pass++) for (const e of EA) { if (e.r.kd !== 'r' || e.a === e.b) continue; const T = Math.max(1, e.r.T || 1);
+        for (const [p, q] of [[e.a, e.b], [e.b, e.a]]) if (fix[p] !== null && !onDam.has(p) && H[p] < H[q] - .04 * T) { H[p] = fix[p] = H[q] - .04 * T; } }
       /* points of one layer side by side (within 12 m: the ends of parallel tracks at a bank) are tied together like a 20 m line (Runde 299) */
       const VE = []; for (let k = 0; k < NP.length; k++) { const gx = Math.floor(NP[k][0] / 10), gz = Math.floor(NP[k][1] / 10); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = NG.get((gx + u) * 100003 + gz + v); if (l) for (const j of l) if (j > k && NP[j][2] === NP[k][2] && fix[j] === null && fix[k] === null && Math.hypot(NP[j][0] - NP[k][0], NP[j][1] - NP[k][1]) < 12) VE.push(k, j); /* not to a point on the ground */ } }
       for (let it = 0; it < 300; it++) { const S = new Float64Array(NP.length), W = new Float64Array(NP.length);
@@ -5791,11 +5798,14 @@ function detectDips(layers, tx, ty) {
       const rail = cls === 'rail' || cls === 'transit', D = rail ? 7 : 6, w = ROAD[cls][0];
       const major = /^(motorway|trunk|primary|secondary|tertiary|rail|transit)$/.test(cls);
       for (const line of geomLines(f, toL)) { if (line.length < 4) continue; let len = 0; for (let i = 0; i + 3 < line.length; i += 2) len += Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]);
-        if (len < (major ? 30 : 80)) continue; // building passages and short covered ways are mapped as tunnels too: no trough there
+        if (len < (major || LASER() ? 30 : 80)) continue; // building passages and short covered ways are mapped as tunnels too: no trough there (Runde 443: on the laser terrain a trough is only dug where the ground climbs to the portal - a passage under a house has none)
         for (const k of [0, 1]) { const px = k ? line[line.length - 2] : line[0], pz = k ? line[line.length - 1] : line[1], qx = k ? line[line.length - 4] : line[2], qz = k ? line[line.length - 3] : line[3];
           PST.cand++; if (px < bx0 || px > bx1 || pz < bz0 || pz > bz1) { PST.edge++; continue; } // clipped at the tile edge: no portal here
           if (!surf.some(e => e[2] === rail && Math.hypot(e[0] - px, e[1] - pz) < 8)) { PST.nosurf++; continue; } // no surface piece of this kind goes on: no portal
-          const l = Math.hypot(qx - px, qz - pz) || 1; const tr = cls === 'transit', Dp = tr ? 6 : D; /* Runde 94: light rail ramps are steeper (7 %) and shallower than main-line or road ramps (Bielefeld Herforder Strasse ~90 m) */ const lz = LASER(); out.push({ x: px, z: pz, ux: (qx - px) / l, uz: (qz - pz) / l, hw: Math.min(w, 8) / 2 + 1.2, F: -0.01, R: Dp / (tr ? .07 : .045), D: lz ? .01 : Dp, portal: 1, w: Math.min(w, 8), cls, lz }); /* Runde 426 (Hamburg Hauptbahnhof, S-Bahn portals: the laser terrain already shows the open ramp down to the tunnel mouth - the trough dug on top made it 4 m deeper, and the track beside it fell into it): on the laser terrain no trough is dug at a portal, only its frame stands at the mouth */ /* (at most 2 lanes per tube + walls: the default 12 m width cut into service roads) */ } } } }
+          const l = Math.hypot(qx - px, qz - pz) || 1; const tr = cls === 'transit', Dp = tr ? 6 : D; /* Runde 94: light rail ramps are steeper (7 %) and shallower than main-line or road ramps (Bielefeld Herforder Strasse ~90 m) */ const lz = LASER(); let Dl = .01, Rl = 0; if (lz) { /* Runde 443 (Nutzer, Koeln Konrad-Adenauer-Ufer against Google Earth: the street runs level through arched portals into the tunnel under the raised track field of the main station; in the game it climbed 3-4 m up the green dam face - the laser blurs the vertical portal wall into a slope): where the ground climbs towards a portal, the trough takes the street down to the ground before the climb - depth the rise over the lowest ground 8-40 m out, running out where the climb begins (at most 6 m, rail 7 m) */
+            const ux0 = (qx - px) / l, uz0 = (qz - pz) / l, gP = hAt(px, pz); let gb = Infinity, sb = 0; for (let s = 8; s <= 40; s += 2) { const g = hAt(px - ux0 * s, pz - uz0 * s); if (g < gb) { gb = g; sb = s; } }
+            if (gP - gb > .5) { Dl = Math.min(Dp, gP - gb); let r = 4; while (r < sb && hAt(px - ux0 * r, pz - uz0 * r) > gb + .3) r += 2; Rl = Math.max(r, Dl / .3); } }
+          out.push({ x: px, z: pz, ux: (qx - px) / l, uz: (qz - pz) / l, hw: Math.min(w, 8) / 2 + 1.2, F: -0.01, R: Rl || Dp / (tr ? .07 : .045), D: lz ? Dl : Dp, portal: 1, w: Math.min(w, 8), cls, lz }); /* Runde 426 (Hamburg Hauptbahnhof, S-Bahn portals: the laser terrain already shows the open ramp down to the tunnel mouth - the trough dug on top made it 4 m deeper, and the track beside it fell into it): on the laser terrain no trough is dug at a portal, only its frame stands at the mouth */ /* (at most 2 lanes per tube + walls: the default 12 m width cut into service roads) */ } } } }
   /* R5 (Berlin Dreieck Funkturm): a street that crosses a tunnel approach right at the portal runs over the tunnel mouth - the portal
      moves back behind it, so the street stays on solid ground.
      R6: a railway/motorway trough (Runde 53) is not dug where another street runs inside it at ground level (Berlin Halenseestrasse
