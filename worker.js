@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1068'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1068'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1069'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1069'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1068')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1069')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -869,7 +869,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1068') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1069') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -5429,11 +5429,21 @@ async function loadLod2(rec) {
        slope) had no ground-floor points and stood at the terrain height of its centre - up to 3 m in the air on the low side. Its own
        lowest points count as its ground floor now; higher structures (bridges, skyways) stay as they are */
     const gm = new Float32Array(d.ng).fill(Infinity); for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (P[k * 3 + 1] < gm[g]) gm[g] = P[k * 3 + 1]; }
+    /* Runde 417 (Nutzer, Bielefeld-Brackwede Hauptstrasse: "hier schwebt ein Gebaeude", a church complex 25 m in the air with a spike down to the
+       street): the data holds the whole building from 25 m up and only two or three stray triangles reaching down to its zero. Those strays made
+       the lowest point 0, so the building counted as standing and stayed in the air. The ground floor now is the lowest level that at least three
+       different corners share (within 1.5 m in height) spread over 2 m or more - a real foot ring always has that, a stray point never */
+    const gRaw = gm.slice(), gTop = new Float32Array(d.ng); /* strays reaching below the foot ring: the building was meant to stand - a data error, never a skyway */
+    { const byG = new Map(); for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; let l = byG.get(g); if (!l) byG.set(g, l = []); l.push(k); }
+      for (const [g, l] of byG) { l.sort((a, b) => P[a * 3 + 1] - P[b * 3 + 1]); gTop[g] = P[l[l.length - 1] * 3 + 1];
+        for (let i = 0; i < l.length; i++) { const y0 = P[l[i] * 3 + 1], seen = new Set(); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+          for (let j = i; j < l.length && P[l[j] * 3 + 1] <= y0 + 1.5; j++) { const x = P[l[j] * 3], z = P[l[j] * 3 + 2]; seen.add(Math.round(x * 2) + ',' + Math.round(z * 2)); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+          if (seen.size >= 3 && Math.hypot(x1 - x0, z1 - z0) >= 2) { if (gTop[g] - y0 >= 6) gm[g] = y0; break; } } } } /* low pieces (roof parts on a neighbour) keep their lowest point */
     /* Runde 405 (Nutzer, Koeln Heumarkt: a hotel 60 m in the air, its ground plan an empty square): a group lying high above the zero of the
        data but at least 18 m wide both ways is no skyway or bridge between houses (those are narrow) - a data error: it stands on the ground too */
     const bx0 = new Float32Array(d.ng).fill(Infinity), bx1 = new Float32Array(d.ng).fill(-Infinity), bz0 = new Float32Array(d.ng).fill(Infinity), bz1 = new Float32Array(d.ng).fill(-Infinity);
     for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]], x = P[k * 3], z = P[k * 3 + 2]; if (x < bx0[g]) bx0[g] = x; if (x > bx1[g]) bx1[g] = x; if (z < bz0[g]) bz0[g] = z; if (z > bz1[g]) bz1[g] = z; }
-    const g0 = g => gm[g] > 1.5 && (gm[g] <= 6 || Math.min(bx1[g] - bx0[g], bz1[g] - bz0[g]) >= 18) ? gm[g] : 0;
+    const g0 = g => gm[g] > 1.5 && (gm[g] <= 6 || gRaw[g] < gm[g] - 1.5 || Math.min(bx1[g] - bx0[g], bz1[g] - bz0[g]) >= 18) ? gm[g] : 0;
     for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (P[k * 3 + 1] > g0(g) + 1.5) continue; const h = hAt(P[k * 3], P[k * 3 + 2]); if (h < gb[g]) gb[g] = h; }
     for (let g = 0; g < d.ng; g++) if (isFinite(gb[g])) gb[g] -= g0(g);
     /* Runde 362 (Nutzer, Rothenburg: "die Mauer scheint zu hoch", Google Earth: a 7 m wall with a roofed walk): the whole town wall is one
@@ -5442,7 +5452,7 @@ async function loadLod2(rec) {
     const WF = d.wallFoot;
     for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (WF && !isNaN(WF[k])) { const h = hAt(P[k * 3], P[k * 3 + 2]); base[k] = h; pos2[k * 3 + 1] = h + WF[k]; continue; }
       let b = gb[g]; if (!isFinite(b)) { b = hAt(d.cent[d.bid[k] * 2], d.cent[d.bid[k] * 2 + 1]); gb[g] = b; } base[k] = b; pos2[k * 3 + 1] += b; }
-    d.gBase = gb;
+    d.gBase = gb; d.gFoot = gm;
   }
   const tid = (L2SEQ++ % 2000) + 1, gid = new Float32Array(pos2.length / 3); for (let k = 0; k < gid.length; k++) gid[k] = tid * 8192 + (d.grp[d.bid[k]] % 8192);
   /* Runde 75 (phone: "jumping onto it does not work" - a garage): many small LoD2 buildings (garages, sheds, annexes) have no OSM
@@ -5458,7 +5468,7 @@ async function loadLod2(rec) {
        stay open); the app then lets the map outline under it go. The convex hull below stays for houses whose rings do not close. */
     const ringed = new Set(); { const gmin = new Float32Array(d.ng).fill(1e9); for (let k = 0; k < d.pos.length / 3; k++) { const g = d.grp[d.bid[k]]; if (d.pos[k * 3 + 1] < gmin[g]) gmin[g] = d.pos[k * 3 + 1]; }
       const E = new Map(), I3 = d.idx, P3 = d.pos, key = (x, z) => Math.round(x * 10) + ',' + Math.round(z * 10);
-      for (let i = 0; i < I3.length; i += 3) { const a = I3[i]; if (d.kind[a] !== 0) continue; const g = d.grp[d.bid[a]]; if (!used[g]) continue; const lim = gmin[g] + 1.5, vs = [I3[i], I3[i + 1], I3[i + 2]].filter(v => P3[v * 3 + 1] < lim); if (vs.length !== 2) continue;
+      for (let i = 0; i < I3.length; i += 3) { const a = I3[i]; if (d.kind[a] !== 0) continue; const g = d.grp[d.bid[a]]; if (!used[g]) continue; const ft = d.gFoot && isFinite(d.gFoot[g]) ? Math.max(gmin[g], d.gFoot[g]) : gmin[g], lim = ft + 1.5, vs = [I3[i], I3[i + 1], I3[i + 2]].filter(v => P3[v * 3 + 1] < lim && P3[v * 3 + 1] > ft - .5); /* Runde 417: the foot ring, not stray points under it */ if (vs.length !== 2) continue;
         const pa = [P3[vs[0] * 3], P3[vs[0] * 3 + 2]], pb = [P3[vs[1] * 3], P3[vs[1] * 3 + 2]]; if (Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < .05) continue; let m = E.get(g); if (!m) E.set(g, m = new Map());
         const ka = key(pa[0], pa[1]), kb = key(pb[0], pb[1]); if (!m.has(ka)) m.set(ka, { p: pa, n: new Set() }); if (!m.has(kb)) m.set(kb, { p: pb, n: new Set() }); m.get(ka).n.add(kb); m.get(kb).n.add(ka); }
       for (const [g, m] of E) { const base = d.gBase ? d.gBase[g] : 0; if (!isFinite(base) || top[g] - base < 1.2) continue; const done = new Set(); let ok = 0;
