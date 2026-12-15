@@ -176,7 +176,7 @@ function makeSpriteAtlas() {
   // pixel-art cells rendered in Blender replace the hand-coded ones once loaded (the game runs with the coded ones meanwhile)
   fetch('daten/sprites.json?v=7').then(r => r.ok ? r.json() : null).then(meta => { if (!meta) return;
     const im = new Image(); im.onload = () => { for (const n of meta.cells) { const x = (n % SPRITE_COLS) * SPRITE_PX, y = Math.floor(n / SPRITE_COLS) * SPRITE_PX; g.clearRect(x, y, SPRITE_PX, SPRITE_PX); g.drawImage(im, x, y, SPRITE_PX, SPRITE_PX, x, y, SPRITE_PX, SPRITE_PX); if (self.HXPAL) HXPAL.canvas(cv, x, y, SPRITE_PX, SPRITE_PX); } tex.needsUpdate = true; tex.hxThickReady = 1; };
-    im.src = 'daten/sprites.png?v=7'; }).catch(() => {});
+    im.src = 'daten/sprites.png?v=8'; }).catch(() => {});
   tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   return tex;
@@ -202,7 +202,7 @@ const spriteUniforms = {
    view from the angle between camera and object (+ a fixed random turn per object) and blends into the next view with a pixel pattern
    just around the switch, so crowns don't jump when the camera turns. Same cost as before: one quad per object, one more texture. */
 fetch('daten/dirs16.json?v=6').then(r => r.ok ? r.json() : null).then(meta => { if (!meta) return;
-  new THREE.TextureLoader().load('daten/dirs16.png?v=7', t => { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  new THREE.TextureLoader().load('daten/dirs16.png?v=8', t => { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     const sl = new Array(48).fill(-1); for (const k in meta.slots) sl[+k] = meta.slots[k];
     spriteUniforms.uSlot.value = sl; spriteUniforms.uDirRows.value = meta.rows; spriteUniforms.uTrees.value = t; spriteUniforms.uTreesF.value = thickTex(t.image, 64); spriteUniforms.uTreesOn.value = 1; window.HX_DIRS = true; }); }).catch(() => {});
 const spriteMat = new THREE.ShaderMaterial({
