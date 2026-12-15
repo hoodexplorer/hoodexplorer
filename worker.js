@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1085'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1085'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1086'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1086'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1085')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1086')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -908,7 +908,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1085') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1086') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -1855,6 +1855,7 @@ const ROAD = { motorway: [12, '#4a4d52', .1], trunk: [10, '#4a4d52', .1], primar
   minor: [6, '#54575b', .07], service: [3.6, '#5c5e61', .06], track: [3, '#8a7a5c', .05], path: [2, '#c4b496', .045], raceway: [8, '#4e5156', .08], busway: [6, '#54575b', .07],
   rail: [1.6, '#5f5952', .046], transit: [1.4, '#5f5952', .046], bridleway: [2, '#b8a888', .045] };
 const WL = () => TERRAIN_ON ? 1.2 : 0; // water surface this far below the land: quay walls and banks show (needs the terrain meadow, which is cut out over water)
+const STREAMBANK = hex('#6e6248'); /* Runde 436: bare earth beside a narrow stream */
 const WCOL = { river: hex('#58808a'), canal: hex('#58808a'), lake: hex('#4f80a2'), ocean: hex('#3f7ba8'), sea: hex('#3f7ba8'), bay: hex('#3f7ba8'), dock: hex('#4b6d80'), pond: hex('#5b8a84'), stream: hex('#5f8c86'), ditch: hex('#66907f'), drain: hex('#66907f'), swimming_pool: hex('#5fb6cf'), basin: hex('#5b8a84'), reservoir: hex('#4f80a2') };
 const PONTOON = hex('#8d9094'), QUAY = hex('#8e8a80'), PLANK = hex('#8a6a4a'), PEDESTRIAN = hex('#b9b2a6'), WATER = hex('#4f7f9c'), MARK = hex('#e3dccb');
 const FLOOR = hex('#c2a982'), PAVED_LAND = hex('#a39e8e'); // industry, rail yards: grey; everything unmapped is meadow (see app.js ground)
@@ -2446,9 +2447,15 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       for (const line of geomLines(f, toL)) {
         { // the river band only outside lakes: inside it lay 8 mm under the lake surface and showed through as a darker stripe (phone test, Schwangau)
           const inLake = (x, z) => { for (const pl of waterPolys) if (inPoly(x, z, pl[0])) return true; return false; }; let run = [];
-          const flush = () => { if (run.length >= 4) ribbon(waterG, run, w, .012 - WL(), WCOL[f.props.class] || WATER) /* all water at one level: figure, wake and rings rely on it (streams at 40 % hid the rings) */; run = []; };
+          /* Runde 436 (Wasser als Spline; Bielefeld Johannisbach against Google: 2-3 m wide, in the game 6-8 m with stone banks and jagged edges
+             from the 2 m water raster): with the grid ground a stream, ditch or drain (<= 2.6 m) is not stamped into the water raster - its band
+             lies on the ground (7 cm; 5 cm over its earth band - two bands refined differently differ by up to 3 cm), at its mapped width, over a band of bare earth 0.7 m wider on each side; both are ground bands
+             (same 4 m grid height as the ground - a separate water band on the true terrain sank under it in pieces) */
+          const narrow = BODEN_RASTER && TERRAIN_ON && w <= 2.6;
+          const flush = () => { if (run.length >= 4) { if (narrow) { if (ground.ribs) ground.ribs.push([run, w, .07, WCOL[f.props.class] || WATER, 0, 0]); } else ribbon(waterG, run, w, .012 - WL(), WCOL[f.props.class] || WATER); } /* all water at one level: figure, wake and rings rely on it (streams at 40 % hid the rings) */ run = []; };
           for (let i = 0; i + 3 < line.length; i += 2) { if (inLake((line[i] + line[i + 2]) / 2, (line[i + 1] + line[i + 3]) / 2)) { flush(); continue; } if (!run.length) run.push(line[i], line[i + 1]); run.push(line[i + 2], line[i + 3]); }
-          flush(); }
+          flush();
+          if (narrow) { if (ground.ribs) ground.ribs.unshift([line, w + 1.4, .02, STREAMBANK, 0, 0]); sampleLine(line, 2.5, (x, z) => { const ix = Math.floor(x / 3), iz = Math.floor(z / 3); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) roadCells.add((ix + a) * 100003 + iz + b); }); continue; } }
         waterLines.push(line, w);
         if (w <= 10 && w > 2) sampleLineDir(line, 3.4, (x, z, dx, dz) => { for (const sd of [-1, 1]) bankCand.push(x - dz * (w / 2 + 1.4) * sd, z + dx * (w / 2 + 1.4) * sd); });
       }
