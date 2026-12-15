@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1086'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1086'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1087'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1087'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1086')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1087')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -908,7 +908,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1086') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1087') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -1157,24 +1157,53 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
   /* Runde 434 (Nutzer, Ostwestfalendamm: "der Übergang funktioniert da nicht"): where a line on the ground starts at the end of a deck, it
      starts at the deck's height and runs to the ground with a limited grade (road 8 %, track 3 %, cosine-smoothed) - a ramp along the line.
      Raised above the ground it gets an embankment to both sides (1 : 1.5, grass); below the ground no walls yet */
+  /* Runde 438 (Nutzer: "die Splines der Brücken und Straßen sollen so verbunden werden, dass sie nicht nach unten wegknicken" - at the
+     Ostwestfalendamm the road dropped straight down at a deck end: its line did not start within 1.5 m of the end, it ran past it): a ramp
+     starts wherever a ground line crosses the end plane of a deck (across the deck within its half width + 1 m, running along the deck,
+     |cos| > 0.7) or begins just beyond it; it runs away from the deck. A line too short for the whole ramp hands the rest on, with the
+     same profile (no new start, no kink), to the lines that begin where it ends */
   const GR = (g.ribs || []).slice(), DE = deckEnds || [], EMB = [128 / 255, 140 / 255, 97 / 255], rampOf = new Map();
-  if (DE.length) for (const r of GR) { const L = r[0]; if (r[4] === 1 || L.length < 4 || rampOf.has(L)) continue; const n = L.length;
-    const cum = [0]; for (let i = 2; i < n; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(L[i] - L[i - 2], L[i + 1] - L[i - 1])); const T = cum[cum.length - 1];
-    const R = []; for (const [ex, ez, side] of [[L[0], L[1], 0], [L[n - 2], L[n - 1], 1]]) { let best = null, bd = 1.5; for (const d of DE) { const dd = Math.hypot(d[0] - ex, d[1] - ez); if (dd < bd) { bd = dd; best = d; } }
-      if (!best) continue; const D = best[2] + best[3] - gridH(ex, ez); if (Math.abs(D) < .3) continue; const Lr = Math.abs(D) / (Math.abs(r[3][0] - 95 / 255) < .004 && Math.abs(r[3][1] - 89 / 255) < .004 && Math.abs(r[3][2] - 82 / 255) < .004 ? .03 : .08); R.push({ side, D, Lr }); }
-    rampOf.set(L, R.length ? { R, cum, T } : null); }
+  const isRail = col => Math.abs(col[0] - 95 / 255) < .004 && Math.abs(col[1] - 89 / 255) < .004 && Math.abs(col[2] - 82 / 255) < .004;
+  const LI = new Map(), lineOf = L => { let A = LI.get(L); if (!A) { const cum = [0]; for (let i = 2; i < L.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(L[i] - L[i - 2], L[i + 1] - L[i - 1])); A = { R: [], cum, T: cum[cum.length - 1], seen: new Set() }; LI.set(L, A); } return A; };
+  const ptAt = (L, A, sv) => { let i = 0; while (i + 1 < A.cum.length - 1 && A.cum[i + 1] < sv) i++; const u = Math.max(0, Math.min(1, (sv - A.cum[i]) / ((A.cum[i + 1] - A.cum[i]) || 1))); return [L[i * 2] + (L[i * 2 + 2] - L[i * 2]) * u, L[i * 2 + 1] + (L[i * 2 + 3] - L[i * 2 + 1]) * u]; };
+  const lines = []; for (const r of GR) { if (r[4] === 1 || r[0].length < 4) continue; if (!lines.some(q => q[0] === r[0])) lines.push([r[0], isRail(r[3]) ? .03 : .08]); }
+  const Q = [];
+  const addR = (L, A, sv0, dir, D, Lr, s0, tag) => { if (A.seen.has(tag)) return; A.seen.add(tag); A.R.push({ sv0, dir, D, Lr, s0 });
+    const room = dir > 0 ? A.T - sv0 : sv0; if (s0 + room < Lr) { const e = ptAt(L, A, dir > 0 ? A.T : 0); Q.push({ x: e[0], z: e[1], D, Lr, s0: s0 + room, src: L }); } };
+  for (const d of DE) { const [ex, ez, dh, lift, ox, oz, dhw] = d;
+    for (const [L, grade] of lines) { const A = lineOf(L), n = L.length;
+      const al = (x, z) => (x - ex) * ox + (z - ez) * oz, la = (x, z) => Math.abs((x - ex) * oz - (z - ez) * ox);
+      let hit = null;
+      for (let i = 0; i + 3 < n && !hit; i += 2) { const a0 = al(L[i], L[i + 1]), a1 = al(L[i + 2], L[i + 3]); if ((a0 < 0) === (a1 < 0) || a0 === a1) continue;
+        const u = a0 / (a0 - a1), x = L[i] + (L[i + 2] - L[i]) * u, z = L[i + 1] + (L[i + 3] - L[i + 1]) * u, sl = A.cum[i >> 1] + (A.cum[(i >> 1) + 1] - A.cum[i >> 1]) * u;
+        const tx = L[i + 2] - L[i], tz = L[i + 3] - L[i + 1], tl = Math.hypot(tx, tz) || 1, c = (tx * ox + tz * oz) / tl;
+        if (la(x, z) <= dhw + 1 && Math.abs(c) > .7) hit = [sl, c > 0 ? 1 : -1, x, z]; }
+      if (!hit) for (const [k, dir] of [[0, 1], [n - 2, -1]]) { const x = L[k], z = L[k + 1], a = al(x, z); if (a < -.5 || a > 3 || la(x, z) > dhw + 1) continue;
+        const j = dir > 0 ? 2 : n - 4, tx = L[j] - x, tz = L[j + 1] - z, tl = Math.hypot(tx, tz) || 1; if ((tx * ox + tz * oz) / tl < .7) continue; hit = [dir > 0 ? 0 : A.T, dir, x, z]; break; }
+      if (!hit) continue; const D = dh + lift - gridH(hit[2], hit[3]); if (Math.abs(D) < .3) continue;
+      addR(L, A, hit[0], hit[1], D, Math.abs(D) / grade, 0, 'd' + ex.toFixed(1) + ',' + ez.toFixed(1)); } }
+  for (let qi = 0; qi < Q.length && qi < 4000; qi++) { const q = Q[qi];
+    for (const [L] of lines) { if (L === q.src) continue; const A = lineOf(L), n = L.length;
+      for (const [k, dir] of [[0, 1], [n - 2, -1]]) if (Math.hypot(L[k] - q.x, L[k + 1] - q.z) < 1.5) addR(L, A, dir > 0 ? 0 : A.T, dir, q.D, q.Lr, q.s0, 'c' + q.x.toFixed(1) + ',' + q.z.toFixed(1)); } }
+  for (const [L, A] of LI) rampOf.set(L, A.R.length ? A : null);
   const rampAt = (L, cx, cz) => { const A = rampOf.get(L); if (!A) return 0; let bi = 0, bd = Infinity, bu = 0; for (let i = 0; i + 3 < L.length; i += 2) { const ex = L[i + 2] - L[i], ez = L[i + 3] - L[i + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((cx - L[i]) * ex + (cz - L[i + 1]) * ez) / L2)), d = Math.hypot(L[i] + ex * u - cx, L[i + 1] + ez * u - cz); if (d < bd) { bd = d; bi = i >> 1; bu = u; } }
-    const sv = A.cum[bi] + (A.cum[bi + 1] - A.cum[bi]) * bu; let h = 0; for (const q of A.R) { const sd = q.side ? A.T - sv : sv; if (sd < q.Lr) h += q.D * .5 * (1 + Math.cos(Math.PI * sd / q.Lr)); } return h; };
+    const sv = A.cum[bi] + (A.cum[bi + 1] - A.cum[bi]) * bu; let h = 0; for (const q of A.R) { const sd = (sv - q.sv0) * q.dir + q.s0; if (sd >= q.s0 && sd < q.Lr) h += q.D * .5 * (1 + Math.cos(Math.PI * sd / q.Lr)); } return h; };
   const wMax = new Map(); for (const r of GR) if (r[4] !== 1 && rampOf.get(r[0])) wMax.set(r[0], Math.max(wMax.get(r[0]) || 0, r[1]));
   const embDone = new Set();
   for (let k = 0, n0 = GR.length; k < n0; k++) { const r = GR[k], A = rampOf.get(r[0]); if (!A) continue; const L = r[0]; GR[k] = [r[0], r[1], r[2], r[3], r[4], r[5], 0, (x, z, cx, cz) => gridH(x, z) + rampAt(L, cx, cz)];
     if (r[4] === 1 || r[1] < 1.5 || embDone.has(L)) continue; const up = Math.max(0, ...A.R.map(q => q.D)); if (up < .3) continue; embDone.add(L); /* one embankment per line: beside its widest ribbon */
     const hw = wMax.get(L) / 2, sw = up * 1.5 + .5; GR.push([L, 2 * hw + 2 * sw, .004, EMB, 0, hw - .05, 0, (x, z, cx, cz) => { const t = rampAt(L, cx, cz), off = Math.hypot(x - cx, z - cz), k2 = Math.max(0, Math.min(1, (off - hw) / (Math.max(t, .01) * 1.5 + .01))); return gridH(x, z) + Math.max(0, t) * (1 - k2); }]); }
+  /* Runde 437 (vehicles on the line net): the ramps go to the game as segments [x0, z0, o0, x1, z1, o1, half width, embankment] - o is the
+     rise over the ground along the centre line; cars, trains and the figure add it (and the embankment beside) to their ground height */
+  const RS = []; for (const [L, A] of rampOf) { if (!A) continue; const hw = (wMax.get(L) || 3) / 2, emb = embDone.has(L) ? 1 : 0, n = L.length;
+    const at = sv => { let i = 0; while (i + 1 < A.cum.length - 1 && A.cum[i + 1] < sv) i++; const u = (sv - A.cum[i]) / ((A.cum[i + 1] - A.cum[i]) || 1); return [L[i * 2] + (L[i * 2 + 2] - L[i * 2]) * u, L[i * 2 + 1] + (L[i * 2 + 3] - L[i * 2 + 1]) * u]; };
+    for (const q of A.R) { const len = Math.min(q.Lr - q.s0, q.dir > 0 ? A.T - q.sv0 : q.sv0), m = Math.max(1, Math.ceil(len / 2)); let prev = null;
+      for (let k = 0; k <= m; k++) { const sv = q.sv0 + q.dir * len * k / m, [x, z] = at(sv), o = rampAt(L, x, z); if (prev) RS.push(prev[0], prev[1], prev[2], x, z, o, hw, emb); prev = [x, z, o]; } } }
   const RB = ribBuild(GR.concat(BR), gridH,
     (x, z) => { const d = S * .5, gx = sH(x + d, z) - sH(x - d, z), gz = sH(x, z + d) - sH(x, z - d), l2 = Math.hypot(gx, 2 * d, gz), mx = -gx / l2, my = 2 * d / l2, mz = -gz / l2, lit = mx * SUN_L[0] + my * SUN_L[1] + mz * SUN_L[2] - SUN_L[1];
       return [Math.max(0.7, Math.min(1.15, 1 + lit * 2.6)), mx, my, mz]; }, TB);
   g.ribs = null; g.bribs = null;
-  return { img: tex, pal, W, H, px, x0: TB[0], z0: TB[1], GP, RB,
+  return { img: tex, pal, W, H, px, x0: TB[0], z0: TB[1], GP, RB, RS: RS.length ? new Float32Array(RS) : null,
     merge(r) { /* the laid rest (not indexed) and the grid in one indexed geometry; det 0 for the grid */
       const n0 = r.pos.length / 3, n1 = n0 + GP.length / 3, pos = new Float32Array(r.pos.length + GP.length + RB.p.length), nor = new Float32Array(pos.length), col = new Float32Array(pos.length), idx = new Uint32Array(n0 + GI.length + RB.i.length);
       pos.set(r.pos); pos.set(GP, r.pos.length); pos.set(RB.p, r.pos.length + GP.length); nor.set(r.nor); nor.set(GN, r.nor.length); nor.set(RB.n, r.nor.length + GN.length); col.set(r.col); col.set(GC, r.col.length); col.set(RB.c, r.col.length + GC.length);
@@ -1855,7 +1884,6 @@ const ROAD = { motorway: [12, '#4a4d52', .1], trunk: [10, '#4a4d52', .1], primar
   minor: [6, '#54575b', .07], service: [3.6, '#5c5e61', .06], track: [3, '#8a7a5c', .05], path: [2, '#c4b496', .045], raceway: [8, '#4e5156', .08], busway: [6, '#54575b', .07],
   rail: [1.6, '#5f5952', .046], transit: [1.4, '#5f5952', .046], bridleway: [2, '#b8a888', .045] };
 const WL = () => TERRAIN_ON ? 1.2 : 0; // water surface this far below the land: quay walls and banks show (needs the terrain meadow, which is cut out over water)
-const STREAMBANK = hex('#6e6248'); /* Runde 436: bare earth beside a narrow stream */
 const WCOL = { river: hex('#58808a'), canal: hex('#58808a'), lake: hex('#4f80a2'), ocean: hex('#3f7ba8'), sea: hex('#3f7ba8'), bay: hex('#3f7ba8'), dock: hex('#4b6d80'), pond: hex('#5b8a84'), stream: hex('#5f8c86'), ditch: hex('#66907f'), drain: hex('#66907f'), swimming_pool: hex('#5fb6cf'), basin: hex('#5b8a84'), reservoir: hex('#4f80a2') };
 const PONTOON = hex('#8d9094'), QUAY = hex('#8e8a80'), PLANK = hex('#8a6a4a'), PEDESTRIAN = hex('#b9b2a6'), WATER = hex('#4f7f9c'), MARK = hex('#e3dccb');
 const FLOOR = hex('#c2a982'), PAVED_LAND = hex('#a39e8e'); // industry, rail yards: grey; everything unmapped is meadow (see app.js ground)
@@ -2447,15 +2475,9 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       for (const line of geomLines(f, toL)) {
         { // the river band only outside lakes: inside it lay 8 mm under the lake surface and showed through as a darker stripe (phone test, Schwangau)
           const inLake = (x, z) => { for (const pl of waterPolys) if (inPoly(x, z, pl[0])) return true; return false; }; let run = [];
-          /* Runde 436 (Wasser als Spline; Bielefeld Johannisbach against Google: 2-3 m wide, in the game 6-8 m with stone banks and jagged edges
-             from the 2 m water raster): with the grid ground a stream, ditch or drain (<= 2.6 m) is not stamped into the water raster - its band
-             lies on the ground (7 cm; 5 cm over its earth band - two bands refined differently differ by up to 3 cm), at its mapped width, over a band of bare earth 0.7 m wider on each side; both are ground bands
-             (same 4 m grid height as the ground - a separate water band on the true terrain sank under it in pieces) */
-          const narrow = BODEN_RASTER && TERRAIN_ON && w <= 2.6;
-          const flush = () => { if (run.length >= 4) { if (narrow) { if (ground.ribs) ground.ribs.push([run, w, .07, WCOL[f.props.class] || WATER, 0, 0]); } else ribbon(waterG, run, w, .012 - WL(), WCOL[f.props.class] || WATER); } /* all water at one level: figure, wake and rings rely on it (streams at 40 % hid the rings) */ run = []; };
+          const flush = () => { if (run.length >= 4) ribbon(waterG, run, w, .012 - WL(), WCOL[f.props.class] || WATER) /* all water at one level: figure, wake and rings rely on it (streams at 40 % hid the rings) */; run = []; };
           for (let i = 0; i + 3 < line.length; i += 2) { if (inLake((line[i] + line[i + 2]) / 2, (line[i + 1] + line[i + 3]) / 2)) { flush(); continue; } if (!run.length) run.push(line[i], line[i + 1]); run.push(line[i + 2], line[i + 3]); }
-          flush();
-          if (narrow) { if (ground.ribs) ground.ribs.unshift([line, w + 1.4, .02, STREAMBANK, 0, 0]); sampleLine(line, 2.5, (x, z) => { const ix = Math.floor(x / 3), iz = Math.floor(z / 3); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) roadCells.add((ix + a) * 100003 + iz + b); }); continue; } }
+          flush(); }
         waterLines.push(line, w);
         if (w <= 10 && w > 2) sampleLineDir(line, 3.4, (x, z, dx, dz) => { for (const sd of [-1, 1]) bankCand.push(x - dz * (w / 2 + 1.4) * sd, z + dx * (w / 2 + 1.4) * sd); });
       }
@@ -4220,7 +4242,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
   /* Runde 434: the ends of decks (a point of the span net no other piece continues from; [x, z, deck height, lift of a line on it]) */
   const deckEnds = []; if (BODEN_RASTER && spanSegs.length) { const cnt = new Map(), key = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
     for (let i = 0; i < spanSegs.length; i += 7) for (const e of [0, 1]) { const k = key(spanSegs[i + e * 2], spanSegs[i + 1 + e * 2]); cnt.set(k, (cnt.get(k) || 0) + 1); }
-    for (let i = 0; i < spanSegs.length; i += 7) { if (spanSegs[i + 4] < 0) continue; for (const e of [0, 1]) { const x = spanSegs[i + e * 2], z = spanSegs[i + 1 + e * 2]; if (cnt.get(key(x, z)) === 1) deckEnds.push([x, z, spanSegs[i + 5 + e], spanKind[i / 7] === 2 ? .2 : .06]); } } }
+    for (let i = 0; i < spanSegs.length; i += 7) { if (spanSegs[i + 4] < 0) continue; for (const e of [0, 1]) { const x = spanSegs[i + e * 2], z = spanSegs[i + 1 + e * 2]; if (cnt.get(key(x, z)) === 1) { const ox = x - spanSegs[i + (1 - e) * 2], oz = z - spanSegs[i + 1 + (1 - e) * 2], ol = Math.hypot(ox, oz) || 1; deckEnds.push([x, z, spanSegs[i + 5 + e], spanKind[i / 7] === 2 ? .2 : .06, ox / ol, oz / ol, spanSegs[i + 4]]); } } } }
   const RAS = BODEN_RASTER ? rasterGround(ground, hAt, deckAt, deckOwn, deckEnds) : null; /* Runde 429 */
   if (!RAS && ground.ribs) { for (const r of ground.ribs) { if (r[4]) dashes(ground, r[0], r[2]); else ribbon(ground, r[0], r[1], r[2], r[3]); } ground.ribs = null; }
   if (!RAS && ground.bribs) { const t0 = bridgeG.tagNow; for (const r of ground.bribs) { bridgeG.tagNow = r[7]; if (r[4]) dashes(bridgeG, r[0], r[2]); else ribbon(bridgeG, r[0], r[1], r[2], r[3]); } bridgeG.tagNow = t0; ground.bribs = null; } /* Runde 430: no grid - the ribbons as before */
@@ -4336,7 +4358,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     if (LHS) for (const Lh of LHS) add('L', lx(Lh.X), lz(Lh.Y), ''); /* Runde 253: lighthouses (own list; names from the map where it has one) */
     for (const a of (osm && osm.areas) || []) { if (a.kind !== 7 && a.kind !== 8) continue; let x = 0, z = 0; const n = a.ring.length / 2; for (let i = 0; i < a.ring.length; i += 2) { x += a.ring[i]; z += a.ring[i + 1]; } add(a.kind === 7 ? 'S' : 'W', x / n, z / n, ''); } }
   const finG = () => { deckClamp(); for (const f of gTail) f(); const r = Object.assign(ground.out(), { det: detOut(ground, ground.p.length / 9) }); return RAS ? RAS.merge(r) : r; }; /* Runde 338: the laid ground, then the bridge pieces; Runde 429: + the grid */
-  return { pools: [...poolRings].map(r => Array.from(r, v => Math.round(v * 10) / 10)), poolF: [...poolRings].map(r => freiRings.has(r) ? 1 : 0), facs, einr, pass: new Float32Array(passSegs), span: new Float32Array(spanSegs), elev: new Float32Array(elevSegs), dz: dzOut, waterS: waterG.S || 16, rails: new Float32Array(railSegs), dips: new Float32Array(dipsOut), refl: new Float32Array(refl), water: waterG.p.length ? Object.assign(waterG.out(), { field: wfield }) : null, poolw: poolG.p.length ? poolG.out() : null, bedg: bedG.p.length ? bedG.out() : null, welt: WOUT, items: fpItems, parts: partsGeo.p.length ? partsGeo.out() : null, sights, lights, cars: new Float32Array(WELT === 'west' || WELT === 'mittel' ? [] : cars), spr: new Float32Array(ground.spr), gtex: RAS ? { img: RAS.img, pal: RAS.pal, W: RAS.W, H: RAS.H, px: RAS.px, x0: RAS.x0, z0: RAS.z0 } : null, ground: gJob ? null : finG(), groundJob: gJob ? gJob.then(finG) : null, glow: Object.assign(glow.out(), { det: detOut(glow, glow.p.length / 9) }), buckets, collide: new Float32Array(collide), names, samples: new Float32Array(samples), sqNames: new Float32Array(sqNames), pedNames: [...pedNames], spawn: new Float32Array(spawn), start: new Float32Array(start), map };
+  return { pools: [...poolRings].map(r => Array.from(r, v => Math.round(v * 10) / 10)), poolF: [...poolRings].map(r => freiRings.has(r) ? 1 : 0), facs, einr, pass: new Float32Array(passSegs), span: new Float32Array(spanSegs), ramp: RAS && RAS.RS ? RAS.RS : null, elev: new Float32Array(elevSegs), dz: dzOut, waterS: waterG.S || 16, rails: new Float32Array(railSegs), dips: new Float32Array(dipsOut), refl: new Float32Array(refl), water: waterG.p.length ? Object.assign(waterG.out(), { field: wfield }) : null, poolw: poolG.p.length ? poolG.out() : null, bedg: bedG.p.length ? bedG.out() : null, welt: WOUT, items: fpItems, parts: partsGeo.p.length ? partsGeo.out() : null, sights, lights, cars: new Float32Array(WELT === 'west' || WELT === 'mittel' ? [] : cars), spr: new Float32Array(ground.spr), gtex: RAS ? { img: RAS.img, pal: RAS.pal, W: RAS.W, H: RAS.H, px: RAS.px, x0: RAS.x0, z0: RAS.z0 } : null, ground: gJob ? null : finG(), groundJob: gJob ? gJob.then(finG) : null, glow: Object.assign(glow.out(), { det: detOut(glow, glow.p.length / 9) }), buckets, collide: new Float32Array(collide), names, samples: new Float32Array(samples), sqNames: new Float32Array(sqNames), pedNames: [...pedNames], spawn: new Float32Array(spawn), start: new Float32Array(start), map };
 }
 /* Runde 204: an oriented box whose sides face outwards (obox below winds them inwards - seen from outside they were culled) and with a lid */
 /* Runde 286 (smoother far view): a thin face - one side of a long box under 0.2 m thick (rail, wire, post, lath, kerb side). Its short
@@ -5877,7 +5899,7 @@ async function loadMVT(rec, key) {
   const g = out.ground, gl = out.glow; chunkify(g, g.det); chunkify(gl, gl.det); quant8(g); quant8(gl);
   /* Runde 286: thin faces (det 2) as a per-corner flag for the ground shader - their corners are never shared with other faces */
   if (g.det) { const nv = g.pos.length / 3, th = new Uint8Array(nv), ix = g.idx; let any = 0; for (let t = 0; t < g.det.length; t++) if (g.det[t] === 2) { any = 1; for (let k = 0; k < 3; k++) th[ix ? ix[t * 3 + k] : t * 3 + k] = 255; } g.thin = any ? th : null; }
-  post({ type: 'ground', key: 'm:' + key, pos: g.pos, nor: g.nor, col: g.col, idx: g.idx || null, det: g.det, thin: g.thin || null, cidx: g.cidx, cinfo: g.cinfo, glow: gl, collide: out.collide, names: out.names, samples: out.samples, sqNames: out.sqNames, pedNames: out.pedNames, spawn: out.spawn, start: out.start, welt: out.welt, map: out.map, spr: out.spr, refl: out.refl, cars: out.cars, dips: out.dips, pass: out.pass, einr: out.einr, pools: out.pools, poolF: out.poolF, rails: out.rails, dz: out.dz, span: out.span, elev: out.elev, gtex: out.gtex }, [...(out.gtex ? [out.gtex.img.buffer] : []), ...(g.idx ? [g.idx.buffer] : []), g.pos.buffer, g.nor.buffer, g.col.buffer, g.cidx.buffer, g.cinfo.buffer, gl.pos.buffer, gl.nor.buffer, gl.col.buffer, gl.cidx.buffer, gl.cinfo.buffer, out.spr.buffer, out.refl.buffer, out.cars.buffer]);
+  post({ type: 'ground', key: 'm:' + key, pos: g.pos, nor: g.nor, col: g.col, idx: g.idx || null, det: g.det, thin: g.thin || null, cidx: g.cidx, cinfo: g.cinfo, glow: gl, collide: out.collide, names: out.names, samples: out.samples, sqNames: out.sqNames, pedNames: out.pedNames, spawn: out.spawn, start: out.start, welt: out.welt, map: out.map, spr: out.spr, refl: out.refl, cars: out.cars, dips: out.dips, pass: out.pass, einr: out.einr, pools: out.pools, poolF: out.poolF, rails: out.rails, dz: out.dz, span: out.span, ramp: out.ramp, elev: out.elev, gtex: out.gtex }, [...(out.gtex ? [out.gtex.img.buffer] : []), ...(g.idx ? [g.idx.buffer] : []), g.pos.buffer, g.nor.buffer, g.col.buffer, g.cidx.buffer, g.cinfo.buffer, gl.pos.buffer, gl.nor.buffer, gl.col.buffer, gl.cidx.buffer, gl.cinfo.buffer, out.spr.buffer, out.refl.buffer, out.cars.buffer]);
   if (out.water) { const w = out.water, f = w.field; if (f) f.S = out.waterS;
     { const tr = [w.pos.buffer, w.nor.buffer, w.col.buffer]; if (f) { tr.push(f.data.buffer); if (f.bed) tr.push(f.bed.buffer); if (f.flow) tr.push(f.flow.buffer); if (f.dry) tr.push(f.dry.buffer); }
     post({ type: 'water', key: 'm:' + key + ':water', pos: w.pos, nor: w.nor, col: w.col, field: f }, tr); } }
