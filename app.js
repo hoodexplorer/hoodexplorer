@@ -271,7 +271,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1131' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1132' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1353,7 +1353,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1131" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1132" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1553,6 +1553,9 @@ let blkDev = 1, blkCss = 1, isoSh = '';
    device pixels, at most ~2.2 MP) and the post pass draws the glyphs on that finer grid; the scene itself stays at the block size */
 const FINE = { k: 1, on: 1, w: 1, h: 1 };
 function fineSet(on) { const f = on ? FINE.k : 1; if (f === FINE.on) return; FINE.on = f; renderer.setSize(FINE.w * f, FINE.h * f, false); post.uniforms.uFine.value = f; }
+/* Runde 489: snapping the chase camera to whole render pixels (counted at the depth of the figure, rest as a shift of the picture, as
+   the isometric camera does) was tried and dropped - standing still it was calmer, walking forward the whole picture jumped by pixels
+   (measured: 13 times more back-and-forth changes per screen pixel) */
 function makeRT() {
   const host = view.parentElement, dpr = devicePixelRatio || 1;
   const w = Math.max(1, (host ? host.clientWidth : innerWidth) | 0), h = Math.max(1, (host ? host.clientHeight : innerHeight) | 0);
@@ -1566,7 +1569,13 @@ function makeRT() {
   renderer.setSize(rw, rh, false);
   camera.aspect = rw / rh; camera.updateProjectionMatrix(); fitIso();
   if (rt) { rt.dispose(); if (rt.depthTexture) rt.depthTexture.dispose(); }
-  rt = new THREE.WebGLRenderTarget(rw, rh, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false });
+  /* Runde 489 (Nutzer, Bielefeld Queller Straße: "der Rand von der Straße, die da quer von links kommt, flimmert - die Zacken laufen dran
+     entlang"): the edges of laid pieces (carriageways, paths over the grid ground), walls and cars are edges of triangles - each render pixel
+     was in or out, a slanted edge a staircase that ran along it with every turn. With 4 samples per render pixel (WebGL2) a pixel the edge
+     crosses gets the share of each side, the edge moves smoothly; the shader borders inside the ground (Runde 487) did this already */
+  const MSAA = renderer.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget ? 4 : 0;
+  rt = MSAA ? new THREE.WebGLMultisampleRenderTarget(rw, rh, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false }) : new THREE.WebGLRenderTarget(rw, rh, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false });
+  if (MSAA) rt.samples = MSAA;
   if (hasDepth) { rt.depthTexture = new THREE.DepthTexture(rw, rh); rt.depthTexture.type = THREE.UnsignedIntType; } // 24-bit depth: no striping between flat ground layers
   FINE.k = Math.max(1, Math.min(blkDev, Math.floor(Math.sqrt(2.2e6 / (rw * rh))))); FINE.on = 1; FINE.w = rw; FINE.h = rh; post.uniforms.uFine.value = 1;
   hxRH.value = rh; HXRS.value.set(rw, rh); post.uniforms.tColor.value = rt.texture; post.uniforms.tDepth.value = hasDepth ? rt.depthTexture : dummy; post.uniforms.uRes.value.set(rw, rh);
