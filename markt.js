@@ -359,7 +359,7 @@ function mIcon(g, x, y, r, xm, halo) { g.save(); g.lineWidth = Math.max(1.2, r *
   else { g.fillStyle = '#a8703a'; g.fillRect(x - r * .9, y - r * .1, r * 1.8, r * .9); g.strokeRect(x - r * .9, y - r * .1, r * 1.8, r * .9);
     for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#f6efe0' : '#d8382e'; g.fillRect(x - r * 1.05 + i * r * .525, y - r * .85, r * .525, r * .75); } g.strokeRect(x - r * 1.05, y - r * .85, r * 2.1, r * .75); }
   g.restore(); }
-MK.drawMini = (g, MS) => { for (const s of MK.sites) mIcon(g, s.x * MS, s.z * MS, 11, s.kind === 'x', true); };
+MK.drawMini = (g, MS) => { const R = window.HXMINIR, out = (x, z) => R && (Math.abs(x - R[0]) > R[2] || Math.abs(z - R[1]) > R[2]); /* Runde 485: only what lies under the little map */ for (const s of MK.sites) if (!out(s.x, s.z)) mIcon(g, s.x * MS, s.z * MS, 11, s.kind === 'x', true); };
 MK.drawBig = (g, toScr, d, sc) => { if (sc < .03) return; const k = Math.max(.55, Math.min(1, sc / .2));
   for (const s of MK.sites) { const [x, y] = toScr(s.x, s.z); mIcon(g, x, y, 11 * d * k, s.kind === 'x', true);
     if (sc > .25 && s.name) { g.save(); g.font = 'bold ' + Math.round(13 * d) + 'px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3 * d; g.strokeStyle = 'rgba(255,248,224,.95)'; g.fillStyle = '#3a2416';

@@ -161,7 +161,7 @@ const ICON = (g, x, y, r, halo) => { if (halo) { g.fillStyle = 'rgba(255,248,224
   g.fillStyle = '#fff1c8'; g.fillRect(x - r * .35, y - r * 1.75, r * .7, r * .5); g.fillStyle = '#cfe0ff'; g.fillRect(x - r * .6, y - r * .8, r * 1.2, r * .55); };
 window.HXZ = {
   get list() { return LIST; },
-  drawMini(g, MS) { if (!A.LAYERS.zellen) return; for (const b of LIST) ICON(g, b.x * MS, b.z * MS, 9, true); }, // Runde 163: larger, with a light halo
+  drawMini(g, MS) { if (!A.LAYERS.zellen) return; const R = window.HXMINIR, out = (x, z) => R && (Math.abs(x - R[0]) > R[2] || Math.abs(z - R[1]) > R[2]); /* Runde 485: only what lies under the little map */ for (const b of LIST) if (!out(b.x, b.z)) ICON(g, b.x * MS, b.z * MS, 9, true); }, // Runde 163: larger, with a light halo
   drawBig(g, toScr, d, s) { if (!A.LAYERS.zellen || s < .03) return; const k = Math.max(.55, Math.min(1, s / .2)); for (const b of LIST) { const [x, y] = toScr(b.x, b.z); ICON(g, x, y, 5 * d * k); } }, // Runde 162: also far out (phone test: none on the zoomed-out map), smaller there
   enter: b => enter(b || LIST[0]), leave, get inside() { return inside; }, get near() { return near; },
   scanAll() { for (let i = 0; i < 2000; i++) scan(); prune(); if (dirty) rebuild(); return LIST.length; }, // tests: the whole search at once (also without a running frame loop)

@@ -44,8 +44,14 @@ function railAt(x, z, y) {
     if (y === undefined) return true; const sd = SPAN_APP.size ? spanDeck(x, z) : null, g = sd !== null ? sd : terrainRaw(x, z) + (ELEV_APP.size ? bridgeElev(x, z) : 0); if (y > g - 1.5 && y < g + 1.0) return true; } // on deck level and not jumping over it (railing .95 m)
   return false;
 }
+/* Runde 485: the troughs in 16 m cells too (dipInfo runs for every height asked) */
+const DPG = { v: -1, g: new Map() }; let DPV = 0;
+function dipIndex() { if (DPG.v === DPV) return; DPG.v = DPV; DPG.g.clear();
+  for (const a of DIPS_APP.values()) for (let i = 0; i < a.length; i += 8) { const r = Math.hypot(Math.max(0, a[i + 5]) + a[i + 6], a[i + 4]) + 1;
+    for (let ix = Math.floor((a[i] - r) / 16); ix <= Math.floor((a[i] + r) / 16); ix++) for (let iz = Math.floor((a[i + 1] - r) / 16); iz <= Math.floor((a[i + 1] + r) / 16); iz++) { const k = ix * 100003 + iz; let l = DPG.g.get(k); if (!l) DPG.g.set(k, l = []); l.push(a, i); } } }
 function dipInfo(x, z) { // depth of the trough here and whether a bridge deck may lie above (flat part)
-  let m = 0, flat = false; for (const a of DIPS_APP.values()) for (let i = 0; i < a.length; i += 8) {
+  dipIndex(); const l = DPG.g.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (!l) return null;
+  let m = 0, flat = false; for (let k = 0; k < l.length; k += 2) { const a = l[k], i = l[k + 1];
     const dx = x - a[i], dz = z - a[i + 1], sd = dx * a[i + 2] + dz * a[i + 3], s = Math.abs(sd), t = Math.abs(-dx * a[i + 3] + dz * a[i + 2]), F = a[i + 5];
     if (F < 0 && sd > 0) continue; // tunnel approach: one-sided, the ground over the tunnel stays (Runde 79)
     if (t > a[i + 4] || s >= Math.max(0, F) + a[i + 6]) continue; const v = s <= F ? a[i + 7] : a[i + 7] * (1 - (s - Math.max(0, F)) / a[i + 6]); if (v > m) { m = v; flat = s <= F; } }
@@ -84,9 +90,16 @@ function rampOff(x, z) { const k = Math.floor(x / 8) * 65536 + Math.floor(z / 8)
       if (v === null) continue; if (v > up) up = v; if (v < 0 && d < bd) { bd = d; best = v; } } }
   return up > 0 ? up : best; }
 const ELEV_APP = new Map(), SPAN_APP = new Map(); // SPAN_APP (Runde 83): bridge decks spanning straight between their ends [x0, z0, x1, z1, half width, h0, h1]
-function spanDeck(x, z) { let best = null, bd = Infinity; for (const a of SPAN_APP.values()) for (let i = 0; i < a.length; i += 7) { const ex = a[i + 2] - a[i], ez = a[i + 3] - a[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2));
+/* Runde 485 (phone, Berlin zoomed out: 18 fps standing still): spanDeck and bridgeElev went through every bridge piece of every loaded tile for each
+   height asked with a reference height (cars every 80 cm, the figure, passers-by) - 0.14 ms a call in Berlin. Now in 16 m cells, rebuilt when the pieces change */
+const BSG = { v: -1, e: new Map(), s: new Map() }; let BRV = 0;
+function bsIndex() { if (BSG.v === BRV) return; BSG.v = BRV; BSG.e.clear(); BSG.s.clear();
+  const put = (G, a, i, w) => { for (let ix = Math.floor((Math.min(a[i], a[i + 2]) - w) / 16); ix <= Math.floor((Math.max(a[i], a[i + 2]) + w) / 16); ix++) for (let iz = Math.floor((Math.min(a[i + 1], a[i + 3]) - w) / 16); iz <= Math.floor((Math.max(a[i + 1], a[i + 3]) + w) / 16); iz++) { const k = ix * 100003 + iz; let l = G.get(k); if (!l) G.set(k, l = []); l.push(a, i); } };
+  for (const a of ELEV_APP.values()) for (let i = 0; i < a.length; i += 6) put(BSG.e, a, i, a[i + 4]);
+  for (const a of SPAN_APP.values()) for (let i = 0; i < a.length; i += 7) put(BSG.s, a, i, Math.abs(a[i + 4])); }
+function spanDeck(x, z) { let best = null, bd = Infinity; bsIndex(); const l = BSG.s.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (!l) return null; for (let k = 0; k < l.length; k += 2) { const a = l[k], i = l[k + 1]; const ex = a[i + 2] - a[i], ez = a[i + 3] - a[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2));
   const d = Math.hypot(x - a[i] - ex * q, z - a[i + 1] - ez * q), dd = d + (a[i + 4] < 0 ? 1000 : 0); if (d < Math.abs(a[i + 4]) && dd < bd) { bd = dd; best = a[i + 5] + (a[i + 6] - a[i + 5]) * q; } } return best; } // the nearest deck: parallel bridges (carriageway and slip road) overlap; Runde 87: a tile's own deck first, a neighbour's (half width < 0) only where none
-function bridgeElev(x, z) { for (const a of ELEV_APP.values()) for (let i = 0; i < a.length; i += 6) { const ex = a[i + 2] - a[i], ez = a[i + 3] - a[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2));
+function bridgeElev(x, z) { bsIndex(); const l = BSG.e.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (!l) return 0; for (let k = 0; k < l.length; k += 2) { const a = l[k], i = l[k + 1]; const ex = a[i + 2] - a[i], ez = a[i + 3] - a[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2));
   if (Math.hypot(x - a[i] - ex * q, z - a[i + 1] - ez * q) < a[i + 4]) return a[i + 5]; } return 0; }
 // bridge lines of the loaded tiles in 8 m cells (rebuilt when tiles change): the deck carries across a trough everywhere, not only over its flat middle
 const BRL = { n: -1, g: new Map() }; let TILEVER = 0;
@@ -258,7 +271,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1124' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1125' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -808,9 +821,14 @@ function lod2At(k) { let t = -Infinity, g = 0; for (const [key, m] of L2H) { con
 const occG = []; let occGKey = '', occGSet = new Set();
 function lod2Gid(k) { let t = -Infinity, g = 0; for (const [key, m] of L2H) { const v = m.get(k); if (v !== undefined && v > t) { const gm = L2G.get(key); if (gm) { t = v; g = gm.get(k) || 0; } } } return g; }
 function lod2Top(x, z) { const k = Math.floor(x / 2) * 100003 + Math.floor(z / 2); let t = -Infinity; for (const m of L2H.values()) { const v = m.get(k); if (v !== undefined && v > t) t = v; } return t; }
+let OCC_C = { key: null }; /* Runde 485: the last answer of the rays */
 function updateOccluders(dt) {
   const found = new Set(), hits = new Set(), foundG = new Set(), cache = new Map();
-  if (PRUEF === null && ISO === null) {
+  /* Runde 485 (phone, diorama zoomed out, standing still: 18 fps, "CPU"): the rays up the line of sight walked up to 220 m in 1.2 m steps with
+     three rays each - some 600 house lookups every frame. While the figure, the camera and the loaded data stay the same, so does the answer */
+  const tcK = bldUniforms.uToCam.value, okey = PRUEF === null && ISO === null ? [Math.round(P.x * 20), Math.round(P.y * 20), Math.round(P.z * 20), Math.round(tcK.x * 2000), Math.round(tcK.y * 2000), Math.round(tcK.z * 2000), Math.round(bldUniforms.uCamDist.value * 4), DRV.on ? Math.round(P.yaw * 200) : 0, TILEVER, L2VER, bgrid.size, window.HXNOCUT ? 1 : 0].join() : null;
+  if (okey && okey === OCC_C.key && COVER === OCC_C.cover && COVERG === OCC_C.coverg) { for (const b of OCC_C.f) found.add(b); for (const b of OCC_C.h) hits.add(b); for (const g of OCC_C.g) foundG.add(g); }
+  else if (PRUEF === null && ISO === null) {
     const tc = bldUniforms.uToCam.value, hl = Math.hypot(tc.x, tc.z) || 1e-6, dx = tc.x / hl, dz = tc.z / hl, rise = tc.y / hl;
     // rays from the feet up the line of sight: a house counts as soon as it starts to cut into the figure (roof overhang included)
     // only the figure's own width counts (Handy test: walking along the side of a house must not make it see-through)
@@ -846,6 +864,7 @@ function updateOccluders(dt) {
             found.add(it); queue.push(it);
           }
     }
+    OCC_C = { key: okey, cover: COVER, coverg: COVERG, f: [...found], h: [...hits], g: [...foundG] };
   }
   /* Runde 117 (phone test: a house wall flickered between solid and dotted): a house at the edge of the line of sight was found
      in one frame and lost in the next, so it kept fading in and out. Hysteresis: a house found once stays hidden for 0.6 s. */
@@ -1323,7 +1342,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1124" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1125" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1423,7 +1442,11 @@ const post = new THREE.ShaderMaterial({
          across. Now the depth step counts only where it leaves the plane: 1/depth of a plane changes evenly across the screen, so
          2/d0 - 1/dA - 1/dB is ~0 on any flat face and large at a silhouette */
       float pk=max(2.0/d0-1.0/dL-1.0/dR,2.0/d0-1.0/dD-1.0/dU)*d0;
-      e=uOrtho>0.5?clamp((m-d0-1.2)*0.5,0.0,1.0):clamp((pk-0.07)*6.0,0.0,1.0); // isometric: depth steps in metres
+      /* Runde 485 (Nutzer, Handy, von oben weit herausgezoomt und flacher geneigt: Moiré-Streifen über Straßen und Dächer): in the isometric view
+         a neighbour 1.2 m farther made a line - but zoomed out each pixel row of a sloping face (ground, roof) lies 1-1.5 m farther than the
+         next, so rows flipped across the test. Orthographic depth is linear on a plane: the step must leave the plane (second difference) */
+      float po=max(dL+dR-2.0*d0,dD+dU-2.0*d0);
+      e=uOrtho>0.5?clamp((min(m-d0,po)-1.2)*0.5,0.0,1.0):clamp((pk-0.07)*6.0,0.0,1.0); // isometric: depth steps in metres
     }
     if(uHasDepth>0.5&&uOrtho<0.5){float dz=lin(texture2D(tDepth,uv).r);e*=1.0-smoothstep(350.0,900.0,dz);} // no outlines far away (stripes at the horizon)
     col*=1.0-uEdge*0.6*e;
@@ -1441,7 +1464,7 @@ const post = new THREE.ShaderMaterial({
       if(uHasDepth>0.5){
         float d0=lin(texture2D(tDepth,uv).r),du=lin(texture2D(tDepth,uv+vec2(0.,t.y)).r);
         float dd=lin(texture2D(tDepth,uv-vec2(0.,t.y)).r), rk=(2.0/d0-1.0/dd-1.0/du)*d0; // Runde 468: off the plane, not just farther
-        float rim=uOrtho>0.5?clamp((du-d0-2.0)*0.4,0.0,1.0):clamp((min((du-d0)/d0,rk)-0.12)*5.0,0.0,1.0);
+        float rim=uOrtho>0.5?clamp((min(du-d0,du+dd-2.0*d0)-2.0)*0.4,0.0,1.0): /* Runde 485: off the plane, as above */clamp((min((du-d0)/d0,rk)-0.12)*5.0,0.0,1.0);
         if(d0>300.0) rim=0.0;
         col=mix(col,min(col*1.28+0.06,vec3(1.0)),uEdge*0.7*rim);
       }
@@ -1900,13 +1923,13 @@ function onData(e) {
       for (let ix = Math.floor(a / CELL); ix <= Math.floor(b / CELL); ix++) for (let iz = Math.floor(cc / CELL); iz <= Math.floor(d / CELL); iz++) { const k = gk(ix, iz); let arr = bgrid.get(k); if (!arr) bgrid.set(k, arr = []); arr.push(it); }
     }
     t.map = drawTileMap(m.map); t.roads = m.map && m.map.roads; t.areas = m.map && m.map.areas; t.friedhoefe = (m.map && m.map.friedhoefe) || []; addGraves(m.key, m.map && m.map.graves); addHedges(m.key, m.map && m.map.hedges); t.stuetzen = (m.map && m.map.stuetzen) || []; t.sonder = (m.map && m.map.sonder) || []; /* Runde 204: fantasy cemeteries, for riddles later */ tiles.set(m.key, t); TILEVER++;
-    if (m.dips && m.dips.length) DIPS_APP.set(m.key, m.dips); else DIPS_APP.delete(m.key);
+    if (m.dips && m.dips.length) DIPS_APP.set(m.key, m.dips); else DIPS_APP.delete(m.key); DPV++;
     if (m.pass && m.pass.length) PASS_APP.set(m.key, m.pass); else PASS_APP.delete(m.key);
     if (m.pools && m.pools.length) { m.pools.f = m.poolF; POOLS_APP.set(m.key, m.pools); } else POOLS_APP.delete(m.key);
     if (m.einr && m.einr.length) EINR.set(m.key, m.einr); else EINR.delete(m.key); /* Runde 252 */
     if (m.rails && m.rails.length) RAILS.set(m.key, m.rails); else RAILS.delete(m.key);
     if (m.dz) DZ_APP.set(m.key, m.dz); else DZ_APP.delete(m.key);
-    if (m.elev && m.elev.length) ELEV_APP.set(m.key, m.elev); else ELEV_APP.delete(m.key);
+    if (m.elev && m.elev.length) ELEV_APP.set(m.key, m.elev); else ELEV_APP.delete(m.key); BRV++;
     if (m.span && m.span.length) SPAN_APP.set(m.key, m.span); else SPAN_APP.delete(m.key);
     rampSet(m.key, m.ramp);
     if (!P.placed) placePlayer();
@@ -1945,14 +1968,14 @@ function onData(e) {
     if (window.HXW) window.HXW.drop(m.prefix);
     for (const k of [...WFIELDS.keys()]) if (k.startsWith(m.prefix)) WFIELDS.delete(k);
     for (const [k, o] of meshes) if (k.startsWith(m.prefix)) { scene.remove(o); o.geometry.dispose(); if (o.userData.ownMat) { o.material.uniforms_tex && o.material.uniforms_tex.dispose(); o.material.dispose(); } meshes.delete(k); }
-    for (const k of [...DIPS_APP.keys()]) if (k.startsWith(m.prefix)) DIPS_APP.delete(k);
+    for (const k of [...DIPS_APP.keys()]) if (k.startsWith(m.prefix)) DIPS_APP.delete(k); DPV++;
     for (const k of [...PASS_APP.keys()]) if (k.startsWith(m.prefix)) PASS_APP.delete(k);
     for (const k of [...POOLS_APP.keys()]) if (k.startsWith(m.prefix)) POOLS_APP.delete(k);
     for (const k of [...EINR.keys()]) if (k.startsWith(m.prefix)) EINR.delete(k);
     for (const k of [...RAILS.keys()]) if (k.startsWith(m.prefix)) RAILS.delete(k);
     for (const k of [...DZ_APP.keys()]) if (k.startsWith(m.prefix)) DZ_APP.delete(k);
     for (const k of [...ELEV_APP.keys()]) if (k.startsWith(m.prefix)) ELEV_APP.delete(k);
-    for (const k of [...SPAN_APP.keys()]) if (k.startsWith(m.prefix)) SPAN_APP.delete(k);
+    for (const k of [...SPAN_APP.keys()]) if (k.startsWith(m.prefix)) SPAN_APP.delete(k); BRV++;
     for (const k of [...RAMP_APP.keys()]) if (k.startsWith(m.prefix)) RAMP_APP.delete(k);
     for (const k of [...CHUNKS.keys()]) if (k.startsWith(m.prefix)) { CHGEN.set(k, (CHGEN.get(k) || 0) + 1); CHUNKS.delete(k); }
     for (const [k, t] of tiles) if (k.startsWith(m.prefix)) { tiles.delete(k); TILEVER++; for (const [gkey, arr] of bgrid) { const b = arr.filter(i => i.tile !== k); if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } }
@@ -2389,20 +2412,23 @@ function setUI(id) { if (!UIT[id]) return; UI = id; store.set('hx.ui', id); if (
   for (const b of document.querySelectorAll('#uiSeg button')) b.setAttribute('aria-pressed', b.dataset.ui === id ? 'true' : 'false'); }
 for (const id in UIT) { const b = document.createElement('button'); b.className = 'pl'; b.type = 'button'; b.dataset.ui = id; b.textContent = UIT[id].name; b.addEventListener('click', () => setUI(id)); $('uiSeg').appendChild(b); }
 setUI(UI);
+const miniOut = (x, z) => { const R = window.HXMINIR; return !!R && (Math.abs(x - R[0]) > R[2] || Math.abs(z - R[1]) > R[2]); }; /* Runde 485 */
 function drawMini(viewYaw) {
   const c = mini.width / 2, zoom = 84 / (140 * MS), rot = -Math.PI / 2 - Math.atan2(Math.cos(viewYaw), Math.sin(viewYaw));
   mctx.save(); mctx.clearRect(0, 0, mini.width, mini.height); mctx.beginPath(); mctx.arc(c, c, c, 0, 7); mctx.clip();
   const T = UIT[UI]; mctx.fillStyle = T.bg; mctx.fillRect(0, 0, mini.width, mini.height);
   mctx.translate(c, c); mctx.rotate(rot); mctx.scale(zoom, zoom); mctx.translate(-P.x * MS, -P.z * MS);
   mctx.imageSmoothingEnabled = false;
-  mctx.filter = T.f; for (const t of tiles.values()) if (t.map) mctx.drawImage(t.map.cv, t.map.x0 * MS, t.map.z0 * MS); mctx.filter = 'none';
+  { const rw = c / (zoom * MS) + 2; /* Runde 485: only the map tiles under the little disc (zoomed out, many tiles are loaded; a canvas filter per tile is slow on phones) */
+    window.HXMINIR = [P.x, P.z, rw];
+    mctx.filter = T.f; for (const t of tiles.values()) { const m = t.map; if (!m || m.x0 > P.x + rw || m.z0 > P.z + rw || m.x0 + m.w < P.x - rw || m.z0 + m.h < P.z - rw) continue; mctx.drawImage(m.cv, m.x0 * MS, m.z0 * MS); } mctx.filter = 'none'; }
   drawRouteMini(mctx, MS);
   if (window.HXZ) HXZ.drawMini(mctx, MS); // Runde 144: telephone booths (layer)
   if (window.HXMARKT && HXMARKT.drawMini && LAYERS.maerkte) HXMARKT.drawMini(mctx, MS); // Runde 383c: markets (layer)
   if (window.HXAUSBRUCH && HXAUSBRUCH.on) HXAUSBRUCH.drawMini(mctx, MS); // Runde 396: outbreak area
-  if (!MITTEL) for (const a of EINR.values()) for (const e of a) { if (!LAYERS['einr' + e[0]]) continue; mctx.fillStyle = 'rgba(255,248,224,.95)'; mctx.beginPath(); mctx.arc(e[1] * MS, e[2] * MS, 19, 0, 7); mctx.fill(); einrIcon(mctx, e[0], e[1] * MS, e[2] * MS, 12); } // Runde 252: like the castles
-  if (LAYERS.burgen) for (const b of burgList()) { mctx.fillStyle = 'rgba(255,248,224,.95)'; mctx.beginPath(); mctx.arc(b.x * MS, b.z * MS, 19, 0, 7); mctx.fill(); burgIcon(mctx, b.x * MS, b.z * MS, 14); } // Runde 154/163: larger, on a light disc
-  if (LAYERS.sights) for (const list of SIGHTS.values()) for (const s of list) { if (s.quiet) continue; mctx.fillStyle = 'rgba(255,248,224,.95)'; mctx.beginPath(); mctx.arc(s.x * MS, s.z * MS, 12, 0, 7); mctx.fill(); mctx.fillStyle = seen.has(s.name) ? T.ss : T.s; mctx.strokeStyle = '#1a1206'; mctx.lineWidth = 2.5; mctx.beginPath(); mctx.arc(s.x * MS, s.z * MS, 9, 0, 7); mctx.fill(); mctx.stroke(); } // Runde 163: larger, light halo, dark rim
+  if (!MITTEL) for (const a of EINR.values()) for (const e of a) { if (!LAYERS['einr' + e[0]] || miniOut(e[1], e[2])) continue; mctx.fillStyle = 'rgba(255,248,224,.95)'; mctx.beginPath(); mctx.arc(e[1] * MS, e[2] * MS, 19, 0, 7); mctx.fill(); einrIcon(mctx, e[0], e[1] * MS, e[2] * MS, 12); } // Runde 252: like the castles
+  if (LAYERS.burgen) for (const b of burgList()) { if (miniOut(b.x, b.z)) continue; mctx.fillStyle = 'rgba(255,248,224,.95)'; mctx.beginPath(); mctx.arc(b.x * MS, b.z * MS, 19, 0, 7); mctx.fill(); burgIcon(mctx, b.x * MS, b.z * MS, 14); } // Runde 154/163: larger, on a light disc
+  if (LAYERS.sights) for (const list of SIGHTS.values()) for (const s of list) { if (s.quiet || miniOut(s.x, s.z)) continue; mctx.fillStyle = 'rgba(255,248,224,.95)'; mctx.beginPath(); mctx.arc(s.x * MS, s.z * MS, 12, 0, 7); mctx.fill(); mctx.fillStyle = seen.has(s.name) ? T.ss : T.s; mctx.strokeStyle = '#1a1206'; mctx.lineWidth = 2.5; mctx.beginPath(); mctx.arc(s.x * MS, s.z * MS, 9, 0, 7); mctx.fill(); mctx.stroke(); } // Runde 163: larger, light halo, dark rim
   mctx.restore();
   if (window.HXGORE && HXGORE.scene) { /* Runde 171/178: the current emergency scene - from the moment the cars set off; outside the little map it sits
       on its rim in the direction of the place, with the distance, so one can go there after missing them */

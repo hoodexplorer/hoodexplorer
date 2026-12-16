@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1124'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1125'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1124'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1124'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1125'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1125'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1124')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1125')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -918,7 +918,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1124') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1125') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -5935,9 +5935,13 @@ function pump() {
     const free = () => { if (freed) return; freed = true; running--; status(); pump(); };
     /* Runde 77 (phone: "Lade Daten" for ever, no ground ahead): a job that never ends held one of the 3 slots for good; after 60 s
        its slot is freed and its tile is forgotten, so it is asked for again */
-    let dog = 0; const arm = () => { clearTimeout(dog); dog = setTimeout(() => { post({ type: 'warn', msg: job.kind + ': hängt, neu angefordert' }); try { if (job.cancel) job.cancel(); } catch (e) { } free(); }, 60000); };
+    let dog = 0; const arm = () => { if (freed) return; clearTimeout(dog); dog = setTimeout(() => { post({ type: 'warn', msg: job.kind + ': hängt, neu angefordert' + (job.rec ? ' ' + job.rec.tx + '/' + job.rec.ty + ' (' + (BAUL.get(job.rec.tx + '/' + job.rec.ty) || 'kein Schritt') + ')' : '') }); try { if (job.cancel) job.cancel(); } catch (e) { } free(); }, 60000); };
     arm(); if (job.rec) job.rec.arm = arm; /* Runde 470: the 60 s count from the start of the build, not from the wait for a builder */
-    job.run().catch(e => post({ type: 'warn', msg: job.kind + ': ' + (e && e.message || e) + ' @ ' + String(e && e.stack || '').split('\n').slice(1, 4).join(' | ') })).finally(() => { clearTimeout(dog); free(); });
+    /* Runde 485 (phone, standing still: "Lade Daten" and jerks for ever; measured Berlin: the two start tiles were dropped and built anew
+       68 s after the start): a later rebuild of the same tile (bridge or ramp from a neighbour) runs loadMVT with the same rec and called
+       rec.arm - the watchdog of the FIRST job, long finished. 60 s later it called the finished tile hung, deleted it, and it was built again.
+       A finished job's watchdog can no longer be armed */
+    job.run().catch(e => post({ type: 'warn', msg: job.kind + ': ' + (e && e.message || e) + ' @ ' + String(e && e.stack || '').split('\n').slice(1, 4).join(' | ') })).finally(() => { clearTimeout(dog); if (job.rec && job.rec.arm === arm) job.rec.arm = null; free(); });
   }
   status();
 }
@@ -6432,7 +6436,8 @@ async function loadMVT(rec, key) {
    seconds, and only its result moved the bar. Each tile now reports its steps (0..1 and what it does) - at most every 150 ms, always the
    newest step per tile; the loading panel moves the street step with them */
 const BAUM = new Map(); let BAUT = 0;
-function bauMeld(key, f, txt) { BAUM.set(key, [f, txt]); const t = performance.now(); if (t - BAUT < 150 && f < 1) return; BAUT = t; post({ type: 'bau', l: [...BAUM].map(([k, v]) => [k, v[0], v[1]]) }); BAUM.clear(); }
+const BAUL = new Map(); /* Runde 485: last step per tile, for the watchdog message */
+function bauMeld(key, f, txt) { BAUM.set(key, [f, txt]); BAUL.set(key, txt); const t = performance.now(); if (t - BAUT < 150 && f < 1) return; BAUT = t; post({ type: 'bau', l: [...BAUM].map(([k, v]) => [k, v[0], v[1]]) }); BAUM.clear(); }
 async function mvtGather(rec, key, kompP) {
   const url = tilesUrl.replace('{z}', Z).replace('{x}', rec.tx).replace('{y}', rec.ty);
   bauMeld(key, .02, 'Lade Kartenkachel'); let buf = await cget(url);
