@@ -39,7 +39,7 @@
     box.classList.toggle('rb', c === null); const a = c ? c[0] : '#7dff9a', b = c ? c[1] : '#00c853';
     box.style.setProperty('--mxa', a); box.style.setProperty('--mxb', b);
     const n = parseInt(b.slice(1), 16); box.style.setProperty('--mxg', `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},.35)`); }
-  const count = c => { let k = 0; for (let i = 0; c && i < c.length; k++) i += 3 + c[i] * 2; return k; }; // entries in a collide array
+  const count = c => { let k = 0; for (let i = 0; c && i < c.length;) { if (c[i] > 0) k++; i += 3 + Math.abs(c[i]) * 2; } return k; }; // entries in a collide array (negative: a roof face of a stepped LoD2 roof, no house)
   const roadLen = rs => { let L = 0; for (const r of rs || []) { const p = r.p; if (r.k === 'r' || r.k === 'p' || r.k === 't' || !p) continue; for (let i = 2; i < p.length; i += 2) L += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); } return L; }; // metres of carriageways (no footpaths, rails, tracks)
   const set = (k, s, p) => { const o = S[k]; if (s > o.s) o.s = s; if (p !== undefined) o.p = Math.max(o.p, Math.min(1, p)); };
 

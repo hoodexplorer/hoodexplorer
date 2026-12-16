@@ -258,7 +258,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1116' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1117' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -769,18 +769,39 @@ function inArena(x, z) { for (const r of ARENA_R.values()) for (let i = 0; i < r
 function itemGhost(it) {
   if (!it.keep && ARENA_R.size && inArena((it.minx + it.maxx) / 2, (it.minz + it.maxz) / 2)) return true; /* Runde 245: also the base-map outline of the whole stadium */
   if (it.l2) { if (it.keep || !ARENA_R.size) return false; if (it.gv === L2VER) return it.ghost; it.gv = L2VER; return it.ghost = inArena((it.minx + it.maxx) / 2, (it.minz + it.maxz) / 2); } if (it.gv === L2VER) return it.ghost; it.gv = L2VER; it.ghost = false;
+  if (it.drawn) return false; /* Runde 479: drawn from the map (no LoD2 house there) */
   const cx = (it.minx + it.maxx) / 2, cz = (it.minz + it.maxz) / 2; let inL2 = false;
   /* Runde 258: a map outline over which a drawn LoD2 house has its own ground plan is no wall any more - the LoD2 plan collides (Nuernberg: the
      outline stood a metre in front of the drawn wall) */
   { const p0 = it.p; let pi = 0, sx = 0, sz = 0; for (let i = 0; i < p0.length; i += 2) { sx += p0[i]; sz += p0[i + 1]; pi++; } const qx = inPoly(cx, cz, p0) ? cx : sx / pi, qz = inPoly(cx, cz, p0) ? cz : sz / pi;
     for (const b of bgrid.get(gk(Math.floor(qx / CELL), Math.floor(qz / CELL))) || []) if (b.l2 && b !== it && qx >= b.minx && qx <= b.maxx && qz >= b.minz && qz <= b.maxz && inPoly(qx, qz, b.p)) return it.ghost = true; }
   for (const b of L2B.values()) if (cx > b[0] && cx < b[1] && cz > b[2] && cz < b[3]) { inL2 = true; break; } if (!inL2) return false;
-  const p = it.p; for (let i = 0; i < p.length; i += 2) for (const [u, v] of [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) if (lod2Top(p[i] + u, p[i + 1] + v) > it.base + 1.2) return false;
-  const st = Math.max(2, Math.max(it.maxx - it.minx, it.maxz - it.minz) / 8);
-  for (let x = it.minx; x <= it.maxx; x += st) for (let z = it.minz; z <= it.maxz; z += st) if (inPoly(x, z, p) && lod2Top(x, z) > it.base + 1.2) return false;
+  /* Runde 479 (Nutzer: "unsichtbare Gebäude"; Köln Heumarkt: an invisible 5 m plate of 114 x 106 m over the square - the station under it in
+     the map, not drawn in the LoD2 area): before, one corner touching a LoD2 roof (the houses around the square) kept the whole outline as a
+     wall. An outline not drawn from the map is a wall only where LoD2 roofs cover at least half of it - then it is that LoD2 house; else the
+     LoD2 houses collide by their own plans and the outline is a ghost */
+  const p = it.p; let A2 = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) A2 += p[j] * p[i + 1] - p[i] * p[j + 1];
+  const st = Math.max(1, Math.sqrt(Math.abs(A2) / 2) / 8); let n = 0, cov = 0; /* step by area, not by extent (Dresden: a 2 m wide diagonal outline 50 m long had no sample inside) */
+  for (let x = it.minx + st / 2; x <= it.maxx; x += st) for (let z = it.minz + st / 2; z <= it.maxz; z += st) if (inPoly(x, z, p)) { n++; if (lod2Top(x, z) > it.base + 1.2) cov++; }
+  if (!n) { n = 1; if (lod2Top(cx, cz) > it.base + 1.2) cov = 1; }
+  if (cov >= n * .5) { it.l2cov = cov < n; return false; } /* l2cov: a wall only where a LoD2 roof is drawn (Hamburg Domstrasse: a 5 m outline over a roofless court) */
   return it.ghost = true;
 }
-function addL2H(key, pos, gid) { { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < pos.length; i += 3) { if (pos[i] < a) a = pos[i]; if (pos[i] > b) b = pos[i]; if (pos[i + 2] < c) c = pos[i + 2]; if (pos[i + 2] > d) d = pos[i + 2]; } if (pos.length) L2B.set(key, [a + 20, b - 20, c + 20, d - 20]); L2VER++; } const m = new Map(), gm = gid ? new Map() : null; for (let i = 0; i < pos.length; i += 3) { const k = Math.floor(pos[i] / 2) * 100003 + Math.floor(pos[i + 2] / 2), y = pos[i + 1], o = m.get(k); if (o === undefined || y > o) { m.set(k, y); if (gm) gm.set(k, gid[i / 3]); } } L2H.set(key, m); if (gm) { L2G.set(key, gm); for (const [k, g] of gm) { let l = L2GC.get(g); if (!l) L2GC.set(g, l = []); l.push(k); } } }
+/* Runde 479 (Hamburg, Bielefeld: map outlines under big flat LoD2 roofs counted as "not covered", hidden LoD2 houses still counted): the
+   2 m height map holds every drawn triangle - the corners as before, and the cells whose centre lies in a roof face at its height there;
+   with the shown index only (rebuilt when the block rules hide or show houses) */
+const L2SRC = new Map();
+function addL2H(key, pos, gid, idx) { L2SRC.set(key, { pos, gid }); { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < pos.length; i += 3) { if (pos[i] < a) a = pos[i]; if (pos[i] > b) b = pos[i]; if (pos[i + 2] < c) c = pos[i + 2]; if (pos[i + 2] > d) d = pos[i + 2]; } if (pos.length) L2B.set(key, [a + 20, b - 20, c + 20, d - 20]); L2VER++; }
+  { const og = L2G.get(key); if (og) for (const g of new Set(og.values())) L2GC.delete(g); }
+  const m = new Map(), gm = gid ? new Map() : null, put = (k, y, v) => { const o = m.get(k); if (o === undefined || y > o) { m.set(k, y); if (gm) gm.set(k, gid[v]); } };
+  if (!idx) for (let i = 0; i < pos.length; i += 3) put(Math.floor(pos[i] / 2) * 100003 + Math.floor(pos[i + 2] / 2), pos[i + 1], i / 3);
+  else for (let t = 0; t < idx.length; t += 3) { const A = idx[t], B = idx[t + 1], C = idx[t + 2], ax = pos[A * 3], ay = pos[A * 3 + 1], az = pos[A * 3 + 2], bx = pos[B * 3], by = pos[B * 3 + 1], bz = pos[B * 3 + 2], cx = pos[C * 3], cy = pos[C * 3 + 1], cz = pos[C * 3 + 2];
+    put(Math.floor(ax / 2) * 100003 + Math.floor(az / 2), ay, A); put(Math.floor(bx / 2) * 100003 + Math.floor(bz / 2), by, B); put(Math.floor(cx / 2) * 100003 + Math.floor(cz / 2), cy, C);
+    const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(det) < 1) continue; /* walls and slivers: their corners are enough */
+    for (let i = Math.floor(Math.min(ax, bx, cx) / 2), i1 = Math.floor(Math.max(ax, bx, cx) / 2); i <= i1; i++) for (let j = Math.floor(Math.min(az, bz, cz) / 2), j1 = Math.floor(Math.max(az, bz, cz) / 2); j <= j1; j++) {
+      const px = i * 2 + 1, pz = j * 2 + 1, u = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / det, v = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / det, w = 1 - u - v;
+      if (u < -.01 || v < -.01 || w < -.01) continue; put(i * 100003 + j, u * ay + v * by + w * cy, A); } }
+  L2H.set(key, m); if (gm) { L2G.set(key, gm); for (const [k, g] of gm) { let l = L2GC.get(g); if (!l) L2GC.set(g, l = []); l.push(k); } } }
 const L2GC = new Map(); // building number -> its 2 m cells
 const L2G = new Map(); // 2 m cell -> number of the LoD2 building with the highest point there (Runde 68)
 function lod2At(k) { let t = -Infinity, g = 0; for (const [key, m] of L2H) { const v = m.get(k); if (v !== undefined && v > t) { t = v; const gm = L2G.get(key); g = gm ? gm.get(k) || 0 : 0; } } return [t, g]; }
@@ -1302,7 +1323,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1116" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1117" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1890,7 +1911,9 @@ function onData(e) {
     rampSet(m.key, m.ramp);
     if (!P.placed) placePlayer();
     loaded.ground = true; checkReady();
-  } else if (m.type === 'bld') { addMesh(m.key, m, bldMat); loaded.bld = true; checkReady(); }
+  } else if (m.type === 'bld') { addMesh(m.key, m, bldMat); loaded.bld = true; checkReady();
+    /* Runde 479: map houses drawn in a LoD2 area keep their outline as a wall (see itemGhost) */
+    if (m.resc && m.resc.length) { for (let i = 0; i < m.resc.length; i += 2) { const x = m.resc[i], z = m.resc[i + 1]; for (const b of bgrid.get(gk(Math.floor(x / CELL), Math.floor(z / CELL))) || []) if (!b.l2 && x >= b.minx && x <= b.maxx && z >= b.minz && z <= b.maxz && inPoly(x, z, b.p)) b.drawn = true; } L2VER++; } }
   else if (m.type === 'trees') addMesh(m.key, m, groundMat);
   else if (m.type === 'roofthings') { if (m.pos) addMesh(m.key, m, m.fac ? bldMat : groundMat); else { const o = meshes.get(m.key); if (o) { scene.remove(o); o.geometry.dispose(); meshes.delete(m.key); } } } // AC units, vents, chimneys, dishes on LoD2 roofs (solid)
   else if (m.type === 'wo') { if (m.id === WO.id && m.r) { WO.r = m.r; WO.last = ''; if (!$('bigmap').hidden) hereText(); } }
@@ -1900,18 +1923,20 @@ function onData(e) {
   else if (m.type === 'poolw') { addMesh(m.key, m, poolWMat); const o = meshes.get(m.key); if (o) o.renderOrder = 2; } /* Runde 263: see-through pool water */
   else if (m.type === 'water') { if (m.field) { WFIELDS.set(m.key, m.field); cullSpritesIn(m.key); } const mat = m.field ? waterMat(m.field) : groundMat; addMesh(m.key, m, mat); const o = meshes.get(m.key); if (o && m.field) o.userData.ownMat = true; }
   else if (m.type === 'lod2idx') { // LoD2 buildings replaced by OSM buildings (implausible blocks)
-    const o = meshes.get(m.key); if (o) { o.geometry.setIndex(new THREE.BufferAttribute(m.idx, 1)); }
+    const o = meshes.get(m.key); if (o) { o.geometry.setIndex(new THREE.BufferAttribute(m.idx, 1)); } { const src = L2SRC.get(m.key); if (src) addL2H(m.key, src.pos, src.gid, m.idx); }
     for (const k of [m.key + ':spr', m.key + ':sprs']) { const s = meshes.get(k); if (s) { scene.remove(s); s.geometry.dispose(); meshes.delete(k); } }
     addSprites(m.key, m.spr);
+    /* Runde 479: hidden LoD2 houses no longer collide - the outlines of the houses still shown replace those of this tile */
+    if (m.collide) { for (const [gkey, arr] of bgrid) { const b = arr.filter(i => !(i.l2 && i.tile === m.key)); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } } addCollide(m.key, m.collide, true); L2VER++; }
   }
-  else if (m.type === 'lod2') { addL2H(m.key, m.pos, m.gid); if (m.collide) addCollide(m.key, m.collide, true); addMesh(m.key, m, bldMat); addSprites(m.key, m.spr); loaded.bld = true; checkReady(); }
+  else if (m.type === 'lod2') { addL2H(m.key, m.pos, m.gid, m.idx); if (m.collide) addCollide(m.key, m.collide, true); addMesh(m.key, m, bldMat); addSprites(m.key, m.spr); loaded.bld = true; checkReady(); }
   else if (m.type === 'recolour') { const o = meshes.get(m.key); if (o) { const a = o.geometry.attributes; a.color.array.set(m.col); a.color.needsUpdate = true; if (m.fac && a.aFac) { a.aFac.array.set(m.fac); a.aFac.needsUpdate = true; } if (m.wal && a.aWall) { a.aWall.array.set(m.wal); a.aWall.needsUpdate = true; } } }
   else if (m.type === 'signs') setSigns(m.key, m.list); /* Runde 255 */
   else if (m.type === 'drop') { for (const k of [...SIGNG.keys()]) if (k.startsWith(m.prefix)) setSigns(k, null);
     for (const [k, mt] of RASM) if (k.startsWith(m.prefix)) { mt.userData.pal.dispose(); mt.userData.tex.dispose(); mt.dispose(); RASM.delete(k); } /* Runde 429 */
     if (m.prefix.startsWith('l:') || [...bgrid.values()].some(a => a.some(i => i.l2 && i.tile.startsWith(m.prefix)))) for (const [gkey, arr] of bgrid) { const b = arr.filter(i => !(i.l2 && i.tile.startsWith(m.prefix))); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } }
     for (const k of [...L2B.keys()]) if (k.startsWith(m.prefix)) { L2B.delete(k); L2VER++; }
-    for (const k of [...L2H.keys()]) if (k.startsWith(m.prefix)) { L2H.delete(k); const gm = L2G.get(k); if (gm) for (const g of new Set(gm.values())) L2GC.delete(g); L2G.delete(k); }
+    for (const k of [...L2H.keys()]) if (k.startsWith(m.prefix)) { L2H.delete(k); L2SRC.delete(k); const gm = L2G.get(k); if (gm) for (const g of new Set(gm.values())) L2GC.delete(g); L2G.delete(k); }
     for (const k of [...SIGHTS.keys()]) if (k.startsWith(m.prefix)) SIGHTS.delete(k);
     for (const k of [...LIGHTS.keys()]) if (k.startsWith(m.prefix)) dropLighthouses(k); /* Runde 244 */
     for (const k of [...ARENA_R.keys()]) if (k.startsWith(m.prefix)) { ARENA_R.delete(k); L2VER++; } /* Runde 245 */
@@ -2152,9 +2177,9 @@ function chunkCull(cam) { // blocks lying entirely in the fog (> 99 %) are not d
     const dd = Math.hypot(s.center.x - cp.x, s.center.z - cp.z) - s.radius; o.visible = dd < far && (!o.userData.maxD || ((dp => dp < o.userData.maxD && dp + 2 * s.radius >= (o.userData.minD || 0))(Math.hypot(s.center.x - P.x, s.center.z - P.z) - s.radius))); /* Runde 215: graves only near the figure */
     if (!o.userData.nAll) continue; const n = cam !== camera ? o.userData.nAll : dd > LOD_NEAR ? o.userData.nBase : dd > tn && o.userData.nMid !== undefined ? o.userData.nMid : o.userData.nAll; /* isometric view: same scale everywhere, all details */ if (o.geometry.drawRange.count !== n) o.geometry.setDrawRange(0, n); } }
 function addCollide(key, c, l2, keep) { // outlines for walls, standing and jumping: [n, roof height, ground, x,z ...]; l2: derived from LoD2 (Runde 75)
-  for (let i = 0; i < c.length;) { const n = c[i], h = c[i + 1], base = c[i + 2], p = c.subarray(i + 3, i + 3 + n * 2); i += 3 + n * 2;
+  for (let i = 0; i < c.length;) { const face = c[i] < 0, n = Math.abs(c[i]), h = c[i + 1], base = c[i + 2], p = c.subarray(i + 3, i + 3 + n * 2); i += 3 + n * 2; /* face: a roof face of a stepped LoD2 roof (Runde 479) */
     let a = Infinity, b = -Infinity, cc = Infinity, d = -Infinity; for (let k = 0; k < p.length; k += 2) { if (p[k] < a) a = p[k]; if (p[k] > b) b = p[k]; if (p[k + 1] < cc) cc = p[k + 1]; if (p[k + 1] > d) d = p[k + 1]; }
-    const it = { p, h, base, minx: a, maxx: b, minz: cc, maxz: d, tile: key, l2: !!l2, keep: !!keep };
+    const it = { p, h, base, minx: a, maxx: b, minz: cc, maxz: d, tile: key, l2: !!l2, keep: !!keep, face };
     for (let ix = Math.floor(a / CELL); ix <= Math.floor(b / CELL); ix++) for (let iz = Math.floor(cc / CELL); iz <= Math.floor(d / CELL); iz++) { const k = gk(ix, iz); let arr = bgrid.get(k); if (!arr) bgrid.set(k, arr = []); arr.push(it); } } }
 /* Runde 248 (Bielefeld Nikolaus-Duerkopp-Strasse): a street or path that runs through a building (as the game holds it, LoD2 included) for
    2-40 m and goes on outside on both sides passes under it - the building lets figure and cars through there. Found again whenever
@@ -2220,7 +2245,7 @@ function buildingAt(x, z) {
 function sameHouse(ax, az, bx, bz) { for (const it of bgrid.get(gk(Math.floor(ax / CELL), Math.floor(az / CELL))) || []) if (it.h - it.base > 2.5 && ax >= it.minx && ax <= it.maxx && az >= it.minz && az <= it.maxz && bx >= it.minx && bx <= it.maxx && bz >= it.minz && bz <= it.maxz && inPoly(ax, az, it.p) && inPoly(bx, bz, it.p)) return true; return false; }
 function rawBuildingAt(x, z) {
   const arr = bgrid.get(gk(Math.floor(x / CELL), Math.floor(z / CELL))); if (!arr) return null; let best = null;
-  for (const it of arr) { if (x < it.minx || x > it.maxx || z < it.minz || z > it.maxz) continue; if (inPoly(x, z, it.p) && (!best || it.h > best.h) && !itemGhost(it)) best = it; }
+  for (const it of arr) { if (x < it.minx || x > it.maxx || z < it.minz || z > it.maxz) continue; if (inPoly(x, z, it.p) && (!best || it.h > best.h) && !itemGhost(it) && !(it.l2cov && !(lod2Top(x, z) > it.base + 1.2))) best = it; }
   return best;
 }
 function inPoly(x, z, p) { let ins = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const xi = p[i], zi = p[i + 1], xj = p[j], zj = p[j + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) ins = !ins; } return ins; }
