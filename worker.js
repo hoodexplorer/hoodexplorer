@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1097'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1097'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1098'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1098'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1097')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1098')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -908,7 +908,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), quaysAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1097') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1098') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -5030,11 +5030,17 @@ function waterField(polys, lines, toL, cls, G) {
        its width is unknown there (no extra depth); a channel crossing the border is only as long there as it is wide */
     const RUN = new Float32Array(N); { const runs = (idx, n) => { let a = 0; for (let k = 0; k <= n; k++) { if (k < n && wat(idx(k))) continue; for (let q = a; q < k; q++) RUN[idx(q)] = Math.max(RUN[idx(q)], (k - a) * C); a = k + 1; } };
       runs(k => k, W); runs(k => (H - 1) * W + k, W); runs(k => k * W, H); runs(k => k * W + W - 1, H); }
+    /* Runde 450 (load time: these two passes were three quarters of the water field - every 8 m node walked its 61 x 61 cells, also where
+       there is no water at all): summed-area tables of the cell kinds the passes count. A node asks its window's counts in four lookups and
+       only a node that passes the count test walks its cells (for the widest water); same result as before */
+    const sat = f => { const S = new Int32Array((W + 1) * (H + 1)); for (let z = 0; z < H; z++) { let acc = 0; for (let x = 0; x < W; x++) { const i = z * W + x; if (f(i)) acc++; S[(z + 1) * (W + 1) + x + 1] = S[z * (W + 1) + x + 1] + acc; } } return S; };
+    const win = (S, fx, fz) => { const a = Math.max(0, fx - RC), b = Math.min(W, fx + RC + 1), c = Math.max(0, fz - RC), e = Math.min(H, fz + RC + 1); if (a >= b || c >= e) return 0; return S[e * (W + 1) + b] - S[c * (W + 1) + b] - S[e * (W + 1) + a] + S[c * (W + 1) + a]; };
+    const SK = sat(i => wat(i) && (KB[i] & 19)), SKH = sat(i => wat(i) && (KB[i] & 19) && lab[i] === 2), SW = sat(i => wat(i)), SBAD = sat(i => wat(i) && (!(KB[i] & 48) || d[i] * C > 2 || RUN[i] > 0));
     for (let gz = 0; gz < EH; gz++) for (let gx = 0; gx < EW; gx++) { const px = x0 + gx * EXC, pz = z0 + gz * EXC, fx = Math.floor((px - x0) / C), fz = Math.floor((pz - z0) / C);
-      let maxD = 0, nW = 0, nH = 0;
+      const nW = win(SK, fx, fz), nH = win(SKH, fx, fz); if (nW < 3 || nH < nW * .5) continue; let maxD = 0;
       for (let v = -RC; v <= RC; v++) { const Z = fz + v; if (Z < 0 || Z >= H) continue; for (let u = -RC; u <= RC; u++) { const X = fx + u; if (X < 0 || X >= W) continue; const i = Z * W + X; if (!wat(i)) continue;
-        if (d[i] * C > maxD) maxD = d[i] * C; if (RUN[i] > 60) maxD = 1e3; /* width from all the water (a river line runs inside a wide river polygon) */ if (!(KB[i] & 19)) continue; nW++; if (lab[i] === 2) nH++; } }
-      if (nW < 3 || nH < nW * .5) continue; const w = 2 * maxD, fade = Math.max(0, Math.min(1, (50 - w) / 20)); if (!fade) continue;
+        if (d[i] * C > maxD) maxD = d[i] * C; if (RUN[i] > 60) maxD = 1e3; /* width from all the water (a river line runs inside a wide river polygon) */ } }
+      const w = 2 * maxD, fade = Math.max(0, Math.min(1, (50 - w) / 20)); if (!fade) continue;
       const sm = []; for (let a = -48; a <= 48; a += 16) for (let b = -48; b <= 48; b += 16) { if (a * a + b * b > 2304) continue; sm.push(hAt(px + a, pz + b)); } sm.sort((p, q) => p - q);
       const rel = sm[18] - hWater(px, pz), Dt = Math.max(1.2, Math.min(3.6, 1.2 + .12 * (w - 6)));
       EXA[gz * EW + gx] = Math.max(0, Math.min(2.4, Dt - (rel + WL()))) * fade; }
@@ -5044,9 +5050,7 @@ function waterField(polys, lines, toL, cls, G) {
        line water (ditch, drain, stream up to 4 m) the surface rises to 0.35 m below the lowest bank ground around it (bank of the 12 m
        model, 6 m around the node) - never above the old level by more than 1.5 m. A negative extra depth: worker and game read the same field. */
     for (let gz = 0; gz < EH; gz++) for (let gx = 0; gx < EW; gx++) { const px = x0 + gx * EXC, pz = z0 + gz * EXC, fx = Math.floor((px - x0) / C), fz = Math.floor((pz - z0) / C);
-      let nW = 0, wide = false; for (let v = -RC; v <= RC && !wide; v++) { const Z = fz + v; if (Z < 0 || Z >= H) continue; for (let u = -RC; u <= RC; u++) { const X = fx + u; if (X < 0 || X >= W) continue; const i = Z * W + X; if (!wat(i)) continue;
-        if (!(KB[i] & 48) || d[i] * C > 2 || RUN[i] > 0) { wide = true; break; } nW++; } }
-      if (wide || nW < 2) continue; let lo = Infinity; for (let a = -6; a <= 6; a += 3) for (let b = -6; b <= 6; b += 3) lo = Math.min(lo, hAt(px + a, pz + b));
+      if (win(SBAD, fx, fz) > 0 || win(SW, fx, fz) < 2) continue; /* Runde 450: wide = any water in the window that is not narrow line water */ let lo = Infinity; for (let a = -6; a <= 6; a += 3) for (let b = -6; b <= 6; b += 3) lo = Math.min(lo, hAt(px + a, pz + b));
       const raise = Math.min(1.5, (lo - .35) - (hWater(px, pz) - WL() - EXA[gz * EW + gx])); if (raise > 0) EXA[gz * EW + gx] -= raise; } }
   const exAt = (x, z) => { const fx = (x - x0) / EXC, fz = (z - z0) / EXC, i = Math.max(0, Math.min(EW - 2, Math.floor(fx))), j = Math.max(0, Math.min(EH - 2, Math.floor(fz))), u = Math.max(0, Math.min(1, fx - i)), v = Math.max(0, Math.min(1, fz - j));
     return (EXA[j * EW + i] * (1 - u) + EXA[j * EW + i + 1] * u) * (1 - v) + (EXA[(j + 1) * EW + i] * (1 - u) + EXA[(j + 1) * EW + i + 1] * u) * v; };
