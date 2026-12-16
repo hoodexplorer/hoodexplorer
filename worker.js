@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1114'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1115'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1114'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1114'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1115'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1115'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1114')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1115')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -912,7 +912,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1114') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1115') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -3046,6 +3046,9 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
        neighbours that share a point are built once more. */
     if (TERRAIN_ON) {
       const landEnd = q => !inWater(q[0], q[1]) && (!WL() || hAt(q[0], q[1]) > wLow(q[0], q[1]) - WL() + .3);
+      /* Runde 476: ends where a line on the ground goes on (an end of a ground line within 1.5 m) - such an end does not jump a gap to a deck point */
+      const GEND = []; for (const o of allLines) { if (o.tun || !o.line || o.line.length < 4) continue; const l = o.line; GEND.push(l[0], l[1], l[l.length - 2], l[l.length - 1]); }
+      const goesOnGround = q => { for (let i = 0; i < GEND.length; i += 2) if (Math.abs(GEND[i] - q[0]) < 1.5 && Math.abs(GEND[i + 1] - q[1]) < 1.5) return true; return false; };
       const onEdge = q => Math.min(Math.abs(q[0] - tb[0]), Math.abs(q[0] - tb[2]), Math.abs(q[1] - tb[1]), Math.abs(q[1] - tb[3])) < .5;
       const clip = (a, b) => { let t0 = 0, t1 = 1; const dx = b[0] - a[0], dz = b[1] - a[1];
         for (const [pp, qq] of [[-dx, a[0] - tb[0]], [dx, tb[2] - a[0]], [-dz, a[1] - tb[1]], [dz, tb[3] - a[1]]]) { if (Math.abs(pp) < 1e-12) { if (qq < 0) return null; continue; } const r = qq / pp; if (pp < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; } }
@@ -3108,22 +3111,24 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         const topAt = (q, d, l) => { let h = hAt(q[0], q[1]); if (!onEdge(q) && landEnd(q)) for (let k = 2; k <= 8; k += 2) h = Math.max(h, hAt(q[0] + d[0] / l * k, q[1] + d[1] / l * k)); return h; };
         const e0 = P[0], e1 = P[P.length - 1], n = P.length, d0 = [P[0][0] - P[1][0], P[0][1] - P[1][1]], d1 = [P[n - 1][0] - P[n - 2][0], P[n - 1][1] - P[n - 2][1]], l0 = Math.hypot(...d0) || 1, l1 = Math.hypot(...d1) || 1;
         pc.reg = { a: [e0[0], e0[1]], b: [e1[0], e1[1]], pts: P.map(q => [q[0], q[1]]), T, ly: pc.ly, dm: (pc.up || pc.rf) && LASER() ? [upReq(P, 0) < hAt(e0[0], e0[1]) + 1, upReq(P, n - 1) < hAt(e1[0], e1[1]) + 1] : null, path: pc.path, kd: pc.path ? 'p' : pc.rail ? 'r' : 'm', na: pc.need(0), nb: pc.need(T), ga: topAt(e0, d0, l0) + lift[0], gb: topAt(e1, d1, l1) + lift[1], /* Runde 451: the embankment anchors (R328) and OSM embankment tops (R330) are gone - not used on the laser terrain */ /* Runde 328: a track bridge on its embankment */
-          la: !onEdge(e0) && landEnd(e0) && !OMITE.some(q => Math.hypot(q[0] - e0[0], q[1] - e0[1]) < 3), lb: !onEdge(e1) && landEnd(e1) && !OMITE.some(q => Math.hypot(q[0] - e1[0], q[1] - e1[1]) < 3), da: [d0[0] / l0, d0[1] / l0], db: [d1[0] / l1, d1[1] / l1], ea: onEdge(e0), eb: onEdge(e1) };
+          la: !onEdge(e0) && landEnd(e0) && !OMITE.some(q => Math.hypot(q[0] - e0[0], q[1] - e0[1]) < 3), lb: !onEdge(e1) && landEnd(e1) && !OMITE.some(q => Math.hypot(q[0] - e1[0], q[1] - e1[1]) < 3), da: [d0[0] / l0, d0[1] / l0], db: [d1[0] / l1, d1[1] / l1], ea: onEdge(e0), eb: onEdge(e1), gca: goesOnGround(e0), gcb: goesOnGround(e1) };
         for (const [ei, q, d] of [[0, e0, pc.reg.da], [1, e1, pc.reg.db]]) if (lift[ei] > .3 && (!pc.up || upEnd[ei])) upRamps.push({ p: [q[0], q[1]], dx: d[0], dz: d[1], got: 0, E: lift[ei] }); }
       BRG.set(tileKey, { pcs: PCS.map(pc => pc.reg), upf: UPF });
       if (opt && opt.stuecke) return { stuecke: { pcs: PCS.map(pc => pc.reg), upf: UPF } }; /* Runde 340 */
       /* the net from every piece entered so far (the same order in every tile: the registry keeps its order) */
       /* kinds: tracks join tracks, carriageways join carriageways, footways join either (a road ending beside a tram that goes on stays a road end) */
-      const NP = [], ND = [], NG = new Map(), nodeOf = (q, ly, kd, d, ex = -1) => { const gx = Math.floor(q[0] / 10), gz = Math.floor(q[1] / 10); let best = -1, bd = Infinity, alt = -1, ad = Infinity;
+      const NP = [], ND = [], NG = new Map(), nodeOf = (q, ly, kd, d, ex = -1, noGap = false) => { const gx = Math.floor(q[0] / 10), gz = Math.floor(q[1] / 10); let best = -1, bd = Infinity, alt = -1, ad = Infinity;
         for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = NG.get((gx + u) * 100003 + gz + v); if (l) for (const k of l) { const dq = Math.hypot(NP[k][0] - q[0], NP[k][1] - q[1]); if (NP[k][2] !== ly || dq >= 10 || k === ex) continue;
-            if (NP[k][3] === kd && (dq < 3 || (dq < 8 && ND[k].some(x => x[0] * d[0] + x[1] * d[1] < -.5))) && dq < bd) { bd = dq; best = k; } /* lines of one kind: where they meet - or go on from each other across a small gap of the data (up to 8 m) */
+            if (NP[k][3] === kd && (dq < 3 || (!noGap && dq < 8 && ND[k].some(x => x[0] * d[0] + x[1] * d[1] < -.5))) && dq < bd) { bd = dq; best = k; } /* lines of one kind: where they meet - or go on from each other across a small gap of the data (up to 8 m) */
             if ((kd === 'p' || NP[k][3] === 'p') && ND[k].some(x => x[0] * d[0] + x[1] * d[1] > .5) && dq < ad) { ad = dq; alt = k; } } } /* a footway joins a road or tracks only where it ends alongside (same direction) */
         if (best >= 0) { ND[best].push(d); return best; } if (alt >= 0) { ND[alt].push(d); return alt; } NP.push([q[0], q[1], ly, kd]); ND.push([d]); const key = gx * 100003 + gz; let l = NG.get(key); if (!l) NG.set(key, l = []); l.push(NP.length - 1); return NP.length - 1; };
       const BRGS = (opt && opt.komp ? [...opt.komp].map(([k, ix]) => { const R = k === tileKey ? BRG.get(k) : BRP.get(k); return R && { pcs: k === tileKey ? R.pcs : ix.map(i => R.pcs[i]).filter(Boolean), upf: R.upf }; }) : [...BRG.keys()].sort().map(k => BRG.get(k))).filter(Boolean); /* Runde 340: only its own bridge structures (komp: tile -> pieces joined to them, in key order) */ /* Runde 339: the net in a fixed order (by tile key), not in the order the tiles were built */
       /* Runde 475 (Nutzer, Köln Deutzer Brücke: die Wendeltreppe als flacher Ring auf Deckhöhe mit Wänden bis zum Boden): ends within 3 m join one
          point - the spiral stair's own two ends (2 m apart, one on the ground, one at the deck) became one point, one height for the whole loop.
          A line's two ends never join the same point (unless they are the same point) */
-      const EA = []; for (const R of BRGS) if (R.pcs) for (const r of R.pcs) { const a = nodeOf(r.a, r.ly, r.kd, r.da); EA.push({ r, a, b: nodeOf(r.b, r.ly, r.kd, r.db, Math.hypot(r.a[0] - r.b[0], r.a[1] - r.b[1]) > .5 ? a : -1) }); }
+      const EA = []; for (const R of BRGS) if (R.pcs) for (const r of R.pcs) { /* Runde 476 (the spiral stair's foot hung on the footway end of the deck 6.6 m away - across the 8 m gap rule - and the stair climbed the wrong way):
+         an end where a line goes on on the ground joins only what really meets it (3 m), never across a gap */
+      const a = nodeOf(r.a, r.ly, r.kd, r.da, -1, !!r.gca); EA.push({ r, a, b: nodeOf(r.b, r.ly, r.kd, r.db, Math.hypot(r.a[0] - r.b[0], r.a[1] - r.b[1]) > .5 ? a : -1, !!r.gcb) }); }
       const ends = NP.map(() => []); for (const e of EA) { ends[e.a].push([e.r.da, e.r.la, e.r.ga, e.r.na, e.r.path, e.r.ea, !!(e.r.dm && e.r.dm[0])]); ends[e.b].push([e.r.db, e.r.lb, e.r.gb, e.r.nb, e.r.path, e.r.eb, !!(e.r.dm && e.r.dm[1])]); }
       const fix = NP.map(() => null), lo = NP.map(() => -Infinity), H = NP.map(() => 0);
       for (let k = 0; k < NP.length; k++) { const E = ends[k]; for (const x of E) lo[k] = Math.max(lo[k], x[3], x[5] ? -Infinity : x[2] - .3);
@@ -5005,6 +5010,19 @@ function waterField(polys, lines, toL, cls, G) {
     for (let gz = Math.max(0, Math.floor((b0 - 3 - z0) / C)); gz <= Math.min(H - 1, Math.floor((b1 + 3 - z0) / C)); gz++) for (let gx = Math.max(0, Math.floor((a0 - 3 - x0) / C)); gx <= Math.min(W - 1, Math.floor((a1 + 3 - x0) / C)); gx++)
       if (nearRing(x0 + (gx + .5) * C, z0 + (gz + .5) * C, r, POOLM.grow)) { m[gz * W + gx] |= 1; KB[gz * W + gx] |= 64; } } /* Runde 454: the ring is pool too - no see-through bed of its own (it showed as sand squares beside the deck) */ /* Runde 263: 2.2 m (phone: the simplified shore cut a green corner into the basin) - the shore lies under the 3.6 m deck */
   const inFrei = (x, z) => FREI.some(r => nearRing(x, z, r, POOLM.zone));
+  /* Runde 477 (Nutzer, Köln Frankenwerft: die Uferböschung als 4-5 m hohe senkrechte Kante): the river area of the map reaches up the bank;
+     inside it no land was drawn, only water at the gauge's mean level (1.7 m under the water the laser saw). The laser terrain holds the bank:
+     a cell of a map water area whose ground slopes (over 6 % across 4 m) and lies more than 0.8 m over the lowest ground within 48 m (the
+     laser's water) is dry bank - land. Flat water stays water, also above a weir (flat behind it); line water (streams) is stamped after this */
+  if (TERRAIN_ON && LASER() && polys.length) { const B = 8, BW = Math.ceil(W / B), BH = Math.ceil(H / B), bmin = new Float32Array(BW * BH).fill(Infinity);
+    for (let gz = 0; gz < H; gz += 2) for (let gx = 0; gx < W; gx += 2) { const i = gz * W + gx; if (!(m[i] & 1)) continue; const h = hAt(x0 + (gx + .5) * C, z0 + (gz + .5) * C), b = Math.floor(gz / B) * BW + Math.floor(gx / B); if (h < bmin[b]) bmin[b] = h; }
+    let nDryB = 0;
+    for (let gz = 0; gz < H; gz++) for (let gx = 0; gx < W; gx++) { const i = gz * W + gx; if (!(m[i] & 1) || (KB[i] & 64)) continue; const bx = Math.floor(gx / B), bz = Math.floor(gz / B); let lo = Infinity;
+      for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) { const X = bx + u, Z = bz + v; if (X >= 0 && Z >= 0 && X < BW && Z < BH && bmin[Z * BW + X] < lo) lo = bmin[Z * BW + X]; }
+      const x = x0 + (gx + .5) * C, z = z0 + (gz + .5) * C, h = hAt(x, z); if (!(h > lo + .8)) continue;
+      const gr = Math.hypot(hAt(x + 2, z) - hAt(x - 2, z), hAt(x, z + 2) - hAt(x, z - 2)) / 4; if (gr < .06) continue;
+      m[i] &= ~1; nDryB++; }
+    if (nDryB) G && G.info && G.info('Ufer: ' + nDryB + ' Zellen Böschung statt Wasser'); }
   const NARROW = TERRAIN_ON; /* Runde 439: narrow line water is stamped 1.2 m wider than its smooth cut (below) - the land covers the rest, no raster step shows inside the cut */
   for (let k = 0; k < lines.length; k += 2) { const l = lines[k], lw = lines[k + 1], r = NARROW && lw <= 2.6 ? Math.max(1.2, lw / 2 + .5) + 1.2 : lines[k + 1] / 2, rc0 = Math.ceil(r / C); // rivers and streams drawn as lines
     for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.ceil(L) + 1;
