@@ -4,7 +4,6 @@
    Only cars around the player are shown (nearest first, capped), so old phones keep up. The pixel look comes from the
    low-resolution render and the outline pass, like everything else.
    Body vertices are pure white and get the car's own colour in the shader; glass, tyres, lights keep their colour. */
-let WATER_DROP = 0; // water surface below the land (set by the app: 1.2 m with terrain)
 const CAR_TYPES = 13, CAR_MAX = 700, CAR_TOTAL = 900, CAR_RADIUS = 230;
 // typical German car colours, roughly by frequency (index 12 = taxi ivory)
 const CAR_COLOURS = ['#202226', '#a9adb2', '#6e7278', '#e9e9e6', '#1f3357', '#2f5f9e', '#a3262a', '#2f4f3a', '#b9a27c', '#5a3a2a', '#e0b02a', '#d8682a', '#efe3bc'].map(c => self.HXPAL ? HXPAL.hex(c) : c).map(c => new THREE.Color(c));
@@ -183,7 +182,7 @@ function updateCarInstances(px, pz) {
     const hF = terrainH(x + fx * 1.9, z + fz * 1.9), hB = terrainH(x - fx * 1.9, z - fz * 1.9), hR = terrainH(x + rx * .85, z + rz * .85), hL = terrainH(x - rx * .85, z - rz * .85);
     if (t >= 8) _e.set(0, hd, 0, 'YXZ'); /* boats and aircraft stay level */ else _e.set(-Math.atan2(hF - hB, 3.8), hd, Math.atan2(hR - hL, 1.7), 'YXZ'); _q.setFromEuler(_e);
     const sd = a[i + 5] % 1; _s.set(.94 + .12 * fract7(sd * 3.7), .95 + .1 * fract7(sd * 5.3), .93 + .14 * fract7(sd * 9.1)); // every car a little different in size
-    _p.set(x, (hF + hB + hR + hL) / 4 - (t >= 8 && t <= 10 ? WATER_DROP : 0), z); _m.compose(_p, _q, _s); m.setMatrixAt(cnt[t], _m); _s.set(1, 1, 1); // boats float on the lowered water
+    _p.set(x, t >= 8 && t <= 10 && typeof waterSurf === 'function' ? waterSurf(x, z) : (hF + hB + hR + hL) / 4, z); /* Runde 460: boats on the drawn water (level raster), not 1.2 m below the land */ _m.compose(_p, _q, _s); m.setMatrixAt(cnt[t], _m); _s.set(1, 1, 1); // boats float on the lowered water
     m.geometry.attributes.iVar.setX(cnt[t], sd);
     const c = CAR_COLOURS[a[i + 4] | 0] || CAR_COLOURS[0], col = m.geometry.attributes.iCol; col.setXYZ(cnt[t], c.r, c.g, c.b); cnt[t]++;
   }
