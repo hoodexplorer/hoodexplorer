@@ -6,8 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1107'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1106'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1106'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1107'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1107'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1106')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1107')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -303,9 +304,7 @@ function hAt(x, z) { if (!TERRAIN_ON || H0 === null) return 0; const h = rawH(x,
 /* Runde 292/311/312 (the lowest ground within 48 m as the water level - Cologne Rhine bank, Heidelberg Neckar) gave way to the level
    raster of the water field in Runde 454: the level comes from the water itself (flow line, lake, gauge), see waterField. */
 /* Runde 454: the water level of a water field (its 8 m level raster, bilinear; the ground outside it) - the same in app.js (lvField) */
-function lvField(f, x, z) { const E = f && f.lv; if (!E) return TERRAIN_ON ? hAt(x, z) : 0; const fx = Math.max(0, Math.min(E.w - 1, (x - f.x0) / E.c)), fz = Math.max(0, Math.min(E.h - 1, (z - f.z0) / E.c));
-  const i = Math.min(E.w - 2, Math.floor(fx)), j = Math.min(E.h - 2, Math.floor(fz)), u = fx - i, v = fz - j, a = E.a;
-  return (a[j * E.w + i] * (1 - u) + a[j * E.w + i + 1] * u) * (1 - v) + (a[(j + 1) * E.w + i] * (1 - u) + a[(j + 1) * E.w + i + 1] * u) * v; }
+function lvField(f, x, z) { const v = hxLv(f, x, z); return v === v ? v : TERRAIN_ON ? hAt(x, z) : 0; } /* Runde 462: gemeinsam.js */
 /* Runde 454: mean water levels of the WSV gauges (werkzeuge/pegel.py -> daten/pegel.json: [lat, lon, m above sea level]) */
 let PEGEL = null, PEGP = null; function pegLoad() { if (PEGP) return PEGP; PEGP = (async () => { try { const r = await fetch('daten/pegel.json?v=1'); PEGEL = r.ok ? await r.json() : []; } catch (e) { PEGEL = []; } })(); return PEGP; }
 /* ------------------------------------------------------------ own OSM tiles (built offline from the Geofabrik extract, see werkzeuge/osm_kacheln.py) */
@@ -873,7 +872,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1106') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1107') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1897,7 +1896,7 @@ const TRAMBED = hex('#55575c'), TRAMRAIL = hex('#a7abb1');
 const ROAD = { motorway: [12, '#4a4d52', .1], trunk: [10, '#4a4d52', .1], primary: [9, '#4c4f54', .09], secondary: [8, '#4e5156', .085], tertiary: [7, '#505358', .08],
   minor: [6, '#54575b', .07], service: [3.6, '#5c5e61', .06], track: [3, '#8a7a5c', .05], path: [2, '#c4b496', .045], raceway: [8, '#4e5156', .08], busway: [6, '#54575b', .07],
   rail: [1.6, '#5f5952', .046], transit: [1.4, '#5f5952', .046], bridleway: [2, '#b8a888', .045] };
-const WL = () => TERRAIN_ON ? .5 : 0; // water surface this far below its level: quay walls and banks show (needs the terrain meadow, which is cut out over water)
+const WL = () => TERRAIN_ON ? HX_WL : 0; // water surface this far below its level: quay walls and banks show (needs the terrain meadow, which is cut out over water)
 /* Runde 455: 1.2 m while the level was the lowest land (Runde 292); since Runde 454 the level is the water itself (laser, gauge) - the
    1.2 m put every river 1.2 m too low. 0.5 m: the edge stays just under the bank (USGS hydro-flattening: the water edge at or below the
    surrounding ground) and the flat laser shore never covers the water */
@@ -4890,7 +4889,7 @@ function shoreLoops(land, W, H, x0, z0, C, snapRing) {
 /* Runde 264 (Nutzer: see-through water for rivers and lakes, with gravel, sand ... on the bottom): depth of the bed below the water
    surface from the distance to the shore - natural banks run out flat, at quay walls it is deep at once; at most 4 m. The app and the
    water shader use the same rule (app.js bedDepth). */
-function bedDepth(dm, hard) { return hard ? Math.min(4, 1.6 + .12 * dm) : Math.min(4, .12 + .28 * dm); }
+const bedDepth = hxBedDepth; /* Runde 462: gemeinsam.js */
 /* bed kinds: 0 sand, 1 gravel, 2 mud with plants, 3 stone (quays, canals), 4 rocks (steep streams), 7 none (pools: own floor, opaque) */
 /* Runde 456 (Nutzer: "alles umsetzen" - the level per water body across the tile border; research: Unreal and Cities hold one body per
    water, USGS one level per lake): every tile computes its levels from its own part of the water - at the border two tiles could

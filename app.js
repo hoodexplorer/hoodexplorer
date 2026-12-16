@@ -254,7 +254,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1106' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1107' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1292,7 +1292,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1106" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1107" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2185,22 +2185,21 @@ function waterInfo(x, z) {
 // height of the drawn water surface: the worker lays the water on a coarse terrain grid (16/48 m, each cell split along its diagonal);
 // the fine terrain differs from it by metres in a gorge (phone test, Poellat: the figure stood far below the surface, wake and rings under it)
 /* Runde 454: the water level comes from the worker's water field (8 m level raster, bilinear; the same as worker.js lvField) */
-function lvField(f, x, z) { const E = f && f.lv; if (!E) return terrainRaw(x, z); const fx = Math.max(0, Math.min(E.w - 1, (x - f.x0) / E.c)), fz = Math.max(0, Math.min(E.h - 1, (z - f.z0) / E.c));
-  const i = Math.min(E.w - 2, Math.floor(fx)), j = Math.min(E.h - 2, Math.floor(fz)), u = fx - i, v = fz - j, a = E.a;
-  return (a[j * E.w + i] * (1 - u) + a[j * E.w + i + 1] * u) * (1 - v) + (a[(j + 1) * E.w + i] * (1 - u) + a[(j + 1) * E.w + i + 1] * u) * v; }
+function lvField(f, x, z) { const v = hxLv(f, x, z); return v === v ? v : terrainRaw(x, z); } /* Runde 462: gemeinsam.js */
 function waterSurf(x, z) {
   let S = 16, F = null; for (const f of WFIELDS.values()) if (x >= f.x0 && z >= f.z0 && x < f.x0 + f.w * f.c && z < f.z0 + f.h * f.c) { S = f.S || 16; F = f; break; }
   const G = (i, j) => lvField(F, i * S, j * S), i = Math.floor(x / S), j = Math.floor(z / S), u = x / S - i, v = z / S - j; /* the worker drapes the water on the same triangles */
   let h; if (u + v <= 1) { const h00 = G(i, j); h = h00 + (G(i + 1, j) - h00) * u + (G(i, j + 1) - h00) * v; } else { const h11 = G(i + 1, j + 1); h = h11 + (G(i, j + 1) - h11) * (1 - u) + (G(i + 1, j) - h11) * (1 - v); }
-  return h - (TERRAIN ? (POOLS_APP.size && inPool(x, z, 1) ? POOLM_APP.surf : .48) : -.02); /* Runde 262: outdoor-pool water just below the edge; Runde 455: .48 = worker WL - .02 */
+  return h - (TERRAIN ? (POOLS_APP.size && inPool(x, z, 1) ? POOLM_APP.surf : HX_WL - .02) : -.02); /* Runde 262: outdoor-pool water just below the edge; Runde 462: the drop from gemeinsam.js */
 }
+window.hxWaterSurf = waterSurf; /* Runde 462: for cars.js (boats) - app.js runs in its own scope, v1105/v1106 left the boats at land height */
 function waterFloor(x, z) { const d = waterInfo(x, z); if (d === null) return null; const surf = waterSurf(x, z);
   if (waterIce.value.x * 1.25 > .1 + .8 * Math.min(d, 16) / 16) return { y: surf + .03, swim: false, ice: true }; // Runde 143: frozen - one walks on the ice wherever it is drawn (from the shore outwards, as in the shader)
   if (POOLS_APP.size && inPool(x, z, 1)) return { y: surf - Math.min(1.25, POOLM_APP.depth - .07), swim: true }; /* (the tiled floor lies 1.32 m below the surface) */ /* Runde 262: a pool basin is deep at once */
   if (!TERRAIN) return d < 2.5 && !waterInfo.hard ? { y: surf - Math.min(.95, .2 + d * .32), swim: false } : { y: surf - 1.5, swim: true };
   const dep = bedDepth(d, waterInfo.hard); /* Runde 264: on the real bed while it is shallow, swimming above it further out */
   return dep < 1.1 ? { y: surf - dep, swim: false } : { y: surf - Math.min(1.5, dep), swim: true }; } /* Runde 266 (Nutzer: 'I do not start swimming' - at 1.25 m the shoulders stood out like wading): swimming 1.5 m deep as before, never below the bed */
-function bedDepth(dm, hard) { return hard ? Math.min(4, 1.6 + .12 * dm) : Math.min(4, .12 + .28 * dm); } /* the same rule as worker.js bedDepth */
+const bedDepth = hxBedDepth; /* Runde 462: gemeinsam.js */
 function waterDepth(x, z) { const d = waterInfo(x, z); if (d === null) return 0; if (POOLS_APP.size && inPool(x, z, 1)) return POOLM_APP.depth; return TERRAIN ? bedDepth(d, waterInfo.hard) : 1; } // at a quay wall the water is deep at once
 function waterAt(x, z) {
   for (const f of WFIELDS.values()) { const cx = Math.floor((x - f.x0) / f.c), cz = Math.floor((z - f.z0) / f.c); if (cx < 0 || cz < 0 || cx >= f.w || cz >= f.h) continue; if (f.dry && f.dry[cz * f.w + cx]) continue; if (f.data[(cz * f.w + cx) * 2] > 4) return !poolDeck(x, z); /* more than 1 m from the shore: ditches and the waterline stay walkable */ }

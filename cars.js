@@ -182,7 +182,7 @@ function updateCarInstances(px, pz) {
     const hF = terrainH(x + fx * 1.9, z + fz * 1.9), hB = terrainH(x - fx * 1.9, z - fz * 1.9), hR = terrainH(x + rx * .85, z + rz * .85), hL = terrainH(x - rx * .85, z - rz * .85);
     if (t >= 8) _e.set(0, hd, 0, 'YXZ'); /* boats and aircraft stay level */ else _e.set(-Math.atan2(hF - hB, 3.8), hd, Math.atan2(hR - hL, 1.7), 'YXZ'); _q.setFromEuler(_e);
     const sd = a[i + 5] % 1; _s.set(.94 + .12 * fract7(sd * 3.7), .95 + .1 * fract7(sd * 5.3), .93 + .14 * fract7(sd * 9.1)); // every car a little different in size
-    _p.set(x, t >= 8 && t <= 10 && typeof waterSurf === 'function' ? waterSurf(x, z) : (hF + hB + hR + hL) / 4, z); /* Runde 460: boats on the drawn water (level raster), not 1.2 m below the land */ _m.compose(_p, _q, _s); m.setMatrixAt(cnt[t], _m); _s.set(1, 1, 1); // boats float on the lowered water
+    _p.set(x, t >= 8 && t <= 10 && window.hxWaterSurf ? window.hxWaterSurf(x, z) : (hF + hB + hR + hL) / 4, z); /* Runde 460: boats on the drawn water (level raster), not 1.2 m below the land */ _m.compose(_p, _q, _s); m.setMatrixAt(cnt[t], _m); _s.set(1, 1, 1); // boats float on the lowered water
     m.geometry.attributes.iVar.setX(cnt[t], sd);
     const c = CAR_COLOURS[a[i + 4] | 0] || CAR_COLOURS[0], col = m.geometry.attributes.iCol; col.setXYZ(cnt[t], c.r, c.g, c.b); cnt[t]++;
   }
