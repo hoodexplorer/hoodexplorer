@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1113'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1114'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1113'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1113'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1114'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1114'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1113')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1114')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -912,7 +912,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1113') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1114') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1145,7 +1145,10 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
       for (const [k, dir] of [[0, 1], [n - 2, -1]]) if (Math.hypot(L[k] - q.x, L[k + 1] - q.z) < 1.5) addR(L, A, dir > 0 ? 0 : A.T, dir, q.Lr, q.s0, 'c' + q.x.toFixed(1) + ',' + q.z.toFixed(1), q.Ha); } }
   for (const [L, A] of LI) if (A.R.length) rampOf.set(L, A);
   /* height of a ramped line at position sv along it, centre (cx, cz): the original ground blended towards each deck it comes from */
-  const profAt = (A, sv, cx, cz) => { const gc = g0(cx, cz); let h = gc; for (const q of A.R) { const sd = (sv - q.sv0) * q.dir + q.s0; if (sd >= q.s0 && sd < q.Lr) h += (q.Ha - gc) * .5 * (1 + Math.cos(Math.PI * sd / q.Lr)); } return h; };
+  /* Runde 474 (Nutzer, Köln Deutzer Brücke: ein Weg stieg am Brückenende auf 14.6 m, 8 m über dem Deck, quer über die Fahrbahn): a line beginning
+     where three deck ends meet (footway, carriageway, steps) got three ramps, and their rises were ADDED. Of several ramps the largest rise
+     counts (the largest drop, if all go down) - the profile never leaves the span between deck and ground */
+  const profAt = (A, sv, cx, cz) => { const gc = g0(cx, cz); let up = 0, dn = 0; for (const q of A.R) { const sd = (sv - q.sv0) * q.dir + q.s0; if (sd >= q.s0 && sd < q.Lr) { const c = (q.Ha - gc) * .5 * (1 + Math.cos(Math.PI * sd / q.Lr)); if (c > up) up = c; if (c < dn) dn = c; } } return gc + (up > 0 ? up : dn); };
   /* Runde 448 (load time): the nearest point of a line - its segments in a 16 m cell grid, searched ring by ring around the point until no
      farther cell can hold a nearer segment (the whole line was scanned for every ribbon corner and grid node: 2-3 s per five tiles) */
   const projL = (L, A, x, z) => { let bi = 0, bd = Infinity, bu = 0; const tst = i => { const ex = L[i + 2] - L[i], ez = L[i + 3] - L[i + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - L[i]) * ex + (z - L[i + 1]) * ez) / L2)), d = Math.hypot(L[i] + ex * u - x, L[i + 1] + ez * u - z); if (d < bd || d === bd && i >> 1 < bi) { bd = d; bi = i >> 1; bu = u; } };
@@ -3111,13 +3114,16 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       if (opt && opt.stuecke) return { stuecke: { pcs: PCS.map(pc => pc.reg), upf: UPF } }; /* Runde 340 */
       /* the net from every piece entered so far (the same order in every tile: the registry keeps its order) */
       /* kinds: tracks join tracks, carriageways join carriageways, footways join either (a road ending beside a tram that goes on stays a road end) */
-      const NP = [], ND = [], NG = new Map(), nodeOf = (q, ly, kd, d) => { const gx = Math.floor(q[0] / 10), gz = Math.floor(q[1] / 10); let best = -1, bd = Infinity, alt = -1, ad = Infinity;
-        for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = NG.get((gx + u) * 100003 + gz + v); if (l) for (const k of l) { const dq = Math.hypot(NP[k][0] - q[0], NP[k][1] - q[1]); if (NP[k][2] !== ly || dq >= 10) continue;
+      const NP = [], ND = [], NG = new Map(), nodeOf = (q, ly, kd, d, ex = -1) => { const gx = Math.floor(q[0] / 10), gz = Math.floor(q[1] / 10); let best = -1, bd = Infinity, alt = -1, ad = Infinity;
+        for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = NG.get((gx + u) * 100003 + gz + v); if (l) for (const k of l) { const dq = Math.hypot(NP[k][0] - q[0], NP[k][1] - q[1]); if (NP[k][2] !== ly || dq >= 10 || k === ex) continue;
             if (NP[k][3] === kd && (dq < 3 || (dq < 8 && ND[k].some(x => x[0] * d[0] + x[1] * d[1] < -.5))) && dq < bd) { bd = dq; best = k; } /* lines of one kind: where they meet - or go on from each other across a small gap of the data (up to 8 m) */
             if ((kd === 'p' || NP[k][3] === 'p') && ND[k].some(x => x[0] * d[0] + x[1] * d[1] > .5) && dq < ad) { ad = dq; alt = k; } } } /* a footway joins a road or tracks only where it ends alongside (same direction) */
         if (best >= 0) { ND[best].push(d); return best; } if (alt >= 0) { ND[alt].push(d); return alt; } NP.push([q[0], q[1], ly, kd]); ND.push([d]); const key = gx * 100003 + gz; let l = NG.get(key); if (!l) NG.set(key, l = []); l.push(NP.length - 1); return NP.length - 1; };
       const BRGS = (opt && opt.komp ? [...opt.komp].map(([k, ix]) => { const R = k === tileKey ? BRG.get(k) : BRP.get(k); return R && { pcs: k === tileKey ? R.pcs : ix.map(i => R.pcs[i]).filter(Boolean), upf: R.upf }; }) : [...BRG.keys()].sort().map(k => BRG.get(k))).filter(Boolean); /* Runde 340: only its own bridge structures (komp: tile -> pieces joined to them, in key order) */ /* Runde 339: the net in a fixed order (by tile key), not in the order the tiles were built */
-      const EA = []; for (const R of BRGS) if (R.pcs) for (const r of R.pcs) EA.push({ r, a: nodeOf(r.a, r.ly, r.kd, r.da), b: nodeOf(r.b, r.ly, r.kd, r.db) });
+      /* Runde 475 (Nutzer, Köln Deutzer Brücke: die Wendeltreppe als flacher Ring auf Deckhöhe mit Wänden bis zum Boden): ends within 3 m join one
+         point - the spiral stair's own two ends (2 m apart, one on the ground, one at the deck) became one point, one height for the whole loop.
+         A line's two ends never join the same point (unless they are the same point) */
+      const EA = []; for (const R of BRGS) if (R.pcs) for (const r of R.pcs) { const a = nodeOf(r.a, r.ly, r.kd, r.da); EA.push({ r, a, b: nodeOf(r.b, r.ly, r.kd, r.db, Math.hypot(r.a[0] - r.b[0], r.a[1] - r.b[1]) > .5 ? a : -1) }); }
       const ends = NP.map(() => []); for (const e of EA) { ends[e.a].push([e.r.da, e.r.la, e.r.ga, e.r.na, e.r.path, e.r.ea, !!(e.r.dm && e.r.dm[0])]); ends[e.b].push([e.r.db, e.r.lb, e.r.gb, e.r.nb, e.r.path, e.r.eb, !!(e.r.dm && e.r.dm[1])]); }
       const fix = NP.map(() => null), lo = NP.map(() => -Infinity), H = NP.map(() => 0);
       for (let k = 0; k < NP.length; k++) { const E = ends[k]; for (const x of E) lo[k] = Math.max(lo[k], x[3], x[5] ? -Infinity : x[2] - .3);
