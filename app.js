@@ -258,7 +258,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1111' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1112' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1302,7 +1302,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1111" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1112" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1959,6 +1959,10 @@ const STATIC_PPL = new Map(); window.HX_STATIC = STATIC_PPL;
 function addSprites(key, arr, now) { // trees, bushes and props of one tile: one instanced draw for the sprites, one for their shadows
   if (!arr || !arr.length) return;
   if (!now && BLOCKS && /^m:/.test(key)) { JOBQ[2].push(() => { if (tiles.has(key)) addSprites(key, arr, true); }); return; } // after ground and houses
+  /* Runde 471 (Nutzer, Köln Frankenwerft: ein Baum schwebt): along a bank the drawn ground lies up to 1.4 m under the terrain model the worker
+     stood the trees on - near water they stand on the drawn ground (the same as the figure, bankGround); only lowered, in 0.25 m steps */
+  if (TERRAIN && WFIELDS.size) for (let i = 0; i < arr.length; i += 6) { if (arr[i + 4] >= 16) continue; const s5 = arr[i + 5], h = Math.floor(s5) * .25, g = bankGround(arr[i], arr[i + 1], h);
+    if (g < h - .2) arr[i + 5] = Math.floor(g / .25) + (s5 - Math.floor(s5)); }
   // all as sprites (bushes too: they now turn properly from 16 directions, see sprites.js); ground patches for all but ducks and birds
   { const b = []; for (let i = 0; i < arr.length; i += 6) if (arr[i + 4] === 16) b.push(arr[i], arr[i + 1]); if (b.length) BINS.set(key, b); else BINS.delete(key); } // wheelie bins: rats (Runde 82)
   { const t = []; for (let i = 0; i < arr.length; i += 6) if (arr[i + 4] < 16) t.push(arr[i], arr[i + 1]); (window.HX_TREES = window.HX_TREES || new Map()).set(key, t); } // Runde 383b: trees and bushes, market stalls keep clear (markt.js)
@@ -2255,6 +2259,10 @@ function drawnGround(x, z) { if (meshes.size !== DGn) { DG.clear(); DGn = meshes
   for (const o of meshes.values()) { if (!o.geometry || !(o.material === groundMat || (o.material.userData && o.material.userData.gRas))) continue; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox;
     if (x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z) continue; for (const h of DGray.intersectObject(o, false)) if (best === null || h.point.y > best) best = h.point.y; }
   if (DG.size > 5000) DG.clear(); DG.set(k, best); return best; }
+/* Runde 471 (Nutzer, Köln Frankenwerft: "ich stecke fest"): the feet stood on the drawn ground (up to 1.4 m under the terrain model at the
+   edge of the bank), the wall test still asked the terrain model - every step looked like a wall of more than 1.2 m. Both ask this now */
+function bankGround(x, z, h) { if (!TERRAIN || !(waterInfo(x, z) !== null || waterInfo(x + 10, z) !== null || waterInfo(x - 10, z) !== null || waterInfo(x, z + 10) !== null || waterInfo(x, z - 10) !== null)) return h;
+  const g = drawnGround(x, z); return g !== null && Math.abs(g - h) < 2.5 ? g : h; }
 function waterFloor(x, z) { const d = waterInfo(x, z); if (d === null) return null; const surf = waterSurf(x, z);
   if (TERRAIN && !(POOLS_APP.size && inPool(x, z, 1))) { const g = drawnGround(x, z); if (g !== null && g > surf + .05) return null; } /* Runde 469: a bank inside the water area is land */
   if (waterIce.value.x * 1.25 > .1 + .8 * Math.min(d, 16) / 16) return { y: surf + .03, swim: false, ice: true }; // Runde 143: frozen - one walks on the ice wherever it is drawn (from the shore outwards, as in the shader)
@@ -2745,14 +2753,13 @@ function step(now) {
     if (P.hop && (P.ground && P.hop.t > .05 || (P.hop.t += dt) > 3)) P.hop = null; // aimed jump: fixed flight until it lands
     let mx = P.hop ? P.hop.vx * dt : Math.sin(P.yaw) * P.speed * dt, mz = P.hop ? P.hop.vz * dt : Math.cos(P.yaw) * P.speed * dt;
     if (P.kick) { const k = Math.max(0, 1 - P.kick.t / .9); mx += P.kick.vx * k * dt; mz += P.kick.vz * k * dt; if ((P.kick.t += dt) > .9) P.kick = null; } // wall dodge push, fading out
-    const gAt = (x, z) => { const w = waterFloor(x, z); return w ? w.y : terrainH(x, z, P.y); };
+    const gAt = (x, z) => { const w = waterFloor(x, z); return w ? w.y : bankGround(x, z, terrainH(x, z, P.y)); }; /* Runde 471: the same ground as under the feet */
     const solid = (x, z) => { if (TUN.segs.length && underground(x, z, P.y)) return false; for (const [a, b] of [[0, 0], [.35, 0], [-.35, 0], [0, .35], [0, -.35]]) if (objTop(x + a, z + b) > P.y + .45) return true; return false; }; // house walls, car sides: blocked unless one is above the top
     const wallAt = (x, z) => gAt(x, z) > P.y + (P.swim || P.wade || P.ice ? 2.6 : P.ground ? 1.2 : .7) || railAt(x, z, P.y) || solid(x, z); // a jump (~1.3 m) carries over railings and onto steps; out of the water one climbs the bank
     if (P.hop) { P.x += mx; P.z += mz; } else { const bx = Math.abs(mx) > 1e-5 && wallAt(P.x + mx, P.z), bz = Math.abs(mz) > 1e-5 && wallAt(P.x, P.z + mz); if (!bx) P.x += mx; if (!bz) P.z += mz;
       if ((bx || bz) && !P.ground) P.wall = { nx: bx ? -Math.sign(mx) : 0, nz: bz ? -Math.sign(mz) : 0, t: time }; } // in the air against a wall: remembered for the wall dodge
     const wf = waterFloor(P.x, P.z); let gy = wf ? wf.y + (wf.swim ? Math.sin(time * 2.6) * .06 : 0) : terrainH(P.x, P.z, P.y);
-    if (!wf && TERRAIN && (waterInfo(P.x, P.z) !== null || waterInfo(P.x + 10, P.z) !== null || waterInfo(P.x - 10, P.z) !== null || waterInfo(P.x, P.z + 10) !== null || waterInfo(P.x, P.z - 10) !== null)) {
-      const g2 = drawnGround(P.x, P.z); if (g2 !== null && Math.abs(g2 - gy) < 2.5) gy = g2; } /* Runde 469: on a bank the figure stands on the drawn ground */
+    if (!wf) gy = bankGround(P.x, P.z, gy); /* Runde 469: on a bank the figure stands on the drawn ground */
     { const ot = objTop(P.x, P.z); if (ot > gy && ot <= P.y + .45) gy = ot; } // standing on a roof or a car roof
     if (!worldReady && P.ground) { P.y = gy; P.vy = 0; } // while loading: stand on the ground (no drop from above when the terrain arrives)
     /* Runde 277 (Dauertest: climbing out at a pool edge lifted the figure 1.8 m in one frame): a step up of more than 0.6 m while standing
