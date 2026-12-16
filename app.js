@@ -271,7 +271,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1127' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1128' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1342,7 +1342,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1127" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1128" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2218,10 +2218,14 @@ function addCollide(key, c, l2, keep) { // outlines for walls, standing and jump
 /* Runde 248 (Bielefeld Nikolaus-Duerkopp-Strasse): a street or path that runs through a building (as the game holds it, LoD2 included) for
    2-40 m and goes on outside on both sides passes under it - the building lets figure and cars through there. Found again whenever
    tiles or buildings change (at most every 2 s). */
-const PASSC = { a: -1, b: -1, c: -1, t: 0 };
-function updPassages() { const now = performance.now(); if (now - PASSC.t < 2000) return; PASSC.t = now; if (PASSC.a === TILEVER && PASSC.b === L2VER && PASSC.c === bgrid.size) return;
-  PASSC.a = TILEVER; PASSC.b = L2VER; PASSC.c = bgrid.size; const out = [];
-  for (const t of tiles.values()) for (const r of t.roads || []) { if (r.k !== 'm' && r.k !== 'p') continue; const p = r.p, hw = (r.w || 4) / 2 + .6; let run = null, seenOut = false;
+/* Runde 486b (Nutzer, Handy: es ruckelt beim schnellen Fahren noch; Long-Animation-Frame-Messung: dieser Zeitgeber 95-110 ms alle 2 s): it went
+   along all roads of the loaded map in 2 m steps on every new tile. Passages are only used around the figure (walking through, cars, minimap,
+   gateways within 150 m): now only the roads within 500 m, found again after 200 m */
+const PASSC = { a: -1, b: -1, c: -1, t: 0, x: 1e9, z: 1e9 };
+function updPassages() { const now = performance.now(); if (now - PASSC.t < 2000) return; PASSC.t = now; const px = DRV.on ? DV.x : P.x, pz = DRV.on ? DV.z : P.z;
+  if (PASSC.a === TILEVER && PASSC.b === L2VER && PASSC.c === bgrid.size && Math.hypot(px - PASSC.x, pz - PASSC.z) < 200) return;
+  PASSC.a = TILEVER; PASSC.b = L2VER; PASSC.c = bgrid.size; PASSC.x = px; PASSC.z = pz; const out = [], near = [px, pz, 500];
+  for (const t of tiles.values()) for (const r of t.roads || []) { if (r.k !== 'm' && r.k !== 'p') continue; if (!roadNear(r, near)) continue; const p = r.p, hw = (r.w || 4) / 2 + .6; let run = null, seenOut = false;
     for (let i = 0; i + 3 < p.length; i += 2) { const l = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (l < .05) continue;
       for (let u = 0; u <= l; u += 2) { const x = p[i] + (p[i + 2] - p[i]) * u / l, z = p[i + 1] + (p[i + 3] - p[i + 1]) * u / l, b = rawBuildingAt(x, z), ox = -(p[i + 3] - p[i + 1]) / l * (r.w || 4) * .4, oz = (p[i + 2] - p[i]) / l * (r.w || 4) * .4, inB = !!(b && b.h - b.base > 2.5) && sameHouse(x - ox, z - oz, x + ox, z + oz); /* Runde 356: one house over the whole way */
         if (inB) { if (!run) run = [x, z]; } else { if (run && seenOut) { const L = Math.hypot(x - run[0], z - run[1]); if (L >= 2 && L <= 40) out.push(run[0], run[1], x, z, hw); } run = null; seenOut = true; } } }
