@@ -195,7 +195,7 @@ const spriteUniforms = { uRS: HXRS,
   uAtlas: { value: null }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) },
   uTime: { value: 0 }, uWind: { value: 1 }, uPlayer: { value: new THREE.Vector3() }, uSee: { value: 0 }, uLight: { value: new THREE.Color(1, 1, 1) },
   uFogColor: { value: new THREE.Color() }, uFogDensity: { value: 0 }, uFwd: { value: new THREE.Vector3(0, 0, 1) }, uFlat: { value: 1 },
-  uTreesF: { value: null }, uAtlasF: { value: null }, uPxM: { value: .002 }, uPxO: { value: 0 }, uTrees: { value: null }, uTreesOn: { value: 0 }, uSlot: { value: new Array(48).fill(-1) }, uDirRows: { value: 1 }, uChar: { value: Array.from({ length: 48 }, () => new THREE.Vector4()) }, uCharN: { value: 0 } /* Runde 404: burning/charred trees (feuer.js) */
+  uTSz: { value: new THREE.Vector2(1, 1) }, uTreesF: { value: null }, uAtlasF: { value: null }, uPxM: { value: .002 }, uPxO: { value: 0 }, uTrees: { value: null }, uTreesOn: { value: 0 }, uSlot: { value: new Array(48).fill(-1) }, uDirRows: { value: 1 }, uChar: { value: Array.from({ length: 48 }, () => new THREE.Vector4()) }, uCharN: { value: 0 } /* Runde 404: burning/charred trees (feuer.js) */
 };
 /* Static assets from 16 directions (werkzeuge/sprite_fabrik.py + sprite_atlas.py -> daten/dirs16.png): trees, bushes, bins, bikes,
    playground, parasols, roof props. Row = asset (dirs16.json "slots": type -> row), column = view (every 22.5 deg). The shader picks the
@@ -204,9 +204,9 @@ const spriteUniforms = { uRS: HXRS,
 fetch('daten/dirs16.json?v=6').then(r => r.ok ? r.json() : null).then(meta => { if (!meta) return;
   new THREE.TextureLoader().load('daten/dirs16.png?v=8', t => { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     const sl = new Array(48).fill(-1); for (const k in meta.slots) sl[+k] = meta.slots[k];
-    spriteUniforms.uSlot.value = sl; spriteUniforms.uDirRows.value = meta.rows; spriteUniforms.uTrees.value = t; spriteUniforms.uTreesF.value = thickTex(t.image, 64); spriteUniforms.uTreesOn.value = 1; window.HX_DIRS = true; }); }).catch(() => {});
+    spriteUniforms.uSlot.value = sl; spriteUniforms.uDirRows.value = meta.rows; spriteUniforms.uTrees.value = t; spriteUniforms.uTSz.value.set(t.image.width, t.image.height); spriteUniforms.uTreesF.value = thickTex(t.image, 64); spriteUniforms.uTreesOn.value = 1; window.HX_DIRS = true; }); }).catch(() => {});
 const spriteMat = new THREE.ShaderMaterial({
-  uniforms: spriteUniforms, side: THREE.DoubleSide,
+  uniforms: spriteUniforms, side: THREE.DoubleSide, extensions: { derivatives: true },
   vertexShader: `
     attribute vec4 iA; // x, z, width, height
     ${HXSNAP}
@@ -248,7 +248,6 @@ const spriteMat = new THREE.ShaderMaterial({
         vMirror = 1.0; if (dot(toW, toCam) < 0.924 || (!isOrthographic && dist < 14.0)) p.y -= 1000.0; } // of the copies (one per direction with water) only the one facing the camera shows
       vec4 mv = viewMatrix * vec4(p, 1.0);
       gl_Position = projectionMatrix * mv;
-      if (vMirror < 0.5) gl_Position = hxSnap(gl_Position, projectionMatrix * viewMatrix * vec4(iA.x, y0, iA.y, 1.0)); /* Runde 487 */
       float t = iB.x;
       if (abs(t - 18.0) < 0.5 || abs(t - 20.0) < 0.5) t += step(0.5, fract(uTime * 1.2 + seed * 3.0)); // people: two-frame idle animation
       if (abs(t - 28.0) < 0.5) t += step(0.5, fract(uTime * 0.5 + seed * 3.0));                                       // ducks: dabbling
@@ -280,6 +279,7 @@ const spriteMat = new THREE.ShaderMaterial({
       }
     }`,
   fragmentShader: `
+    ${HXSHARP} uniform vec2 uTSz;
     uniform sampler2D uAtlas, uTrees, uAtlasF, uTreesF; uniform vec3 uLight, uFogColor; uniform float uFogDensity;
     varying vec2 vUv, vUvB; varying float vSeed, vFogDepth, vSee, vH, vProp, vPerson, vMirror, vTree, vMix, vLamp, vPlant, vThick, vChar; uniform float uTime, uDirRows, uTreesOn;
     float hxB2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);}
@@ -313,7 +313,11 @@ const spriteMat = new THREE.ShaderMaterial({
       vec2 uvS = vUv;
       if (vMirror > 0.5) { float row = floor(vUv.y * ${SPRITE_ROWS * SPRITE_PX}.0); uvS.x += floor(sin(row * .9 + uTime * 2.2) * 1.6) / ${SPRITE_COLS * SPRITE_PX}.0; } // rows shift by whole pixels
       vec2 uvT = vTree > 0.5 && hxBayer(gl_FragCoord.xy) < vMix ? uvS + (vUvB - vUv) : uvS; bool thick = vThick > 0.0 && hxBayer(gl_FragCoord.xy + 3.0) < vThick && uTreesOn > 0.5;
-      vec4 c = vTree > 0.5 ? (thick ? texture2D(uTreesF, uvT) : texture2D(uTrees, uvT)) : (thick ? texture2D(uAtlasF, uvS) : texture2D(uAtlas, uvS)); // dithered blend between two neighbouring views; far: thick copy
+      /* Runde 490 (Nutzer: "Bäume, Sprites und geparkte Autos tanzen leicht hin und her" beim Laufen): Runde 487 set every sprite on whole
+         render pixels by its own foot point - walking towards them each one jumped by a pixel at its own moment. Now they glide freely and
+         their texel edges are blended over one screen pixel (trees and props; people keep the exact texels their colour swap reads) */
+      const vec2 ASZ = vec2(${SPRITE_COLS * SPRITE_PX}.0, ${SPRITE_ROWS * SPRITE_PX}.0); vec2 fwU = fwidth(vUv);
+      vec4 c = vTree > 0.5 ? (thick ? hxSharp(uTreesF, uvT, uTSz, fwU * uTSz) : hxSharp(uTrees, uvT, uTSz, fwU * uTSz)) : vPerson > 0.5 ? (thick ? texture2D(uAtlasF, uvS) : texture2D(uAtlas, uvS)) : (thick ? hxSharp(uAtlasF, uvS, ASZ, fwU * ASZ) : hxSharp(uAtlas, uvS, ASZ, fwU * ASZ)); // dithered blend between two neighbouring views; far: thick copy
       if (c.a < 0.5) discard;
       if (vMirror > 0.5) { float fy = fract(vUv.y * (vTree > 0.5 ? uDirRows : ${SPRITE_ROWS}.0)); if (hxBayer(gl_FragCoord.xy) < .5 + .4 * fy) discard; vec3 col = mix(c.rgb, vec3(.42, .56, .58), .55) * uLight * .9; // faint, fading out towards the treetop
         float f = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth); gl_FragColor = vec4(mix(col, uFogColor, clamp(f, 0.0, 1.0)), 1.0); return; }

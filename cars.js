@@ -107,7 +107,8 @@ const carMat = new THREE.MeshLambertMaterial({ vertexColors: true }); carMat.ext
 carMat.onBeforeCompile = sh => { sh.uniforms.uRS = HXRS;
   /* Runde 489 (Nutzer: "Autos flimmern glaube ich auch"): the car is moved on whole render pixels as one piece (like the figures, Runde 487) - its edges no longer
      jump one by one; seams, handle, grille stripes and creases (4-7 cm) fade to their mean once they are thinner than a render pixel */
-  sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_INSTANCING\ngl_Position = hxSnap(gl_Position, projectionMatrix * modelViewMatrix * (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)));\n#else\ngl_Position = hxSnap(gl_Position, projectionMatrix * modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0));\n#endif').replace('#include <common>', '#include <common>\n' + HXSNAP + 'attribute vec3 iCol; attribute float iVar; attribute vec3 aD; varying vec3 vLoc, vLN, vD; varying float vVar;')
+  /* Runde 490: the pixel snap is gone again (parked cars danced while walking past; the 4 samples per pixel, Runde 489b, smooth their edges) */
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 iCol; attribute float iVar; attribute vec3 aD; varying vec3 vLoc, vLN, vD; varying float vVar;')
     .replace('#include <color_vertex>', `vColor = color; vLoc = position; vLN = normal; vD = aD; vVar = iVar;
       if ((aD.x > 0.5 && aD.x < 2.5) || aD.x > 5.5) { vColor = iCol * (0.93 + 0.14 * fract(iVar * 7.31)); // body: own colour per car, a little lighter or darker
         if (aD.x > 1.5 && aD.x < 2.5 && iVar > 0.82) vColor = iVar > 0.91 ? vec3(0.92, 0.92, 0.9) : vec3(0.12, 0.12, 0.13); } // two-tone roof`);

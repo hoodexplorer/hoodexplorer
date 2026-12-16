@@ -46,7 +46,7 @@ function tiMakeMesh(atlas, pal) {
       void main() {
         float h = position.y; float u = position.x + 0.5;
         vec3 p = iP.xyz + uRight * (position.x * iS.x) + vec3(0.0, (h - iS.z) * iS.y, 0.0) + (uUp - vec3(0.0, 1.0, 0.0)) * (h * h * iS.y);
-        vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = hxSnap(projectionMatrix * mv, projectionMatrix * viewMatrix * vec4(iP.xyz, 1.0)); vFog = -mv.z; /* Runde 487 */
+        vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; vFog = -mv.z; /* Runde 490: no pixel snap (animals danced while walking past them) */
         float cu = iE.x > 0.5 ? 1.0 - u : u;
         vUv = vec2((iC.x + cu * iC.z) / uAt.x, (iC.y + (1.0 - h) * iC.w) / uAt.y);
         vRow = iE.y; vA = iS.w; vTint = iE.z;

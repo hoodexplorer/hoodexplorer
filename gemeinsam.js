@@ -10,5 +10,8 @@ function hxLv(f, x, z) { const E = f && f.lv; if (!E) return NaN; const fx = Mat
    pattern shimmers as it moves. hxSnap moves the whole sprite so its anchor (foot) sits on a whole pixel of the render target (HXRS = its
    size, set in app.js makeRT): it then moves in whole pixels and its picture stays the same */
 var HXRS = { value: typeof THREE !== "undefined" ? new THREE.Vector2(400, 300) : null }; /* (the worker loads this file too, without THREE) */
+/* Runde 490: a pixel-art texture read so that a texel edge is blended over one screen pixel (fw = texels per screen pixel) - the sprite glides
+   smoothly instead of its texel edges jumping (premultiplied, so transparent texels add no dark fringe) */
+var HXSHARP = 'vec4 hxSharp(sampler2D t, vec2 uv, vec2 sz, vec2 fw) { vec2 p = uv * sz - .5, i = floor(p), f = clamp((fract(p) - .5) / max(fw, vec2(1e-4)) + .5, 0., 1.), b = (i + .5) / sz, d = 1. / sz;\n vec4 a = texture2D(t, b), c = texture2D(t, b + vec2(d.x, 0.)), e = texture2D(t, b + vec2(0., d.y)), g = texture2D(t, b + d); a.rgb *= a.a; c.rgb *= c.a; e.rgb *= e.a; g.rgb *= g.a;\n vec4 r = mix(mix(a, c, f.x), mix(e, g, f.x), f.y); r.rgb /= max(r.a, 1e-4); return r; }\n';
 var HXSNAP = 'uniform vec2 uRS;\nvec4 hxSnap(vec4 g, vec4 a) { if (a.w <= 0.0) return g; vec2 px = (a.xy / a.w * .5 + .5) * uRS; g.xy += (floor(px + .5) - px) / uRS * 2.0 * g.w; return g; }\n';
 function hxBedDepth(dm, hard) { return hard ? Math.min(4, 1.6 + .12 * dm) : Math.min(4, .12 + .28 * dm); }
