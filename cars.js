@@ -99,34 +99,36 @@ function buildCarModels() {
   ];
 }
 
-const carMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const carMat = new THREE.MeshLambertMaterial({ vertexColors: true }); carMat.extensions = { derivatives: true };
 /* Pixel-art car look without textures (reference: isometric pixel cars): light top faces, a bright shoulder line along the
    upper body edge, a dark sill, door seams and handles, black grille and white number plates on front and back, light rims.
    Everything from the local position and the part kind (aD) - no extra geometry, no image files. Per car: own size, tone,
    sometimes a two-tone roof (iVar). */
-carMat.onBeforeCompile = sh => {
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 iCol; attribute float iVar; attribute vec3 aD; varying vec3 vLoc, vLN, vD; varying float vVar;')
+carMat.onBeforeCompile = sh => { sh.uniforms.uRS = HXRS;
+  /* Runde 489 (Nutzer: "Autos flimmern glaube ich auch"): the car is moved on whole render pixels as one piece (like the figures, Runde 487) - its edges no longer
+     jump one by one; seams, handle, grille stripes and creases (4-7 cm) fade to their mean once they are thinner than a render pixel */
+  sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_INSTANCING\ngl_Position = hxSnap(gl_Position, projectionMatrix * modelViewMatrix * (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)));\n#else\ngl_Position = hxSnap(gl_Position, projectionMatrix * modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0));\n#endif').replace('#include <common>', '#include <common>\n' + HXSNAP + 'attribute vec3 iCol; attribute float iVar; attribute vec3 aD; varying vec3 vLoc, vLN, vD; varying float vVar;')
     .replace('#include <color_vertex>', `vColor = color; vLoc = position; vLN = normal; vD = aD; vVar = iVar;
       if ((aD.x > 0.5 && aD.x < 2.5) || aD.x > 5.5) { vColor = iCol * (0.93 + 0.14 * fract(iVar * 7.31)); // body: own colour per car, a little lighter or darker
         if (aD.x > 1.5 && aD.x < 2.5 && iVar > 0.82) vColor = iVar > 0.91 ? vec3(0.92, 0.92, 0.9) : vec3(0.12, 0.12, 0.13); } // two-tone roof`);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc, vLN, vD; varying float vVar;').replace('#include <color_fragment>', `#include <color_fragment>
-    { float k = vD.x, top = vD.y, bot = vD.z; vec3 p = vLoc, n = normalize(vLN);
+    { float k = vD.x, top = vD.y, bot = vD.z; vec3 p = vLoc, n = normalize(vLN); vec3 fwp = fwidth(p); float dq = 1.0 - smoothstep(0.05, 0.13, max(fwp.x, max(fwp.y, fwp.z)));
       if (k > 0.5 && k < 2.5) {
         if (n.y > 0.7) diffuseColor.rgb *= 1.12;                                         // lit top (bonnet, boot, roof)
         if (abs(n.x) > 0.7) {
           if (p.y > top - 0.09) diffuseColor.rgb = min(diffuseColor.rgb * 1.3 + 0.05, vec3(1.0)); // shoulder highlight
           if (p.y < bot + 0.07) diffuseColor.rgb *= 0.62;                                 // sill shadow
-          if ((abs(p.z - 0.32) < 0.035 || abs(p.z + 0.78) < 0.035) && p.y > bot + 0.07) diffuseColor.rgb *= 0.68; // door seams
-          if (abs(p.z - 0.05) < 0.11 && abs(p.y - (top - 0.2)) < 0.035) diffuseColor.rgb = min(diffuseColor.rgb * 1.4 + 0.1, vec3(1.0)); // handle
+          if ((abs(p.z - 0.32) < 0.035 || abs(p.z + 0.78) < 0.035) && p.y > bot + 0.07) diffuseColor.rgb *= mix(1.0, 0.68, dq); // door seams
+          if (abs(p.z - 0.05) < 0.11 && abs(p.y - (top - 0.2)) < 0.035) diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb * 1.4 + 0.1, vec3(1.0)), dq); // handle
         }
         if (n.z > 0.7) {
-          if (abs(p.x) < 0.42 && p.y > top - 0.42 && p.y < top - 0.13) diffuseColor.rgb = mod(floor(p.y / 0.055), 2.0) > 0.5 ? vec3(0.07) : vec3(0.15); // grille
+          if (abs(p.x) < 0.42 && p.y > top - 0.42 && p.y < top - 0.13) diffuseColor.rgb = mix(vec3(0.11), mod(floor(p.y / 0.055), 2.0) > 0.5 ? vec3(0.07) : vec3(0.15), dq); // grille
           if (abs(p.x) < 0.24 && p.y > bot + 0.03 && p.y < bot + 0.16) diffuseColor.rgb = (abs(p.x) > 0.2 || p.y < bot + 0.05 || p.y > bot + 0.14) ? vec3(0.2) : vec3(0.93); // plate
         }
         if (n.z < -0.7 && abs(p.x) < 0.24 && p.y > bot + 0.12 && p.y < bot + 0.25) diffuseColor.rgb = (abs(p.x) > 0.2 || p.y < bot + 0.14 || p.y > bot + 0.23) ? vec3(0.2) : vec3(0.93);
-        if (n.y > 0.7 && abs(abs(p.x) - 0.38) < 0.03 && p.z > 0.6) diffuseColor.rgb *= 0.9;   // bonnet creases
+        if (n.y > 0.7 && abs(abs(p.x) - 0.38) < 0.03 && p.z > 0.6) diffuseColor.rgb *= mix(1.0, 0.9, dq);   // bonnet creases
       }
-      if (k > 3.5 && k < 4.5) { if (n.y < 0.3 && fract(p.y * 7.0 + p.z * 2.0) < 0.12) diffuseColor.rgb += 0.12; } // glass glint
+      if (k > 3.5 && k < 4.5) { if (n.y < 0.3 && fract(p.y * 7.0 + p.z * 2.0) < 0.12) diffuseColor.rgb += 0.12 * dq; } // glass glint
     }`);
 };
 const carMeshes = [];
