@@ -78,9 +78,9 @@ function rampSet(key, a) { if (!a || !a.length) { RAMP_APP.delete(key); return; 
   RAMP_APP.set(key, { a, cells }); }
 function rampOff(x, z) { const k = Math.floor(x / 8) * 65536 + Math.floor(z / 8); let best = 0, bd = Infinity, up = 0; /* raised: the highest ramp or embankment (as drawn, the upper one covers); in a cut: the nearest */
   for (const R of RAMP_APP.values()) { const l = R.cells.get(k); if (!l) continue; const a = R.a;
-    for (const i of l) { const ex = a[i + 3] - a[i], ez = a[i + 4] - a[i + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2)), d = Math.hypot(a[i] + ex * u - x, a[i + 1] + ez * u - z);
+    for (const i of l) { const ex = a[i + 3] - a[i], ez = a[i + 4] - a[i + 1], L2 = ex * ex + ez * ez || 1, ru = ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2, u = Math.max(0, Math.min(1, ru)), d = Math.hypot(a[i] + ex * u - x, a[i + 1] + ez * u - z);
       const o = a[i + 2] + (a[i + 5] - a[i + 2]) * u, hw = a[i + 6]; let v = null;
-      if (d <= hw) v = o; else if (a[i + 7] && o > 0) { const t = Math.max(0, Math.min(1, (d - hw) / (o * 1.5 + .01))); if (t < 1) v = o * (1 - t); }
+      if (d <= hw) v = o; else if (a[i + 7] && o > 0 && ru >= -.02 && ru <= 1.02) { /* Runde 472: the slope beside the ramp, not round its ends (as the drawn ground) */ const t = Math.max(0, Math.min(1, (d - hw) / (o * 1.5 + .01))); if (t < 1) v = o * (1 - t); }
       if (v === null) continue; if (v > up) up = v; if (v < 0 && d < bd) { bd = d; best = v; } } }
   return up > 0 ? up : best; }
 const ELEV_APP = new Map(), SPAN_APP = new Map(); // SPAN_APP (Runde 83): bridge decks spanning straight between their ends [x0, z0, x1, z1, half width, h0, h1]
@@ -258,7 +258,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1112' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1113' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1302,7 +1302,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1112" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1113" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
