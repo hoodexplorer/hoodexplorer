@@ -36,16 +36,17 @@ function tiMakeMesh(atlas, pal) {
   g.setAttribute('iP', mk(4)); g.setAttribute('iS', mk(4)); g.setAttribute('iC', mk(4)); g.setAttribute('iE', mk(4)); g.instanceCount = 0;
   const U = spriteUniforms; // shared with the trees and props: camera right/up, light, fog
   const mat = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide,
-    uniforms: { uAtlas: { value: atlas }, uPal: { value: pal }, uAt: { value: new THREE.Vector2(TI.meta.w, TI.meta.h) }, uRows: { value: TI.meta.rows },
+    uniforms: { uRS: HXRS, uAtlas: { value: atlas }, uPal: { value: pal }, uAt: { value: new THREE.Vector2(TI.meta.w, TI.meta.h) }, uRows: { value: TI.meta.rows },
       uRight: U.uRight, uUp: U.uUp, uLight: U.uLight, uFogColor: U.uFogColor, uFogDensity: U.uFogDensity },
     vertexShader: `
+      ${HXSNAP}
       attribute vec4 iP, iS, iC, iE; // iP: x, y, z, -; iS: width, height, foot, alpha; iC: cell x, y, w, h (atlas px); iE: mirror, palette row, water tint, -
       uniform vec3 uRight, uUp; uniform vec2 uAt;
       varying vec2 vUv; varying float vRow, vA, vTint, vFog;
       void main() {
         float h = position.y; float u = position.x + 0.5;
         vec3 p = iP.xyz + uRight * (position.x * iS.x) + vec3(0.0, (h - iS.z) * iS.y, 0.0) + (uUp - vec3(0.0, 1.0, 0.0)) * (h * h * iS.y);
-        vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; vFog = -mv.z;
+        vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = hxSnap(projectionMatrix * mv, projectionMatrix * viewMatrix * vec4(iP.xyz, 1.0)); vFog = -mv.z; /* Runde 487 */
         float cu = iE.x > 0.5 ? 1.0 - u : u;
         vUv = vec2((iC.x + cu * iC.z) / uAt.x, (iC.y + (1.0 - h) * iC.w) / uAt.y);
         vRow = iE.y; vA = iS.w; vTint = iE.z;

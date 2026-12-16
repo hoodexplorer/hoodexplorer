@@ -271,7 +271,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1128' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1129' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -431,7 +431,7 @@ groundMat.onBeforeCompile = sh => {
       if (dot(pc, c) > 0.9995) { // plaza: 1.2 m stone slabs in a running bond, joints and a slight tone per slab
         vec2 g = vGW.xz / vec2(1.2, 0.8); g.x += mod(floor(g.y), 2.0) * 0.5;
         vec2 f = fract(g), w = fwidth(g) * 1.2;
-        float joint = (f.x < w.x || f.y < w.y) ? 0.86 : 1.0, tone = 0.95 + 0.08 * fract(sin(dot(floor(g), vec2(12.9, 78.2))) * 43758.5);
+        float joint = mix((f.x < w.x || f.y < w.y) ? 0.86 : 1.0, .93, smoothstep(.12, .3, max(w.x, w.y))) /* Runde 487: far joints (slab under ~6 pixels) melt into one tone instead of flickering */, tone = 0.95 + 0.08 * fract(sin(dot(floor(g), vec2(12.9, 78.2))) * 43758.5);
         diffuseColor.rgb *= joint * tone;
       } }
     float hxSide = abs(diffuseColor.b * 255.0 - 3.0) < 0.6 ? 1.0 : 0.0; /* Runde 220: slanted edge of a standing crop */
@@ -514,11 +514,21 @@ function rasMat(key, t) {
       vec2 t00 = T00.rg, t10 = T10.rg, t01 = T01.rg, t11 = T11.rg;
 #endif
       float w00 = (1. - f.x) * (1. - f.y), w10 = f.x * (1. - f.y), w01 = (1. - f.x) * f.y, w11 = f.x * f.y;
-      float ti = t00.x, sm = GPHI(t00.x); float sq = GPHI(t10.x); if (sq > sm) { ti = t10.x; sm = sq; } sq = GPHI(t01.x); if (sq > sm) { ti = t01.x; sm = sq; } sq = GPHI(t11.x); if (sq > sm) { ti = t11.x; }
+      /* Runde 487 (Nutzer: beim Laufen 'wandern' die Pixelkanten der Straßenränder, es flimmert): the border was decided hard per pixel - a
+         slanted border became a staircase that walked along with every sub-pixel move of the camera. Now the second colour is known too and
+         the pixel the border crosses gets the mix by how much of it lies on each side (distance in pixels from fwidth) - each pixel still one
+         flat colour, the border moves smoothly instead of in steps */
+      float ti = t00.x, sm = GPHI(t00.x), t2 = -1., s2 = -1e9; float sq;
+#define GTRY(m) sq = GPHI(m); if (abs((m) - ti) > .002) { if (sq > sm) { t2 = ti; s2 = sm; ti = (m); sm = sq; } else if (sq > s2 && abs((m) - t2) > .002) { t2 = (m); s2 = sq; } }
+      GTRY(t10.x) GTRY(t01.x) GTRY(t11.x)
       if (ti < .5 / 255.) discard;
-      vec4 tx = texture2D(uGPal, vec2((ti * 255. + .5) / 256., .5));
-      vec3 hk = floor(tx.rgb * 255.0 + .5); float hs = .7 + (vColor.b * 255.0 - 20.0) / 235.0 * .45;
-      diffuseColor.rgb = (hk.b > 1.5 && hk.b < 4.5) ? tx.rgb : tx.rgb * hs; }`); };
+      float hs = .7 + (vColor.b * 255.0 - 20.0) / 235.0 * .45;
+      vec4 tx = texture2D(uGPal, vec2((ti * 255. + .5) / 256., .5)); vec3 hk = floor(tx.rgb * 255.0 + .5); vec3 gc = (hk.b > 1.5 && hk.b < 4.5) ? tx.rgb : tx.rgb * hs;
+      if (t2 > .5 / 255.) { vec2 fw = fwidth(q); float a = clamp(.5 + (sm - s2) / (2.0 * max(fw.x + fw.y, 1e-4)), .5, 1.0);
+        if (a < .999) { vec4 tx2 = texture2D(uGPal, vec2((t2 * 255. + .5) / 256., .5)); vec3 hk2 = floor(tx2.rgb * 255.0 + .5);
+          /* only between two ordinary surfaces: the codes (fields, river bed, blue 2-4) and markings keep their hard border, the shader reads them by colour */
+          if (!(hk.b > 1.5 && hk.b < 4.5) && !(hk2.b > 1.5 && hk2.b < 4.5)) gc = mix(tx2.rgb * hs, gc, a); } }
+      diffuseColor.rgb = gc; }`); };
   mat.customProgramCacheKey = () => (groundMat.customProgramCacheKey ? groundMat.customProgramCacheKey() : '') + 'ras';
   RASM.set(key, mat); return mat; }
 /* Water: one material per map tile with the tile's shore field (distance to the shore, hard or natural shore; 2 m raster).
@@ -1342,7 +1352,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1128" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1129" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1558,7 +1568,7 @@ function makeRT() {
   rt = new THREE.WebGLRenderTarget(rw, rh, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false });
   if (hasDepth) { rt.depthTexture = new THREE.DepthTexture(rw, rh); rt.depthTexture.type = THREE.UnsignedIntType; } // 24-bit depth: no striping between flat ground layers
   FINE.k = Math.max(1, Math.min(blkDev, Math.floor(Math.sqrt(2.2e6 / (rw * rh))))); FINE.on = 1; FINE.w = rw; FINE.h = rh; post.uniforms.uFine.value = 1;
-  hxRH.value = rh; post.uniforms.tColor.value = rt.texture; post.uniforms.tDepth.value = hasDepth ? rt.depthTexture : dummy; post.uniforms.uRes.value.set(rw, rh);
+  hxRH.value = rh; HXRS.value.set(rw, rh); post.uniforms.tColor.value = rt.texture; post.uniforms.tDepth.value = hasDepth ? rt.depthTexture : dummy; post.uniforms.uRes.value.set(rw, rh);
 }
 addEventListener('resize', makeRT);
 /* Runde 354 (Nutzer, Handy: ditch banks see-through, not reproducible on the PC): a line under the version in the settings with what the

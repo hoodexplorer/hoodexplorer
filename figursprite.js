@@ -263,11 +263,11 @@
     if (self.HXPAL) HXPAL.canvas(cv); /* Runde 364: palette */
     const tex = new T.CanvasTexture(cv); tex.magFilter = tex.minFilter = T.NearestFilter; tex.generateMipmaps = false;
     const SU = typeof spriteUniforms !== 'undefined' ? spriteUniforms : null;
-    const U = { uTex: { value: tex }, uGrid: { value: new T.Vector2(NC, NV) }, uLight: SU ? SU.uLight : { value: new T.Color(1, 1, 1) }, uFogColor: SU ? SU.uFogColor : { value: new T.Color() }, uFogDensity: SU ? SU.uFogDensity : { value: 0 } };
+    const U = { uRS: HXRS, uTex: { value: tex }, uGrid: { value: new T.Vector2(NC, NV) }, uLight: SU ? SU.uLight : { value: new T.Color(1, 1, 1) }, uFogColor: SU ? SU.uFogColor : { value: new T.Color() }, uFogDensity: SU ? SU.uFogDensity : { value: 0 } };
     const mat = new T.ShaderMaterial({ uniforms: U, side: T.DoubleSide,
-      vertexShader: `attribute vec4 iP; uniform vec2 uGrid; varying vec2 vUv; varying float vFog;
+      vertexShader: HXSNAP + `attribute vec4 iP; uniform vec2 uGrid; varying vec2 vUv; varying float vFog;
         void main() { vec4 mv = viewMatrix * vec4(iP.xyz, 1.0); mv.xy += vec2(position.x * ${(FW / PPM).toFixed(3)}, position.y * ${(FH / PPM).toFixed(3)} - .25); mv.z += .6; /* screen-facing, feet on the spot, a little towards the camera so slopes don't cut the feet */
-          gl_Position = projectionMatrix * mv; float c = mod(iP.w, uGrid.x), r = floor(iP.w / uGrid.x + .001);
+          gl_Position = hxSnap(projectionMatrix * mv, projectionMatrix * (viewMatrix * vec4(iP.xyz, 1.0) + vec4(0.0, 0.0, .6, 0.0))); /* Runde 487 */ float c = mod(iP.w, uGrid.x), r = floor(iP.w / uGrid.x + .001);
           vUv = vec2((c + position.x + .5) / uGrid.x, 1.0 - (r + 1.0 - position.y) / uGrid.y); vFog = -mv.z; }`,
       fragmentShader: `uniform sampler2D uTex; uniform vec3 uLight, uFogColor; uniform float uFogDensity; varying vec2 vUv; varying float vFog;
         void main() { vec4 c = texture2D(uTex, vUv); if (c.a < .5) discard; vec3 col = c.rgb * min(uLight * 1.05, vec3(1.15)); float f = 1.0 - exp(-uFogDensity * uFogDensity * vFog * vFog);
@@ -318,10 +318,10 @@
     const tB = mk(), tL = mk(), pS = new T.Scene(), cam = new T.OrthographicCamera(-LW / 2 / PPM, LW / 2 / PPM, FH / PPM - .25, -.25, -30, 30); cam.layers.set(LY);
     const sun = new T.DirectionalLight(0xffffff, 1), amb = new T.AmbientLight(0xffffff, .28); sun.layers.set(LY); amb.layers.set(LY); pS.add(sun, amb, sun.target);
     const SU = typeof spriteUniforms !== 'undefined' ? spriteUniforms : null, BASIC = new Map(), WHITE = new T.MeshLambertMaterial({ color: 0xffffff });
-    const U = { tB: { value: tB.texture }, tL: { value: tL.texture }, uRes: { value: new T.Vector2(LW, FH) }, uPos: { value: new T.Vector3() }, uLight: SU ? SU.uLight : { value: new T.Color(1, 1, 1) }, uFogColor: SU ? SU.uFogColor : { value: new T.Color() }, uFogDensity: SU ? SU.uFogDensity : { value: 0 } };
+    const U = { uRS: HXRS, tB: { value: tB.texture }, tL: { value: tL.texture }, uRes: { value: new T.Vector2(LW, FH) }, uPos: { value: new T.Vector3() }, uLight: SU ? SU.uLight : { value: new T.Color(1, 1, 1) }, uFogColor: SU ? SU.uFogColor : { value: new T.Color() }, uFogDensity: SU ? SU.uFogDensity : { value: 0 } };
     const mat = new T.ShaderMaterial({ uniforms: U, side: T.DoubleSide,
-      vertexShader: `uniform vec3 uPos; varying vec2 vUv; varying float vFog;
-        void main() { vec4 mv = viewMatrix * vec4(uPos, 1.0); mv.xy += vec2(position.x * ${(LW / PPM).toFixed(3)}, position.y * ${(FH / PPM).toFixed(3)} - .25); mv.z += .6; gl_Position = projectionMatrix * mv; vUv = vec2(position.x + .5, position.y); vFog = -mv.z; }`,
+      vertexShader: HXSNAP + `uniform vec3 uPos; varying vec2 vUv; varying float vFog;
+        void main() { vec4 mv = viewMatrix * vec4(uPos, 1.0); mv.xy += vec2(position.x * ${(LW / PPM).toFixed(3)}, position.y * ${(FH / PPM).toFixed(3)} - .25); mv.z += .6; gl_Position = hxSnap(projectionMatrix * mv, projectionMatrix * (viewMatrix * vec4(uPos, 1.0) + vec4(0.0, 0.0, .6, 0.0))); vUv = vec2(position.x + .5, position.y); vFog = -mv.z; }`,
       fragmentShader: `uniform sampler2D tB, tL; uniform vec2 uRes; uniform vec3 uLight, uFogColor; uniform float uFogDensity; varying vec2 vUv; varying float vFog;
         vec3 rgb2hsl(vec3 c) { float mx = max(max(c.r, c.g), c.b), mn = min(min(c.r, c.g), c.b), l = (mx + mn) * .5, h = 0., s = 0.;
           if (mx > mn) { float d = mx - mn; s = l > .5 ? d / (2. - mx - mn) : d / (mx + mn); if (mx == c.r) h = (c.g - c.b) / d + (c.g < c.b ? 6. : 0.); else if (mx == c.g) h = (c.b - c.r) / d + 2.; else h = (c.r - c.g) / d + 4.; h /= 6.; } return vec3(h, s, l); }

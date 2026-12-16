@@ -191,7 +191,7 @@ function thickTex(img, cell) { const W = img.width, H = img.height, c = document
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + a, yy = y + b; if (xx < 0 || yy < 0 || xx >= W || yy >= H || ((xx / cell) | 0) !== ((x / cell) | 0) || ((yy / cell) | 0) !== ((y / cell) | 0)) continue;
       const j = (yy * W + xx) * 4; if (d[j + 3] > 127) { o[i] = d[j]; o[i + 1] = d[j + 1]; o[i + 2] = d[j + 2]; o[i + 3] = 255; break; } } }
   g.putImageData(new ImageData(o, W, H), 0, 0); const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; }
-const spriteUniforms = {
+const spriteUniforms = { uRS: HXRS,
   uAtlas: { value: null }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) },
   uTime: { value: 0 }, uWind: { value: 1 }, uPlayer: { value: new THREE.Vector3() }, uSee: { value: 0 }, uLight: { value: new THREE.Color(1, 1, 1) },
   uFogColor: { value: new THREE.Color() }, uFogDensity: { value: 0 }, uFwd: { value: new THREE.Vector3(0, 0, 1) }, uFlat: { value: 1 },
@@ -209,6 +209,7 @@ const spriteMat = new THREE.ShaderMaterial({
   uniforms: spriteUniforms, side: THREE.DoubleSide,
   vertexShader: `
     attribute vec4 iA; // x, z, width, height
+    ${HXSNAP}
     attribute vec2 iB; // type, floor(baseY * 4) + seed
     uniform vec3 uRight, uUp, uPlayer, uFwd; uniform float uTime, uWind, uSee, uFlat, uTreesOn, uDirRows, uSlot[48]; uniform float uPxM, uPxO; uniform vec4 uChar[48]; uniform float uCharN;
     varying vec2 vUv, vUvB; varying float vSeed, vFogDepth, vSee, vH, vProp, vPerson, vMirror, vTree, vMix, vLamp, vPlant, vThick, vChar;
@@ -247,6 +248,7 @@ const spriteMat = new THREE.ShaderMaterial({
         vMirror = 1.0; if (dot(toW, toCam) < 0.924 || (!isOrthographic && dist < 14.0)) p.y -= 1000.0; } // of the copies (one per direction with water) only the one facing the camera shows
       vec4 mv = viewMatrix * vec4(p, 1.0);
       gl_Position = projectionMatrix * mv;
+      if (vMirror < 0.5) gl_Position = hxSnap(gl_Position, projectionMatrix * viewMatrix * vec4(iA.x, y0, iA.y, 1.0)); /* Runde 487 */
       float t = iB.x;
       if (abs(t - 18.0) < 0.5 || abs(t - 20.0) < 0.5) t += step(0.5, fract(uTime * 1.2 + seed * 3.0)); // people: two-frame idle animation
       if (abs(t - 28.0) < 0.5) t += step(0.5, fract(uTime * 0.5 + seed * 3.0));                                       // ducks: dabbling
