@@ -254,7 +254,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1103' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '') + (RAS_ON ? '&boden=raster&tx=' + (new URLSearchParams(location.search).get('tx') || '') : '')); /* Runde 429: raster ground (experiment); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1104' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '') + (RAS_ON ? '&boden=raster&tx=' + (new URLSearchParams(location.search).get('tx') || '') : '')); /* Runde 429: raster ground (experiment); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -559,10 +559,11 @@ function waterMat(f) {
       }
       // Runde 181: current - short light streaks drifting downstream in lanes (rivers and streams), and on open water a large, slow
       //   third Voronoi layer (soft light cell edges) so wide water is not one flat tone; it drifts with the current too
-      if (fln > 0.0 && d > 1.5) { vec2 fd = fv / fln, pd = vec2(-fd.y, fd.x), pp = floor(vGW.xz * 2.0) / 2.0;
-        float s = dot(pp, fd), a = dot(pp, pd), lane = floor(a * 1.2), hl = fract(sin(lane * 12.9898) * 43758.5);
-        float seg = s * .18 - t * (.2 + hl * .12) + hl * 7.0, sid = floor(seg), sh2 = fract(sin((lane * 31.7 + sid) * 3.1) * 4375.5);
-        if (sh2 > .62 && fract(seg) < .22) c = mix(c, lite * 1.06 + vec3(.04), .32); }
+      float rap = smoothstep(.9, .97, fln); // Runde 457: the worker sets the flow length to 1 where the water falls 4.5 % and more (weir, rapids)
+      if (fln > 0.0 && (d > 1.5 || rap > 0.0)) { vec2 fd = fv / fln, pd = vec2(-fd.y, fd.x), pp = floor(vGW.xz * 2.0) / 2.0;
+        float s = dot(pp, fd), a = dot(pp, pd), lane = floor(a * (1.2 + rap * 1.3)), hl = fract(sin(lane * 12.9898) * 43758.5);
+        float seg = s * (.18 + rap * .3) - t * (.2 + hl * .12 + rap * .5) + hl * 7.0, sid = floor(seg), sh2 = fract(sin((lane * 31.7 + sid) * 3.1) * 4375.5);
+        if (sh2 > .62 - rap * .5 && fract(seg) < .22 + rap * .33) c = mix(c, mix(lite * 1.06 + vec3(.04), foam, rap), .32 + rap * .5); }
       float bigNet = 0.0; // Runde 185 (phone test: not visible): two large Voronoi layers drifting against each other - a clear net of light lines; drawn after the sky reflection
       if (d > 5.0) { vec2 qq = floor(vGW.xz * 1.5) / 1.5;
         bigNet = fln > 0.0 ? min(flowCaus(qq + vec2(t * .25, -t * .2), fv, t, 26.0, 14.0), flowCaus(qq - vec2(t * .2, -t * .3), fv, t, 33.0, 18.0))
@@ -1291,7 +1292,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1103" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1104" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
