@@ -69,6 +69,8 @@
 
   function tick(t) {
     requestAnimationFrame(tick);
+    if (phase === 'weg' && A.started && !A.worldReady) { /* Runde 466: a teleport into unbuilt land loads again - the card comes back from 0 */
+      phase = 'aus'; shown = 0; max0 = max1 = 1; outT = 0; cov = 0; now = ''; typed = 0; for (const [k] of STEPS) S[k] = { s: 0, p: 0 }; S.netz.s = 2; box.classList.remove('out', 'on'); }
     if (phase === 'aus') { if (A.started && !A.worldReady) { phase = 'an'; t0 = t; colours(); box.hidden = false; requestAnimationFrame(() => box.classList.add('on')); set('netz', 1); if (!TERRAIN) set('gel', 2); } else return; }
     if (phase === 'weg') return;
     const dt = Math.min(.1, (t - (tick.l || t)) / 1000); tick.l = t;

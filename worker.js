@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1109'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1110'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1109'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1109'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1110'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1110'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1109')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1110')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -912,7 +912,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1109') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1110') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1031,8 +1031,13 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
     let ci = PI.get(ck); if (ci === undefined) { if (PI.size >= 255) { let bd = Infinity; for (const [k2, v] of PI) { const d = Math.abs((k2 >> 16) - r) + Math.abs(((k2 >> 8) & 255) - gg) + Math.abs((k2 & 255) - bb); if (d < bd) { bd = d; ci = v; } } } else { ci = PI.size + 1; PI.set(ck, ci); pal.set([r, gg, bb, 255], ci * 4); } }
     TC[t] = ci; TS[t] = SH && y <= .02 && y > -.05 ? 1 : 0;
     for (let k = 0; k < 3; k++) { TX[t * 6 + k * 2] = (P[i + k * 3] - TB[0]) / px; TX[t * 6 + k * 2 + 1] = (P[i + k * 3 + 2] - TB[1]) / px; } }
+  /* Runde 468 (Nutzer: Linien quer über die Straße zum Horizont hin): side streets and driveways end on the axis of the street they join, and
+     their lighter asphalt was painted over it (they lie on a lower layer only where the main road is of a lower class or tram bed) - seen
+     from afar each joint became a light line across the road. Where asphalt meets asphalt the darker one (the higher class, see ROAD) wins */
+  const ASPH = new Uint8Array(256), ALUM = new Float32Array(256);
+  for (const [k2, v] of PI) { if (ASPHC.has(k2)) ASPH[v] = 1; ALUM[v] = (k2 >> 16) * .3 + ((k2 >> 8) & 255) * .59 + (k2 & 255) * .11; }
   const wetT = (x, z) => SH.wet(TB[0] + x * px, TB[1] + z * px);
-  for (let t = 0; t < nT; t++) { const ci = TC[t], shoreL = TS[t], o6 = t * 6;
+  for (let t = 0; t < nT; t++) { const ci = TC[t], shoreL = TS[t], o6 = t * 6, asp = ASPH[ci];
     const ax = TX[o6], az = TX[o6 + 1], bx = TX[o6 + 2], bz = TX[o6 + 3], cx = TX[o6 + 4], cz = TX[o6 + 5];
     const r0 = Math.max(0, Math.ceil(Math.min(az, bz, cz) - .5)), r1 = Math.min(H - 1, Math.floor(Math.max(az, bz, cz) - .5));
     for (let row = r0; row <= r1; row++) { const zc = row + .5; let lo = Infinity, hi = -Infinity;
@@ -1041,6 +1046,7 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
       let o = row * W + c0;
       for (let col = c0; col <= c1; col++, o++) {
         if (shoreL && wetT(col + .5, zc)) continue; /* areas end at the shore (the water and its bed show) */
+        if (asp && ASPH[img[o]] && ALUM[img[o]] < ALUM[ci]) continue;
         img[o] = ci; } } }
   /* ---- edge distance (Runde 429): where two neighbouring texels differ, the exact edge between their centres is looked up in the
      triangles (topmost wins, as painted) and each texel keeps its distance to it (0..1 texel). The shader interpolates these signed
@@ -1051,7 +1057,13 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
   const matAt = (x, z) => { const l = BK[Math.min(BH - 1, Math.max(0, Math.floor(z / BC))) * BW + Math.min(BW - 1, Math.max(0, Math.floor(x / BC)))]; if (!l) return 0;
     for (let q = l.length - 1; q >= 0; q--) { const t = l[q], o6 = t * 6, ax = TX[o6], az = TX[o6 + 1], bx = TX[o6 + 2], bz = TX[o6 + 3], cx = TX[o6 + 4], cz = TX[o6 + 5];
       const d1 = (bx - ax) * (z - az) - (bz - az) * (x - ax), d2 = (cx - bx) * (z - bz) - (cz - bz) * (x - bx), d3 = (ax - cx) * (z - cz) - (az - cz) * (x - cx);
-      if ((d1 >= 0 && d2 >= 0 && d3 >= 0) || (d1 <= 0 && d2 <= 0 && d3 <= 0)) { if (TS[t] && wetT(x, z)) continue; return TC[t]; } }
+      if ((d1 >= 0 && d2 >= 0 && d3 >= 0) || (d1 <= 0 && d2 <= 0 && d3 <= 0)) { if (TS[t] && wetT(x, z)) continue;
+        if (!ASPH[TC[t]]) return TC[t]; /* asphalt: the darkest of the asphalt layers stacked here (as painted above) */
+        let best = TC[t]; for (let q2 = q - 1; q2 >= 0; q2--) { const t2 = l[q2], p6 = t2 * 6, ax2 = TX[p6], az2 = TX[p6 + 1], bx2 = TX[p6 + 2], bz2 = TX[p6 + 3], cx2 = TX[p6 + 4], cz2 = TX[p6 + 5];
+          const e1 = (bx2 - ax2) * (z - az2) - (bz2 - az2) * (x - ax2), e2 = (cx2 - bx2) * (z - bz2) - (cz2 - bz2) * (x - bx2), e3 = (ax2 - cx2) * (z - cz2) - (az2 - cz2) * (x - cx2);
+          if (!((e1 >= 0 && e2 >= 0 && e3 >= 0) || (e1 <= 0 && e2 <= 0 && e3 <= 0)) || (TS[t2] && wetT(x, z))) continue;
+          if (!ASPH[TC[t2]]) break; if (ALUM[TC[t2]] < ALUM[best]) best = TC[t2]; }
+        return best; } }
     return 0; };
   /* edges of the map: triangle sides that are not shared with a triangle of the same colour; along them in pieces of at most one texel,
      a piece counts where the colour left and right of it differs (an upper layer may cover it). Each texel within two texels keeps its
@@ -1937,6 +1949,7 @@ const TRAMBED = hex('#55575c'), TRAMRAIL = hex('#a7abb1');
 const ROAD = { motorway: [12, '#4a4d52', .1], trunk: [10, '#4a4d52', .1], primary: [9, '#4c4f54', .09], secondary: [8, '#4e5156', .085], tertiary: [7, '#505358', .08],
   minor: [6, '#54575b', .07], service: [3.6, '#5c5e61', .06], track: [3, '#8a7a5c', .05], path: [2, '#c4b496', .045], raceway: [8, '#4e5156', .08], busway: [6, '#54575b', .07],
   rail: [1.6, '#5f5952', .046], transit: [1.4, '#5f5952', .046], bridleway: [2, '#b8a888', .045] };
+const ASPHC = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service', 'raceway', 'busway'].map(k => parseInt(ROAD[k][1].slice(1), 16))); /* Runde 468: asphalt colours */
 const WL = () => TERRAIN_ON ? HX_WL : 0; // water surface this far below its level: quay walls and banks show (needs the terrain meadow, which is cut out over water)
 /* Runde 455: 1.2 m while the level was the lowest land (Runde 292); since Runde 454 the level is the water itself (laser, gauge) - the
    1.2 m put every river 1.2 m too low. 0.5 m: the edge stays just under the bank (USGS hydro-flattening: the water edge at or below the
@@ -2601,6 +2614,22 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     const VF = []; for (const rng of L.feats) { if (!RAISEDF.size && !OMITF.size) { VF.push([rng, null, false]); continue; } const f = readFeature(L, rng); if (f.type !== 2 || !/^(rail|transit)$/.test(f.props.class)) { VF.push([rng, null, false]); continue; }
       const ls = geomLines(f, toL), on = [], up = []; let om = 0; ls.forEach((l, li) => { const k = rng + ':' + li; if (OMITF.has(k)) om++; else (RAISEDF.has(k) ? up : on).push(l); });
       if (!om && !up.length) VF.push([rng, null, false]); else if (!om && !on.length) VF.push([rng, null, true]); else { if (on.length) VF.push([rng, on, false]); if (up.length) VF.push([rng, up, true]); } }
+    /* Runde 468 (Nutzer: Linien quer über die Straße zum Horizont hin): a side street or driveway ends on the axis of the street it joins; its
+       carriageway lay over half of that street, a few mm higher or lower depending on the two drapes, in its own (lighter) grey - from afar each
+       joint was a line across the road. The carriageway of a lower-class street now ends at the edge of the higher-class street it runs
+       into (the line itself stays whole: cars, sidewalks and everything else still meet on the axis) */
+    const TRK = { motorway: 0, trunk: 1, primary: 2, secondary: 3, raceway: 3, tertiary: 4, minor: 5, busway: 5, service: 6, track: 7, path: 7, bridleway: 7 }, TRG = new Map(), trk = (x, z) => Math.floor(x / 16) * 100003 + Math.floor(z / 16);
+    for (const rng of L.feats) { const f = readFeature(L, rng), r = TRK[f.props.class]; if (f.type !== 2 || r === undefined || r > 6 || f.props.brunnel) continue; const hw = ROAD[f.props.class][0] / 2;
+      for (const l of geomLines(f, toL)) for (let i = 0; i + 3 < l.length; i += 2) { const s0 = [l[i], l[i + 1], l[i + 2], l[i + 3], hw, r];
+        for (let gx = Math.floor((Math.min(l[i], l[i + 2]) - hw) / 16); gx <= Math.floor((Math.max(l[i], l[i + 2]) + hw) / 16); gx++) for (let gz = Math.floor((Math.min(l[i + 1], l[i + 3]) - hw) / 16); gz <= Math.floor((Math.max(l[i + 1], l[i + 3]) + hw) / 16); gz++) { const k = gx * 100003 + gz; let a = TRG.get(k); if (!a) TRG.set(k, a = []); a.push(s0); } } }
+    const inHigher = (x, z, r) => { const a = TRG.get(trk(x, z)); if (a) for (const [x0, z0, x1, z1, hw, r2] of a) { if (r2 >= r) continue; const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / L2)); if (Math.hypot(x0 + u * dx - x, z0 + u * dz - z) < hw - .3) return true; } return false; };
+    /* the parts of a line that lie outside every higher-class carriageway (ends on the axis, footways and driveways across the street) */
+    const cutRuns = (line, cls) => { const r = TRK[cls]; if (r === undefined || !r || line.length < 4) return [line]; { let hit = false; for (let i = 0; i + 3 < line.length && !hit; i += 2) { const L = Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]), n = Math.max(1, Math.ceil(L / 2)); for (let q = 0; q <= n && !hit; q++) hit = inHigher(line[i] + (line[i + 2] - line[i]) * q / n, line[i + 1] + (line[i + 3] - line[i + 1]) * q / n, r); } if (!hit) return [line]; } const runs = []; let cur = null, any = false;
+      const put = (x, z, ins) => { if (ins) { any = true; if (cur && cur.length >= 4) runs.push(cur); cur = null; } else (cur || (cur = [])).push(x, z); };
+      for (let i = 0; i + 3 < line.length; i += 2) { const ax = line[i], az = line[i + 1], bx = line[i + 2], bz = line[i + 3], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / .5));
+        for (let q = i ? 1 : 0; q <= n; q++) { const x = ax + (bx - ax) * q / n, z = az + (bz - az) * q / n, ins = inHigher(x, z, r); put(x, z, ins); } }
+      if (cur && cur.length >= 4) runs.push(cur); if (!any) return [line];
+      return runs.filter(l => { let len = 0; for (let i = 0; i + 3 < l.length; i += 2) len += Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]); return len > .4; }); };
     for (const [rng, vclip, vraised] of VF) {
       const f = readFeature(L, rng), cls = f.props.class, sub = f.props.subclass;
       /* Runde 298 (Nutzer, Koeln Hauptbahnhof against Google Earth: the station's track field runs level onto the Hohenzollernbruecke; the
@@ -2744,7 +2773,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         if (cls === 'transit' && sub === 'tram') { /* Runde 90: tram tracks in the street - a grey track bed above the carriageway (it lay below it,
            invisible in streets) and two steel rails, 1435 mm gauge: two more ribbons per tram line */
           RIB(RG, line, 2.6, .105 + (isBr ? .06 : 0), TRAMBED, 0, isBr ? .06 : 0); for (const sd of [-1, 1]) RIB(RG, offsetLine(line, sd * .72), .14, .111 + (isBr ? .06 : 0), TRAMRAIL, 0, isBr ? .06 : 0); }
-        else RIB(RG, line, w, y, col, 0, isBr ? (cls === 'rail' ? .2 : .06) : 0);
+        else if (isBr) RIB(RG, line, w, y, col, 0, cls === 'rail' ? .2 : .06); else for (const run of cutRuns(line, cls)) RIB(RG, run, w, y, col, 0, 0); /* Runde 468: not inside a higher street's carriageway */
         { const rr = (cls === 'path' || cls === 'track') ? 0 : Math.ceil((w / 2 + 1.5) / 3); /* footpaths: trees may stand right next to them */ sampleLine(line, 2.5, (x, z) => { const ix = Math.floor(x / 3), iz = Math.floor(z / 3); for (let a = -rr; a <= rr; a++) for (let b = -rr; b <= rr; b++) roadCells.add((ix + a) * 100003 + iz + b); if (cls !== 'rail' && cls !== 'transit') roadGrid.add(rg(x, z)); }); }
         if (w >= 7 && cls !== 'rail' && (WELT === 'heute' || WELT === 'cyber')) { if (RG === ground && ribG) ribG.push([line, .16, y + .012, MARK, 1]); else if (RG === bridgeG && ribG) (ground.bribs = ground.bribs || []).push([line, .16, y + .012, MARK, 1, 0, .06, bridgeG.tagNow]); else dashes(RG, line, y + .012); }
         map.roads.push({ w, k: cls === 'rail' || cls === 'transit' ? 'r' : (cls === 'path' || cls === 'track' ? 'p' : 'm'), p: Float32Array.from(line), o: +f.props.oneway || 0, a: cls === 'motorway' ? 1 : 0, t: cls === 'trunk' ? 1 : 0, r: +f.props.ramp || 0, b: f.props.brunnel ? 1 : 0, rk: cls === 'transit' ? (sub === 'tram' ? 1 : 2) : cls === 'rail' ? (f.props.service ? 4 : 3) : 0 }); // rk (Runde 91): 1 tram, 2 U-/Stadtbahn, 3 main line, 4 siding/yard // o: one-way; t: trunk road (Kraftfahrstrasse), r: ramp (Runde 83) (1 along, -1 against the line), a: motorway (Runde 76)
@@ -5710,7 +5739,7 @@ async function update() {
       if (!tj) { tj = await (await fetchOk(TILEJSON)).json(); cput('tilejson', tj); }
       tilesUrl = tj.tiles[0];
     }
-    if (!POOLW.length && !HELFER && INITMSG && !self.POOLTRY) { self.POOLTRY = 1; poolStart(poolSize(INITMSG)); } /* Runde 463 */
+    if (!POOLW.length && !HELFER && INITMSG && !self.POOLTRY) { self.POOLTRY = 1; poolStart(poolSize(INITMSG)); post({ type: 'info', msg: 'Hilfsworker: ' + POOLW.length + ' (Kerne ' + (self.navigator && navigator.hardwareConcurrency || '?') + ')' }); } /* Runde 463 */
     farPaint().catch(e => post({ type: 'warn', msg: 'Fernfarben: ' + e.message })); /* Runde 464 */
     // vector tiles
     const n = 1 << Z, rM = MVT_RADIUS / c;

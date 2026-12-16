@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <script>/* Runde 270 (Nutzer: an old version after reloading - the browser keeps index.html up to 10 min): the page asks for version.txt without
    cache; when a newer version is online it loads itself once more with a new address. The version shows in the settings. */
-(function () { var V = +'v=1109'.slice(2); window.HX_VERSION = V;
-  try { fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { var n = +((t.match(/(\d+)/) || [])[1] || 0) /* Runde 350: 'v=1109' or just '991' */, k = 'hx.reloadFor';
+(function () { var V = +'v=1110'.slice(2); window.HX_VERSION = V;
+  try { fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { var n = +((t.match(/(\d+)/) || [])[1] || 0) /* Runde 350: 'v=1110' or just '991' */, k = 'hx.reloadFor';
     if (n > V && sessionStorage.getItem(k) !== String(n)) { sessionStorage.setItem(k, String(n)); var u = new URL(location.href); u.searchParams.set('neu', n); location.replace(u.toString()); } }).catch(function () {}); } catch (e) {}
   document.addEventListener('DOMContentLoaded', function () { var e = document.getElementById('hxVer'); if (e) e.textContent = 'Version ' + V;
     /* Runde 350 (Nutzer: an option that loads the newest version): asks for version.txt past every cache, says what it found and loads the page under a new address */
@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css?v=1109">
+<link rel="stylesheet" href="style.css?v=1110">
 </head>
 <body>
 <div id="app">
@@ -36,7 +36,7 @@
   <div class="hud">
     <div class="top">
       <button class="pill glass inv" id="bInv" aria-label="Inventar"><img class="coinimg" alt=""><span id="gold">0</span></button>
-      <div class="pill glass fps" id="fps" hidden role="status" aria-label="Bilder pro Sekunde"><b id="fpsN">–</b><small>fps</small><span id="fpsPx"></span><span id="fpsRk" class="rk"></span><span id="fpsLd"></span></div>
+      <div class="pill glass fps" id="fps" hidden role="status" aria-label="Bilder pro Sekunde"><b id="fpsN">–</b><small>fps</small><span id="fpsPx"></span><span id="fpsRk" class="rk"></span></div>
       <div class="icons">
         <button class="ib glass" id="bMood" aria-label="Einstellungen"></button>
         <button class="ib glass" id="bCam" aria-label="Kamera umschalten" aria-pressed="false">
@@ -170,6 +170,10 @@
         <label class="tog"><input type="checkbox" id="tCap"> Bildrate auf 30 begrenzen (gleichmäßiger, Handy bleibt kühler, spart Akku)</label>
         <label class="tog"><input type="checkbox" id="tFps"> FPS-Anzeige (Bilder pro Sekunde und Pixelstufe)</label>
       </div></details>
+      <details class="grp" data-g="protokoll"><summary>Lade-Protokoll</summary><div class="grpb">
+        <div class="row"><span style="font-size:12px;opacity:.7">Version, Ort, Ablauf und Ladezeiten dieser Sitzung – wird nicht gespeichert</span><button class="pl" type="button" id="bLogCopy">Kopieren</button></div>
+        <pre id="hxLogTxt" style="font-size:10.5px;line-height:1.35;max-height:46vh;overflow:auto;white-space:pre-wrap;margin:6px 0 0;user-select:text;-webkit-user-select:text"></pre>
+      </div></details>
       <details class="grp" data-g="profil"><summary>Profil und Laden</summary><div class="grpb">
         <div class="row"><span id="whoami">Profil</span><button class="pl" id="bProfile">Profil und Startpunkt ändern</button></div>
         <label class="tog"><input type="checkbox" id="tLastPos"> Beim Laden am letzten Standort weitermachen (genau dort, nicht auf der nächsten Straße)</label>
@@ -253,42 +257,42 @@
     </div>
   </div>
 </div>
-<script src="ausfall.js?v=1109"></script>
+<script src="ausfall.js?v=1110"></script>
 <!-- Runde 121: Bibliotheken liegen lokal in lib/ (gleiche Dateien wie cdnjs/jsdelivr, three r128); fehlt eine, springt das CDN ein -->
 <script src="lib/three.min.js?v=r128"></script>
 <script>window.THREE||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>')</script>
 <script src="lib/GLTFLoader.js?v=r128"></script>
 <script>(window.THREE&&THREE.GLTFLoader)||document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"><\/script>')</script>
-<script src="gemeinsam.js?v=1109"></script>
-<script src="palette.js?v=1109"></script>
-<script src="ton.js?v=1109"></script>
-<script src="sprites.js?v=1109"></script>
-<script src="cars.js?v=1109"></script>
-<script src="figur.js?v=1109"></script>
-<script src="figursprite.js?v=1109"></script>
-<script src="boden.js?v=1109"></script>
-<script src="waffen.js?v=1109"></script>
-<script src="app.js?v=1109"></script>
-<script src="schritte.js?v=1109"></script>
-<script src="wetter.js?v=1109"></script>
-<script src="zellen.js?v=1109"></script>
-<script src="ladeinfo.js?v=1109"></script>
-<script src="fahrzeuge.js?v=1109"></script>
-<script src="oepnv.js?v=1109"></script>
-<script src="traffic.js?v=1109"></script>
-<script src="mittel_bau.js?v=1109"></script>
-<script src="welten.js?v=1109"></script>
-<script src="figureditor.js?v=1109"></script>
-<script src="orte.js?v=1109"></script>
-<script src="zurueck.js?v=1109"></script>
-<script src="passanten.js?v=1109"></script>
-<script src="gore.js?v=1109"></script>
-<script src="zombies.js?v=1109"></script>
-<script src="statistik.js?v=1109"></script>
-<script src="feuer.js?v=1109"></script>
-<script src="tnt.js?v=1109"></script>
-<script src="tiere.js?v=1109"></script>
-<script src="markt.js?v=1109"></script>
-<script src="ausbruch.js?v=1109"></script>
+<script src="gemeinsam.js?v=1110"></script>
+<script src="palette.js?v=1110"></script>
+<script src="ton.js?v=1110"></script>
+<script src="sprites.js?v=1110"></script>
+<script src="cars.js?v=1110"></script>
+<script src="figur.js?v=1110"></script>
+<script src="figursprite.js?v=1110"></script>
+<script src="boden.js?v=1110"></script>
+<script src="waffen.js?v=1110"></script>
+<script src="app.js?v=1110"></script>
+<script src="schritte.js?v=1110"></script>
+<script src="wetter.js?v=1110"></script>
+<script src="zellen.js?v=1110"></script>
+<script src="ladeinfo.js?v=1110"></script>
+<script src="fahrzeuge.js?v=1110"></script>
+<script src="oepnv.js?v=1110"></script>
+<script src="traffic.js?v=1110"></script>
+<script src="mittel_bau.js?v=1110"></script>
+<script src="welten.js?v=1110"></script>
+<script src="figureditor.js?v=1110"></script>
+<script src="orte.js?v=1110"></script>
+<script src="zurueck.js?v=1110"></script>
+<script src="passanten.js?v=1110"></script>
+<script src="gore.js?v=1110"></script>
+<script src="zombies.js?v=1110"></script>
+<script src="statistik.js?v=1110"></script>
+<script src="feuer.js?v=1110"></script>
+<script src="tnt.js?v=1110"></script>
+<script src="tiere.js?v=1110"></script>
+<script src="markt.js?v=1110"></script>
+<script src="ausbruch.js?v=1110"></script>
 </body>
 </html>

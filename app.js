@@ -258,7 +258,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1109' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1110' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -473,6 +473,7 @@ groundMat.extensions = { derivatives: true };
    corner colour is the mark (255, 0, shade) the colour comes from the texture - codes (blue 2-4: fields, river bed) unshaded as before */
 /* Runde 435: the grid ground is the standard; ?boden=alt brings back the laid ground (for comparisons) */
 const RASM = new Map();
+const RASB = { value: 6e-5 }; /* Runde 468: depth step of the grid ground behind laid pieces (see rasMat) */
 function rasMat(key, t) {
   const old = RASM.get(key); if (old) { old.userData.pal.dispose(); old.userData.tex.dispose(); old.dispose(); }
   /* two bytes per texel: number of the colour (in a 256 x 1 palette) and distance to the next edge (0..1 texel) */
@@ -481,6 +482,11 @@ function rasMat(key, t) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true }); mat.extensions = { derivatives: true }; mat.userData.gRas = true; mat.userData.tex = tex; mat.userData.pal = pal; mat.userData.tb = [t.x0, t.z0, t.px];
   const U = { uGPal: { value: pal }, uGTex: { value: tex }, uGTB: { value: new THREE.Vector4(t.x0, t.z0, t.W * t.px, t.H * t.px) }, uGTS: { value: new THREE.Vector2(t.W, t.H) } };
   mat.onBeforeCompile = function (sh, r) { groundMat.onBeforeCompile.call(this, sh, r); Object.assign(sh.uniforms, U);
+    /* Runde 468 (Nutzer: dichte Linien quer über die Fahrbahn in der Ferne): the carriageway and every other laid piece lie a few cm over this
+       grid ground; far away depth precision and the different triangles (4 m grid against the road's own) let the grid show through row by
+       row. The grid is pushed back in depth by a constant step of the depth scale - nothing near (1-2 mm at 5 m), more with distance, where
+       the precision is coarser too */
+    sh.uniforms.uRasB = RASB; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uRasB;').replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_COLOR\nif (color.r > .996 && color.g < .004 && color.b > .07) gl_Position.z += uRasB * gl_Position.w;\n#endif');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uGTex, uGPal; uniform vec4 uGTB; uniform vec2 uGTS;\n' + (r.capabilities.isWebGL2 ? '' : '#define GRAS_LA\n') + '#define GSD(t, m) (abs(t.x - (m)) < .002 ? t.y : -t.y)\n#define GPHI(m) (w00 * GSD(t00, m) + w10 * GSD(t10, m) + w01 * GSD(t01, m) + w11 * GSD(t11, m))').replace('#include <color_fragment>', `#include <color_fragment>
     if (vColor.r > .996 && vColor.g < .004 && vColor.b > .07) {
       /* edges from the distance field: each texel knows its colour and its distance to the next edge. For each colour of the four nearest
@@ -1296,7 +1302,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1109" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1110" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1362,13 +1368,13 @@ const post = new THREE.ShaderMaterial({
     uPS: { value: 0 }, uDith: { value: 0 }, uSin: { value: 0 }, uEdge: { value: .4 }, uHasDepth: { value: hasDepth ? 1 : 0 }, uNear: { value: .5 }, uFar: { value: 1000 }, uOrtho: { value: 0 },
     uSat: { value: 1 }, uCon: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
     uMx: { value: 0 }, tGlyph: { value: mxTex }, uTime: waterTime, uMxA: { value: new THREE.Color('#c8ffd0') }, uMxB: { value: new THREE.Color('#00c853') }, uMxRb: { value: 0 }, uVeil: { value: 0 },
-    uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uFlow: { value: new THREE.Vector2(0, 1) }, uPxW: { value: .002 }, uPxO: { value: .1 } },
+    uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uFlow: { value: new THREE.Vector2(0, 1) }, uPxW: { value: .002 }, uPxO: { value: .1 }, uFine: { value: 1 } },
   vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader: `
   uniform sampler2D tColor;uniform sampler2D tDepth;uniform vec2 uRes;uniform vec3 uPal[12];
   uniform float uPS,uDith,uSin,uEdge,uHasDepth,uNear,uFar,uSat,uCon,uOrtho,uMx,uTime,uMxRb;uniform vec3 uTint,uMxA,uMxB;uniform sampler2D tGlyph;varying vec2 vUv;
   float lin(float d){if(uOrtho>0.5)return uNear+d*(uFar-uNear);float z=d*2.0-1.0;return (2.0*uNear*uFar)/(uFar+uNear-z*(uFar-uNear));}
-  uniform float uVeil;uniform mat4 uInvProj,uCamWorld;uniform vec3 uCamPos;uniform vec2 uFlow;uniform float uPxW,uPxO;
+  uniform float uVeil;uniform mat4 uInvProj,uCamWorld;uniform vec3 uCamPos;uniform vec2 uFlow;uniform float uPxW,uPxO,uFine;
   vec3 wpos(vec2 p,float d){vec4 v=uInvProj*vec4(p*2.0-1.0,d*2.0-1.0,1.0);v/=v.w;return (uCamWorld*vec4(v.xyz,1.0)).xyz;}
   float b2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);}
   float bayer(vec2 a){return b2(0.5*a)*0.25+b2(a);}
@@ -1389,10 +1395,14 @@ const post = new THREE.ShaderMaterial({
     }
     float e=0.0;
     if(uHasDepth>0.5){
-      float d0=lin(texture2D(tDepth,uv).r);
-      float m=max(max(lin(texture2D(tDepth,uv-vec2(t.x,0.)).r),lin(texture2D(tDepth,uv+vec2(t.x,0.)).r)),
-                  max(lin(texture2D(tDepth,uv-vec2(0.,t.y)).r),lin(texture2D(tDepth,uv+vec2(0.,t.y)).r)));
-      e=uOrtho>0.5?clamp((m-d0-1.2)*0.5,0.0,1.0):clamp(((m-d0)/d0-0.07)*6.0,0.0,1.0); // isometric: depth steps in metres
+      float d0=lin(texture2D(tDepth,uv).r), dL=lin(texture2D(tDepth,uv-vec2(t.x,0.)).r), dR=lin(texture2D(tDepth,uv+vec2(t.x,0.)).r), dD=lin(texture2D(tDepth,uv-vec2(0.,t.y)).r), dU=lin(texture2D(tDepth,uv+vec2(0.,t.y)).r);
+      float m=max(max(dL,dR),max(dD,dU));
+      /* Runde 468 (Nutzer: Linien quer über die Straße zum Horizont hin): on a flat street seen flat, each pixel row lies a few % farther than
+         the one below - from ~300 m on that alone (and the rounding of the depth) passed the "neighbour 7 % farther" test and drew lines
+         across. Now the depth step counts only where it leaves the plane: 1/depth of a plane changes evenly across the screen, so
+         2/d0 - 1/dA - 1/dB is ~0 on any flat face and large at a silhouette */
+      float pk=max(2.0/d0-1.0/dL-1.0/dR,2.0/d0-1.0/dD-1.0/dU)*d0;
+      e=uOrtho>0.5?clamp((m-d0-1.2)*0.5,0.0,1.0):clamp((pk-0.07)*6.0,0.0,1.0); // isometric: depth steps in metres
     }
     if(uHasDepth>0.5&&uOrtho<0.5){float dz=lin(texture2D(tDepth,uv).r);e*=1.0-smoothstep(350.0,900.0,dz);} // no outlines far away (stripes at the horizon)
     col*=1.0-uEdge*0.6*e;
@@ -1409,7 +1419,8 @@ const post = new THREE.ShaderMaterial({
       col*=1.0-uEdge*0.45*crease;
       if(uHasDepth>0.5){
         float d0=lin(texture2D(tDepth,uv).r),du=lin(texture2D(tDepth,uv+vec2(0.,t.y)).r);
-        float rim=uOrtho>0.5?clamp((du-d0-2.0)*0.4,0.0,1.0):clamp(((du-d0)/d0-0.12)*5.0,0.0,1.0);
+        float dd=lin(texture2D(tDepth,uv-vec2(0.,t.y)).r), rk=(2.0/d0-1.0/dd-1.0/du)*d0; // Runde 468: off the plane, not just farther
+        float rim=uOrtho>0.5?clamp((du-d0-2.0)*0.4,0.0,1.0):clamp((min((du-d0)/d0,rk)-0.12)*5.0,0.0,1.0);
         if(d0>300.0) rim=0.0;
         col=mix(col,min(col*1.28+0.06,vec3(1.0)),uEdge*0.7*rim);
       }
@@ -1439,10 +1450,12 @@ const post = new THREE.ShaderMaterial({
         float z0=lin(dC), zL=lin(texture2D(tDepth,uv-vec2(t.x,0.)).r), zR=lin(texture2D(tDepth,uv+vec2(t.x,0.)).r), zD=lin(texture2D(tDepth,uv-vec2(0.,t.y)).r), zU=lin(texture2D(tDepth,uv+vec2(0.,t.y)).r);
         float jx=max(zL,zR)-z0, kx=z0-min(zL,zR), jy=max(zD,zU)-z0, ky=z0-min(zD,zU), th=uOrtho>0.5?1.5:z0*0.08;
         float crease=((jx>th&&jx>kx*4.0)||(jy>th&&jy>ky*4.0))?1.0:0.0;
+        if(uOrtho<0.5&&max(2.0/z0-1.0/zL-1.0/zR,2.0/z0-1.0/zD-1.0/zU)*z0<0.08) crease=0.0; // Runde 468: a flat street far away is no edge (white lines across)
         vec2 q; float pid;
-        if(abs(n.y)>0.7){ q=vec2(dot(w.xz,uFlow.yx*vec2(-1.,1.)),dot(w.xz,uFlow)); pid=floor(w.y*2.0); } // floor/roof: streams run towards the camera
-        else { vec2 tg=normalize(vec2(-n.z,n.x)+1e-6); q=vec2(dot(w.xz,tg),w.y); pid=floor(dot(w.xz,normalize(n.xz+1e-6)))+floor(atan(n.z,n.x)*2.0)*37.0; } // wall: columns fall down
-        float cs=max(0.55,exp2(ceil(log2(ps*5.0))));                   // a glyph at least 5 render pixels tall; coarser far away (no shimmer)
+        vec3 wF=uFine>1.5?wpos(vUv,dC):w; // Runde 466: while loading the post pass runs finer than the render pixels - glyphs sit on the finer grid
+        if(abs(n.y)>0.7){ q=vec2(dot(wF.xz,uFlow.yx*vec2(-1.,1.)),dot(wF.xz,uFlow)); pid=floor(w.y*2.0); } // floor/roof: streams run towards the camera
+        else { vec2 tg=normalize(vec2(-n.z,n.x)+1e-6); q=vec2(dot(wF.xz,tg),wF.y); pid=floor(dot(w.xz,normalize(n.xz+1e-6)))+floor(atan(n.z,n.x)*2.0)*37.0; } // wall: columns fall down
+        float cs=uFine>1.5?max(0.25,exp2(ceil(log2(ps/uFine*9.0)))):max(0.55,exp2(ceil(log2(ps*5.0))));                   // a glyph at least 5 render pixels tall; coarser far away (no shimmer)
         vec2 cell=floor(q/cs), lp=fract(q/cs);
         float h1=fract(sin(cell.x*12.9898+pid*78.233)*43758.5), rate=(1.4+h1*2.6)*0.55/cs;
         float dy=mod(cell.y+uTime*rate*cs/0.55+h1*61.0,26.0);           // 0 at the falling head, growing upwards behind it
@@ -1460,11 +1473,11 @@ const post = new THREE.ShaderMaterial({
       col=mix(col,mxc,uMx);
     }
     if(uVeil>0.001){ // loading veil (Runde 59): the classic screen rain over everything, strongest at the very start
-      vec2 cell=floor(px/6.0), lp=floor(mod(px,6.0));
-      float h1=fract(sin(cell.x*12.9898)*43758.5), rows=uRes.y/6.0, head=fract(uTime*(0.35+h1*0.6)*0.18+h1*7.0)*(rows+18.0)-9.0;
+      float vc=uFine>1.5?9.0:6.0; vec2 pxV=uFine>1.5?floor(vUv*uRes*uFine):px, cell=floor(pxV/vc), lp=floor(mod(pxV,vc));
+      float h1=fract(sin(cell.x*12.9898)*43758.5), rows=uRes.y*max(uFine,1.0)/vc, head=fract(uTime*(0.35+h1*0.6)*0.18+h1*7.0)*(rows+18.0)-9.0;
       float dy=head-(rows-cell.y), tr=dy>=0.0?exp(-dy*0.2):0.0;
       float gi=floor(fract(sin(dot(cell,vec2(41.3,289.1))+floor(uTime*(dy>=0.0&&dy<1.0?9.0:1.5)))*9573.1)*16.0);
-      vec2 gq=floor((lp+0.5)/6.0*8.0); float gp=texture2D(tGlyph,vec2((gi*8.0+gq.x+0.5)/128.0,1.0-(gq.y+0.5)/8.0)).r;
+      vec2 gq=floor((lp+0.5)/vc*8.0); float gp=texture2D(tGlyph,vec2((gi*8.0+gq.x+0.5)/128.0,1.0-(gq.y+0.5)/8.0)).r;
       vec3 vB=uMxB,vA=uMxA; if(uMxRb>0.5){ float hu=fract(cell.x*0.031+uTime*0.05); vB=clamp(abs(fract(hu+vec3(0.,.333,.667))*6.0-3.0)-1.0,0.0,1.0); vA=mix(vB,vec3(1.0),0.6); }
       vec3 vg=mix(vB,vA,clamp(tr*1.3-0.25,0.0,1.0))*gp*(0.12+1.3*tr);
       col=col*(1.0-0.6*uVeil)+vg*uVeil;
@@ -1481,6 +1494,10 @@ let rt = null, userPx = store.get('hx.px') || 3, pxSize = userPx;
    spare block on every side; the isometric camera moves in whole blocks (no shimmer) and the rest of its move shifts the finished
    picture by device pixels (smooth, see isoShift) - the spare blocks keep the edges filled. */
 let blkDev = 1, blkCss = 1, isoSh = '';
+/* Runde 466 (Nutzer: die Lade-Matrix viel feiner und schärfer): while the loading Matrix shows, the canvas gets more pixels (up to the
+   device pixels, at most ~2.2 MP) and the post pass draws the glyphs on that finer grid; the scene itself stays at the block size */
+const FINE = { k: 1, on: 1, w: 1, h: 1 };
+function fineSet(on) { const f = on ? FINE.k : 1; if (f === FINE.on) return; FINE.on = f; renderer.setSize(FINE.w * f, FINE.h * f, false); post.uniforms.uFine.value = f; }
 function makeRT() {
   const host = view.parentElement, dpr = devicePixelRatio || 1;
   const w = Math.max(1, (host ? host.clientWidth : innerWidth) | 0), h = Math.max(1, (host ? host.clientHeight : innerHeight) | 0);
@@ -1496,6 +1513,7 @@ function makeRT() {
   if (rt) { rt.dispose(); if (rt.depthTexture) rt.depthTexture.dispose(); }
   rt = new THREE.WebGLRenderTarget(rw, rh, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false });
   if (hasDepth) { rt.depthTexture = new THREE.DepthTexture(rw, rh); rt.depthTexture.type = THREE.UnsignedIntType; } // 24-bit depth: no striping between flat ground layers
+  FINE.k = Math.max(1, Math.min(blkDev, Math.floor(Math.sqrt(2.2e6 / (rw * rh))))); FINE.on = 1; FINE.w = rw; FINE.h = rh; post.uniforms.uFine.value = 1;
   hxRH.value = rh; post.uniforms.tColor.value = rt.texture; post.uniforms.tDepth.value = hasDepth ? rt.depthTexture : dummy; post.uniforms.uRes.value.set(rw, rh);
 }
 addEventListener('resize', makeRT);
@@ -1575,13 +1593,12 @@ MOODS.forEach(m => {
   b.addEventListener('click', () => { userPx = pxSize = n; store.set('hx.px', n); makeRT(); markPx(); }); $('seg').appendChild(b); });
 /* Runde 128: FPS display (options -> "FPS-Anzeige", hx.fps): frames per second over the last half second, the slowest frame
    in it and the pixel level - "auto" when the slow-device brake has made it coarser than the chosen one */
-{ const el = $('fps'), n = $('fpsN'), pxl = $('fpsPx'), rk = $('fpsRk'), lt = $('fpsLd'), tg = $('tFps'); let on = !!store.get('hx.fps'), cnt = 0, worst = 0, t0 = performance.now(), tl = t0;
+{ const el = $('fps'), n = $('fpsN'), pxl = $('fpsPx'), rk = $('fpsRk'), tg = $('tFps'); let on = !!store.get('hx.fps'), cnt = 0, worst = 0, t0 = performance.now(), tl = t0;
   const show = v => { on = v; tg.checked = v; el.hidden = !v; store.set('hx.fps', v); if (v) { cnt = 0; worst = 0; t0 = tl = performance.now(); requestAnimationFrame(tick); } };
   let fl = -1; function tick(t) { if (!on) return; if (frame !== fl) { fl = frame; cnt++; worst = Math.max(worst, t - tl); tl = t; } /* Runde 132: counts drawn frames (game loop), not screen refreshes - matters with the 30 fps cap */
     if (t - t0 >= 500) { const f = cnt * 1000 / (t - t0); n.textContent = Math.round(f); el.dataset.q = f >= (CAP30 ? 28 : 45) ? 'gut' : f >= 24 ? 'mittel' : 'schlecht';
       pxl.textContent = 'Px ' + pxSize + (pxSize > userPx ? ' auto' : '') + (pxNoGain > time ? ' · CPU' : ''); /* Runde 131: CPU = coarser pixels would not help right now */ rk.textContent = worst > 100 ? 'Ruckler ' + Math.round(worst) + ' ms' : ''; cnt = 0; worst = 0; t0 = t;
-      if (LOADT.ready && !LOADT.all && !LOADT.open && !JOBQ[0].length && !JOBQ[1].length && !JOBQ[2].length && t - LOADT.last > 3000) LOADT.all = LOADT.last;
-      const ld = LOADT.ready ? 'Lad. ' + (LOADT.ready / 1000).toFixed(1).replace('.', ',') + ' s' + (LOADT.all ? ' · alles ' + Math.round(LOADT.all / 1000) + ' s' : '') : ''; if (lt.textContent !== ld) lt.textContent = ld; }
+    }
     requestAnimationFrame(tick); }
   tg.addEventListener('change', e => show(e.target.checked)); show(on); }
 function markPx() { document.querySelectorAll('[data-px]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.px === pxSize)); }
@@ -1844,6 +1861,7 @@ function onData(e) {
   const m = e.data;
   if (m.type !== 'status' && m.type !== 'info') LOADT.last = performance.now(); /* Runde 428: last build result (load time in the FPS display) */
   if (window.HXLI) HXLI.msg(m); // Runde 122: loading info panel
+  hxLogMsg(m); /* Runde 467 */
   if (m.type === 'ground') {
     farDirty = true;
     addMesh(m.key, m, m.gtex ? rasMat(m.key, m.gtex) : groundMat);
@@ -1916,7 +1934,7 @@ function onData(e) {
   } else if (m.type === 'status') { LOADT.open = m.loading || 0; /* Runde 122: while loading, the info panel shows the open requests */ $('net').hidden = !m.loading || !started || !worldReady; $('netText').textContent = 'Lade Daten (' + m.loading + ')'; }
   else if (m.type === 'lights') addLighthouses(m.key, m.lights); /* Runde 244 */
   else if (m.type === 'farcol') farColours(m); /* Runde 464 */
-  else if (m.type === 'pend') { const U = farMat.uniforms; U.uPendN.value = Math.min(16, m.r.length); m.r.slice(0, 16).forEach((r, i) => U.uPend.value[i].set(r[0], r[1], r[2], r[3])); } /* Runde 465 */
+  else if (m.type === 'pend') { const U = farMat.uniforms; PENDN = Math.min(16, m.r.length); m.r.slice(0, 16).forEach((r, i) => U.uPend.value[i].set(r[0], r[1], r[2], r[3])); } /* Runde 465 */
   else if (m.type === 'arena') { ARENA_R.set(m.key, m.rects); L2VER++; for (const [gkey, arr] of bgrid) { const b = arr.filter(i => i.tile !== m.key); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } } addCollide(m.key, m.collide, true, true); } /* Runde 245 */
   else if (m.type === 'sights') { SIGHTS.set(m.key, MITTEL ? m.sights.filter(s => s.quiet) : m.sights); } // Runde 154: no sights in the medieval world
   else if (m.type === 'terrain') { if (m.z === TER.z) { TER.tiles.set(m.tx + '_' + m.ty, m.h); carDirty = true; TG_C.clear(); TG_GEN++; /* Runde 292 */ } else TER.far.set(m.tx + '_' + m.ty, m.h); farDirty = true; }
@@ -2069,6 +2087,34 @@ function dropChunks(key) { CHGEN.set(key, (CHGEN.get(key) || 0) + 1); const l = 
 /* Runde 428: load times for the FPS display - ready (world playable) and all (nothing left to build around: no open request, no job,
    no new result for 3 s; the time of the last result counts) */
 const LOADT = { ready: 0, all: 0, last: 0, open: 0 };
+/* Runde 467 (Nutzer: die Ladezeit nicht neben den fps, sondern ein Protokoll in den Optionen - Version, Ort, Ablauf, Ladedetails, zum
+   späteren Auswerten, nicht dauerhaft gespeichert): the steps of this session in memory only (at most ~500 lines), shown and copied in the
+   settings group "Lade-Protokoll" */
+const HXLOG = { lines: [], seen: new Set(), pend: -1 };
+function hxLog(s, merge) { const L = HXLOG.lines, k = s.split(':')[0], now = performance.now(); // repeats of the same kind of note within 2 s: one line with a count
+  if (merge && HXLOG.lk === k && now - HXLOG.lt < 2000 && L.length) { HXLOG.ln++; L[L.length - 1] = L[L.length - 1].replace(/( ×\d+)?$/, ' ×' + HXLOG.ln); HXLOG.lt = now; return; } HXLOG.lk = k; HXLOG.lt = now; HXLOG.ln = 1;
+  HXLOG.lines.push((performance.now() / 1000).toFixed(1).padStart(6) + ' s  ' + s); if (HXLOG.lines.length > 500) HXLOG.lines.splice(0, 100); }
+const LOGT = { ground: 'Boden', bld: 'Häuser', lod2: 'LoD2-Häuser', water: 'Wasser', trees: 'Bäume', sights: 'Sehenswürdigkeiten' };
+function hxLogMsg(m) { const lt = LOGT[m.type];
+  if (lt && m.key) { const tk = String(m.key).match(/^[a-z]+:[^:_]+/), id = m.type + '|' + (tk ? tk[0] : m.key); if (!HXLOG.seen.has(id)) { HXLOG.seen.add(id); hxLog(lt + ' ' + (tk ? tk[0] : m.key)); } }
+  else if (m.type === 'warn') hxLog('Warnung: ' + m.msg); else if (m.type === 'info') { if (!/^[A-Z0-9_]{4,}\b/.test(m.msg) && !/[\[{]/.test(m.msg)) hxLog(m.msg.split(':')[0] + (m.msg.includes(':') ? ':' + m.msg.split(':').slice(1).join(':').slice(0, 80) : ''), true); } /* no raw debug lines */ else if (m.type === 'farcol') hxLog('Fernlandschaft eingefärbt');
+  else if (m.type === 'terrainH0') hxLog('Gelände da (Höhe ' + Math.round(m.h0) + ' m)');
+  else if (m.type === 'drop') { hxLog('Abgebaut ' + m.prefix); for (const id of [...HXLOG.seen]) if (id.endsWith('|' + m.prefix)) HXLOG.seen.delete(id); }
+  else if (m.type === 'pend' && m.r.length !== HXLOG.pend) { HXLOG.pend = m.r.length; hxLog('Kacheln im Bau: ' + m.r.length); } }
+setInterval(() => { const t = performance.now(); // "all loaded": nothing open, nothing waiting, nothing new for 3 s
+  if (LOADT.ready && !LOADT.all && !LOADT.open && !JOBQ[0].length && !JOBQ[1].length && !JOBQ[2].length && t - LOADT.last > 3000) { LOADT.all = LOADT.last; hxLog('Alles geladen (letztes Teil bei ' + (LOADT.all / 1000).toFixed(1) + ' s)'); }
+  const pre = $('hxLogTxt'); if (pre && pre.offsetParent) { const txt = hxLogText(); if (pre.textContent !== txt) pre.textContent = txt; } }, 1000);
+function hxLogText() { const f = (v, d = 1) => (v / 1000).toFixed(d).replace('.', ','), N = (window.HXLI && HXLI.state.N) || {};
+  const ver = ((document.querySelector('script[src*="app.js"]') || {}).src || '').match(/v=(\d+)/), ll = O ? toLatLon(P.x, P.z) : null, st = O ? streetAt(P.x, P.z, 40) : '';
+  const gl = renderer.getContext(), di = gl.getExtension('WEBGL_debug_renderer_info'), chip = String(di ? gl.getParameter(di.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+  return ['HoodExplorer v' + (ver ? ver[1] : '?') + ' · ' + new Date().toLocaleString('de-DE') + ' · Welt ' + WELT,
+    'Gerät: ' + (navigator.hardwareConcurrency || '?') + ' Kerne · ' + (navigator.deviceMemory || '?') + ' GB · DPR ' + devicePixelRatio + ' · ' + innerWidth + '×' + innerHeight + ' · Px ' + pxSize + ' · ' + (renderer.capabilities.isWebGL2 ? 'WebGL2' : 'WebGL1') + ' ' + ((chip.match(/ANGLE \([^,]*, ([^,(]*)/) || [])[1] || chip).trim().slice(0, 40),
+    'Start: ' + (HXLOG.start ? HXLOG.start : '–'),
+    'Jetzt: ' + (ll ? ll[0].toFixed(5) + ', ' + ll[1].toFixed(5) : '–') + (st ? ' · ' + st : '') + ' · x ' + Math.round(P.x) + ' z ' + Math.round(P.z) + ' · Ansicht ' + (store.get('hx.view') || 1),
+    'Laden: Welt frei ' + (LOADT.ready ? f(LOADT.ready) + ' s' : '–') + ' · alles ' + (LOADT.all ? f(LOADT.all) + ' s' : 'noch nicht') + ' · Anfragen offen ' + LOADT.open + ' · Warteschlange ' + JOBQ[0].length + '/' + JOBQ[1].length + '/' + JOBQ[2].length,
+    'Inhalt: ' + (N.tiles || 0) + ' Kacheln · ' + Math.round((N.roads || 0) / 100) / 10 + ' km Straßen · ' + (N.houses || 0) + ' Häuser · ' + (N.trees || 0) + ' Baumgruppen · ' + meshes.size + ' Teile',
+    '', 'Ablauf:', ...HXLOG.lines].join('\n'); }
+$('bLogCopy').addEventListener('click', () => { const t = hxLogText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Protokoll kopiert', 1800), () => toast('Kopieren nicht möglich – Text markieren', 2500)); });
 const JOBQ = [[], [], []], CHGEN = new Map(), JOBS = { push: f => JOBQ[0].push(f) };
 function runJobs() { const t0 = performance.now(); for (const q of JOBQ) while (q.length && performance.now() - t0 < 3) q.shift()(); }
 function addChunks(key, g, mat, det, cidx, cinfo) {
@@ -2199,7 +2245,18 @@ function waterSurf(x, z) {
   return h - (TERRAIN ? (POOLS_APP.size && inPool(x, z, 1) ? POOLM_APP.surf : HX_WL - .02) : -.02); /* Runde 262: outdoor-pool water just below the edge; Runde 462: the drop from gemeinsam.js */
 }
 window.hxWaterSurf = waterSurf; /* Runde 462: for cars.js (boats) - app.js runs in its own scope, v1105/v1106 left the boats at land height */
+/* Runde 469 (Nutzer, Köln Trankgassenwerft: am Ufer sinkt die Figur ins Gras ein): on a steep bank the drawn ground (the 4 m grid with its
+   edge sunk under the water) and the height the figure walks on (terrain model) differ by up to 1.2 m, and the water area of the map reaches
+   up the grass - the figure swam 3 m under the lawn or stood in it. Near water the figure stands on what is drawn: the highest ground
+   surface under it (cached per half metre), and where that lies above the water it is land */
+const DG = new Map(), DGray = new THREE.Raycaster(), DGdown = new THREE.Vector3(0, -1, 0), DGo = new THREE.Vector3(); let DGn = -1;
+function drawnGround(x, z) { if (meshes.size !== DGn) { DG.clear(); DGn = meshes.size; } const k = Math.round(x * 2) * 1e6 + Math.round(z * 2); if (DG.has(k)) return DG.get(k);
+  let best = null; DGray.set(DGo.set(x, 500, z), DGdown); DGray.far = 1000;
+  for (const o of meshes.values()) { if (!o.geometry || !(o.material === groundMat || (o.material.userData && o.material.userData.gRas))) continue; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox;
+    if (x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z) continue; for (const h of DGray.intersectObject(o, false)) if (best === null || h.point.y > best) best = h.point.y; }
+  if (DG.size > 5000) DG.clear(); DG.set(k, best); return best; }
 function waterFloor(x, z) { const d = waterInfo(x, z); if (d === null) return null; const surf = waterSurf(x, z);
+  if (TERRAIN && !(POOLS_APP.size && inPool(x, z, 1))) { const g = drawnGround(x, z); if (g !== null && g > surf + .05) return null; } /* Runde 469: a bank inside the water area is land */
   if (waterIce.value.x * 1.25 > .1 + .8 * Math.min(d, 16) / 16) return { y: surf + .03, swim: false, ice: true }; // Runde 143: frozen - one walks on the ice wherever it is drawn (from the shore outwards, as in the shader)
   if (POOLS_APP.size && inPool(x, z, 1)) return { y: surf - Math.min(1.25, POOLM_APP.depth - .07), swim: true }; /* (the tiled floor lies 1.32 m below the surface) */ /* Runde 262: a pool basin is deep at once */
   if (!TERRAIN) return d < 2.5 && !waterInfo.hard ? { y: surf - Math.min(.95, .2 + d * .32), swim: false } : { y: surf - 1.5, swim: true };
@@ -2437,6 +2494,9 @@ function jumpTo(x, z) {
   if (Math.hypot(x, z) > 30000) { const ll = toLatLon(x, z); profile = Object.assign({}, profile, { lat: +ll[0].toFixed(6), lon: +ll[1].toFixed(6), label: $('bmInfo').textContent.split(' · ')[0] }); store.set('hx.profile', profile); store.set('hx.lastPos', null); location.href = location.pathname; return; }
   const f = freeStreetPoint(x, z, 150); P.x = f ? f[0] : x; P.z = f ? f[1] : z; P.y = terrainH(P.x, P.z); P.vy = 0; P.speed = 0;
   if (worker) worker.postMessage({ type: 'pos', x: P.x, z: P.z });
+  /* Runde 466 (Nutzer: Matrix beim Teleport): where the world is not built yet, the jump loads like the start - Matrix, card, no steering */
+  { const ll = toLatLon(P.x, P.z); hxLog('Teleport nach ' + ll[0].toFixed(5) + ', ' + ll[1].toFixed(5) + ' (' + ($('bmInfo').textContent.split(' · ')[0] || '') + ')' + (worldReady && groundAround(150) < 9 ? ' – noch nicht gebaut, lädt' : ' – schon gebaut')); }
+  if (worldReady && groundAround(150) < 9) { worldReady = false; mxIntro = 1; veil = .5; readyTimer = Date.now(); $('stick').closest('.hud').classList.add('laden'); }
   $('bigmap').hidden = true; toast('Unterwegs zu ' + ($('bmInfo').textContent.split(' · ')[0]), 2200);
 }
 function toLatLon(x, z) { const X = x / O.c + O.X0, Y = -z / O.c + O.Y0; return [Math.atan(Math.sinh(Y / R)) * 180 / Math.PI, X / R * 180 / Math.PI]; }
@@ -2527,7 +2587,7 @@ const loaded = { ground: false, bld: false }; let readyTimer = 0;
 function toLocal(lat, lon) { const m = merc(lat, lon); return { x: (m.X - O.X0) * O.c, z: -(m.Y - O.Y0) * O.c }; }
 // no loading screen: the figure is there at once, the world builds up piece by piece in the Matrix style (moving is allowed);
 // once streets and buildings are in, the Matrix style fades into the chosen style (mxIntro 1 -> 0)
-let worldReady = false, mxIntro = 1, veil = 1;
+let worldReady = false, mxIntro = 1, veil = 1, PENDN = 0;
 function groundAround(R) { // how many of 9 points (figure + 8 around it at R m) lie on built ground blocks
   const boxes = []; for (const o of meshes.values()) if ((o.material === groundMat || o.material.userData.gRas) && o.geometry) { const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); boxes.push(g.boundingBox); }
   let n = 0; for (let k = -1; k < 8; k++) { const x = P.x + (k < 0 ? 0 : Math.cos(k * Math.PI / 4) * R), z = P.z + (k < 0 ? 0 : Math.sin(k * Math.PI / 4) * R);
@@ -2550,6 +2610,7 @@ function checkReady() {
      lets an empty world through - after 45 s the near ground (60 m) is enough, after 120 s it is shown anyway */
   if (waited < 120000 && !(loaded.ground && (loaded.bld || waited > 8000) && JOBQ[0].length + JOBQ[1].length < 4 && groundAround(150) >= 9) && !(waited > 45000 && groundAround(60) >= 7)) return;
   {
+    hxLog('Welt frei nach ' + ((Date.now() - readyTimer) / 1000).toFixed(1) + ' s (Boden 150 m: ' + groundAround(150) + '/9, wartend ' + JOBQ[0].length + '/' + JOBQ[1].length + ')');
     worldReady = true; if (!LOADT.ready) LOADT.ready = performance.now(); $('stick').closest('.hud').classList.remove('laden'); // Runde 125: controls fade in
     const hi = profile.name ? 'Hallo ' + profile.name + '! ' : '';
     const lab = (profile.label || '').split(',')[0].trim(), wo = lab && !/^link/i.test(lab) && !LASTPOS ? 'in ' + lab : (() => { const st = streetAt(P.x, P.z, 40); return st ? 'rund um ' + st : ''; })(); // Runde 92: greeting instead of the lights game
@@ -2561,6 +2622,7 @@ const LASTPOS = (() => { const lp = store.get('hx.lastPos'); return store.get('h
 function start() {
   started = true; $('stick').closest('.hud').classList.add('laden'); // Runde 125: no steering while the world builds
   const org = LASTPOS || profile;
+  HXLOG.start = (+org.lat).toFixed(5) + ', ' + (+org.lon).toFixed(5) + (LASTPOS ? ' (letzter Standort)' : ''); hxLog('Start bei ' + HXLOG.start);
   makeWorker(org.lat, org.lon);
   worker.postMessage({ type: 'init', pool: new URLSearchParams(location.search).get('pool'), welt: WELT, lat: org.lat, lon: org.lon, terrain: TERRAIN, view: VIEW, eben: new URLSearchParams(location.search).get('eben') !== '0', verbinden: new URLSearchParams(location.search).get('verbinden') !== '0', breiten: new URLSearchParams(location.search).get('breiten') !== '0', kerboff: new URLSearchParams(location.search).get('kerb') === '0', reprio: new URLSearchParams(location.search).get('reprio') !== '0', gassen: new URLSearchParams(location.search).get('gassen') !== '0', hc: +new URLSearchParams(location.search).get('hc') || 0 }); // ?eben=0: streets follow the slope (comparison)
   const o = merc(org.lat, org.lon); O = { X0: o.X, Y0: o.Y, c: Math.cos(org.lat * Math.PI / 180) };
@@ -2689,6 +2751,8 @@ function step(now) {
     if (P.hop) { P.x += mx; P.z += mz; } else { const bx = Math.abs(mx) > 1e-5 && wallAt(P.x + mx, P.z), bz = Math.abs(mz) > 1e-5 && wallAt(P.x, P.z + mz); if (!bx) P.x += mx; if (!bz) P.z += mz;
       if ((bx || bz) && !P.ground) P.wall = { nx: bx ? -Math.sign(mx) : 0, nz: bz ? -Math.sign(mz) : 0, t: time }; } // in the air against a wall: remembered for the wall dodge
     const wf = waterFloor(P.x, P.z); let gy = wf ? wf.y + (wf.swim ? Math.sin(time * 2.6) * .06 : 0) : terrainH(P.x, P.z, P.y);
+    if (!wf && TERRAIN && (waterInfo(P.x, P.z) !== null || waterInfo(P.x + 10, P.z) !== null || waterInfo(P.x - 10, P.z) !== null || waterInfo(P.x, P.z + 10) !== null || waterInfo(P.x, P.z - 10) !== null)) {
+      const g2 = drawnGround(P.x, P.z); if (g2 !== null && Math.abs(g2 - gy) < 2.5) gy = g2; } /* Runde 469: on a bank the figure stands on the drawn ground */
     { const ot = objTop(P.x, P.z); if (ot > gy && ot <= P.y + .45) gy = ot; } // standing on a roof or a car roof
     if (!worldReady && P.ground) { P.y = gy; P.vy = 0; } // while loading: stand on the ground (no drop from above when the terrain arrives)
     /* Runde 277 (Dauertest: climbing out at a pool edge lifted the figure 1.8 m in one frame): a step up of more than 0.6 m while standing
@@ -2798,6 +2862,8 @@ function step(now) {
   disc.visible = cam === camera; stars.position.copy(cam.position);
 
   if (worldReady && mxIntro > 0) mxIntro = Math.max(0, mxIntro - dt / 2.5);
+  fineSet((mxIntro > 0.001 || veil > 0.001) && PRUEF === null && ISO === null);
+  { const U = farMat.uniforms; U.uPendN.value = worldReady ? 0 : PENDN; } /* Runde 466: Matrix over tiles in the making only while loading (start, teleport) */
   veil = Math.max(0, veil - dt / (worldReady ? 1.5 : 9)); post.uniforms.uVeil.value = (PRUEF === null && ISO === null) ? veil * veil * (3 - 2 * veil) : 0; // loading veil: full at the start, thins as the world fills, gone soon after it is ready
   { const iv = mxIntro * mxIntro * (3 - 2 * mxIntro); post.uniforms.uMx.value = Math.max(cur.mx || 0, (PRUEF === null && ISO === null) ? iv : 0); }
   if (tMix < 1) { tMix = Math.min(1, tMix + dt / 1.4); const e = tMix * tMix * (3 - 2 * tMix);
