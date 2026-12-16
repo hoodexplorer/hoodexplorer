@@ -41,7 +41,8 @@ function trNode(G, x, z) { // node of the (new) graph at a point, within 2 m
   return best;
 }
 function trRebuild() {
-  const keep = new Set(X.ONEW), G = X.buildGraph(); X.ONEW.clear(); keep.forEach(k => X.ONEW.add(k)); // the autopilot's one-way set stays as it was
+  const px = X.DRV.on ? X.DV.x : X.P.x, pz = X.DRV.on ? X.DV.z : X.P.z; TR.gx = px; TR.gz = pz; /* Runde 486: only the roads within 650 m (cars live within 400 m, rebuilt after 220 m) */
+  const keep = new Set(X.ONEW), G = X.buildGraph([px, pz, 650]); X.ONEW.clear(); keep.forEach(k => X.ONEW.add(k)); // the autopilot's one-way set stays as it was
   TR.cell = new Map(); for (let n = 0; n < G.xs.length; n++) { const k = Math.floor(G.xs[n] / 4) * 100003 + Math.floor(G.zs[n] / 4); let l = TR.cell.get(k); if (!l) TR.cell.set(k, l = []); l.push(n); }
   TR.G = G; TR.ver = X.TILEVER;
   // cars keep their place: find their nodes in the new graph, or leave
@@ -141,7 +142,7 @@ function updateTraffic(dt) {
     trDraw(); return; }
   const t0 = performance.now(); dt = Math.min(dt, .1); TR.t += dt;
   const px = X.DRV.on ? X.DV.x : X.P.x, pz = X.DRV.on ? X.DV.z : X.P.z;
-  if (X.TILEVER !== TR.ver && (TR.t > 4 || !TR.G)) { TR.t = 0; trRebuild(); }
+  if ((X.TILEVER !== TR.ver || Math.hypot(px - TR.gx, pz - TR.gz) > 220) && (TR.t > 2 || !TR.G)) { TR.t = 0; trRebuild(); } // Runde 486: also when the player has left the middle of the built part
   if (!TR.G) return;
   if (TR.lx !== undefined && dt > 0 && Math.hypot(px - TR.lx, pz - TR.lz) < 50) { const k = 1 - Math.exp(-dt * 2); TR.vx += ((px - TR.lx) / dt - TR.vx) * k; TR.vz += ((pz - TR.lz) / dt - TR.vz) * k; } TR.lx = px; TR.lz = pz; // player's velocity, smoothed
   const kill = TR_KILL + Math.min(140, Math.hypot(TR.vx, TR.vz) * 3);

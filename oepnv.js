@@ -195,11 +195,11 @@ function update(px, pz, vx, vz, dt) {
     const b = O.box, out = !b || Math.abs(px - b.cx) > b.half * .55 || Math.abs(pz - b.cz) > b.half * .55;
     if ((O.bus || O.bahn || O.zug) && !O.inFlight && now - O.last > 25000 && (out || now - b.t > 75000 || (sp > 22) !== b.fast)) request(px, pz, vx, vz);
     if (O.inFlight && now - O.last > 20000) O.inFlight = 0; // lost answer
-    let liveBus = false;
+    let liveBus = false, np = 0; /* Runde 486: new tracks - at most 3 ways a frame (all trips at once: 15-20 ms) */
     for (const [id, tr] of O.trips) {
       if (!tr.segs.length || now > tr.segs.reduce((m, q) => Math.max(m, q.arr), 0) + 120000) { O.trips.delete(id); continue; }
       if (!want(tr.mode)) continue; if (CAT(tr.mode) === 'bus') liveBus = true;
-      if (!tr.path || (RAILM.test(tr.mode) && tr.path.ver !== O.railVer)) path(tr); const p = tr.path, s = headS(p, now); if (s === null) continue;
+      if (!tr.path || (RAILM.test(tr.mode) && tr.path.ver !== O.railVer)) { if (np++ < 3) path(tr); else if (!tr.path) continue; } const p = tr.path, s = headS(p, now); if (s === null) continue;
       const h = at(p, s); if (Math.hypot(h[0] - px, h[1] - pz) > 600) continue;
       hidden += place(items, id, p, s, tr.mode, tr.k, now); }
     O.live = liveBus;

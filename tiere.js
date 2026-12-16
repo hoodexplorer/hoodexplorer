@@ -71,11 +71,17 @@ function tiTilesNear(px, pz, r) { const out = []; for (const t of X2.tiles.value
 function tiWaterFrac(x, z, r) { let n = 0; for (let k = 0; k < 12; k++) { const a = k / 12 * 6.283; if (X2.waterAt(x + Math.cos(a) * r, z + Math.sin(a) * r)) n++; } return n / 12; }
 function tiRandomNear(px, pz, r0, r1) { const a = tR() * 6.283, d = r0 + tR() * (r1 - r0); return [px + Math.cos(a) * d, pz + Math.sin(a) * d]; }
 // drivable roads (not pedestrian zones): in 8 m cells, rebuilt when tiles change - animals do not land or appear on the carriageway (Runde 86)
-const TI_RD = { ver: -1, g: new Map() };
-function tiOnRoad(x, z) { if (TI_RD.ver !== X2.TILEVER) { TI_RD.ver = X2.TILEVER; TI_RD.g.clear(); for (const t of X2.tiles.values()) for (const r of t.roads || []) { if (r.k !== 'm' && r.k !== 't') continue; const p = r.p, hw = r.w / 2 + .5;
-      for (let i = 0; i + 3 < p.length; i += 2) { const sg = [p[i], p[i + 1], p[i + 2], p[i + 3], hw]; for (let ix = Math.floor((Math.min(p[i], p[i + 2]) - hw) / 8); ix <= Math.floor((Math.max(p[i], p[i + 2]) + hw) / 8); ix++) for (let iz = Math.floor((Math.min(p[i + 1], p[i + 3]) - hw) / 8); iz <= Math.floor((Math.max(p[i + 1], p[i + 3]) + hw) / 8); iz++) { const k = ix * 100003 + iz; let l = TI_RD.g.get(k); if (!l) TI_RD.g.set(k, l = []); l.push(sg); } } } }
-  const l = TI_RD.g.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)); if (!l) return false;
-  for (const s of l) { const ex = s[2] - s[0], ez = s[3] - s[1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - s[0]) * ex + (z - s[1]) * ez) / L2)); if (Math.hypot(s[0] + ex * u - x, s[1] + ez * u - z) < s[4]) return true; } return false; }
+/* Runde 486 (Nutzer, Handy: Einbrüche beim schnellen Fahren): the road grid was built anew over all loaded tiles on every new tile
+   (16 000 roads in Berlin, 11-37 ms). Now one grid per tile's road list, built once when that tile comes */
+const TI_RDW = new WeakMap();
+function tiRoadGrid(roads) { let g = TI_RDW.get(roads); if (g) return g; g = new Map(); TI_RDW.set(roads, g);
+  for (const r of roads) { if (r.k !== 'm' && r.k !== 't') continue; const p = r.p, hw = r.w / 2 + .5;
+    for (let i = 0; i + 3 < p.length; i += 2) { const sg = [p[i], p[i + 1], p[i + 2], p[i + 3], hw]; for (let ix = Math.floor((Math.min(p[i], p[i + 2]) - hw) / 8); ix <= Math.floor((Math.max(p[i], p[i + 2]) + hw) / 8); ix++) for (let iz = Math.floor((Math.min(p[i + 1], p[i + 3]) - hw) / 8); iz <= Math.floor((Math.max(p[i + 1], p[i + 3]) + hw) / 8); iz++) { const k = ix * 100003 + iz; let l = g.get(k); if (!l) g.set(k, l = []); l.push(sg); } } }
+  return g; }
+function tiOnRoad(x, z) { const k = Math.floor(x / 8) * 100003 + Math.floor(z / 8);
+  for (const t of X2.tiles.values()) { if (!t.roads) continue; const l = tiRoadGrid(t.roads).get(k); if (!l) continue;
+    for (const s of l) { const ex = s[2] - s[0], ez = s[3] - s[1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - s[0]) * ex + (z - s[1]) * ez) / L2)); if (Math.hypot(s[0] + ex * u - x, s[1] + ez * u - z) < s[4]) return true; } }
+  return false; }
 function tiFree(x, z) { return !X2.buildingAt(x, z) && !X2.waterAt(x, z) && !tiOnRoad(x, z); }
 function tiPlazaPoint(px, pz) { // a point on a square or in a pedestrian street within reach
   const cands = [];

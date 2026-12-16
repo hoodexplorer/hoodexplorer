@@ -271,7 +271,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1126' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1127' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1342,7 +1342,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1126" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1127" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2004,13 +2004,20 @@ function cullSpritesIn(fieldKey) { const tile = fieldKey.split(':water')[0], f =
       const j = cz * f.w + cx; if (f.data[j * 2] > 0 && !(f.dry && f.dry[j]) && !poolDeck(A[i], A[i + 1])) { A[i + 2] = 0; ch = true; } }
     if (ch) a.data.needsUpdate = true; } }
 const STATIC_PPL = new Map(); window.HX_STATIC = STATIC_PPL;
+/* Runde 471 (Nutzer, Köln Frankenwerft: ein Baum schwebt): along a bank the drawn ground lies up to 1.4 m under the terrain model the worker
+   stood the trees on - near water they stand on the drawn ground (the same as the figure, bankGround); only lowered, in 0.25 m steps */
+function bankSprites(arr, i0, i1) { if (!TERRAIN || !WFIELDS.size) return; for (let i = i0; i < i1; i += 6) { if (arr[i + 4] >= 16) continue; const s5 = arr[i + 5], h = Math.floor(s5) * .25, g = bankGround(arr[i], arr[i + 1], h);
+    if (g < h - .2) arr[i + 5] = Math.floor(g / .25) + (s5 - Math.floor(s5)); } }
+/* Runde 486 (Nutzer, Handy: Einbrüche beim schnellen Fahren): a tile's sprites went in as one piece (20 000 trees in Berlin: 30-50 ms on the PC,
+   several times that on a phone). Now in steps through the job queue: the bank lowering 1200 sprites a step, the blocks 40 a step, all swapped
+   in together at the end (no gap in between); a newer call for the same tile stops the older one */
+const SPR_TOK = new Map();
 function addSprites(key, arr, now) { // trees, bushes and props of one tile: one instanced draw for the sprites, one for their shadows
   if (!arr || !arr.length) return;
-  if (!now && BLOCKS && /^m:/.test(key)) { JOBQ[2].push(() => { if (tiles.has(key)) addSprites(key, arr, true); }); return; } // after ground and houses
-  /* Runde 471 (Nutzer, Köln Frankenwerft: ein Baum schwebt): along a bank the drawn ground lies up to 1.4 m under the terrain model the worker
-     stood the trees on - near water they stand on the drawn ground (the same as the figure, bankGround); only lowered, in 0.25 m steps */
-  if (TERRAIN && WFIELDS.size) for (let i = 0; i < arr.length; i += 6) { if (arr[i + 4] >= 16) continue; const s5 = arr[i + 5], h = Math.floor(s5) * .25, g = bankGround(arr[i], arr[i + 1], h);
-    if (g < h - .2) arr[i + 5] = Math.floor(g / .25) + (s5 - Math.floor(s5)); }
+  if (!now && BLOCKS && /^m:/.test(key)) { const tok = (SPR_TOK.get(key) || 0) + 1; SPR_TOK.set(key, tok); const live = () => tiles.has(key) && SPR_TOK.get(key) === tok; let i0 = 0; // after ground and houses
+    const bank = () => { if (!live()) return; const i1 = Math.min(arr.length, i0 + 1200 * 6); bankSprites(arr, i0, i1); i0 = i1; JOBQ[2].push(i0 < arr.length ? bank : () => { if (live()) addSprites(key, arr, tok); }); };
+    JOBQ[2].push(bank); return; }
+  if (now === true || !(BLOCKS && /^m:/.test(key))) bankSprites(arr, 0, arr.length);
   // all as sprites (bushes too: they now turn properly from 16 directions, see sprites.js); ground patches for all but ducks and birds
   { const b = []; for (let i = 0; i < arr.length; i += 6) if (arr[i + 4] === 16) b.push(arr[i], arr[i + 1]); if (b.length) BINS.set(key, b); else BINS.delete(key); } // wheelie bins: rats (Runde 82)
   { const t = []; for (let i = 0; i < arr.length; i += 6) if (arr[i + 4] < 16) t.push(arr[i], arr[i + 1]); (window.HX_TREES = window.HX_TREES || new Map()).set(key, t); } // Runde 383b: trees and bushes, market stalls keep clear (markt.js)
@@ -2018,13 +2025,17 @@ function addSprites(key, arr, now) { // trees, bushes and props of one tile: one
      and shop fronts) become real figures - passanten.js stands sprite figures on these spots while the player is near */
   if (window.HXFS) { const st = []; for (let i = 0; i < arr.length; i += 6) if (arr[i + 4] >= 18 && arr[i + 4] <= 21) st.push(arr[i], arr[i + 1]); if (st.length) STATIC_PPL.set(key, st); else STATIC_PPL.delete(key); }
   const sp = [], sh = []; for (let i = 0; i < arr.length; i += 6) { const t = arr[i + 4]; if (t < 16 && WFIELDS.size && inOtherWater(key, arr[i], arr[i + 1])) continue; /* Runde 273 */ if (window.HXFS && t >= 18 && t <= 21) continue; sp.push(arr[i], arr[i + 1], arr[i + 2], arr[i + 3], arr[i + 4], arr[i + 5]); if (t !== 28 && t !== 30 && t !== 38 && !(t >= 42 && t <= 47)) /* Runde 210: no shadow under grave sprites */ sh.push(arr[i], arr[i + 1], arr[i + 2], arr[i + 3], arr[i + 4], arr[i + 5]); } // ducks swim, birds fly: no ground patch under them
-  dropChunks(key + ':sprites');
   if (BLOCKS && /^m:/.test(key)) { // in 128 m blocks like the ground (culled outside the picture and in the fog)
-    for (const suf of [':spr', ':sprs', ':sprb']) { const old = meshes.get(key + suf); if (old) { scene.remove(old); old.geometry.dispose(); meshes.delete(key + suf); } }
-    const keys = []; for (const [list, shadow, suf] of [[sp, false, ':spr#'], [sh, true, ':sprs#']]) { const g = new Map();
+    const todo = []; for (const [list, shadow, suf] of [[sp, false, ':spr#'], [sh, true, ':sprs#']]) { const g = new Map();
       for (let i = 0; i < list.length; i += 6) { const k = Math.floor(list[i] / CHUNK) * 100003 + Math.floor(list[i + 1] / CHUNK); let a = g.get(k); if (!a) g.set(k, a = []); for (let q = 0; q < 6; q++) a.push(list[i + q]); }
-      for (const a of g.values()) { const sm = makeSpriteMesh(new Float32Array(a), shadow); sm.geometry.boundingSphere.radius += 25; /* birds circle up to 26 m */ const ck = key + suf + keys.length; scene.add(sm); meshes.set(ck, sm); keys.push(ck); } }
-    CHUNKS.set(key + ':sprites', keys); return; }
+      for (const a of g.values()) todo.push([a, shadow, suf]); }
+    const made = [], swap = () => { dropChunks(key + ':sprites'); for (const suf of [':spr', ':sprs', ':sprb']) { const old = meshes.get(key + suf); if (old) { scene.remove(old); old.geometry.dispose(); meshes.delete(key + suf); } }
+      const keys = []; for (const [sm, suf] of made) { const ck = key + suf + keys.length; scene.add(sm); meshes.set(ck, sm); keys.push(ck); } CHUNKS.set(key + ':sprites', keys); };
+    const build = n => { for (let e = Math.min(todo.length, made.length + n); made.length < e;) { const [a, shadow, suf] = todo[made.length], sm = makeSpriteMesh(new Float32Array(a), shadow); sm.geometry.boundingSphere.radius += 25; /* birds circle up to 26 m */ made.push([sm, suf]); } };
+    if (typeof now !== 'number') { build(todo.length); swap(); return; }
+    const tok = now, step = () => { if (!tiles.has(key) || SPR_TOK.get(key) !== tok) { for (const [sm] of made) sm.geometry.dispose(); return; } build(40); if (made.length < todo.length) JOBQ[2].push(step); else swap(); };
+    step(); return; }
+  dropChunks(key + ':sprites');
   const parts = [[':spr', sp.length ? makeSpriteMesh(new Float32Array(sp), false) : null], [':sprs', sh.length ? makeSpriteMesh(new Float32Array(sh), true) : null], [':sprb', null]]; // ':sprb' (old cross bushes) only gets cleared
   for (const [suf, sm] of parts) { const k = key + suf, old = meshes.get(k); if (old) { scene.remove(old); old.geometry.dispose(); meshes.delete(k); } if (sm) { scene.add(sm); meshes.set(k, sm); } }
 }
@@ -3814,7 +3825,11 @@ const snd = (() => {
 
 /* ------------------------------------------------------------ route over the loaded streets */
 const ONEW = new Set(); // edges of one-way roads (either direction key)
-function buildGraph() {
+/* Runde 486: near = [x, z, r] - only roads that come within r of that point (the traffic around the player: 35 ms for all 16 000 roads of
+   Berlin on every new tile, a few ms for the 650 m around). Without it the whole loaded map as before (autopilot routes) */
+function roadNear(r, near) { let b = r._bb; if (!b) { const p = r.p; b = r._bb = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < p.length; i += 2) { if (p[i] < b[0]) b[0] = p[i]; if (p[i] > b[2]) b[2] = p[i]; if (p[i + 1] < b[1]) b[1] = p[i + 1]; if (p[i + 1] > b[3]) b[3] = p[i + 1]; } }
+  return b[2] > near[0] - near[2] && b[0] < near[0] + near[2] && b[3] > near[1] - near[2] && b[1] < near[1] + near[2]; }
+function buildGraph(near) {
   ONEW.clear(); const tunNodes = new Set(), tunEnds = [], xs = [], zs = [], adj = [], cell = new Map(), key = (x, z) => Math.floor(x / 4) * 100003 + Math.floor(z / 4);
   const nodeAt = (x, z) => { // corners of neighbouring tiles and crossing roads closer than 2.5 m become one node
     const cx = Math.floor(x / 4), cz = Math.floor(z / 4);
@@ -3822,7 +3837,7 @@ function buildGraph() {
     const n = xs.length; xs.push(x); zs.push(z); adj.push([]); const k = key(x, z); let l = cell.get(k); if (!l) cell.set(k, l = []); l.push(n); return n;
   };
   for (const t of tiles.values()) for (const r of t.roads || []) {
-    if (r.k !== 'm' && !(r.k === 't' && !r.rail)) continue; const p = r.p; let prev = -1; const tunF = r.k === 't' ? 2000 : 0; if (tunF) tunEnds.push([p[0], p[1]], [p[p.length - 2], p[p.length - 1]]); // tunnels: driven through, no junctions with streets above (Runde 80)
+    if (r.k !== 'm' && !(r.k === 't' && !r.rail)) continue; if (near && !roadNear(r, near)) continue; const p = r.p; let prev = -1; const tunF = r.k === 't' ? 2000 : 0; if (tunF) tunEnds.push([p[0], p[1]], [p[p.length - 2], p[p.length - 1]]); // tunnels: driven through, no junctions with streets above (Runde 80)
     for (let i = 0; i < p.length; i += 2) {
       const n = nodeAt(p[i], p[i + 1]); if (tunF) tunNodes.add(n);
       if (prev >= 0 && prev !== n) { const d = Math.hypot(xs[n] - xs[prev], zs[n] - zs[prev]), w = r.w + (r.a ? 1000 : 0) + (r.b || tunF ? 2000 : 0); // w carries the flags (motorway, bridge/tunnel)
