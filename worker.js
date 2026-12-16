@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1129'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1130'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1129'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1129'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1130'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1130'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1129')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1130')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -918,7 +918,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1129') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1130') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -3358,30 +3358,34 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
        (within its half width + 6 m) count for nothing - the profile runs through from both sides, and points that
        stay more than 1 m off it count less and less (robust, three rounds: a ditch, a wall, a hump no map knows). The bed is laid to that
        profile - also below the laser, where a hump stood */
-  if (TERRAIN_ON && LASER()) { const TL = []; for (const o of RFL426.length ? allLines.concat(RFL426) : allLines) { if (!/^(rail|transit)$/.test(o.cls) || o.tun || o.line.length < 4) continue; const P = at4(o.line); if (P.length < 6) continue; TL.push({ o, P }); }
+  if (TERRAIN_ON && LASER()) { const TL = []; for (const o of RFL426.length ? allLines.concat(RFL426) : allLines) { const road = /^(motorway|trunk)$/.test(o.cls); if (!(road || /^(rail|transit)$/.test(o.cls)) || o.tun || o.line.length < 4) continue; const P = at4(o.line); if (P.length < 6) continue; TL.push({ o, P, road }); }
+    /* Runde 488 (Nutzer, A33 bei Bielefeld-Ummeln: "eine total wellige Autobahn - Autobahnen dürfen nicht wellig sein"): the carriageway lay on the
+       laser ground, which jumped 0.4-1.5 m within 4 m there (the model older than the road, or a ditch beside it). Motorways and trunk roads get the
+       same profile as the tracks: their own group (pieces joined only among themselves), bends shorter than ~150 m smoothed, 5 m of room under a deck */
+    const grp = t => t.road ? 'road' : t.o.sub === 'tram' ? 'tram' : 'rail';
     const EG = new Map(); TL.forEach((t, i) => { for (const e of [0, 1]) { const x = e ? t.P[t.P.length - 2] : t.P[0], z = e ? t.P[t.P.length - 1] : t.P[1], k = Math.floor(x / 3) * 100003 + Math.floor(z / 3); let l = EG.get(k); if (!l) EG.set(k, l = []); l.push([i, e]); } });
     const endP = (t, e) => e ? [t.P[t.P.length - 2], t.P[t.P.length - 1]] : [t.P[0], t.P[1]], tan = (t, e) => { const P = t.P, m = P.length; return e ? [P[m - 2] - P[m - 4], P[m - 1] - P[m - 3]] : [P[0] - P[2], P[1] - P[3]]; }; /* outward at end e */
     const used = new Uint8Array(TL.length), nextAt = (x, z, d, tr) => { let best = null, bs = -Infinity; const gx = Math.floor(x / 3), gz = Math.floor(z / 3), dl = Math.hypot(d[0], d[1]) || 1;
       for (let u = -5; u <= 5; u++) for (let v = -5; v <= 5; v++) for (const [i, e] of (EG.get((gx + u) * 100003 + gz + v) || [])) { if (used[i]) continue; const t = TL[i], q0 = endP(t, e), gl = Math.hypot(q0[0] - x, q0[1] - z); if (gl > 15) continue;
         if (gl > 1.5 && ((q0[0] - x) * d[0] + (q0[1] - z) * d[1]) / (gl * dl) < .97) continue; /* a gap (up to 15 m) lies straight ahead */
-        const q = tan(t, e), c = -(q[0] * d[0] + q[1] * d[1]) / ((Math.hypot(q[0], q[1]) || 1) * dl); if (c > .85 && (t.o.sub === 'tram') === tr && c - gl * .01 > bs) { bs = c - gl * .01; best = [i, e]; } } return best; }; /* the next piece of the same track: going on straight, at its end or across a gap the map leaves (Hamburg: 10 m between two pieces of one track) */
-    const FH = new Map(), fhAt = (x, z) => { let b = null, bd = 2.5; const gx = Math.floor(x / 2), gz = Math.floor(z / 2); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const q of (FH.get((gx + u) * 100003 + gz + v) || [])) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q[2]; } } return b; };
+        const q = tan(t, e), c = -(q[0] * d[0] + q[1] * d[1]) / ((Math.hypot(q[0], q[1]) || 1) * dl); if (c > .85 && grp(t) === tr && c - gl * .01 > bs) { bs = c - gl * .01; best = [i, e]; } } return best; }; /* the next piece of the same track: going on straight, at its end or across a gap the map leaves (Hamburg: 10 m between two pieces of one track) */
+    const FH = new Map(), fhAt = (x, z, g) => { let b = null, bd = 2.5; const gx = Math.floor(x / 2), gz = Math.floor(z / 2); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const q of (FH.get((gx + u) * 100003 + gz + v) || [])) { if (q[3] !== g) continue; const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q[2]; } } return b; };
     const order = TL.map((_, i) => i).sort((a, b) => TL[b].P.length - TL[a].P.length); /* long tracks first: branches take their height at the switch */
     for (const s0 of order) { if (used[s0]) continue; used[s0] = 1; const parts = [[s0, false]];
-      for (let gd = 0; gd < 300; gd++) { const [li, rv] = parts[parts.length - 1], t = TL[li], e = rv ? 0 : 1, q = endP(t, e), nx = nextAt(q[0], q[1], tan(t, e), TL[s0].o.sub === 'tram'); if (!nx) break; used[nx[0]] = 1; parts.push([nx[0], nx[1] === 1]); }
-      for (let gd = 0; gd < 300; gd++) { const [li, rv] = parts[0], t = TL[li], e = rv ? 1 : 0, q = endP(t, e), nx = nextAt(q[0], q[1], tan(t, e), TL[s0].o.sub === 'tram'); if (!nx) break; used[nx[0]] = 1; parts.unshift([nx[0], nx[1] === 0]); }
+      for (let gd = 0; gd < 300; gd++) { const [li, rv] = parts[parts.length - 1], t = TL[li], e = rv ? 0 : 1, q = endP(t, e), nx = nextAt(q[0], q[1], tan(t, e), grp(TL[s0])); if (!nx) break; used[nx[0]] = 1; parts.push([nx[0], nx[1] === 1]); }
+      for (let gd = 0; gd < 300; gd++) { const [li, rv] = parts[0], t = TL[li], e = rv ? 1 : 0, q = endP(t, e), nx = nextAt(q[0], q[1], tan(t, e), grp(TL[s0])); if (!nx) break; used[nx[0]] = 1; parts.unshift([nx[0], nx[1] === 0]); }
       const P = [], map = []; for (const [li, rv] of parts) { const Q = TL[li].P, m = Q.length / 2, ix = new Int32Array(m); for (let j = 0; j < m; j++) { const jj = rv ? m - 1 - j : j, x = Q[jj * 2], z = Q[jj * 2 + 1];
           if (j === 0 && P.length) { const lx0 = P[P.length - 2], lz0 = P[P.length - 1], gl = Math.hypot(lx0 - x, lz0 - z); if (gl < 1.6) { ix[jj] = P.length / 2 - 1; continue; } for (let f = 1, m4 = Math.ceil(gl / 4); f < m4; f++) P.push(lx0 + (x - lx0) * f / m4, lz0 + (z - lz0) * f / m4); }
           ix[jj] = P.length / 2; P.push(x, z); } map.push([li, ix]); }
-      const n = P.length / 2; if (n < 3) continue; const tram = TL[s0].o.sub === 'tram';
+      const n = P.length / 2; if (n < 3) continue; const tram = TL[s0].o.sub === 'tram', G0 = grp(TL[s0]);
       const g = new Float64Array(n), cum = new Float64Array(n); for (let k = 0; k < n; k++) { g[k] = hAt(P[k * 2], P[k * 2 + 1]); if (k) cum[k] = cum[k - 1] + Math.hypot(P[k * 2] - P[k * 2 - 2], P[k * 2 + 1] - P[k * 2 - 1]); }
       const C = new Float64Array(n); for (let k = 0; k < n; k++) { let L = -Infinity, R = -Infinity; for (let j = k - 1; j >= 0 && cum[k] - cum[j] <= 40; j--) L = Math.max(L, g[j]); for (let j = k + 1; j < n && cum[j] - cum[k] <= 40; j++) R = Math.max(R, g[j]);
         C[k] = Math.max(g[k], Math.min(L, R)); } /* Runde 343: gaps up to 40 m closed (a line end - nothing on one side - closes nothing) */
       const W0 = new Float64Array(n), UB = new Float64Array(n).fill(Infinity); let anyU = false; for (let k = 0; k < n; k++) { const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1), ux0 = P[b * 2] - P[a * 2], uz0 = P[b * 2 + 1] - P[a * 2 + 1], ul = Math.hypot(ux0, uz0) || 1;
-        W0[k] = overDeck427(P[k * 2], P[k * 2 + 1], ux0 / ul, uz0 / ul) ? 0 : 1; const dk = deckX427(P[k * 2], P[k * 2 + 1], ux0 / ul, uz0 / ul); if (dk < Infinity) { UB[k] = dk - 6; anyU = true; } }
-      const AN = new Float64Array(n).fill(NaN); let anyA = false; for (const k of [0, n - 1]) { const h = fhAt(P[k * 2], P[k * 2 + 1]); if (h !== null) { AN[k] = h; anyA = true; } }
+        W0[k] = overDeck427(P[k * 2], P[k * 2 + 1], ux0 / ul, uz0 / ul) ? 0 : 1; const dk = deckX427(P[k * 2], P[k * 2 + 1], ux0 / ul, uz0 / ul); if (dk < Infinity) { UB[k] = dk - (G0 === 'road' ? 5 : 6); anyU = true; } }
+      const AN = new Float64Array(n).fill(NaN); let anyA = false; for (const k of [0, n - 1]) { const h = fhAt(P[k * 2], P[k * 2 + 1], G0); if (h !== null) { AN[k] = h; anyA = true; } }
       const FIT = fit427(C, W0, tram ? 100 : 1000, 1, anyU ? UB : null, anyA ? AN : null); /* under a deck crossing over: 6 m of room (overhead line) - the profile bends down to it in a long, even curve */
-      for (let k = 0; k < n; k++) { const q = Math.floor(P[k * 2] / 2) * 100003 + Math.floor(P[k * 2 + 1] / 2); let l = FH.get(q); if (!l) FH.set(q, l = []); l.push([P[k * 2], P[k * 2 + 1], FIT[k]]); }
+      for (let k = 0; k < n; k++) { const q = Math.floor(P[k * 2] / 2) * 100003 + Math.floor(P[k * 2 + 1] / 2); let l = FH.get(q); if (!l) FH.set(q, l = []); l.push([P[k * 2], P[k * 2 + 1], FIT[k], G0]); }
       for (const [li, ix] of map) { const { o, P: Q } = TL[li], H = []; let any = false; for (let k = 0; k < ix.length; k++) { const v = FIT[ix[k]], dk = o.rf426 ? onDeck426(Q[k * 2], Q[k * 2 + 1]) : null; if (dk !== null && dk - g[ix[k]] > 1.5) H.push(null); else { H.push(v); any = true; } }
         if (any) EMB.push({ src: 343, P: Q, H, a: (o.w || 3) / 2 + 3, fb: 6 }); } } }
   /* Runde 326 (Köln Hauptbahnhof: the streets under the station ran in open slots through the track field, the tracks sloped down into them -

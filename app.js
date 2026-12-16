@@ -271,7 +271,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1129' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1130' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1352,7 +1352,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1129" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1130" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2232,15 +2232,21 @@ function addCollide(key, c, l2, keep) { // outlines for walls, standing and jump
    along all roads of the loaded map in 2 m steps on every new tile. Passages are only used around the figure (walking through, cars, minimap,
    gateways within 150 m): now only the roads within 500 m, found again after 200 m */
 const PASSC = { a: -1, b: -1, c: -1, t: 0, x: 1e9, z: 1e9 };
-function updPassages() { const now = performance.now(); if (now - PASSC.t < 2000) return; PASSC.t = now; const px = DRV.on ? DV.x : P.x, pz = DRV.on ? DV.z : P.z;
-  if (PASSC.a === TILEVER && PASSC.b === L2VER && PASSC.c === bgrid.size && Math.hypot(px - PASSC.x, pz - PASSC.z) < 200) return;
-  PASSC.a = TILEVER; PASSC.b = L2VER; PASSC.c = bgrid.size; PASSC.x = px; PASSC.z = pz; const out = [], near = [px, pz, 500];
-  for (const t of tiles.values()) for (const r of t.roads || []) { if (r.k !== 'm' && r.k !== 'p') continue; if (!roadNear(r, near)) continue; const p = r.p, hw = (r.w || 4) / 2 + .6; let run = null, seenOut = false;
+function passRoad(r, out) { const p = r.p, hw = (r.w || 4) / 2 + .6; let run = null, seenOut = false;
     for (let i = 0; i + 3 < p.length; i += 2) { const l = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (l < .05) continue;
       for (let u = 0; u <= l; u += 2) { const x = p[i] + (p[i + 2] - p[i]) * u / l, z = p[i + 1] + (p[i + 3] - p[i + 1]) * u / l, b = rawBuildingAt(x, z), ox = -(p[i + 3] - p[i + 1]) / l * (r.w || 4) * .4, oz = (p[i + 2] - p[i]) / l * (r.w || 4) * .4, inB = !!(b && b.h - b.base > 2.5) && sameHouse(x - ox, z - oz, x + ox, z + oz); /* Runde 356: one house over the whole way */
         if (inB) { if (!run) run = [x, z]; } else { if (run && seenOut) { const L = Math.hypot(x - run[0], z - run[1]); if (L >= 2 && L <= 40) out.push(run[0], run[1], x, z, hw); } run = null; seenOut = true; } } }
     if (run && seenOut) { const ex = p[p.length - 2], ez = p[p.length - 1], L = Math.hypot(ex - run[0], ez - run[1]); if (L >= 6 && L <= 40) out.push(run[0], run[1], ex, ez, hw); } } /* Runde 249 (Earth: Alsterarkaden, Hofeinfahrten in Bielefeld, Bruecke in ein Hamburger Kontorhaus): a street that runs 6-40 m into a building and ends there is a passage too */
-  if (out.length) PASS_APP.set('auto', Float32Array.from(out)); else PASS_APP.delete('auto'); }
+/* Runde 488 (still 60 ms now and then where many paths are, Tiergarten): the roads are gone through in steps of 2 ms through the job queue,
+   the old passages stay until the new list is complete; a newer search stops the older one */
+function updPassages() { const now = performance.now(); if (now - PASSC.t < 2000 || PASSC.busy) return; PASSC.t = now; const px = DRV.on ? DV.x : P.x, pz = DRV.on ? DV.z : P.z;
+  if (PASSC.a === TILEVER && PASSC.b === L2VER && PASSC.c === bgrid.size && Math.hypot(px - PASSC.x, pz - PASSC.z) < 200) return;
+  PASSC.a = TILEVER; PASSC.b = L2VER; PASSC.c = bgrid.size; PASSC.x = px; PASSC.z = pz; const out = [], near = [px, pz, 500], list = [];
+  for (const t of tiles.values()) for (const r of t.roads || []) { if (r.k !== 'm' && r.k !== 'p') continue; if (roadNear(r, near)) list.push(r); }
+  let i = 0; PASSC.busy = true;
+  const job = () => { const t0 = performance.now(); try { while (i < list.length && performance.now() - t0 < 2) passRoad(list[i++], out); } catch (e) { PASSC.busy = false; throw e; }
+    if (i < list.length) { JOBQ[2].push(job); return; } PASSC.busy = false; if (out.length) PASS_APP.set('auto', Float32Array.from(out)); else PASS_APP.delete('auto'); };
+  JOBQ[2].push(job); }
 /* Runde 353 (Nutzer, Ornbau: "ein Haus quer über der Straße" - the Oberes Tor, mapped as tunnel=building_passage): passages were open to walk
    through but drawn shut. Now the nearest 8 within 150 m open as a gateway: the building shader cuts a box (road half width + .3 m, height
    min(3.8 m, 60 % of the house)) reaching 1.5 m out past both ends, and a lining of side walls and a vault ceiling is drawn inside.

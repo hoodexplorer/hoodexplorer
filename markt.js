@@ -329,6 +329,9 @@ async function refresh() { if (busy || Date.now() < offUntil || !(MK.on || MK.xm
       keys.clear(); for (const dl of [-.05, 0, .05]) for (const dn of [-.08, 0, .08]) keys.add('d' + Math.floor(lat + dl) + '_' + Math.floor(lon + dn));
       for (const k of keys) { if (cells.has(k)) continue; try { const r = await fetch('daten/maerkte/' + k.slice(1) + '.json?v=' + DATV); cells.set(k, r.ok ? await r.json() : []); } catch (e) { offUntil = Date.now() + 30000; break; } } }
     else for (const k of keys) { if (cells.has(k)) continue; const els = await fetchCell(k); if (els === null) { offUntil = Date.now() + 120000; break; } cells.set(k, els); }
+    /* Runde 488 (Nutzer: Ruckler beim Fahren; long-animation-frame: this loop 50-85 ms every 8 s): the markets of the whole degree cells were
+       worked out anew each time, though nothing had changed - now only when the cells or the map origin change */
+    { const o = HXGO.toLocal(51, 10), sig = [...keys].sort().join() + '|' + cells.size + '|' + Math.round(o.x) + ',' + Math.round(o.z) + '|' + MK.on + MK.xmas + (window.HXSAISON || ''); if (sig === MK.sig) return; MK.sig = sig; }
     const all = []; for (const els of cells.values()) all.push(...sitesFor(els)); const seen = new Set();
     MK.sites = all.filter(s => !seen.has(s.id) && seen.add(s.id)).map(s => { const L = HXGO.toLocal(s.lat, s.lon); let P = null, r = 26;
       if (s.poly) { P = []; let mx = 0; for (let i = 0; i < s.poly.length; i += 2) { const q = HXGO.toLocal(s.poly[i], s.poly[i + 1]); P.push(q.x, q.z); mx = Math.max(mx, Math.hypot(q.x - L.x, q.z - L.z)); } r = Math.min(70, mx); }
@@ -346,10 +349,10 @@ function loop(now) { requestAnimationFrame(loop); const dt = Math.min(.1, (now -
     for (const [id, M] of MK.built) { const keep = MK.sites.some(s => s.id === id) && Math.hypot(M.S.x - px, M.S.z - pz) < 700; if (!keep) { dropMarket(M); MK.built.delete(id); } }
     if (MK.built.size < 3) for (const S of MK.sites) { if (MK.built.has(S.id) || MK.built.size >= 3) continue; const d = Math.hypot(S.x - px, S.z - pz); if (d > 380) continue;
       if (!X.tiles || !X.tiles.size || X.terrainH(S.x, S.z) === 0 && d > 150) continue; const taken = new Set([...MK.built.values()].map(m => m.base)), base = [0, 80, 160].find(b => !taken.has(b)); if (base === undefined) continue;
-      for (let k = base; k < base + 80; k++) U.uDead.value[k] = 0; const M = buildMarket(S, base); MK.built.set(S.id, M || { S, base, items: [], dummy: 1 }); } }
+      for (let k = base; k < base + 80; k++) U.uDead.value[k] = 0; const M = buildMarket(S, base); MK.built.set(S.id, M || { S, base, items: [], dummy: 1 }); break; /* Runde 488: one market per pass (each up to 70 ms) */ } }
   carHits(); stepDebris(dt); }
 requestAnimationFrame(loop);
-MK.rebuild = () => { for (const M of MK.built.values()) if (!M.dummy) dropMarket(M); MK.built.clear(); cells.clear(); nextRef = 0; nextB = 0; MK.sites = []; };
+MK.rebuild = () => { MK.sig = ''; for (const M of MK.built.values()) if (!M.dummy) dropMarket(M); MK.built.clear(); cells.clear(); nextRef = 0; nextB = 0; MK.sites = []; };
 MK.stats = () => [...MK.built.values()].map(M => ({ name: M.S.name, kind: M.S.kind, stands: M.items.length, tris: Math.round(M.tris || 0), dead: M.items.filter(i => i.dead).length }));
 // ------------------------------------------------------------------ map layer (Runde 383c): stall with an awning = weekly market, fir = christmas market
 function mIcon(g, x, y, r, xm, halo) { g.save(); g.lineWidth = Math.max(1.2, r * .22); g.strokeStyle = '#1a1206';
