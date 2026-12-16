@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1122'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1123'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1122'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1122'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1123'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1123'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1122')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1123')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -918,7 +918,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1122') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1123') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -5619,7 +5619,7 @@ function blockGroups(d, prev) {
       const m = Math.min(8, Math.max(1, Math.ceil(Math.sqrt(ar) / 3)));
       for (let u0 = 0; u0 < m; u0++) for (let v0 = 0; u0 + v0 < m; v0++) { const u = (u0 + 1 / 3) / m, v = (v0 + 1 / 3) / m, x = ax + (bx - ax) * u + (cx - ax) * v, z = az + (bz - az) * u + (cz - az) * v;
         if (!DRVG.has(rg4(x, z))) continue; const it = raisedAt(x, z); if (it) { hit = it; n++; } } }
-    if (!hit || n < 2) continue; set.add(g); tris.set(g, t.concat([hit.cx - 1, hit.cz - 1, hit.cx + 1, hit.cz - 1, hit.cx, hit.cz + 1, 0]));
+    if (!hit || n < 2) continue; set.add(g); if (!(hit.l2top >= gt[g])) hit.l2top = gt[g]; /* the LoD2 height counts (the map often has too few storeys) */ tris.set(g, t.concat([hit.cx - 1, hit.cz - 1, hit.cx + 1, hit.cz - 1, hit.cx, hit.cz + 1, 0]));
     if (!prev || !prev.has(g)) post({ type: 'info', msg: 'LoD2 über Fahrbahn durch Kartenhaus mit Durchfahrt ersetzt: Dach ' + gt[g].toFixed(0) + ' m, Durchfahrt ' + hit.minH.toFixed(1) + ' m' + ' bei ' + hit.cx.toFixed(0) + ',' + hit.cz.toFixed(0) }); } }
   set.bids = bids; set.all = all; return { set, tris };
 }
@@ -5668,7 +5668,11 @@ function rescueFor(rec) {
     if (!inside && !(own && (gap(it) || tall(it)))) continue;
     if (it.sq && !inside) continue; /* Runde 318 (Nutzer, Hamburg Jungfernstieg: a 4400 m2 white slab - the station under the square, in the map only as a 5 m 'building part' without its 'underground' tag): a low, large map building in the middle of a square with no LoD2 roof over it is something under the square, not a newer house */
     const G = it.G, v0 = it.r0 / 3, v1 = it.r1 / 3; RP.push(it.cx, it.cz);
-    for (let i = it.r0; i < it.r1; i++) { R.p.push(G.p[i]); R.n.push(G.n[i]); R.c.push(G.c[i]); R.w.push(G.w[i]); }
+    /* Runde 483c (Koeln WDR-Archivhaus: LoD2 94 m, the map 15 storeys = 56 m): a map house standing in for a LoD2 house over a street is
+       stretched above its passage up to the LoD2 roof */
+    let yb = 0, k = 1; if (it.l2top && TERRAIN_ON) { let lo = Infinity, hi = -Infinity; for (let i = it.r0 + 1; i < it.r1; i += 3) { if (G.p[i] < lo) lo = G.p[i]; if (G.p[i] > hi) hi = G.p[i]; }
+      yb = Math.max(lo, hi - it.h + (it.minH || 0)); const want = hi - it.h + it.l2top; if (want > hi + 2 && hi > yb + 1) k = (want - yb) / (hi - yb); }
+    for (let i = it.r0; i < it.r1; i++) { R.p.push(k !== 1 && (i - it.r0) % 3 === 1 && G.p[i] > yb ? yb + (G.p[i] - yb) * k : G.p[i]); R.n.push(G.n[i]); R.c.push(G.c[i]); R.w.push(G.w[i]); }
     for (let v = v0; v < v1; v++) { R.f.push(G.f[v * 2], G.f[v * 2 + 1]); R.b.push(G.b[v]); }
   }
   if (!R.p.length) return;
