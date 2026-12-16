@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1101'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1101'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1102'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1102'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1101')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1102')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -301,19 +301,14 @@ function hRaw(x, z) { if (!TERRAIN_ON || H0 === null) return 0; const h = rawH(x
 /* Runde 451: the quay correction raster of Runde 316/322/325/339 (town banks lifted behind the wall the 12 m height model blurred) is gone -
    since the laser terrain (Runde 341) it was never built (buildQuay returned at once), but every LoD2 tile still waited for the map tiles
    and terrain it would have needed */
-/* Runde 292 (Nutzer, Cologne Rhine bank: the water climbed the steep bank - water is level across a river, it only falls along it): the
-   water lies on the LOWEST ground within 48 m (samples every 16 m), not on the ground right there - the coarse height model lifts the banks
-   (trees, houses, blur). The same function in app.js (waterSurf), so figure, boats and rings stay on the drawn surface. */
-/* Runde 311 (Nutzer: "Wasserstand nochmal prüfen"; Heidelberg Neckar beside the Alte Brücke: the water fell 1.9 m towards the north bank,
-   100-102 m west of the bridge against 104 m in Google Earth - single deep pixels of the height model): the 5th lowest of the 37 samples,
-   not the lowest - a single pit does not pull the water down; a stream 8 m wide still fills enough samples. Same in app.js (waterGround). */
-/* Runde 313/356/451: the level correction of a water field's coarse raster (bilinear; 0 outside; positive = lower) - the same in app.js
-   (waterSurf). sink: the part the ground under the water sinks by - without the level taken from the water itself (Runde 451), which
-   only moves the surface back onto the ground of the laser model */
-function exField(f, x, z, sink) { const E = f && f.ex; if (!E) return 0; const fx = (x - f.x0) / E.c, fz = (z - f.z0) / E.c; if (fx < 0 || fz < 0 || fx > E.w - 1 || fz > E.h - 1) return 0;
-  const i = Math.min(E.w - 2, Math.floor(fx)), j = Math.min(E.h - 2, Math.floor(fz)), u = fx - i, v = fz - j, a = sink && E.k ? E.k : E.a;
+/* Runde 292/311/312 (the lowest ground within 48 m as the water level - Cologne Rhine bank, Heidelberg Neckar) gave way to the level
+   raster of the water field in Runde 454: the level comes from the water itself (flow line, lake, gauge), see waterField. */
+/* Runde 454: the water level of a water field (its 8 m level raster, bilinear; the ground outside it) - the same in app.js (lvField) */
+function lvField(f, x, z) { const E = f && f.lv; if (!E) return TERRAIN_ON ? hAt(x, z) : 0; const fx = Math.max(0, Math.min(E.w - 1, (x - f.x0) / E.c)), fz = Math.max(0, Math.min(E.h - 1, (z - f.z0) / E.c));
+  const i = Math.min(E.w - 2, Math.floor(fx)), j = Math.min(E.h - 2, Math.floor(fz)), u = fx - i, v = fz - j, a = E.a;
   return (a[j * E.w + i] * (1 - u) + a[j * E.w + i + 1] * u) * (1 - v) + (a[(j + 1) * E.w + i] * (1 - u) + a[(j + 1) * E.w + i + 1] * u) * v; }
-function hWater(x, z) { const v = []; for (let a = -48; a <= 48; a += 16) for (let b = -48; b <= 48; b += 16) { if (a * a + b * b > 2304) continue; v.push(hAt(x + a, z + b)); } v.sort((p, q) => p - q); return Math.max(Math.min(v[4], v[0] + 1), hAt(x, z) - 10); } /* Runde 312 (Nutzer: "ein paar Bäche prüfen"; Munich Isar channels, Wuppertal: in narrow deep beds the 5th lowest lay on the bank - up to 6.9 m higher, water over the bank): at most 1 m above the lowest */ /* at most 10 m below the ground there: the closing layer under the deepest bed (13 m) stays under the water */
+/* Runde 454: mean water levels of the WSV gauges (werkzeuge/pegel.py -> daten/pegel.json: [lat, lon, m above sea level]) */
+let PEGEL = null, PEGP = null; function pegLoad() { if (PEGP) return PEGP; PEGP = (async () => { try { const r = await fetch('daten/pegel.json?v=1'); PEGEL = r.ok ? await r.json() : []; } catch (e) { PEGEL = []; } })(); return PEGP; }
 /* ------------------------------------------------------------ own OSM tiles (built offline from the Geofabrik extract, see werkzeuge/osm_kacheln.py) */
 const LAEA_INV = (() => { // EPSG:3035 -> lat/lon (Snyder)
   const a = 6378137, e2 = 0.0066943800229, e = Math.sqrt(e2), e4 = e2 * e2, e6 = e4 * e2;
@@ -880,7 +875,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1101') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1102') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -903,7 +898,7 @@ function drapeTask(m) { // one part of a ground; runs in a helper (or here, if a
   try { const g = new Geo(); g.p = m.p; g.n = m.n; g.c = m.c; g.pre = m.pre; g.dips = m.dips; g.tileBox = m.tb; g.walls = m.walls; g.uw = m.uw; g.part = m.part;
     const f = m.wf, wfD = (x, z) => { if (!f) return 0; const gx = Math.floor((x - f.x0) / f.c), gz = Math.floor((z - f.z0) / f.c); return gx >= 0 && gz >= 0 && gx < f.w && gz < f.h ? f.data[(gz * f.w + gx) * 2] : 0; };
     if (m.shore) g.shore = { grid: m.shore.grid, K: m.shore.K, nw: m.shore.nw, wet: (x, z) => { const n = nwTest(m.shore.nw, x, z); return n !== null ? n : wfD(x, z) > 0; } };
-    if (m.sink) { g.sinkAt = (x, z) => wfD(x, z) > 4 ? WL() + .05 + exField(f, x, z, true) : 0; g.sinkAt.depth = WL() + .05; }
+    if (m.sink) { g.sinkAt = (x, z) => wfD(x, z) > 4 ? Math.max(0, Math.min(12, hAt(x, z) - lvField(f, x, z) + WL() + .05)) : 0; g.sinkAt.depth = WL() + .05; } /* Runde 454: the ground sinks just below the water, never rises */
     g.drape(() => { throw new Error('Gitterpunkt fehlt'); });
     return { p: Float64Array.from(g.p), n: Float64Array.from(g.n), c: Float64Array.from(g.c), gf: Uint8Array.from(g.gf || []), dt: Int32Array.from(g.dt || []), th: Int32Array.from(g.th || []) };
   } finally { [TERRAIN_ON, MERGE, DZF] = keep; } }
@@ -926,7 +921,7 @@ function drapePack(g, hf) { // the frozen inputs of a ground, split into one job
     else to = [0];
     for (const k of to) { const q = parts[k]; for (let a = 0; a < 9; a++) { q[0].push(P[i + a]); q[1].push(N[i + a]); q[2].push(C[i + a]); } } }
   const f = g.wfSnap, base = { pre: PR, dz: DZF, dips: g.dips || [], uw: g.uw || null, tb: g.tileBox, walls: !!g.walls, merge: MERGE, shore: g.shore ? { grid: g.shore.grid, K: g.shore.K, nw: g.shore.nw || null } : null,
-    wf: f ? { x0: f.x0, z0: f.z0, c: f.c, w: f.w, h: f.h, data: f.data, ex: f.ex } : null, sink: !!g.sinkAt };
+    wf: f ? { x0: f.x0, z0: f.z0, c: f.c, w: f.w, h: f.h, data: f.data, lv: f.lv } : null, sink: !!g.sinkAt };
   g.S = PR.S;
   return parts.map((q, k) => Object.assign({ type: 'drape', part: { k, n: H }, p: Float64Array.from(q[0]), n: Float64Array.from(q[1]), c: Float64Array.from(q[2]) }, base)); }
 function drapeRun(jobs) { // parts 1.. to the helpers, part 0 here meanwhile; a helper that does not answer within 30 s: its part is laid here
@@ -2391,7 +2386,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     return false; };
   const kerbFree = (x, z, nx, nz) => { if (self.KERBOFF) return [x, z]; for (let k = 0; k <= 16; k++) { const px = x + nx * k * .5, pz = z + nz * k * .5; if (!onRoad(px, pz)) return [px, pz]; } return null; };
   const mk = ext => (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; };
-  const brRings = [] /* Runde 320 */, brOutG = new Geo(), OUTL = [] /* Runde 325: outlines of whole bridges and their main line */, ground = new Geo(), brAreaG = new Geo() /* Runde 299: walking areas on bridges, laid on the nearest deck */, pierG = new Geo() /* Runde 294: jetties and pontoons, laid on the water level (hWater), not the ground */, bridgeG = new Geo(), waterG = new Geo(), poolG = new Geo() /* Runde 263: see-through surface of outdoor pools */, bedG = new Geo() /* Runde 264: bed of rivers and lakes */, glow = new Geo(), buckets = new Map(), collide = [], names = [], nameIdx = new Map(), samples = [], spawn = [], start = [], sqNames = [], pedNames = new Set();
+  const brRings = [] /* Runde 320 */, brOutG = new Geo(), OUTL = [] /* Runde 325: outlines of whole bridges and their main line */, ground = new Geo(), brAreaG = new Geo() /* Runde 299: walking areas on bridges, laid on the nearest deck */, pierG = new Geo() /* Runde 294: jetties and pontoons, laid on the water level, not the ground */, bridgeG = new Geo(), waterG = new Geo(), poolG = new Geo() /* Runde 263: see-through surface of outdoor pools */, bedG = new Geo() /* Runde 264: bed of rivers and lakes */, glow = new Geo(), buckets = new Map(), collide = [], names = [], nameIdx = new Map(), samples = [], spawn = [], start = [], sqNames = [], pedNames = new Set();
   /* Runde 430 (street ribbons): with the ground grid the street ribbons are not cut and laid like areas - they are kept as lines and built
      later along the grid (rasterGround: cross sections every 4 m, heights straight from the grid). Without the grid: drawn as before */
   const ribG = BODEN_RASTER && TERRAIN_ON ? (ground.ribs = []) : null, RIB = (G, l, w, y, c, inner, lift) => { if (G === ground && ribG) ribG.push([l, w, y, c, 0, inner || 0]); else if (G === bridgeG && ribG) (ground.bribs = ground.bribs || []).push([l, w, y, c, 0, inner || 0, lift || 0, bridgeG.tagNow]); else ribbon(G, l, w, y, c); };
@@ -2976,11 +2971,12 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
        so the deck rises from its ends at most 10 % and arches over the water. For every bridge, road or rail. */
     const WRB = waterRings.map(r => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < r.length; i += 2) { if (r[i] < x0) x0 = r[i]; if (r[i] > x1) x1 = r[i]; if (r[i + 1] < z0) z0 = r[i + 1]; if (r[i + 1] > z1) z1 = r[i + 1]; } return [x0, x1, z0, z1]; });
     const inWater = (x, z) => { for (let k = 0; k < waterRings.length; k++) { const b = WRB[k]; if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) continue; if (inPoly(x, z, waterRings[k])) return true; } return false; };
+    const wLow = (x, z) => { let lo = Infinity; for (let a = -24; a <= 24; a += 8) for (let b = -24; b <= 24; b += 8) if (inWater(x + a, z + b)) lo = Math.min(lo, hAt(x + a, z + b)); return lo === Infinity ? hAt(x, z) : lo; }; /* Runde 454: the lowest water ground within 24 m (was hWater) */
     for (const ch of chains) { const P0 = ch.pts; if (P0.length < 2 || !TERRAIN_ON) continue; const wq = []; let acc = 0;
       for (let i = 0; i + 1 < P0.length; i++) { const sl = Math.hypot(P0[i + 1][0] - P0[i][0], P0[i + 1][1] - P0[i][1]), n = Math.max(1, Math.ceil(sl / 6));
         for (let q = 0; q < n; q++) { const x = P0[i][0] + (P0[i + 1][0] - P0[i][0]) * (q + .5) / n, z = P0[i][1] + (P0[i + 1][1] - P0[i][1]) * (q + .5) / n; if (inWater(x, z)) wq.push([acc + sl * (q + .5) / n, x, z, sl / n]); }
         acc += sl; }
-      if (wq.length) { const wl = wq.reduce((a, q) => a + q[3], 0); let C = Math.min(14, 3 + wl * .03); /* Runde 342: where the WSV gives the clearance of this bridge, at least that plus 1 m for the deck */ for (const q of wq) { const w = wsvAt(q[1], q[2], 60); if (w !== null) C = Math.max(C, w + 1); } ch.wreq = wq.map(([sv, x, z]) => [sv, hWater(x, z) - WL() + C]); } }
+      if (wq.length) { const wl = wq.reduce((a, q) => a + q[3], 0); let C = Math.min(14, 3 + wl * .03); /* Runde 342: where the WSV gives the clearance of this bridge, at least that plus 1 m for the deck */ for (const q of wq) { const w = wsvAt(q[1], q[2], 60); if (w !== null) C = Math.max(C, w + 1); } ch.wreq = wq.map(([sv, x, z]) => [sv, wLow(x, z) - WL() + C]); } }
     for (const ch of chains) { const P0 = ch.pts; if (P0.length < 2) continue; const req = ch.wreq ? ch.wreq.slice() : []; let acc = 0; // railway bridges: the line below is dug in instead (Runde 83)
       if (!ch.rail) for (let i = 0; i + 1 < P0.length; i++) { const sl = Math.hypot(P0[i + 1][0] - P0[i][0], P0[i + 1][1] - P0[i][1]);
         for (const M of UNDER) for (let j = 0; j + 3 < M.length; j += 2) { const t = sX(P0[i], P0[i + 1], [M[j], M[j + 1]], [M[j + 2], M[j + 3]]); if (t === null) continue;
@@ -3020,7 +3016,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
        heights between are evened out by length, never below what the lines need. Each tile then draws its own pieces between those heights;
        neighbours that share a point are built once more. */
     if (TERRAIN_ON) {
-      const landEnd = q => !inWater(q[0], q[1]) && (!WL() || hAt(q[0], q[1]) > hWater(q[0], q[1]) - WL() + .3);
+      const landEnd = q => !inWater(q[0], q[1]) && (!WL() || hAt(q[0], q[1]) > wLow(q[0], q[1]) - WL() + .3);
       const onEdge = q => Math.min(Math.abs(q[0] - tb[0]), Math.abs(q[0] - tb[2]), Math.abs(q[1] - tb[1]), Math.abs(q[1] - tb[3])) < .5;
       const clip = (a, b) => { let t0 = 0, t1 = 1; const dx = b[0] - a[0], dz = b[1] - a[1];
         for (const [pp, qq] of [[-dx, a[0] - tb[0]], [dx, tb[2] - a[0]], [-dz, a[1] - tb[1]], [dz, tb[3] - a[1]]]) { if (Math.abs(pp) < 1e-12) { if (qq < 0) return null; continue; } const r = qq / pp; if (pp < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; } }
@@ -4229,7 +4225,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
   const wfield = ground.wfSnap = waterPolys.length || waterLines.length ? waterField(waterPolys, waterLines, mk(ext0), { green: greenPolys, urban: resPolys.concat(indPolys, plazaPolys).map(p => [p]), blds: fpItems.map(it => [it.p]), paved: (x, z) => paved.has(rc(x, z)) || nearRoad(x, z), dryLines, dryPolys, bridgeDry, frei: [...freiRings], bedG }, ground) : null;
   /* Runde 335: one lookup into the 2 m water raster (value > 0: water; deeper values further from the bank) - was written out six times */
   const wfD = (x, z) => { const f = wfield; if (!f) return 0; const gx = Math.floor((x - f.x0) / f.c), gz = Math.floor((z - f.z0) / f.c); return gx >= 0 && gz >= 0 && gx < f.w && gz < f.h ? f.data[(gz * f.w + gx) * 2] : 0; };
-  const hWT = (x, z) => hWater(x, z) - exField(wfield, x, z); /* Runde 313: the water of a walled channel lies deeper (see waterField) */
+  const hWT = (x, z) => lvField(wfield, x, z); /* Runde 454: the level raster of the water field */
   if (TERRAIN_ON) meadow(ground, mk(ext0), wfield); // base ground of the tile, cut out where the (lowered) water is
   /* Runde 267 (Nutzer, Bethel: a tree on the water): a tree or bush whose spot lies in a water cell of the 2 m raster stood at land height over the
      lowered water (the map outline of the pond and the raster shore differ by up to a cell) - such plants go */
@@ -4243,7 +4239,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     for (const { ring: r } of f.loops) for (let a = 0, n = r.length / 2; a < n; a++) { const b = (a + 1) % n, ax = r[a * 2], az = r[a * 2 + 1], bx = r[b * 2], bz = r[b * 2 + 1];
       for (let i = Math.floor(Math.min(ax, bx) / K); i <= Math.floor(Math.max(ax, bx) / K); i++) for (let j = Math.floor(Math.min(az, bz) / K); j <= Math.floor(Math.max(az, bz) / K); j++) { const k = i * 100003 + j; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(ax, az, bx, bz); } }
     ground.shore = { grid, K, nw: f.nw, wet: (x, z) => { const n = nwTest(f.nw, x, z); return n !== null ? n : wfD(x, z) > 0; } }; }
-  if (wfield && WL() > 0) { const f = wfield; ground.sinkAt = (x, z) => wfD(x, z) > 4 ? WL() + .05 + exField(f, x, z, true) /* Runde 356/451: see exField */ : 0; ground.sinkAt.depth = WL() + .05; }
+  if (wfield && WL() > 0) { const f = wfield; ground.sinkAt = (x, z) => wfD(x, z) > 4 ? Math.max(0, Math.min(12, hAt(x, z) - lvField(f, x, z) + WL() + .05)) /* Runde 454 */ : 0; ground.sinkAt.depth = WL() + .05; }
   if (wfield) { const f = wfield; for (let z = 0; z < f.h; z += 2) for (let x = 0; x < f.w; x += 2) if (f.m[z * f.w + x] & 1) wetCells.add(wk(f.x0 + (x + .5) * f.c, f.z0 + (z + .5) * f.c)); delete wfield.m; }
   // boats: along both sides of jetties and at quays with open water in front (harbours, marinas, city rivers)
   { const BCOL = [3, 3, 3, 3, 4, 6, 1, 12]; let nb = 0;
@@ -4955,7 +4951,7 @@ function waterField(polys, lines, toL, cls, G) {
   for (const r of FREI) { let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (let i = 0; i < r.length; i += 2) { a0 = Math.min(a0, r[i]); a1 = Math.max(a1, r[i]); b0 = Math.min(b0, r[i + 1]); b1 = Math.max(b1, r[i + 1]); }
     /* every cell that touches the basin is water (Runde 262: by distance - a grown ring broke at the inner corner of L-shaped basins) */
     for (let gz = Math.max(0, Math.floor((b0 - 3 - z0) / C)); gz <= Math.min(H - 1, Math.floor((b1 + 3 - z0) / C)); gz++) for (let gx = Math.max(0, Math.floor((a0 - 3 - x0) / C)); gx <= Math.min(W - 1, Math.floor((a1 + 3 - x0) / C)); gx++)
-      if (nearRing(x0 + (gx + .5) * C, z0 + (gz + .5) * C, r, POOLM.grow)) m[gz * W + gx] |= 1; } /* Runde 263: 2.2 m (phone: the simplified shore cut a green corner into the basin) - the shore lies under the 3.6 m deck */
+      if (nearRing(x0 + (gx + .5) * C, z0 + (gz + .5) * C, r, POOLM.grow)) { m[gz * W + gx] |= 1; KB[gz * W + gx] |= 64; } } /* Runde 454: the ring is pool too - no see-through bed of its own (it showed as sand squares beside the deck) */ /* Runde 263: 2.2 m (phone: the simplified shore cut a green corner into the basin) - the shore lies under the 3.6 m deck */
   const inFrei = (x, z) => FREI.some(r => nearRing(x, z, r, POOLM.zone));
   const NARROW = BODEN_RASTER && TERRAIN_ON; /* Runde 439: narrow line water is stamped 1.2 m wider than its smooth cut (below) - the land covers the rest, no raster step shows inside the cut */
   for (let k = 0; k < lines.length; k += 2) { const l = lines[k], lw = lines[k + 1], r = NARROW && lw <= 2.6 ? Math.max(1.2, lw / 2 + .5) + 1.2 : lines[k + 1] / 2, rc0 = Math.ceil(r / C); // rivers and streams drawn as lines
@@ -4983,41 +4979,94 @@ function waterField(polys, lines, toL, cls, G) {
   for (let z = H - 1; z >= 0; z--) for (let x = W - 1; x >= 0; x--) { const i = z * W + x; if (!wat(i)) continue;
     const t = (j, c) => { if (d[j] + c < d[i]) { d[i] = d[j] + c; lab[i] = lab[j]; } };
     if (x < W - 1) t(i + 1, 1); if (z < H - 1) { t(i + W, 1); if (x < W - 1) t(i + W + 1, D2); if (x > 0) t(i + W - 1, D2); } }
-  const EXC = 8, EW = Math.ceil(W * C / EXC) + 1, EH = Math.ceil(H * C / EXC) + 1, EXA = new Float32Array(EW * EH), LVL = new Float32Array(EW * EH);
+  /* Runde 454 (Nutzer: "die Regeln neu schreiben, Altlasten weg"): the water level of every node of an 8 m raster, from the water itself.
+     Before, the level was the lowest ground within 48 m (37 samples, Runden 292/311/312) with corrections on top (Runden 313, 451): on a slope
+     that is the land downhill (Freiburg: a 17 m wide stream valley 8.5 m too low), where the laser model holds the bed it is the bed
+     (Hamburg harbour). Now:
+     - water with a flow line (river, stream, canal - also inside a wide river area): the line is sampled every 4 m; its level is the median
+       of the laser heights within 16 m along the line. A node takes the level of the nearest sample of its own water body (connected water
+       cells) and of its own kind (a map water area only from a line that runs inside such an area - a pond near the Freibad Gadderbaum took
+       the level of a stream passing it 2.5 m higher), up to 192 m away; a sample farther than 24 m counts only where it lies within 2 m of
+       the median of the water cells within 16 m (Bielefeld Sparrenberg: a sample 150 m downhill put a hillside pond 13 m under the slope),
+       else that median;
+     - water without a flow line (lake, pond, harbour basin): one level per water body, the median of its cells (2 m and more from the shore);
+     - connected water stands level but for its fall: within 100 m of wide water (16 m and more; a stream mouth lies at the level of
+       its river) of a body that also holds the water of the nearest
+       WSV gauge within 10 km (a tenth of its cells, at least 10 of a 4 m sample, within 1 m of the gauge's mean water, daten/pegel.json), the level is never more
+       than 0.5 m + 0.2 m per km (the fall of a large river) above that mean water (Hamburg Speicherstadt: the laser model has no Fleete there, only the quays at 5.6 m;
+       the Fleete hang on the Elbe at 0.3 m) and never more than 2.5 m below it (a laser model holding the bed);
+     - narrow line water rises towards its banks (Runde 356, below).
+     The raster goes to the game as field.lv; worker and game read the same values. */
+  const EXC = 8, EW = Math.ceil(W * C / EXC) + 1, EH = Math.ceil(H * C / EXC) + 1, LV = new Float32Array(EW * EH).fill(NaN), CEIL = new Float32Array(EW * EH).fill(Infinity);
   if (TERRAIN_ON) { const RC = Math.round(30 / C);
     /* a river running along the tile border is cut by it - inside it looks narrow: water along the border for more than 60 m means
-       its width is unknown there (no extra depth); a channel crossing the border is only as long there as it is wide */
+       its width is unknown there */
     const RUN = new Float32Array(N); { const runs = (idx, n) => { let a = 0; for (let k = 0; k <= n; k++) { if (k < n && wat(idx(k))) continue; for (let q = a; q < k; q++) RUN[idx(q)] = Math.max(RUN[idx(q)], (k - a) * C); a = k + 1; } };
       runs(k => k, W); runs(k => (H - 1) * W + k, W); runs(k => k * W, H); runs(k => k * W + W - 1, H); }
-    /* Runde 450 (load time: these two passes were three quarters of the water field - every 8 m node walked its 61 x 61 cells, also where
-       there is no water at all): summed-area tables of the cell kinds the passes count. A node asks its window's counts in four lookups and
-       only a node that passes the count test walks its cells (for the widest water); same result as before */
+    /* window counts from summed-area tables (Runde 450) */
     const sat = f => { const S = new Int32Array((W + 1) * (H + 1)); for (let z = 0; z < H; z++) { let acc = 0; for (let x = 0; x < W; x++) { const i = z * W + x; if (f(i)) acc++; S[(z + 1) * (W + 1) + x + 1] = S[z * (W + 1) + x + 1] + acc; } } return S; };
-    const win = (S, fx, fz) => { const a = Math.max(0, fx - RC), b = Math.min(W, fx + RC + 1), c = Math.max(0, fz - RC), e = Math.min(H, fz + RC + 1); if (a >= b || c >= e) return 0; return S[e * (W + 1) + b] - S[c * (W + 1) + b] - S[e * (W + 1) + a] + S[c * (W + 1) + a]; };
-    const SW = sat(i => wat(i)), SWIDE = sat(i => { const x = i % W, z = (i - x) / W; return wat(i) && d[i] * C >= 8 && x >= 10 && z >= 10 && x < W - 10 && z < H - 10; }), SBAD = sat(i => wat(i) && (!(KB[i] & 48) || d[i] * C > 2 || RUN[i] > 0));
-    /* Runde 451 (Freiburg Lorettoberg: forest streams on the slope lay up to 10 m below their bed, under the ground - a brown empty trench: the
-       level took the lowest ground within 48 m, which on a slope is the land downhill, not the water). The laser model shows every channel
-       itself, so the extra depth of walled channels (Runde 313, for the blurred 12 m model) is gone. Now each 8 m node near narrow water (no
-       water within 30 m is 16 m wide or more - a node at the edge of wide water raised a peak of water; the last 20 m at the tile edge do not
-       count, the shore beyond is unknown) takes the level from the water cells within 16 m: the median of their laser heights. Wide water
-       keeps the lowest ground around it - in Hamburg the laser model holds the beds of harbour and Fleete and the map outline covers the
-       sloped revetments (4.5-6.5 m above sea level where the water lies at 0-2 m): the water cells there say nothing about the level.
-       Differences under 0.3 m keep the old level. */
-    const RL = Math.round(16 / C), WRL = (S, fx, fz) => { const a = Math.max(0, fx - RL), b = Math.min(W, fx + RL + 1), c = Math.max(0, fz - RL), e = Math.min(H, fz + RL + 1); if (a >= b || c >= e) return 0; return S[e * (W + 1) + b] - S[c * (W + 1) + b] - S[e * (W + 1) + a] + S[c * (W + 1) + a]; };
+    const winR = (S, fx, fz, R) => { const a = Math.max(0, fx - R), b = Math.min(W, fx + R + 1), c = Math.max(0, fz - R), e = Math.min(H, fz + R + 1); if (a >= b || c >= e) return 0; return S[e * (W + 1) + b] - S[c * (W + 1) + b] - S[e * (W + 1) + a] + S[c * (W + 1) + a]; };
+    const SW = sat(i => wat(i)), SWD = sat(i => wat(i) && d[i] * C >= 8 && RUN[i] === 0), SBAD = sat(i => wat(i) && (!(KB[i] & 48) || d[i] * C > 2 || RUN[i] > 0));
+    /* water bodies: connected water cells */
+    const comp = new Int32Array(N).fill(-1); let nc = 0; { const st = new Int32Array(N); for (let i0 = 0; i0 < N; i0++) { if (!wat(i0) || comp[i0] >= 0) continue; comp[i0] = nc; let sp = 0; st[sp++] = i0;
+        while (sp) { const i = st[--sp], x = i % W; if (x > 0 && comp[i - 1] < 0 && wat(i - 1)) { comp[i - 1] = nc; st[sp++] = i - 1; } if (x < W - 1 && comp[i + 1] < 0 && wat(i + 1)) { comp[i + 1] = nc; st[sp++] = i + 1; }
+          if (i >= W && comp[i - W] < 0 && wat(i - W)) { comp[i - W] = nc; st[sp++] = i - W; } if (i + W < N && comp[i + W] < 0 && wat(i + W)) { comp[i + W] = nc; st[sp++] = i + W; } } nc++; } }
+    const HC = new Float32Array(N).fill(NaN), hc = i => { let h = HC[i]; if (h !== h) { const x = i % W; h = HC[i] = hAt(x0 + (x + .5) * C, z0 + ((i - x) / W + .5) * C); } return h; }; /* laser height of a cell, asked once */
+    const cell = (x, z) => { const gx = Math.floor((x - x0) / C), gz = Math.floor((z - z0) / C); return gx >= 0 && gz >= 0 && gx < W && gz < H ? gz * W + gx : -1; };
+    /* flow lines: samples every 4 m with the median level of 16 m along the line */
+    const PLY = new Uint8Array(N); rasterFill(PLY, W, H, x0, z0, C, polys, 1); /* cells of the map's water areas (lake, river area) - the rest is line water only */
+    const SX = [], SZ = [], SL = [], SC = [], SP = [], KG = 32, GW = Math.ceil(W * C / KG) + 1, GH = Math.ceil(H * C / KG) + 1, SG = new Array(GW * GH), NSC = new Int32Array(nc);
+    for (let k = 0; k < lines.length; k += 2) { const l = lines[k], px = [], pz = []; let carry = 0;
+      for (let i = 0; i + 3 < l.length; i += 2) { const ax = l[i], az = l[i + 1], ex = l[i + 2] - ax, ez = l[i + 3] - az, L = Math.hypot(ex, ez); if (L < 1e-6) continue;
+        for (let t = carry; t < L; t += 4) { px.push(ax + ex * t / L); pz.push(az + ez * t / L); } carry = (4 - ((L - carry) % 4)) % 4; }
+      { let k = 0; for (let i = 0; i < px.length; i++) { const ci = cell(px[i], pz[i]); if (ci >= 0 && comp[ci] >= 0) { px[k] = px[i]; pz[k] = pz[i]; k++; } } px.length = pz.length = k; } /* only where the line runs in water: over a culvert or a road it measures the land */
+      const n = px.length; if (!n) continue; const hs = px.map((x, i) => hAt(x, pz[i])), md = hs.map((_, i) => { const w = []; for (let j = Math.max(0, i - 4); j <= Math.min(n - 1, i + 4); j++) w.push(hs[j]); w.sort((p, q) => p - q); return w[w.length >> 1]; });
+      /* water runs one way: the level never rises along the line (pool adjacent violators - the closest falling line); the map's drawing
+         direction is not trusted (a pond near the Freibad Gadderbaum: its stream drawn upstream, the falling fit raised it 2.5 m) - the
+         direction that fits the heights better wins */
+      const fall = a => { const bv = [], bn = []; for (const v of a) { bv.push(v); bn.push(1); while (bv.length > 1 && bv[bv.length - 1] > bv[bv.length - 2]) { const v1 = bv.pop(), n1 = bn.pop(), v0 = bv.pop(), n0 = bn.pop(); bv.push((v0 * n0 + v1 * n1) / (n0 + n1)); bn.push(n0 + n1); } }
+        const o = []; for (let q = 0; q < bv.length; q++) for (let r = 0; r < bn[q]; r++) o.push(bv[q]); return o; };
+      { const f1 = fall(md), f2 = fall(md.slice().reverse()).reverse(); let e1 = 0, e2 = 0; for (let i = 0; i < n; i++) { e1 += (f1[i] - md[i]) ** 2; e2 += (f2[i] - md[i]) ** 2; } const f = e1 <= e2 ? f1 : f2; for (let i = 0; i < n; i++) md[i] = f[i]; }
+      for (let i = 0; i < n; i++) { const ci = cell(px[i], pz[i]);
+        const si = SX.length; SX.push(px[i]); SZ.push(pz[i]); SL.push(md[i]); SC.push(comp[ci]); SP.push(PLY[ci]); NSC[comp[ci]]++; const kk = Math.floor((pz[i] - z0) / KG) * GW + Math.floor((px[i] - x0) / KG); (SG[kk] || (SG[kk] = [])).push(si); } }
+    /* water bodies without a line: the median of their cells */
+    const CH = Array.from({ length: nc }, () => []), CA = Array.from({ length: nc }, () => []);
+    for (let z = 0; z < H; z += 2) for (let x = (z & 2); x < W; x += 4) { const i = z * W + x, c = comp[i]; if (c < 0) continue; const h = hc(i); CA[c].push(h); if (d[i] * C >= 2) CH[c].push(h); }
+    /* the laser model shows a water surface flat; where the cells of a water body differ by more than 1.5 m (middle half) it holds the bed
+       and the banks (Hamburg Fleete: 4 m median, the water at 0-2 m) - such water takes its gauge, or without one its lowest quarter */
+    const CM = CH.map((a, c) => { const L = Float32Array.from(a.length >= 4 ? a : CA[c]).sort(); if (!L.length) return NaN;
+      if (L.length >= 8 && L[Math.floor(L.length * .75)] - L[Math.floor(L.length * .25)] > 1.5) return L[L.length >> 2]; return L[L.length >> 1]; });
+    const PG = []; if (PEGEL && H0 !== null) for (const [la, lo, lv] of PEGEL) { if (!O) break; const m = merc(la, lo), gx = (m.X - O.X0) * O.c, gz = -(m.Y - O.Y0) * O.c; if (gx > x0 - 10000 && gx < x0 + W * C + 10000 && gz > z0 - 10000 && gz < z0 + H * C + 10000) PG.push([gx, gz, lv - H0]); }
+    const gauge = (x, z) => { let bd = 1e8, v = null; for (const [gx, gz, lv] of PG) { const dd = (gx - x) ** 2 + (gz - z) ** 2; if (dd < bd) { bd = dd; v = lv; } } return v === null ? null : [v, Math.sqrt(bd)]; }, atG = [];
+    const RL = Math.round(16 / C), BS = new Float32Array((RL + 1) ** 2), BD = new Float32Array((RL + 1) ** 2);
+    let lv = NaN, sd = Infinity, qc = -1, qp = 0, qx = 0, qz = 0, kx = 0, kz = 0;
+    const look = (a, b) => { const X = kx + a, Z = kz + b; if (X < 0 || Z < 0 || X >= GW || Z >= GH) return; const g = SG[Z * GW + X]; if (g) for (const si of g) { if (SC[si] !== qc || SP[si] !== qp) continue; const q = Math.hypot(SX[si] - qx, SZ[si] - qz); if (q < sd) { sd = q; lv = SL[si]; } } };
     for (let gz = 0; gz < EH; gz++) for (let gx = 0; gx < EW; gx++) { const px = x0 + gx * EXC, pz = z0 + gz * EXC, fx = Math.floor((px - x0) / C), fz = Math.floor((pz - z0) / C);
-      if (WRL(SW, fx, fz) < 3 || win(SWIDE, fx, fz) > 0) continue; const hs = [], hd = [];
-      for (let v = -RL; v <= RL; v += 2) { const Z = fz + v; if (Z < 0 || Z >= H) continue; for (let u = -RL; u <= RL; u += 2) { const X = fx + u; if (X < 0 || X >= W || u * u + v * v > RL * RL) continue; const i = Z * W + X; if (!wat(i)) continue; const h = hAt(x0 + (X + .5) * C, z0 + (Z + .5) * C); hs.push(h); if (d[i] * C >= 2) hd.push(h); } }
-      const L = hd.length >= 4 ? hd : hs; if (L.length < 3) continue; L.sort((p, q) => p - q); const tgt = L[L.length >> 1];
-      const dv = hWater(px, pz) - tgt; if (Math.abs(dv) >= .3) EXA[gz * EW + gx] = LVL[gz * EW + gx] = Math.max(-12, Math.min(3, dv)); }
+      if (winR(SW, fx, fz, RL) === 0) continue; let c = -1, cp = 0, bd = Infinity; /* the nearest water cell names the water body */
+      const tc = (u, v) => { const X = fx + u, Z = fz + v; if (X < 0 || Z < 0 || X >= W || Z >= H) return; const i = Z * W + X; if (comp[i] < 0) return; const q = u * u + v * v; if (q < bd) { bd = q; c = comp[i]; cp = PLY[i]; } };
+      for (let r = 0; r <= RL && bd > r * r; r++) { if (!r) { tc(0, 0); continue; } for (let a = -r; a <= r; a++) { tc(a, -r); tc(a, r); } for (let b = -r + 1; b < r; b++) { tc(-r, b); tc(r, b); } } /* rings outwards: a node in the water stops at once */
+      if (c < 0) continue; lv = NaN; sd = Infinity; qc = c; qp = cp; qx = px; qz = pz; kx = Math.floor((px - x0) / KG); kz = Math.floor((pz - z0) / KG);
+      if (NSC[c]) for (let r = 0; r <= 6 && !(sd <= (r - 1) * KG); r++) { if (!r) { look(0, 0); continue; } for (let a = -r; a <= r; a++) { look(a, -r); look(a, r); } for (let b = -r + 1; b < r; b++) { look(-r, b); look(r, b); } } /* the ring's border only */
+      if (!(sd <= 24)) { let ns = 0, nd = 0; for (let v = -RL; v <= RL; v += 4) { const Z = fz + v; if (Z < 0 || Z >= H) continue; for (let u = -RL; u <= RL; u += 4) { const X = fx + u, i = Z * W + X; if (X < 0 || X >= W || comp[i] !== c) continue; const h = hc(i); BS[ns++] = h; if (d[i] * C >= 2) BD[nd++] = h; } }
+        const L = nd >= 4 ? BD.subarray(0, nd).sort() : BS.subarray(0, ns).sort(); const loc = L.length ? L[L.length >> 1] : NaN; /* the water here (16 m) */
+        if (!(sd <= 192)) lv = CM[c]; if (!isNaN(loc) && !(Math.abs(lv - loc) <= 2)) lv = loc; }
+      if (isNaN(lv)) continue;
+      if (PG.length && winR(SWD, fx, fz, Math.round(100 / C)) > 0) { const G = gauge(px, pz); if (G !== null) { const [g, gd] = G;
+        if (atG[c] === undefined) { let n = 0, k = 0; for (const h of CA[c]) { n++; if (Math.abs(h - g) < 1) k++; } atG[c] = k >= 10 && k >= n * .1 ? 1 : 0; }
+        if (atG[c]) CEIL[gz * EW + gx] = g + .5 + gd / 5000; if (lv < g - 2.5) lv = g; } }
+      LV[gz * EW + gx] = lv; }
     /* Runde 356 (Nutzer, Ornbau: "die Graeben muessen nicht so tief sein, das Wasser kann hoeher sein"): where all water within 30 m is narrow
        line water (ditch, drain, stream up to 4 m) the surface rises to 0.35 m below the lowest bank ground around it (bank of the 12 m
-       model, 6 m around the node) - never above the old level by more than 1.5 m. A negative extra depth: worker and game read the same field. */
+       model, 6 m around the node) - never above the level by more than 1.5 m. Runde 454: on the level raster. */
     for (let gz = 0; gz < EH; gz++) for (let gx = 0; gx < EW; gx++) { const px = x0 + gx * EXC, pz = z0 + gz * EXC, fx = Math.floor((px - x0) / C), fz = Math.floor((pz - z0) / C);
-      if (win(SBAD, fx, fz) > 0 || win(SW, fx, fz) < 2) continue; /* Runde 450: wide = any water in the window that is not narrow line water */ let lo = Infinity; for (let a = -6; a <= 6; a += 3) for (let b = -6; b <= 6; b += 3) lo = Math.min(lo, hAt(px + a, pz + b));
-      const raise = Math.min(1.5, (lo - .35) - (hWater(px, pz) - WL() - EXA[gz * EW + gx])); if (raise > 0) EXA[gz * EW + gx] -= raise; } }
-  const exAt = (x, z) => { const fx = (x - x0) / EXC, fz = (z - z0) / EXC, i = Math.max(0, Math.min(EW - 2, Math.floor(fx))), j = Math.max(0, Math.min(EH - 2, Math.floor(fz))), u = Math.max(0, Math.min(1, fx - i)), v = Math.max(0, Math.min(1, fz - j));
-    return (EXA[j * EW + i] * (1 - u) + EXA[j * EW + i + 1] * u) * (1 - v) + (EXA[(j + 1) * EW + i] * (1 - u) + EXA[(j + 1) * EW + i + 1] * u) * v; };
-  const hWX = (x, z) => hWater(x, z) - exAt(x, z);
+      if (winR(SBAD, fx, fz, RC) > 0 || winR(SW, fx, fz, RC) < 2) continue; /* Runde 450: wide = any water in the window that is not narrow line water */ let lo = Infinity; for (let a = -6; a <= 6; a += 3) for (let b = -6; b <= 6; b += 3) lo = Math.min(lo, hAt(px + a, pz + b));
+      const o = gz * EW + gx; if (isNaN(LV[o])) continue; const raise = Math.min(1.5, (lo - .35) - (LV[o] - WL())); if (raise > 0) LV[o] += raise; }
+    for (let o = 0; o < LV.length; o++) if (LV[o] > CEIL[o]) LV[o] = CEIL[o]; /* the gauge ceiling (above) also over the rise of Runde 356 */
+    /* nodes without water near: the mean of their neighbours (three passes), else the ground - bilinear reads stay smooth at the shore */
+    for (let pass = 0; pass < 3; pass++) { const T = LV.slice(); for (let gz = 0; gz < EH; gz++) for (let gx = 0; gx < EW; gx++) { const o = gz * EW + gx; if (!isNaN(T[o])) continue; let sm = 0, n = 0;
+      for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const X = gx + u, Z = gz + v; if (X < 0 || Z < 0 || X >= EW || Z >= EH) continue; const t = T[Z * EW + X]; if (!isNaN(t)) { sm += t; n++; } } if (n) LV[o] = sm / n; } } }
+  { let sm = 0, n = 0; for (let o = 0; o < LV.length; o++) if (!isNaN(LV[o])) { sm += LV[o]; n++; } const mean = n ? sm / n : 0; for (let o = 0; o < LV.length; o++) if (isNaN(LV[o])) LV[o] = mean; } /* nodes 40 m and more from any water: never read */
+  const LVF = { c: EXC, w: EW, h: EH, a: LV }, hWX = (x, z) => lvField({ x0, z0, lv: LVF }, x, z);
   const WLv = WL();
   /* Runde 452 (Nutzer: Uferkanten; Hamburg Alsterfleet from above: the straight quay was drawn as a saw-tooth - the outline came from the
      2 m raster, its points lay 0.8 m on either side of the map's shore, p90 1 m): every point of the raster outline within 1.6 m of an edge
@@ -5145,7 +5194,7 @@ function waterField(polys, lines, toL, cls, G) {
         if (ok(i)) { src = i; break; } if (!wat(i)) for (const j of [i - 1, i + 1, i - W, i + W]) if (j >= 0 && j < N && ok(j)) { src = j; break; } if (src >= 0) break; }
       if (src < 0) continue; const hd = lab[src] === 2 && !((KB[src] & 48) && d[src] * C <= 2.5) /* Runde 356: a narrow ditch or stream keeps a shallow bed, even between quay walls */, dep = bedDepth(d[src] * C, hd), ax = x0 + x * C, az = z0 + z * C, B = 2 * C, col = [bed[src * 2] / 255, Math.min(1, dep / 4), 4 / 255];
       BG.quad([ax, corner(x, z, hd), az], [ax + B, corner(x + 2, z, hd), az], [ax + B, corner(x + 2, z + 2, hd), az + B], [ax, corner(x, z + 2, hd), az + B], col, 0, 1, 0); nq++; } }
-  return { data, flow, dry: nDry ? dry : null, bed, w: W, h: H, x0, z0, c: C, m, loops, nw: NW, ex: EXA.some(v => Math.abs(v) > .02) ? { c: EXC, w: EW, h: EH, a: EXA, k: LVL.some(v => v !== 0) ? EXA.map((v, i) => v - LVL[i]) : null } : null };
+  return { data, flow, dry: nDry ? dry : null, bed, w: W, h: H, x0, z0, c: C, m, loops, nw: NW, lv: LVF };
 }
 // base ground of a tile with terrain: meadow quads per row run of land cells, so the lowered water is not covered
 function meadow(G, toL, f) {
@@ -5999,7 +6048,7 @@ async function loadMVT(rec, key) {
   post({ type: 'info', msg: 'Baumkarte ' + key + ': ' + (osm.trees ? osm.trees.length / 2 + ' Baeume' : 'nicht verfuegbar') });
   const layers = decodeMVT(buf); await dipsAround(rec.tx, rec.ty, layers);
   if (WELT === 'mittel') await burgPrep(cx - half, cy - half, cx + half, cy + half); // Runde 154: castles and towns around this tile
-  if (WELT === 'heute') await Promise.all([lhLoad(), wsvLoad()]); /* Runde 244, 342 */
+  await Promise.all([WELT === 'heute' ? lhLoad() : null, WELT === 'heute' ? wsvLoad() : null, TERRAIN_ON ? pegLoad() : null]); /* Runde 244, 342, 454 */
   const komp = kompP ? await kompP : null; /* Runde 340 */
   const pn0 = PENDR.length; let out; const frei = await bauSperre(); /* Runde 338: one tile at a time, until its ground is laid (by this worker and the helpers together) */
   try { out = buildMVT(layers, rec.tx, rec.ty, l2, osm, komp ? { komp } : null); if (out.groundJob) out.ground = await out.groundJob; } finally { frei(); }

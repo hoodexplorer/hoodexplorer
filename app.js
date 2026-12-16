@@ -254,7 +254,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1101' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '') + (RAS_ON ? '&boden=raster&tx=' + (new URLSearchParams(location.search).get('tx') || '') : '')); /* Runde 429: raster ground (experiment); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1102' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '') + (RAS_ON ? '&boden=raster&tx=' + (new URLSearchParams(location.search).get('tx') || '') : '')); /* Runde 429: raster ground (experiment); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1291,7 +1291,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1101" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1102" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1912,7 +1912,7 @@ function onData(e) {
   else if (m.type === 'lights') addLighthouses(m.key, m.lights); /* Runde 244 */
   else if (m.type === 'arena') { ARENA_R.set(m.key, m.rects); L2VER++; for (const [gkey, arr] of bgrid) { const b = arr.filter(i => i.tile !== m.key); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } } addCollide(m.key, m.collide, true, true); } /* Runde 245 */
   else if (m.type === 'sights') { SIGHTS.set(m.key, MITTEL ? m.sights.filter(s => s.quiet) : m.sights); } // Runde 154: no sights in the medieval world
-  else if (m.type === 'terrain') { if (m.z === TER.z) { TER.tiles.set(m.tx + '_' + m.ty, m.h); carDirty = true; WG_C.clear(); TG_C.clear(); TG_GEN++; /* Runde 292 */ } else TER.far.set(m.tx + '_' + m.ty, m.h); farDirty = true; }
+  else if (m.type === 'terrain') { if (m.z === TER.z) { TER.tiles.set(m.tx + '_' + m.ty, m.h); carDirty = true; TG_C.clear(); TG_GEN++; /* Runde 292 */ } else TER.far.set(m.tx + '_' + m.ty, m.h); farDirty = true; }
   else if (m.type === 'terrainH0') { TER.h0 = m.h0; carDirty = true; TG_C.clear(); TG_GEN++; }
   else if (m.type === 'info') { (window.HXinfo = window.HXinfo || []).push(m.msg); }
   else if (m.type === 'quelle') { // Runde 120: a data source is down - say so (at most every 30 s), the worker keeps retrying
@@ -2183,19 +2183,15 @@ function waterInfo(x, z) {
 // wading and swimming: near the shore the bed slopes down to hip depth, further out the figure swims (only head and shoulders out)
 // height of the drawn water surface: the worker lays the water on a coarse terrain grid (16/48 m, each cell split along its diagonal);
 // the fine terrain differs from it by metres in a gorge (phone test, Poellat: the figure stood far below the surface, wake and rings under it)
-/* Runde 292: the ground the water lies on - the lowest within 48 m, samples every 16 m (the same as worker.js hWater): level across a river */
-const WG_C = new Map(); function waterGround(x, z) { const k = Math.round(x) * 100003 + Math.round(z); let v = WG_C.get(k); if (v !== undefined) return v; v = Infinity;
-  const S = []; for (let a = -48; a <= 48; a += 16) for (let b = -48; b <= 48; b += 16) { if (a * a + b * b > 2304) continue; S.push(terrainRaw(x + a, z + b)); } S.sort((p, q) => p - q); /* Runde 311: 5th lowest, as the worker */
-  v = Math.max(Math.min(S[4], S[0] + 1), terrainRaw(x, z) - 10); /* Runde 312: at most 1 m above the lowest, as the worker */ if (WG_C.size > 20000) WG_C.clear(); WG_C.set(k, v); return v; } /* (the same 10 m cap as the worker) */
-/* Runde 313: extra depth of a walled channel (coarse raster from the worker's water field; the same as worker.js exField) */
-function exField(f, x, z) { const E = f && f.ex; if (!E) return 0; const fx = (x - f.x0) / E.c, fz = (z - f.z0) / E.c; if (fx < 0 || fz < 0 || fx > E.w - 1 || fz > E.h - 1) return 0;
+/* Runde 454: the water level comes from the worker's water field (8 m level raster, bilinear; the same as worker.js lvField) */
+function lvField(f, x, z) { const E = f && f.lv; if (!E) return terrainRaw(x, z); const fx = Math.max(0, Math.min(E.w - 1, (x - f.x0) / E.c)), fz = Math.max(0, Math.min(E.h - 1, (z - f.z0) / E.c));
   const i = Math.min(E.w - 2, Math.floor(fx)), j = Math.min(E.h - 2, Math.floor(fz)), u = fx - i, v = fz - j, a = E.a;
   return (a[j * E.w + i] * (1 - u) + a[j * E.w + i + 1] * u) * (1 - v) + (a[(j + 1) * E.w + i] * (1 - u) + a[(j + 1) * E.w + i + 1] * u) * v; }
 function waterSurf(x, z) {
-  let S = 16, ex = 0; for (const f of WFIELDS.values()) if (x >= f.x0 && z >= f.z0 && x < f.x0 + f.w * f.c && z < f.z0 + f.h * f.c) { S = f.S || 16; ex = exField(f, x, z); break; } /* Runde 313: deeper walled channel, as the worker */
-  const G = (i, j) => waterGround(i * S, j * S), i = Math.floor(x / S), j = Math.floor(z / S), u = x / S - i, v = z / S - j; /* Runde 292: lowest ground within 48 m (worker hWater) */
+  let S = 16, F = null; for (const f of WFIELDS.values()) if (x >= f.x0 && z >= f.z0 && x < f.x0 + f.w * f.c && z < f.z0 + f.h * f.c) { S = f.S || 16; F = f; break; }
+  const G = (i, j) => lvField(F, i * S, j * S), i = Math.floor(x / S), j = Math.floor(z / S), u = x / S - i, v = z / S - j; /* the worker drapes the water on the same triangles */
   let h; if (u + v <= 1) { const h00 = G(i, j); h = h00 + (G(i + 1, j) - h00) * u + (G(i, j + 1) - h00) * v; } else { const h11 = G(i + 1, j + 1); h = h11 + (G(i, j + 1) - h11) * (1 - u) + (G(i + 1, j) - h11) * (1 - v); }
-  return h - ex - (TERRAIN ? (POOLS_APP.size && inPool(x, z, 1) ? POOLM_APP.surf : 1.18) : -.02); /* Runde 262: outdoor-pool water just below the edge */
+  return h - (TERRAIN ? (POOLS_APP.size && inPool(x, z, 1) ? POOLM_APP.surf : 1.18) : -.02); /* Runde 262: outdoor-pool water just below the edge */
 }
 function waterFloor(x, z) { const d = waterInfo(x, z); if (d === null) return null; const surf = waterSurf(x, z);
   if (waterIce.value.x * 1.25 > .1 + .8 * Math.min(d, 16) / 16) return { y: surf + .03, swim: false, ice: true }; // Runde 143: frozen - one walks on the ice wherever it is drawn (from the shore outwards, as in the shader)
