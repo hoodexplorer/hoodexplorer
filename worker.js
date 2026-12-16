@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1123'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1124'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1123'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1123'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1124'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1124'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1123')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1124')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -918,7 +918,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1123') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1124') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -3832,6 +3832,11 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       // hidden in the map tiles, so the parts often have no footprint of their own)
       let fp = fpAt(pt.x, pt.z);
       if (!fp || !fp.btype) { let best = null, bd = 45; for (const r of osm.blds) if (r.btype) { const d = Math.hypot(r.x - pt.x, r.z - pt.z); if (d < bd) { bd = d; best = r; } } if (best) fp = { btype: best.mat === 6 ? 5 : best.btype, year: best.year }; }
+      /* Runde 484: a part that lies wholly inside a LoD2 house and below its roof is a second model of the same house, hidden in it - not built */
+      if (L2HS.size && pt.ring) { const top = (pt.lift !== undefined ? pt.lift : TERRAIN_ON ? hAt(pt.x, pt.z) : 0) + pt.h, R = pt.ring; let n = 0, inn = 0;
+        const under = (x, z) => { for (const it of (L2HS.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)) || [])) if (it.top >= top - .3 && x >= it.a && x <= it.b && z >= it.c && z <= it.d && inPoly(x, z, it.p)) return true; return false; };
+        for (let i = 0; i < R.length; i += 2) { const x = R[i] * .9 + pt.x * .1, z = R[i + 1] * .9 + pt.z * .1; n++; if (under(x, z)) inn++; } n++; if (under(pt.x, pt.z)) inn++;
+        if (inn >= .9 * n) { PHID.n++; pt.l2hid = 1; continue; } }
       const from = partsGeo.p.length;
       partBuilding(partsGeo, pt, fp);
       if (TERRAIN_ON) partsGeo.lift(from, pt.lift !== undefined ? pt.lift : hAt(pt.x, pt.z));
@@ -5666,7 +5671,12 @@ function rescueFor(rec) {
     let inside = false; if (rec.blockTris) for (const t of rec.blockTris.values()) { for (let k = 0; k < t.length && !inside; k += 7) inside = inTri(it.cx, it.cz, t, k); if (inside) break; }
     const own = m.buckets && (m.buckets.get(rec.tile.id) === it.G || m.buckets.get(String(rec.tile.id)) === it.G);
     if (!inside && !(own && (gap(it) || tall(it)))) continue;
-    if (it.sq && !inside) continue; /* Runde 318 (Nutzer, Hamburg Jungfernstieg: a 4400 m2 white slab - the station under the square, in the map only as a 5 m 'building part' without its 'underground' tag): a low, large map building in the middle of a square with no LoD2 roof over it is something under the square, not a newer house */
+    if (it.sq && !inside) continue; /* Runde 484: the map house is mapped in parts too (drawn from them, the finer model) - not twice */
+    if (rec.parts && rec.parts.length && it.p) { const inP = (x, z) => { for (const q of rec.parts) if (!q.hid && !q.l2hid && x >= q.minx && x <= q.maxx && z >= q.minz && z <= q.maxz && inPoly(x, z, q.ring)) return true; return false; };
+      let n = 1, inn = inP(it.cx, it.cz) ? 1 : 0; for (let i = 0; i < it.p.length; i += 2) { n++; if (inP(it.p[i] * .9 + it.cx * .1, it.p[i + 1] * .9 + it.cz * .1)) inn++; } if (inn >= .9 * n) continue; } /* Runde 484: the map house lies inside a LoD2 house of a neighbouring tile that is drawn and at least as tall - not twice */
+    if (it.p && L2HS.size) { const G = it.G; let hi = -Infinity; for (let i = it.r0 + 1; i < it.r1; i += 3) if (G.p[i] > hi) hi = G.p[i];
+      const under = (x, z) => { for (const q of (L2HS.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)) || [])) if (q.t !== rec.tile.id && q.top >= hi - .3 && x >= q.a && x <= q.b && z >= q.c && z <= q.d && inPoly(x, z, q.p)) return true; return false; };
+      let n = 1, inn = under(it.cx, it.cz) ? 1 : 0; for (let i = 0; i < it.p.length; i += 2) { n++; if (under(it.p[i] * .9 + it.cx * .1, it.p[i + 1] * .9 + it.cz * .1)) inn++; } if (inn >= .9 * n) continue; } /* Runde 318 (Nutzer, Hamburg Jungfernstieg: a 4400 m2 white slab - the station under the square, in the map only as a 5 m 'building part' without its 'underground' tag): a low, large map building in the middle of a square with no LoD2 roof over it is something under the square, not a newer house */
     const G = it.G, v0 = it.r0 / 3, v1 = it.r1 / 3; RP.push(it.cx, it.cz);
     /* Runde 483c (Koeln WDR-Archivhaus: LoD2 94 m, the map 15 storeys = 56 m): a map house standing in for a LoD2 house over a street is
        stretched above its passage up to the LoD2 roof */
@@ -6285,13 +6295,13 @@ const BRG = new Map();
    the ground plans of every LoD2 house loaded so far (8 m cells, houses over 2.5 m), and per map tile the street lines that the house gap
    may narrow. When a LoD2 tile arrives and a built tile's streets run into its houses, that tile is built once more (gassenRebuild). */
 const L2HS = new Map(), GASSC = new Map();
-function l2Houses(collide, tid) { let n = 0; for (let i = 0; i < collide.length;) { if (collide[i] < 0) { i += 3 - collide[i] * 2; continue; } /* a roof face (Runde 479), no house */ const k = collide[i], top = collide[i + 1], base = collide[i + 2], p = collide.slice(i + 3, i + 3 + k * 2); i += 3 + k * 2; if (top - base < 2.5) continue;
+function l2Houses(collide, tid) { let n = 0; for (let i = 0; i < collide.length;) { if (collide[i] < 0) { const k = -collide[i], p = collide.slice(i + 3, i + 3 + k * 2); if (collide[i + 1] - collide[i + 2] >= 2.5) { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let j = 0; j < p.length; j += 2) { a = Math.min(a, p[j]); b = Math.max(b, p[j]); c = Math.min(c, p[j + 1]); d = Math.max(d, p[j + 1]); } const it = { p: Float32Array.from(p), a, b, c, d, t: tid, top: collide[i + 1], rf: 1 }; l2Put(it); if (CAP) CAP.l2.push(it); else if (MAINREC) MAINREC.l2.push(it); } i += 3 + k * 2; continue; } /* a roof face (Runde 479), no house - kept for the hidden-part test (Runde 484), not for the street gaps */ const k = collide[i], top = collide[i + 1], base = collide[i + 2], p = collide.slice(i + 3, i + 3 + k * 2); i += 3 + k * 2; if (top - base < 2.5) continue;
     let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let j = 0; j < p.length; j += 2) { a = Math.min(a, p[j]); b = Math.max(b, p[j]); c = Math.min(c, p[j + 1]); d = Math.max(d, p[j + 1]); }
-    const it = { p: Float32Array.from(p), a, b, c, d, t: tid }; n++; l2Put(it); if (CAP) CAP.l2.push(it); else if (MAINREC) MAINREC.l2.push(it); }
+    const it = { p: Float32Array.from(p), a, b, c, d, t: tid, top }; n++; l2Put(it); if (CAP) CAP.l2.push(it); else if (MAINREC) MAINREC.l2.push(it); }
   if (L2HS.size > 400000) { L2HS.clear(); L2T.clear(); if (CAP) CAP.l2clr = 1; else if (MAINREC) MAINREC.l2clr = 1; } return n; }
-const L2T = new Set(); /* Runde 481: the LoD2 tiles whose houses are known here */
+const PHID = { n: 0 }; /* Runde 484: parts left out inside LoD2 houses */ const L2T = new Set(); /* Runde 481: the LoD2 tiles whose houses are known here */
 function l2Put(it) { if (it.t != null) L2T.add(it.t); for (let x = Math.floor(it.a / 8); x <= Math.floor(it.b / 8); x++) for (let z = Math.floor(it.c / 8); z <= Math.floor(it.d / 8); z++) { const q = x * 100003 + z; let l = L2HS.get(q); if (!l) L2HS.set(q, l = []); l.push(it); } }
-function l2In(x, z, tid) { for (const it of (L2HS.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)) || [])) if ((tid == null || it.t === tid) && x >= it.a && x <= it.b && z >= it.c && z <= it.d && inPoly(x, z, it.p)) return true; return false; }
+function l2In(x, z, tid) { for (const it of (L2HS.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)) || [])) if (!it.rf && (tid == null || it.t === tid) && x >= it.a && x <= it.b && z >= it.c && z <= it.d && inPoly(x, z, it.p)) return true; return false; }
 /* edge samples of a street ribbon (every 2 m, both edges 0.3 m inside) that lie in a LoD2 house */
 function l2Hits(line, w, tid) { let h = 0; for (let i = 0; i + 3 < line.length; i += 2) { const x0 = line[i], z0 = line[i + 1], L = Math.hypot(line[i + 2] - x0, line[i + 3] - z0); if (L < .1) continue; const ux = (line[i + 2] - x0) / L, uz = (line[i + 3] - z0) / L, o = w / 2 - .3;
     for (let t = 1; t < L; t += 2) { const x = x0 + ux * t, z = z0 + uz * t; if (l2In(x - uz * o, z + ux * o, tid)) h++; if (l2In(x + uz * o, z - ux * o, tid)) h++; } } return h; }
@@ -6513,7 +6523,7 @@ async function loadLod2(rec) {
         for (let k = 0; k < P.length / 3; k++) { if (P[k * 3 + 1] > 1.5) continue; const g = d.grp[d.bid[k]]; sx[g] += P[k * 3]; sz[g] += P[k * 3 + 2]; sn[g]++; }
         const hide = new Uint8Array(d.ng); let nh = 0; for (let g = 0; g < d.ng; g++) if (sn[g] && rects.some(r => SONDER.inRect(sx[g] / sn[g], sz[g] / sn[g], r))) { hide[g] = 1; nh++; }
         if (nh) { const keep = []; for (let i = 0; i < idx2.length; i += 3) if (!hide[d.grp[d.bid[idx2[i]]]]) keep.push(idx2[i], idx2[i + 1], idx2[i + 2]); idx2 = Uint32Array.from(keep); } } }
-    const om = await osmFor(lx(t.cx - 520), lz(t.cy + 520), lx(t.cx + 520), lz(t.cy - 520));
+    const om = await osmFor(lx(t.cx - 520), lz(t.cy + 520), lx(t.cx + 520), lz(t.cy - 520)); rec.parts = om.parts; /* Runde 484: for the rescue (map houses where parts stand) */
     if (om.parts.length) {
       const inG = new Uint32Array(d.ng), allG = new Uint32Array(d.ng), P = d.pos;
       for (let k = 0; k < P.length / 3; k++) { if (P[k * 3 + 1] > 1.5) continue; const g = d.grp[d.bid[k]], x = P[k * 3], z = P[k * 3 + 2]; allG[g]++;
@@ -6565,6 +6575,20 @@ async function loadLod2(rec) {
   if (TERRAIN_ON) { const ov = new Float32Array(pos2.length / 3); for (let k = 0; k < ov.length; k++) ov[k] = pos2[k * 3 + 1] - hAt(pos2[k * 3], pos2[k * 3 + 2]);
     const flt = I => { const keep = []; let n = 0; for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2]; const kd = d.kind[a]; if (kd !== 1 && ov[a] + ov[b] + ov[c] < 2.4 && (kd === 2 || Math.max(ov[a], ov[b], ov[c]) < 1.5)) { n++; continue; } keep.push(a, b, c); } return n ? Uint32Array.from(keep) : I; };
     idx2 = flt(idx2); rec.idx0 = flt(rec.idx0); }
+  /* Runde 484 (Nutzer: "immer das beste Modell" - doppelte Gebaeude): LoD2 sometimes holds one house twice (two gml groups, the lower one
+     inside the taller one: Bielefeld 2900 m2 with roofs at 16 and 21 m). A house whose roofs lie for 90 % or more under the roof of another
+     house standing on the same ground is hidden inside it - it is not built (also no collision) */
+  { const C = 1.5, cell = new Map(), nC = new Uint32Array(d.ng), cov = new Uint32Array(d.ng), lo = new Float32Array(d.ng).fill(1e9), N = pos2.length / 3;
+    for (let k = 0; k < N; k++) { const g = d.grp[d.bid[k]]; if (pos2[k * 3 + 1] < lo[g]) lo[g] = pos2[k * 3 + 1]; }
+    for (let i = 0; i < idx2.length; i += 3) { const a = idx2[i], b = idx2[i + 1], c = idx2[i + 2], g = d.grp[d.bid[a]];
+      const ax = pos2[a * 3], ay = pos2[a * 3 + 1], az = pos2[a * 3 + 2], bx = pos2[b * 3], by = pos2[b * 3 + 1], bz = pos2[b * 3 + 2], cx = pos2[c * 3], cy = pos2[c * 3 + 1], cz = pos2[c * 3 + 2];
+      const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az, ny = uz * vx - ux * vz, l = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx); if (l < 1e-6 || Math.abs(ny) / l < .7) continue;
+      const my = (ay + by + cy) / 3, t = [ax, az, bx, bz, cx, cz];
+      for (let ii = Math.ceil(Math.min(ax, bx, cx) / C - .5); ii <= Math.floor(Math.max(ax, bx, cx) / C - .5); ii++) for (let jj = Math.ceil(Math.min(az, bz, cz) / C - .5); jj <= Math.floor(Math.max(az, bz, cz) / C - .5); jj++) {
+        if (!inTri((ii + .5) * C, (jj + .5) * C, t, 0)) continue; const ck = ii * 100003 + jj; let m = cell.get(ck); if (!m) cell.set(ck, m = new Map()); const o = m.get(g); if (o === undefined) { m.set(g, my); nC[g]++; } else if (my > o) m.set(g, my); } }
+    let nh = 0; for (const m of cell.values()) { if (m.size < 2) continue; for (const [g, y] of m) for (const [h, y2] of m) if (h !== g && y2 > y + .3 && lo[h] <= lo[g] + 1) { cov[g]++; break; } }
+    const hide = new Uint8Array(d.ng); for (let g = 0; g < d.ng; g++) if (nC[g] >= 4 && cov[g] >= .9 * nC[g]) { hide[g] = 1; nh++; }
+    if (nh) { const fl = I => { const keep = []; for (let i = 0; i < I.length; i += 3) if (!hide[d.grp[d.bid[I[i]]]]) keep.push(I[i], I[i + 1], I[i + 2]); return Uint32Array.from(keep); }; idx2 = fl(idx2); rec.idx0 = fl(rec.idx0); post({ type: 'info', msg: 'LoD2: ' + nh + ' verdeckte Doppelhäuser weggelassen' }); } }
   const tid = (L2SEQ++ % 2000) + 1, gid = new Float32Array(pos2.length / 3); for (let k = 0; k < gid.length; k++) gid[k] = tid * 8192 + (d.grp[d.bid[k]] % 8192);
   /* Runde 75 (phone: "jumping onto it does not work" - a garage): many small LoD2 buildings (garages, sheds, annexes) have no OSM
      outline, and standing, jumping and walls only knew OSM outlines. Their outline now comes from LoD2 itself: the convex hull of the
