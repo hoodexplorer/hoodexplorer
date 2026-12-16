@@ -178,23 +178,12 @@ function terrainRaw(x, z) {
   const g = (a, b) => { const t = TER.tiles.get(Math.floor(a / 256) + '_' + Math.floor(b / 256)); return t ? t[(b & 255) * 256 + (a & 255)] : null; };
   const A = g(ix, iy), B = g(ix + 1, iy), C = g(ix, iy + 1), D = g(ix + 1, iy + 1);
   if (A === null || B === null || C === null || D === null) return A !== null ? A - TER.h0 : 0;
-  return (A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v - TER.h0 + (QUAY_APP.size ? quayApp(x, z) : 0);
+  return (A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v - TER.h0;
 }
-/* Runde 316: quay correction raster per map tile from the worker (land on town banks lifted behind the blurred wall) - the same as worker quayAt */
-const QUAY_APP = new Map(); let quayLastA = null;
-/* Runde 322 (Lübeck, Heidelberg: figure and cars stood up to 1.9 m off the drawn ground on lifted banks): the worker drapes the ground on
-   a grid of S m (16, 48 on flat tiles), each cell split along its diagonal - the lift counts only at those nodes. The game takes it the same way */
-let quayS = null; function quayGridS(x, z) { const f0 = quayS; if (f0 && x >= f0.x0 && z >= f0.z0 && x < f0.x0 + f0.w * f0.c && z < f0.z0 + f0.h * f0.c) return f0.S || 16;
-  for (const f of WFIELDS.values()) if (x >= f.x0 && z >= f.z0 && x < f.x0 + f.w * f.c && z < f.z0 + f.h * f.c) { quayS = f; return f.S || 16; } return 16; }
-function quayApp(x, z) { const S = quayGridS(x, z), i = Math.floor(x / S), j = Math.floor(z / S), u = x / S - i, v = z / S - j, q = (a, b) => quayAt0(a * S, b * S);
-  if (u + v <= 1) { const q00 = q(i, j); return q00 + (q(i + 1, j) - q00) * u + (q(i, j + 1) - q00) * v; }
-  const q11 = q(i + 1, j + 1); return q11 + (q(i, j + 1) - q11) * (1 - u) + (q(i + 1, j) - q11) * (1 - v); }
-function quayPickA(x, z) { const inR = v => x >= v.x0 && z >= v.z0 && x < v.x0 + v.w * v.c && z < v.z0 + v.h * v.c; /* Runde 339: same rule as the worker - the raster of the tile the point lies in, else the smallest key */
-  for (const v of QUAY_APP.values()) if (v.own && x >= v.own[0] && x < v.own[1] && z >= v.own[2] && z < v.own[3]) { if (inR(v)) return v; break; }
-  let best = null, bk = null; for (const v of QUAY_APP.values()) if (inR(v) && (bk === null || v.k < bk)) { best = v; bk = v.k; } return best; }
-function quayAt0(x, z) { let q = quayLastA; if (!q || !q.own || x < q.own[0] || x >= q.own[1] || z < q.own[2] || z >= q.own[3] || x < q.x0 || z < q.z0 || x >= q.x0 + q.w * q.c || z >= q.z0 + q.h * q.c) { q = quayPickA(x, z); if (!q) return 0; quayLastA = q; }
-  const fx = (x - q.x0) / q.c - .5, fz = (z - q.z0) / q.c - .5, i = Math.max(0, Math.min(q.w - 2, Math.floor(fx))), j = Math.max(0, Math.min(q.h - 2, Math.floor(fz))), u = Math.max(0, Math.min(1, fx - i)), v = Math.max(0, Math.min(1, fz - j)), a = q.a;
-  return (a[j * q.w + i] * (1 - u) + a[j * q.w + i + 1] * u) * (1 - v) + (a[(j + 1) * q.w + i] * (1 - u) + a[(j + 1) * q.w + i + 1] * u) * v; }
+/* Runde 451: the quay correction raster (Runde 316/322/339) is gone - never sent since the laser terrain (Runde 341). The worker lays the
+   ground on a grid of S m (16, 48 on flat tiles), each cell split along its diagonal; gridS gives S at a point */
+let gridSF = null; function gridS(x, z) { const f0 = gridSF; if (f0 && x >= f0.x0 && z >= f0.z0 && x < f0.x0 + f0.w * f0.c && z < f0.z0 + f0.h * f0.c) return f0.S || 16;
+  for (const f of WFIELDS.values()) if (x >= f.x0 && z >= f.z0 && x < f.x0 + f.w * f.c && z < f.z0 + f.h * f.c) { gridSF = f; return f.S || 16; } return 16; }
 /* Runde 350 (Nutzer: passers-by and car tyres sink partly into the street): the worker lays the ground as flat triangles over a grid of
    S m (16, 48 on flat tiles; each cell split along its diagonal) from the heights at the grid points - the game read the fine terrain
    between them and stood up to half a metre below or above the drawn ground. Everything that stands on the ground now takes the same
@@ -202,7 +191,7 @@ function quayAt0(x, z) { let q = quayLastA; if (!q || !q.own || x < q.own[0] || 
 const TG_C = new Map(); let TG_GEN = 0; /* raised with every new terrain: level-area node lifts are measured again */
 function terrainGrid(x, z) {
   if (!TERRAIN || TER.h0 === null || !O) return 0;
-  const S = quayGridS(x, z), i = Math.floor(x / S), j = Math.floor(z / S), u = x / S - i, v = z / S - j;
+  const S = gridS(x, z), i = Math.floor(x / S), j = Math.floor(z / S), u = x / S - i, v = z / S - j;
   const G = (a, b) => { const k = S * 1e10 + a * 100003 + b; let h = TG_C.get(k); if (h === undefined) { if (TG_C.size > 60000) { TG_C.clear(); TG_GEN++; } h = terrainRaw(a * S, b * S); TG_C.set(k, h); } return h; };
   if (u + v <= 1) { const h00 = G(i, j); return h00 + (G(i + 1, j) - h00) * u + (G(i, j + 1) - h00) * v; }
   const h11 = G(i + 1, j + 1); return h11 + (G(i, j + 1) - h11) * (1 - u) + (G(i + 1, j) - h11) * (1 - v); }
@@ -263,7 +252,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1098' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '') + (RAS_ON ? '&boden=raster&tx=' + (new URLSearchParams(location.search).get('tx') || '') : '')); /* Runde 429: raster ground (experiment); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1099' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '') + (RAS_ON ? '&boden=raster&tx=' + (new URLSearchParams(location.search).get('tx') || '') : '')); /* Runde 429: raster ground (experiment); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1300,7 +1289,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1098" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1099" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1907,7 +1896,6 @@ function onData(e) {
     for (const k of [...WFIELDS.keys()]) if (k.startsWith(m.prefix)) WFIELDS.delete(k);
     for (const [k, o] of meshes) if (k.startsWith(m.prefix)) { scene.remove(o); o.geometry.dispose(); if (o.userData.ownMat) { o.material.uniforms_tex && o.material.uniforms_tex.dispose(); o.material.dispose(); } meshes.delete(k); }
     for (const k of [...DIPS_APP.keys()]) if (k.startsWith(m.prefix)) DIPS_APP.delete(k);
-    for (const k of [...QUAY_APP.keys()]) if (k.startsWith(m.prefix)) { QUAY_APP.delete(k); quayLastA = null; }
     for (const k of [...PASS_APP.keys()]) if (k.startsWith(m.prefix)) PASS_APP.delete(k);
     for (const k of [...POOLS_APP.keys()]) if (k.startsWith(m.prefix)) POOLS_APP.delete(k);
     for (const k of [...EINR.keys()]) if (k.startsWith(m.prefix)) EINR.delete(k);
@@ -1924,7 +1912,6 @@ function onData(e) {
   else if (m.type === 'sights') { SIGHTS.set(m.key, MITTEL ? m.sights.filter(s => s.quiet) : m.sights); } // Runde 154: no sights in the medieval world
   else if (m.type === 'terrain') { if (m.z === TER.z) { TER.tiles.set(m.tx + '_' + m.ty, m.h); carDirty = true; WG_C.clear(); TG_C.clear(); TG_GEN++; /* Runde 292 */ } else TER.far.set(m.tx + '_' + m.ty, m.h); farDirty = true; }
   else if (m.type === 'terrainH0') { TER.h0 = m.h0; carDirty = true; TG_C.clear(); TG_GEN++; }
-  else if (m.type === 'quay') { QUAY_APP.set(m.key, m.q); quayLastA = null; carDirty = true; WG_C.clear(); TG_C.clear(); TG_GEN++; } /* Runde 316 */
   else if (m.type === 'info') { (window.HXinfo = window.HXinfo || []).push(m.msg); }
   else if (m.type === 'quelle') { // Runde 120: a data source is down - say so (at most every 30 s), the worker keeps retrying
     const now = performance.now(); if (!m.ok && now - (onData.qT || -1e9) > 30000) { onData.qT = now; if (!(window.HXLI && HXLI.note('Kartendienst antwortet nicht – neuer Versuch läuft …'))) toast(worldReady ? 'Kartendaten gerade nicht erreichbar – neuer Versuch läuft' : 'Kartendaten nicht erreichbar – neuer Versuch läuft …', 4000); } }
@@ -4072,7 +4059,7 @@ window.HXZ_API = { scene, P, DRV, tiles, LAYERS, clearCars(x, z, r) { let n = 0;
 window.HXWX_API = { scene, groundMat, bldMat, P, DV, DRV, store, get cam() { return cam; }, get iso() { return cam === iso; }, get isoZoom() { return isoZoom; }, get started() { return started; },
   terrainH: (x, z, y) => terrainH(x, z, y), underground: (x, z, y) => !!(TUN.segs.length && underground(x, z, y)), water: (x, z) => !!waterFloor(x, z), waterProbe, waterSurf: (x, z) => waterSurf(x, z), /* = the drawn water surface (measured: ray onto the water mesh) */ waterFloor: (x, z) => waterFloor(x, z), get camera() { return camera; }, remood: () => applyMood(cur), waterIce, get fogColor() { return scene.fog.color; } };
 window.HXTR = { inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
-window.HXD = { get h0() { return TER.h0; }, rampOff: (x, z) => rampOff(x, z), get RAMP_APP() { return RAMP_APP; }, quayApp: (x, z) => quayApp(x, z), get QUAY_APP() { return QUAY_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
+window.HXD = { get h0() { return TER.h0; }, rampOff: (x, z) => rampOff(x, z), get RAMP_APP() { return RAMP_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
 // route on the mini and big map
 function drawRouteMini(ctx, ms) {
   const R = DRV.route; if (!R || R.length < 4) return;
