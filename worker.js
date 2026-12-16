@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1121'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1122'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1121'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1121'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1122'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1122'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1121')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1122')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -918,7 +918,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1121') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1122') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -5603,10 +5603,28 @@ function blockGroups(d, prev) {
       const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz); if (l < 1e-6) continue; const ar = l / 2, q = Math.abs(ny) / l;
       wA[g] += ar; sx[g] += (P[a * 3] + P[b * 3] + P[c * 3]) / 3 * ar; sz[g] += (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3 * ar; if (q > .1 && q < .9) lA[g] += ar; }
-    for (let g = 0; g < d.ng; g++) { if (set.has(g) || lA[g] < 80 || lA[g] < .25 * wA[g]) continue; const cx = sx[g] / wA[g], cz = sz[g] / wA[g]; let fp = fpAt(cx, cz, null, true); /* raised map buildings (over a passage) are not in the footprint grid */ if (!fp) for (const m of mvt.values()) { if (m.items) for (const it of m.items) if (it.p && it.minH >= 2 && inPoly(cx, cz, it.p)) { fp = it; break; } if (fp) break; }
+    for (let g = 0; g < d.ng; g++) { if (set.has(g) || lA[g] < 80 || lA[g] < .25 * wA[g]) continue; const cx = sx[g] / wA[g], cz = sz[g] / wA[g]; let fp = fpAt(cx, cz, null, true); /* raised map buildings (over a passage) are not in the footprint grid */ if (!fp) fp = raisedAt(cx, cz);
       if (!fp) continue; set.add(g); const fx = fp.cx !== undefined ? fp.cx : cx, fz = fp.cz !== undefined ? fp.cz : cz; tris.set(g, (all.get(g) || []).concat([fx - 1, fz - 1, fx + 1, fz - 1, fx, fz + 1, 0])); /* the roof of a broken building may not lie over the map building: its centre counts as inside */ if (!prev || !prev.has(g)) post({ type: 'info', msg: 'LoD2 mit schiefen Wänden durch OSM ersetzt: ' + lA[g].toFixed(0) + ' von ' + wA[g].toFixed(0) + ' m²' }); } }
+  /* Runde 483b (Nutzer, Koeln Tunisstrasse: "da ist immer noch ein Gebaeude im Weg" - the WDR Archivhaus stood in LoD2 from the street up,
+     a wall of windows across the carriageway): LoD2 knows no passages, a house over a street stands on the ground there. Where a carriageway on
+     the ground runs under a LoD2 roof and the map has a raised building (with its passage height) over that spot, the map building is drawn */
+  if (DRVG.size) { const HZ = new Map(), gt = new Float32Array(d.ng).fill(-1e9); /* every face lying flat (roofs, also those whose material reads as wall) */
+    for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (P[k * 3 + 1] > gt[g]) gt[g] = P[k * 3 + 1]; }
+    for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], g = d.grp[d.bid[a]]; if (gt[g] < 6 || set.has(g)) continue;
+      const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
+      const ny = uz * vx - ux * vz, l = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx); if (l < 1e-6 || Math.abs(ny) / l < .7) continue;
+      let t = HZ.get(g); if (!t) HZ.set(g, t = []); t.push(P[a * 3], P[a * 3 + 2], P[b * 3], P[b * 3 + 2], P[c * 3], P[c * 3 + 2], 0); }
+  for (const [g, t] of HZ) { let hit = null, n = 0;
+    for (let k = 0; k < t.length; k += 7) { const ax = t[k], az = t[k + 1], bx = t[k + 2], bz = t[k + 3], cx = t[k + 4], cz = t[k + 5], ar = Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2; if (ar < 1) continue;
+      const m = Math.min(8, Math.max(1, Math.ceil(Math.sqrt(ar) / 3)));
+      for (let u0 = 0; u0 < m; u0++) for (let v0 = 0; u0 + v0 < m; v0++) { const u = (u0 + 1 / 3) / m, v = (v0 + 1 / 3) / m, x = ax + (bx - ax) * u + (cx - ax) * v, z = az + (bz - az) * u + (cz - az) * v;
+        if (!DRVG.has(rg4(x, z))) continue; const it = raisedAt(x, z); if (it) { hit = it; n++; } } }
+    if (!hit || n < 2) continue; set.add(g); tris.set(g, t.concat([hit.cx - 1, hit.cz - 1, hit.cx + 1, hit.cz - 1, hit.cx, hit.cz + 1, 0]));
+    if (!prev || !prev.has(g)) post({ type: 'info', msg: 'LoD2 über Fahrbahn durch Kartenhaus mit Durchfahrt ersetzt: Dach ' + gt[g].toFixed(0) + ' m, Durchfahrt ' + hit.minH.toFixed(1) + ' m' + ' bei ' + hit.cx.toFixed(0) + ',' + hit.cz.toFixed(0) }); } }
   set.bids = bids; set.all = all; return { set, tris };
 }
+/* map buildings raised over a passage (not in the footprint grid) */
+function raisedAt(x, z) { for (const m of mvt.values()) if (m.items) for (const it of m.items) if (it.p && it.minH >= 2 && it.cx !== undefined && x >= it.minx && x <= it.maxx && z >= it.minz && z <= it.maxz && inPoly(x, z, it.p)) return it; return null; }
 function wallAt(x, z) { // an OSM castle/town wall here (inside or on its outline - LoD2 walls stand exactly on the outline)
   const a = fpgrid.get(gkey(Math.floor(x / CELL), Math.floor(z / CELL))); if (!a) return false;
   for (const it of a) if (it.util && it.btype === 3 && x > it.minx - 2 && x < it.maxx + 2 && z > it.minz - 2 && z < it.maxz + 2 && (inPoly(x, z, it.p) || nearRing(x, z, it.p, 1.5))) return true;
