@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1102'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1102'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1103'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1103'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1102')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1103')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -875,7 +875,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1102') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1103') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -1949,7 +1949,10 @@ const TRAMBED = hex('#55575c'), TRAMRAIL = hex('#a7abb1');
 const ROAD = { motorway: [12, '#4a4d52', .1], trunk: [10, '#4a4d52', .1], primary: [9, '#4c4f54', .09], secondary: [8, '#4e5156', .085], tertiary: [7, '#505358', .08],
   minor: [6, '#54575b', .07], service: [3.6, '#5c5e61', .06], track: [3, '#8a7a5c', .05], path: [2, '#c4b496', .045], raceway: [8, '#4e5156', .08], busway: [6, '#54575b', .07],
   rail: [1.6, '#5f5952', .046], transit: [1.4, '#5f5952', .046], bridleway: [2, '#b8a888', .045] };
-const WL = () => TERRAIN_ON ? 1.2 : 0; // water surface this far below the land: quay walls and banks show (needs the terrain meadow, which is cut out over water)
+const WL = () => TERRAIN_ON ? .5 : 0; // water surface this far below its level: quay walls and banks show (needs the terrain meadow, which is cut out over water)
+/* Runde 455: 1.2 m while the level was the lowest land (Runde 292); since Runde 454 the level is the water itself (laser, gauge) - the
+   1.2 m put every river 1.2 m too low. 0.5 m: the edge stays just under the bank (USGS hydro-flattening: the water edge at or below the
+   surrounding ground) and the flat laser shore never covers the water */
 const WCOL = { river: hex('#58808a'), canal: hex('#58808a'), lake: hex('#4f80a2'), ocean: hex('#3f7ba8'), sea: hex('#3f7ba8'), bay: hex('#3f7ba8'), dock: hex('#4b6d80'), pond: hex('#5b8a84'), stream: hex('#5f8c86'), ditch: hex('#66907f'), drain: hex('#66907f'), swimming_pool: hex('#5fb6cf'), basin: hex('#5b8a84'), reservoir: hex('#4f80a2') };
 /* Runde 453 (Nutzer: Freibäder hatten über sieben Runden immer neue Sondermaße - 248, 259-263, 271): one table for the outdoor-pool basin.
    Every rule of the basin reads its measures here; app.js mirrors the three it needs (POOLM_APP) */
@@ -4991,13 +4994,13 @@ function waterField(polys, lines, toL, cls, G) {
        else that median;
      - water without a flow line (lake, pond, harbour basin): one level per water body, the median of its cells (2 m and more from the shore);
      - connected water stands level but for its fall: within 100 m of wide water (16 m and more; a stream mouth lies at the level of
-       its river) of a body that also holds the water of the nearest
-       WSV gauge within 10 km (a tenth of its cells, at least 10 of a 4 m sample, within 1 m of the gauge's mean water, daten/pegel.json), the level is never more
-       than 0.5 m + 0.2 m per km (the fall of a large river) above that mean water (Hamburg Speicherstadt: the laser model has no Fleete there, only the quays at 5.6 m;
-       the Fleete hang on the Elbe at 0.3 m) and never more than 2.5 m below it (a laser model holding the bed);
+       its river) of a body that holds the water of WSV gauges within 10 km (a tenth of its cells, at least 10 of a 4 m sample, within 2.5 m
+       of the gauge's mean water, daten/pegel.json), the level is their mean water, weighted by distance (Runde 455; Runde 454 had a ceiling
+       0.5 m + 0.2 m/km above it - Hamburg Speicherstadt: the laser model has no Fleete there, only the quays at 5.6 m; the Fleete hang on the
+       Elbe at 0.3 m); other water there never lies more than 2.5 m below the nearest gauge (a laser model holding the bed);
      - narrow line water rises towards its banks (Runde 356, below).
      The raster goes to the game as field.lv; worker and game read the same values. */
-  const EXC = 8, EW = Math.ceil(W * C / EXC) + 1, EH = Math.ceil(H * C / EXC) + 1, LV = new Float32Array(EW * EH).fill(NaN), CEIL = new Float32Array(EW * EH).fill(Infinity);
+  const EXC = 8, EW = Math.ceil(W * C / EXC) + 1, EH = Math.ceil(H * C / EXC) + 1, LV = new Float32Array(EW * EH).fill(NaN), FIX = new Float32Array(EW * EH).fill(NaN);
   if (TERRAIN_ON) { const RC = Math.round(30 / C);
     /* a river running along the tile border is cut by it - inside it looks narrow: water along the border for more than 60 m means
        its width is unknown there */
@@ -5020,7 +5023,7 @@ function waterField(polys, lines, toL, cls, G) {
       for (let i = 0; i + 3 < l.length; i += 2) { const ax = l[i], az = l[i + 1], ex = l[i + 2] - ax, ez = l[i + 3] - az, L = Math.hypot(ex, ez); if (L < 1e-6) continue;
         for (let t = carry; t < L; t += 4) { px.push(ax + ex * t / L); pz.push(az + ez * t / L); } carry = (4 - ((L - carry) % 4)) % 4; }
       { let k = 0; for (let i = 0; i < px.length; i++) { const ci = cell(px[i], pz[i]); if (ci >= 0 && comp[ci] >= 0) { px[k] = px[i]; pz[k] = pz[i]; k++; } } px.length = pz.length = k; } /* only where the line runs in water: over a culvert or a road it measures the land */
-      const n = px.length; if (!n) continue; const hs = px.map((x, i) => hAt(x, pz[i])), md = hs.map((_, i) => { const w = []; for (let j = Math.max(0, i - 4); j <= Math.min(n - 1, i + 4); j++) w.push(hs[j]); w.sort((p, q) => p - q); return w[w.length >> 1]; });
+      const n = px.length; if (!n) continue; const hs = px.map((x, i) => hAt(x, pz[i])), md = hs.map((_, i) => { const r = Math.min(4, i, n - 1 - i), w = []; for (let j = i - r; j <= i + r; j++) w.push(hs[j]); w.sort((p, q) => p - q); return w[w.length >> 1]; }); /* Runde 455: the window shrinks evenly at the line's end (the tile border): one-sided it took the height 8 m inwards - 1 m off on a steep stream, the neighbour tile the other way (Freiburg: a 3.7 m step) */
       /* water runs one way: the level never rises along the line (pool adjacent violators - the closest falling line); the map's drawing
          direction is not trusted (a pond near the Freibad Gadderbaum: its stream drawn upstream, the falling fit raised it 2.5 m) - the
          direction that fits the heights better wins */
@@ -5037,7 +5040,14 @@ function waterField(polys, lines, toL, cls, G) {
     const CM = CH.map((a, c) => { const L = Float32Array.from(a.length >= 4 ? a : CA[c]).sort(); if (!L.length) return NaN;
       if (L.length >= 8 && L[Math.floor(L.length * .75)] - L[Math.floor(L.length * .25)] > 1.5) return L[L.length >> 2]; return L[L.length >> 1]; });
     const PG = []; if (PEGEL && H0 !== null) for (const [la, lo, lv] of PEGEL) { if (!O) break; const m = merc(la, lo), gx = (m.X - O.X0) * O.c, gz = -(m.Y - O.Y0) * O.c; if (gx > x0 - 10000 && gx < x0 + W * C + 10000 && gz > z0 - 10000 && gz < z0 + H * C + 10000) PG.push([gx, gz, lv - H0]); }
-    const gauge = (x, z) => { let bd = 1e8, v = null; for (const [gx, gz, lv] of PG) { const dd = (gx - x) ** 2 + (gz - z) ** 2; if (dd < bd) { bd = dd; v = lv; } } return v === null ? null : [v, Math.sqrt(bd)]; }, atG = [];
+    /* Runde 455: the gauges whose water this body holds (a tenth of its cells, at least 10 of a 4 m sample, within 2.5 m of the gauge's mean
+       water) give the level, weighted by distance - the same value whatever tile asks: no step at the tile border (Hamburg: one tile under
+       the old ceiling at 0 m, its neighbour at the ceiling 1.2 m). Without such a gauge: [nearest gauge level, 0] */
+    const atG = new Map(), holds = (c, k) => { const key = c * 4096 + k; let v = atG.get(key); if (v === undefined) { const g = PG[k][2]; let n = 0, m = 0; for (const h of CA[c]) { n++; if (Math.abs(h - g) < 2.5) m++; } v = m >= 10 && m >= n * .1; atG.set(key, v); } return v; };
+    const gaugeLv = (c, x, z) => { let bd = 1e8, nv = null, dm = 1e4; const D = PG.map(([gx, gz, lv], k) => { const dd = (gx - x) ** 2 + (gz - z) ** 2; if (dd < bd) { bd = dd; nv = lv; } const q = dd < 1e8 && holds(c, k) ? Math.sqrt(dd) : Infinity; dm = Math.min(dm, q); return q; });
+      let sw = 0, sv = 0; for (let k = 0; k < PG.length; k++) { const q = D[k]; if (!(q < dm + 3000)) continue; const w = (1 - (q - dm) / 3000) / (q + 200) ** 2; sw += w; sv += w * PG[k][2]; } /* gauges up to 3 km farther than the nearest, fading
+        out: a gauge beyond a weir 4 km away does not count in one tile and not in the next (Bremen: upper Weser 4.6 m, tidal 0.5 m) */
+      return sw ? [sv / sw, 1] : nv === null ? null : [nv, 0]; };
     const RL = Math.round(16 / C), BS = new Float32Array((RL + 1) ** 2), BD = new Float32Array((RL + 1) ** 2);
     let lv = NaN, sd = Infinity, qc = -1, qp = 0, qx = 0, qz = 0, kx = 0, kz = 0;
     const look = (a, b) => { const X = kx + a, Z = kz + b; if (X < 0 || Z < 0 || X >= GW || Z >= GH) return; const g = SG[Z * GW + X]; if (g) for (const si of g) { if (SC[si] !== qc || SP[si] !== qp) continue; const q = Math.hypot(SX[si] - qx, SZ[si] - qz); if (q < sd) { sd = q; lv = SL[si]; } } };
@@ -5051,9 +5061,7 @@ function waterField(polys, lines, toL, cls, G) {
         const L = nd >= 4 ? BD.subarray(0, nd).sort() : BS.subarray(0, ns).sort(); const loc = L.length ? L[L.length >> 1] : NaN; /* the water here (16 m) */
         if (!(sd <= 192)) lv = CM[c]; if (!isNaN(loc) && !(Math.abs(lv - loc) <= 2)) lv = loc; }
       if (isNaN(lv)) continue;
-      if (PG.length && winR(SWD, fx, fz, Math.round(100 / C)) > 0) { const G = gauge(px, pz); if (G !== null) { const [g, gd] = G;
-        if (atG[c] === undefined) { let n = 0, k = 0; for (const h of CA[c]) { n++; if (Math.abs(h - g) < 1) k++; } atG[c] = k >= 10 && k >= n * .1 ? 1 : 0; }
-        if (atG[c]) CEIL[gz * EW + gx] = g + .5 + gd / 5000; if (lv < g - 2.5) lv = g; } }
+      if (PG.length && winR(SWD, fx, fz, Math.round(100 / C)) > 0) { const G = gaugeLv(c, px, pz); if (G !== null) { if (G[1]) FIX[gz * EW + gx] = G[0]; else if (lv < G[0] - 2.5) lv = G[0]; } }
       LV[gz * EW + gx] = lv; }
     /* Runde 356 (Nutzer, Ornbau: "die Graeben muessen nicht so tief sein, das Wasser kann hoeher sein"): where all water within 30 m is narrow
        line water (ditch, drain, stream up to 4 m) the surface rises to 0.35 m below the lowest bank ground around it (bank of the 12 m
@@ -5061,7 +5069,7 @@ function waterField(polys, lines, toL, cls, G) {
     for (let gz = 0; gz < EH; gz++) for (let gx = 0; gx < EW; gx++) { const px = x0 + gx * EXC, pz = z0 + gz * EXC, fx = Math.floor((px - x0) / C), fz = Math.floor((pz - z0) / C);
       if (winR(SBAD, fx, fz, RC) > 0 || winR(SW, fx, fz, RC) < 2) continue; /* Runde 450: wide = any water in the window that is not narrow line water */ let lo = Infinity; for (let a = -6; a <= 6; a += 3) for (let b = -6; b <= 6; b += 3) lo = Math.min(lo, hAt(px + a, pz + b));
       const o = gz * EW + gx; if (isNaN(LV[o])) continue; const raise = Math.min(1.5, (lo - .35) - (LV[o] - WL())); if (raise > 0) LV[o] += raise; }
-    for (let o = 0; o < LV.length; o++) if (LV[o] > CEIL[o]) LV[o] = CEIL[o]; /* the gauge ceiling (above) also over the rise of Runde 356 */
+    for (let o = 0; o < LV.length; o++) if (!isNaN(FIX[o])) LV[o] = FIX[o]; /* the gauge level (above) also over the rise of Runde 356 */
     /* nodes without water near: the mean of their neighbours (three passes), else the ground - bilinear reads stay smooth at the shore */
     for (let pass = 0; pass < 3; pass++) { const T = LV.slice(); for (let gz = 0; gz < EH; gz++) for (let gx = 0; gx < EW; gx++) { const o = gz * EW + gx; if (!isNaN(T[o])) continue; let sm = 0, n = 0;
       for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const X = gx + u, Z = gz + v; if (X < 0 || Z < 0 || X >= EW || Z >= EH) continue; const t = T[Z * EW + X]; if (!isNaN(t)) { sm += t; n++; } } if (n) LV[o] = sm / n; } } }
