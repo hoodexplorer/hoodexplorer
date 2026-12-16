@@ -271,7 +271,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1125' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1126' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1342,7 +1342,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1125" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1126" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1898,7 +1898,7 @@ setRun(running);
 $('bJump').addEventListener('click', e => { if (e.detail === 0) jump(); });
 
 /* ================================================================ data from worker */
-const meshes = new Map(), tiles = new Map();
+const meshes = new Map(), tiles = new Map(); let MESHV = 0; { const st = meshes.set, de = meshes.delete, cl = meshes.clear; meshes.set = function (k, v) { MESHV++; return st.call(this, k, v); }; meshes.delete = function (k) { MESHV++; return de.call(this, k); }; meshes.clear = function () { MESHV++; return cl.call(this); }; } /* Runde 485: counts every change (a swap keeps the size) */
 const CELL = 20, bgrid = new Map();
 const gk = (ix, iz) => ix * 100003 + iz;
 function onData(e) {
@@ -2302,10 +2302,30 @@ window.hxWaterSurf = waterSurf; /* Runde 462: for cars.js (boats) - app.js runs 
    up the grass - the figure swam 3 m under the lawn or stood in it. Near water the figure stands on what is drawn: the highest ground
    surface under it (cached per half metre), and where that lies above the water it is land */
 const DG = new Map(), DGray = new THREE.Raycaster(), DGdown = new THREE.Vector3(0, -1, 0), DGo = new THREE.Vector3(); let DGn = -1;
-function drawnGround(x, z) { if (meshes.size !== DGn) { DG.clear(); DGn = meshes.size; } const k = Math.round(x * 2) * 1e6 + Math.round(z * 2); if (DG.has(k)) return DG.get(k);
-  let best = null; DGray.set(DGo.set(x, 500, z), DGdown); DGray.far = 1000;
+/* Runde 485 (Nutzer, Handy: Einbrüche beim Laufen und Fahren am Tiergarten; gemessen 350-580 ms am Stück beim Einsetzen der Bäume einer Kachel):
+   drawnGround went through all ~5000 meshes for every point (bankGround asks it for each tree near water, 20 000 trees a tile there). The ground
+   pieces are now kept in 64 m cells, rebuilt when the meshes change */
+const DGI = new Map(); let DGIn = -1;
+function dgIndex() { if (DGIn === MESHV) return; DGIn = MESHV; DGI.clear();
   for (const o of meshes.values()) { if (!o.geometry || !(o.material === groundMat || (o.material.userData && o.material.userData.gRas))) continue; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox;
-    if (x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z) continue; for (const h of DGray.intersectObject(o, false)) if (best === null || h.point.y > best) best = h.point.y; }
+    if (!isFinite(b.min.x)) continue; for (let ix = Math.floor(b.min.x / 64); ix <= Math.floor(b.max.x / 64); ix++) for (let iz = Math.floor(b.min.z / 64); iz <= Math.floor(b.max.z / 64); iz++) { const k = ix * 100003 + iz; let l = DGI.get(k); if (!l) DGI.set(k, l = []); l.push(o); } } }
+/* the triangles of one ground piece in 4 m cells (built once per geometry): a height is a few triangle tests instead of a ray through
+   all of them (0.28 ms a point). undefined = piece is moved or turned - the ray as before */
+function dgTriHeight(o, x, z) { const e = o.matrixWorld.elements; if (e[0] !== 1 || e[5] !== 1 || e[10] !== 1 || e[1] || e[2] || e[4] || e[6] || e[8] || e[9]) return undefined;
+  const g = o.geometry, ox = e[12], oy = e[13], oz = e[14]; let G = g.userData.dgg;
+  if (!G) { const P = g.attributes.position.array, I = g.index ? g.index.array : null, n = I ? I.length : P.length / 3; G = g.userData.dgg = new Map();
+    for (let t = 0; t + 2 < n; t += 3) { const a = I ? I[t] : t, b = I ? I[t + 1] : t + 1, c = I ? I[t + 2] : t + 2, ax = P[a * 3], az = P[a * 3 + 2], bx = P[b * 3], bz = P[b * 3 + 2], cx = P[c * 3], cz = P[c * 3 + 2];
+      if (Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) < 1e-6) continue;
+      for (let ix = Math.floor(Math.min(ax, bx, cx) / 4); ix <= Math.floor(Math.max(ax, bx, cx) / 4); ix++) for (let iz = Math.floor(Math.min(az, bz, cz) / 4); iz <= Math.floor(Math.max(az, bz, cz) / 4); iz++) { const k = ix * 100003 + iz; let l = G.get(k); if (!l) G.set(k, l = []); l.push(a, b, c); } } }
+  const lx = x - ox, lz = z - oz, l = G.get(Math.floor(lx / 4) * 100003 + Math.floor(lz / 4)); if (!l) return null; const P = g.attributes.position.array; let best = null;
+  for (let i = 0; i < l.length; i += 3) { const a = l[i] * 3, b = l[i + 1] * 3, c = l[i + 2] * 3, ax = P[a], az = P[a + 2], bx = P[b], bz = P[b + 2], cx = P[c], cz = P[c + 2];
+    const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz), u = ((bz - cz) * (lx - cx) + (cx - bx) * (lz - cz)) / d, v = ((cz - az) * (lx - cx) + (ax - cx) * (lz - cz)) / d, w = 1 - u - v;
+    if (u < -1e-6 || v < -1e-6 || w < -1e-6) continue; const y = u * P[a + 1] + v * P[b + 1] + w * P[c + 1] + oy; if (best === null || y > best) best = y; }
+  return best; }
+function drawnGround(x, z) { if (meshes.size !== DGn) { DG.clear(); DGn = meshes.size; } const k = Math.round(x * 2) * 1e6 + Math.round(z * 2); if (DG.has(k)) return DG.get(k);
+  let best = null; DGray.set(DGo.set(x, 500, z), DGdown); DGray.far = 1000; dgIndex();
+  for (const o of DGI.get(Math.floor(x / 64) * 100003 + Math.floor(z / 64)) || []) { const b = o.geometry.boundingBox;
+    if (x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z) continue; const y = dgTriHeight(o, x, z); if (y === undefined) { for (const h of DGray.intersectObject(o, false)) if (best === null || h.point.y > best) best = h.point.y; } else if (y !== null && (best === null || y > best)) best = y; }
   if (DG.size > 5000) DG.clear(); DG.set(k, best); return best; }
 /* Runde 471 (Nutzer, Köln Frankenwerft: "ich stecke fest"): the feet stood on the drawn ground (up to 1.4 m under the terrain model at the
    edge of the bank), the wall test still asked the terrain model - every step looked like a wall of more than 1.2 m. Both ask this now */
