@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1100'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1100'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1101'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1101'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1100')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1101')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -880,7 +880,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1100') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1101') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -1956,6 +1956,21 @@ const ROAD = { motorway: [12, '#4a4d52', .1], trunk: [10, '#4a4d52', .1], primar
   rail: [1.6, '#5f5952', .046], transit: [1.4, '#5f5952', .046], bridleway: [2, '#b8a888', .045] };
 const WL = () => TERRAIN_ON ? 1.2 : 0; // water surface this far below the land: quay walls and banks show (needs the terrain meadow, which is cut out over water)
 const WCOL = { river: hex('#58808a'), canal: hex('#58808a'), lake: hex('#4f80a2'), ocean: hex('#3f7ba8'), sea: hex('#3f7ba8'), bay: hex('#3f7ba8'), dock: hex('#4b6d80'), pond: hex('#5b8a84'), stream: hex('#5f8c86'), ditch: hex('#66907f'), drain: hex('#66907f'), swimming_pool: hex('#5fb6cf'), basin: hex('#5b8a84'), reservoir: hex('#4f80a2') };
+/* Runde 453 (Nutzer: Freibäder hatten über sieben Runden immer neue Sondermaße - 248, 259-263, 271): one table for the outdoor-pool basin.
+   Every rule of the basin reads its measures here; app.js mirrors the three it needs (POOLM_APP) */
+const POOLM = {
+  cope: .3, copeY: .035,   /* white coping on the edge, outside the basin outline */
+  deck: 3.6, deckY: .03,   /* light deck beyond the coping (1.2 m, or the coping alone, where another basin lies close) */
+  deckMid: 1.2,
+  surf: .18,               /* water surface below the edge (Runde 262) */
+  floor: .3,               /* tiled floor this far below the ordinary water level (1.2 m): 1.5 m below the edge, 1.32 m water */
+  grow: 2.2,               /* the 2 m water raster sees the basin this much larger - its shore lies under the deck (Runde 263) */
+  zone: 4.6,               /* deck + 1 m: no bank faces and no shore snapping there; in the game no sinking in (Runde 271) */
+  tree: 3.5,               /* no trees or shrubs this close (Runde 248) */
+  boat: 8,                 /* no boats this close (Runde 259, 262) */
+  garden: 3.2,             /* deck band of other pools (garden and hotel pools), 1.6 m each side */
+  basinL: 50, basinW: 21   /* basin put into a pool area without mapped water: 50 m x 21 m at most */
+};
 const PONTOON = hex('#8d9094'), QUAY = hex('#8e8a80'), PLANK = hex('#8a6a4a'), PEDESTRIAN = hex('#b9b2a6'), WATER = hex('#4f7f9c'), MARK = hex('#e3dccb');
 const FLOOR = hex('#c2a982'), PAVED_LAND = hex('#a39e8e'); // industry, rail yards: grey; everything unmapped is meadow (see app.js ground)
 const SIDEWALK = hex('#b8b1a3'), CURB = hex('#8d8a84'), POLE = hex('#34363a'), LAMP = [1, 1, 1];
@@ -2443,7 +2458,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
 
   /* Runde 248 (Freibad Gadderbaum, Naturbad Brackwede looked like ponds): water in an outdoor pool area (OSM leisure=water_park) or mapped as
      swimming pool is a pool - clear turquoise, tiled deck, no bank shrubs, no trees at the edge */
-  const WPA = WELT === 'heute' ? ((osm && (osm.near || osm.areas)) || []).filter(a => a.kind === 8) : [], poolRings = new Set(), freiRings = new Set(), POOLC = hex('#4fb7d6'), FREIC = hex('#50b8d8'), POOLY = -.18, POOLF = -WL() - .3, LANEF = [80 / 255, 184 / 255, 191 / 255]; /* Runde 259: FREIC marks basins of outdoor pools - the water shader draws them clear with a tiled floor */
+  const WPA = WELT === 'heute' ? ((osm && (osm.near || osm.areas)) || []).filter(a => a.kind === 8) : [], poolRings = new Set(), freiRings = new Set(), POOLC = hex('#4fb7d6'), FREIC = hex('#50b8d8'), POOLY = -POOLM.surf, POOLF = -WL() - POOLM.floor, LANEF = [80 / 255, 184 / 255, 191 / 255]; /* Runde 259: FREIC marks basins of outdoor pools - the water shader draws them clear with a tiled floor */
   const inWPA = r => { if (!WPA.length) return null; let x = 0, z = 0; const n = r.length / 2; for (let i = 0; i < r.length; i += 2) { x += r[i]; z += r[i + 1]; } x /= n; z /= n;
     return WPA.find(a => x >= a.minx && x <= a.maxx && z >= a.minz && z <= a.maxz && inPoly(x, z, a.ring)) || null; };
   // areas (landcover, landuse, park, water)
@@ -4084,7 +4099,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     for (const a of WPA) { let ax = 0, az = 0; const n = a.ring.length / 2; for (let i = 0; i < a.ring.length; i += 2) { ax += a.ring[i]; az += a.ring[i + 1]; } ax /= n; az /= n;
       const own = inT(ax, az); // things of the whole area (invented basin) only in the tile that holds its middle
       if (own && ![...poolRings].some(r => inWPA(r) === a)) { const o = obb(a.ring);
-        if (o && o.w >= 30 && o.d >= 22) { const L = Math.min(50, o.w * .5), W = Math.min(21, o.d * .45);
+        if (o && o.w >= 30 && o.d >= 22) { const L = Math.min(POOLM.basinL, o.w * .5), W = Math.min(POOLM.basinW, o.d * .45);
           for (const [fu, fv] of [[0, 0], [.2, 0], [-.2, 0], [0, .2], [0, -.2], [.25, .25], [-.25, -.25]]) { const cx = o.cx + o.c * o.w * fu - o.s * o.d * fv, cz = o.cz + o.s * o.w * fu + o.c * o.d * fv;
             const ring = []; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) ring.push(cx + o.c * u * L / 2 - o.s * v * W / 2, cz + o.s * u * L / 2 + o.c * v * W / 2);
             let ok = true; for (let i = 0; i < 8 && ok; i += 2) for (const t of [0, .5]) { const px = ring[i] * (1 - t) + cx * t, pz = ring[i + 1] * (1 - t) + cz * t; if (!inPoly(px, pz, a.ring) || fpAt(px, pz)) ok = false; }
@@ -4112,7 +4127,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
            basin outline, from its edge a vertical tiled wall straight down below the water line. The wall is part of the water mesh (outdoor-pool
            colour with the wall code in blue), so the water shader tiles it like the floor. */
         const an = ((Math.atan2(bz - az, bx - ax) % Math.PI) + Math.PI) % Math.PI, WC = [WALLT[0], WALLT[1], Math.round((.05 + .6 * an / Math.PI) * 255) / 255]; /* Runde 263: the wall direction in blue - the shader lays square tiles along it */
-        waterG.quad(P(0, wb, ax, az), P(0, wb, bx, bz), P(0, .035, bx, bz), P(0, .035, ax, az), WC, 0, 1, 0); } /* (lit from above: light tiles, not grey) */
+        waterG.quad(P(0, wb, ax, az), P(0, wb, bx, bz), P(0, POOLM.copeY, bx, bz), P(0, POOLM.copeY, ax, az), WC, 0, 1, 0); } /* (lit from above: light tiles, not grey) */
       /* Runde 262 (Nutzer: rim not clean - gaps at the corners): coping and deck as strips along every edge plus a wedge at every corner
          (works for L-shaped basins too); the deck narrows where another basin lies close */
       const r0 = r.length > 4 && r[0] === r[r.length - 2] && r[1] === r[r.length - 1] ? r.slice(0, -2) : r, m0 = r0.length / 2, NO = [];
@@ -4120,14 +4135,15 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       for (let i = 0; i < m0; i++) { const j = (i + 1) % m0, ax = r0[i * 2], az = r0[i * 2 + 1], bx = r0[j * 2], bz = r0[j * 2 + 1], L = Math.hypot(bx - ax, bz - az) || 1; NO.push((bz - az) / L * sg, -(bx - ax) / L * sg); }
       const tri = (a, b, c, col) => { ground.quad(a, b, c, c, col, 0, 1, 0); ground.quad(c, b, a, a, col, 0, 1, 0); }, band = (a, b, c, d2, col) => { ground.quad(a, b, c, d2, col, 0, 1, 0); ground.quad(d2, c, b, a, col, 0, 1, 0); };
       for (let i = 0; i < m0; i++) { const j = (i + 1) % m0, ax = r0[i * 2], az = r0[i * 2 + 1], bx = r0[j * 2], bz = r0[j * 2 + 1], ox = NO[i * 2], oz = NO[i * 2 + 1], mx = (ax + bx) / 2, mz = (az + bz) / 2;
-        const dw = !other(mx + ox * 3.6, mz + oz * 3.6) && !other(mx + ox * 1.6, mz + oz * 1.6) ? 3.6 : !other(mx + ox * 1.2, mz + oz * 1.2) ? 1.2 : .3;
-        band([ax, .035, az], [bx, .035, bz], [bx + ox * .3, .035, bz + oz * .3], [ax + ox * .3, .035, az + oz * .3], COP);
-        if (dw > .3) band([ax + ox * .3, .03, az + oz * .3], [bx + ox * .3, .03, bz + oz * .3], [bx + ox * dw, .03, bz + oz * dw], [ax + ox * dw, .03, az + oz * dw], DECK);
+        const dw = !other(mx + ox * POOLM.deck, mz + oz * POOLM.deck) && !other(mx + ox * 1.6, mz + oz * 1.6) ? POOLM.deck : !other(mx + ox * POOLM.deckMid, mz + oz * POOLM.deckMid) ? POOLM.deckMid : POOLM.cope;
+        const C0 = POOLM.cope, CY = POOLM.copeY, DY = POOLM.deckY;
+        band([ax, CY, az], [bx, CY, bz], [bx + ox * C0, CY, bz + oz * C0], [ax + ox * C0, CY, az + oz * C0], COP);
+        if (dw > C0) band([ax + ox * C0, DY, az + oz * C0], [bx + ox * C0, DY, bz + oz * C0], [bx + ox * dw, DY, bz + oz * dw], [ax + ox * dw, DY, az + oz * dw], DECK);
         const px = NO[((i + m0 - 1) % m0) * 2], pz = NO[((i + m0 - 1) % m0) * 2 + 1]; /* corner wedge between the previous edge and this one */
-        tri([ax, .035, az], [ax + px * .3, .035, az + pz * .3], [ax + ox * .3, .035, az + oz * .3], COP);
-        if (dw > .3) band([ax + px * .3, .03, az + pz * .3], [ax + px * dw, .03, az + pz * dw], [ax + ox * dw, .03, az + oz * dw], [ax + ox * .3, .03, az + oz * .3], DECK); } }
+        tri([ax, CY, az], [ax + px * C0, CY, az + pz * C0], [ax + ox * C0, CY, az + oz * C0], COP);
+        if (dw > C0) band([ax + px * C0, DY, az + pz * C0], [ax + px * dw, DY, az + pz * dw], [ax + ox * dw, DY, az + oz * dw], [ax + ox * C0, DY, az + oz * C0], DECK); } }
     /* deck and lanes for every pool in this tile */
-    for (const r of poolRings) { const R1 = Array.from(r); if (R1[0] !== R1[R1.length - 2] || R1[1] !== R1[R1.length - 1]) R1.push(R1[0], R1[1]); if (!freiRings.has(r)) ribbon(ground, R1, 3.2, .03, DECK); /* outdoor pools: deck drawn outside above (Runde 261) */
+    for (const r of poolRings) { const R1 = Array.from(r); if (R1[0] !== R1[R1.length - 2] || R1[1] !== R1[R1.length - 1]) R1.push(R1[0], R1[1]); if (!freiRings.has(r)) ribbon(ground, R1, POOLM.garden, POOLM.deckY, DECK); /* outdoor pools: deck drawn outside above (Runde 261) */
       const o = obb(r); if (o && o.w >= 20 && o.d >= 8 && Math.abs(ringArea(r)) > o.w * o.d * .85) { const nl = Math.min(8, Math.floor(o.d / 2.5) - 1);
         for (let k = 1; k <= nl; k++) { const v = -o.d / 2 + k * o.d / (nl + 1), x0 = o.cx - o.c * (o.w / 2 - 2) - o.s * v, z0 = o.cz - o.s * (o.w / 2 - 2) + o.c * v, x1 = o.cx + o.c * (o.w / 2 - 2) - o.s * v, z1 = o.cz + o.s * (o.w / 2 - 2) + o.c * v;
           if (freiRings.has(r) && WL() > 0) ribbon(waterG, [x0, z0, x1, z1], .3, POOLF + .01, LANEF); /* lane lines on the floor */ else ribbon(waterG, [x0, z0, x1, z1], .25, .024 - WL(), LANE); } } } }
@@ -4206,8 +4222,8 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       return false;
     };
     if (waterPolys.length || waterLines.length) { const S = ground.spr, out = []; for (let i = 0; i < S.length; i += 6) if (!wet(S[i], S[i + 1])) for (let k = 0; k < 6; k++) out.push(S[i + k]); ground.spr = out; }
-    if (poolRings.size) { const PB = [...poolRings].map(r => [r, bbox(r)]), near = (x, z) => PB.some(([r, b]) => { if (x < b.minx - 4 || x > b.maxx + 4 || z < b.minz - 4 || z > b.maxz + 4) return false; if (inPoly(x, z, r)) return true;
-        for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length, ex = r[j] - r[i], ez = r[j + 1] - r[i + 1], l2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((x - r[i]) * ex + (z - r[i + 1]) * ez) / l2)); if ((r[i] + ex * t - x) ** 2 + (r[i + 1] + ez * t - z) ** 2 < 12) return true; } return false; });
+    if (poolRings.size) { const PB = [...poolRings].map(r => [r, bbox(r)]), near = (x, z) => PB.some(([r, b]) => { const m = POOLM.tree + .5; if (x < b.minx - m || x > b.maxx + m || z < b.minz - m || z > b.maxz + m) return false; if (inPoly(x, z, r)) return true;
+        for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length, ex = r[j] - r[i], ez = r[j + 1] - r[i + 1], l2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((x - r[i]) * ex + (z - r[i + 1]) * ez) / l2)); if ((r[i] + ex * t - x) ** 2 + (r[i + 1] + ez * t - z) ** 2 < POOLM.tree * POOLM.tree) return true; } return false; });
       const S = ground.spr, out = []; for (let i = 0; i < S.length; i += 6) if (!near(S[i], S[i + 1])) for (let k = 0; k < 6; k++) out.push(S[i + k]); ground.spr = out; } /* Runde 248: no trees or shrubs on the pool deck */
   }
   const wfield = ground.wfSnap = waterPolys.length || waterLines.length ? waterField(waterPolys, waterLines, mk(ext0), { green: greenPolys, urban: resPolys.concat(indPolys, plazaPolys).map(p => [p]), blds: fpItems.map(it => [it.p]), paved: (x, z) => paved.has(rc(x, z)) || nearRoad(x, z), dryLines, dryPolys, bridgeDry, frei: [...freiRings], bedG }, ground) : null;
@@ -4231,7 +4247,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
   if (wfield) { const f = wfield; for (let z = 0; z < f.h; z += 2) for (let x = 0; x < f.w; x += 2) if (f.m[z * f.w + x] & 1) wetCells.add(wk(f.x0 + (x + .5) * f.c, f.z0 + (z + .5) * f.c)); delete wfield.m; }
   // boats: along both sides of jetties and at quays with open water in front (harbours, marinas, city rivers)
   { const BCOL = [3, 3, 3, 3, 4, 6, 1, 12]; let nb = 0;
-    const PL = [...poolRings], nearPool = (x, z) => PL.some(r => nearRing(x, z, r, 8)), boatType = r => r < .45 ? 8 : r < .85 ? 9 : 10, isWater = (x, z) => wfD(x, z) > 6;
+    const PL = [...poolRings], nearPool = (x, z) => PL.some(r => nearRing(x, z, r, POOLM.boat)), boatType = r => r < .45 ? 8 : r < .85 ? 9 : 10, isWater = (x, z) => wfD(x, z) > 6;
     const isWet = (x, z) => wfD(x, z) > 0;
     const onDeck = (px, pz) => { for (let q = 0; q < pierLines.length; q += 2) { const l = pierLines[q], ww = pierLines[q + 1];
         if (!(ww > 0)) { if (inPoly(px, pz, l)) return true; continue; }
@@ -4939,8 +4955,8 @@ function waterField(polys, lines, toL, cls, G) {
   for (const r of FREI) { let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (let i = 0; i < r.length; i += 2) { a0 = Math.min(a0, r[i]); a1 = Math.max(a1, r[i]); b0 = Math.min(b0, r[i + 1]); b1 = Math.max(b1, r[i + 1]); }
     /* every cell that touches the basin is water (Runde 262: by distance - a grown ring broke at the inner corner of L-shaped basins) */
     for (let gz = Math.max(0, Math.floor((b0 - 3 - z0) / C)); gz <= Math.min(H - 1, Math.floor((b1 + 3 - z0) / C)); gz++) for (let gx = Math.max(0, Math.floor((a0 - 3 - x0) / C)); gx <= Math.min(W - 1, Math.floor((a1 + 3 - x0) / C)); gx++)
-      if (nearRing(x0 + (gx + .5) * C, z0 + (gz + .5) * C, r, 2.2)) m[gz * W + gx] |= 1; } /* Runde 263: 2.2 m (phone: the simplified shore cut a green corner into the basin) - the shore lies under the 3.6 m deck */
-  const inFrei = (x, z) => FREI.some(r => nearRing(x, z, r, 4.6));
+      if (nearRing(x0 + (gx + .5) * C, z0 + (gz + .5) * C, r, POOLM.grow)) m[gz * W + gx] |= 1; } /* Runde 263: 2.2 m (phone: the simplified shore cut a green corner into the basin) - the shore lies under the 3.6 m deck */
+  const inFrei = (x, z) => FREI.some(r => nearRing(x, z, r, POOLM.zone));
   const NARROW = BODEN_RASTER && TERRAIN_ON; /* Runde 439: narrow line water is stamped 1.2 m wider than its smooth cut (below) - the land covers the rest, no raster step shows inside the cut */
   for (let k = 0; k < lines.length; k += 2) { const l = lines[k], lw = lines[k + 1], r = NARROW && lw <= 2.6 ? Math.max(1.2, lw / 2 + .5) + 1.2 : lines[k + 1] / 2, rc0 = Math.ceil(r / C); // rivers and streams drawn as lines
     for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.ceil(L) + 1;
@@ -5008,7 +5024,7 @@ function waterField(polys, lines, toL, cls, G) {
      of the map's water areas that runs the same way moves onto that edge; where two neighbouring points land on different edges, their
      corner is put in between (sharp quay corners). Straight runs then fall together. The raster stays for walking, depth and flow.
      Not on the tile edge, not at outdoor-pool basins (their raster is larger on purpose, Runde 261) */
-  const snapRing = (() => { const EG = new Map(), K = 8, X1 = x0 + W * C, Z1 = z0 + H * C, FB = FREI.map(r => { let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (let i = 0; i < r.length; i += 2) { a0 = Math.min(a0, r[i]); a1 = Math.max(a1, r[i]); b0 = Math.min(b0, r[i + 1]); b1 = Math.max(b1, r[i + 1]); } return [a0 - 4, a1 + 4, b0 - 4, b1 + 4]; });
+  const snapRing = (() => { const EG = new Map(), K = 8, X1 = x0 + W * C, Z1 = z0 + H * C, FB = FREI.map(r => { let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (let i = 0; i < r.length; i += 2) { a0 = Math.min(a0, r[i]); a1 = Math.max(a1, r[i]); b0 = Math.min(b0, r[i + 1]); b1 = Math.max(b1, r[i + 1]); } return [a0 - POOLM.zone, a1 + POOLM.zone, b0 - POOLM.zone, b1 + POOLM.zone]; });
     for (const pl of polys) for (const r of pl) for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length, ax = r[i], az = r[i + 1], bx = r[j], bz = r[j + 1]; if (ax === bx && az === bz) continue;
       for (let gx = Math.floor((Math.min(ax, bx) - 2) / K); gx <= Math.floor((Math.max(ax, bx) + 2) / K); gx++) for (let gz = Math.floor((Math.min(az, bz) - 2) / K); gz <= Math.floor((Math.max(az, bz) + 2) / K); gz++) { const k = gx * 100003 + gz; let l = EG.get(k); if (!l) EG.set(k, l = []); l.push(ax, az, bx, bz); } }
     if (!EG.size) return null;
