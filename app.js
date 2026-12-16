@@ -211,12 +211,16 @@ function farH(x, z) { // coarse terrain (zoom 11) for the distant hills
 let farMesh = null, farDirty = false, farAt = null;
 // own light haze instead of the dense fog: distant hills fade only partly into the fog colour (aerial perspective)
 const farMat = new THREE.ShaderMaterial({
-  uniforms: { uLight: spriteUniforms.uLight, uHaze: spriteUniforms.uFogColor, uPlayer: spriteUniforms.uPlayer },
+  uniforms: { uLight: spriteUniforms.uLight, uHaze: spriteUniforms.uFogColor, uPlayer: spriteUniforms.uPlayer, uFarTex: { value: null }, uFarBox: { value: new THREE.Vector3(0, 0, 1) }, uFarOn: { value: 0 }, uFarG: { value: new THREE.Color('#86a060') } },
   vertexColors: true,
-  vertexShader: 'uniform vec3 uPlayer; varying vec3 vC; varying float vD; void main(){ vC = color; vD = distance(position.xz, uPlayer.xz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', // haze by distance from the player (the iso camera is far away)
-  fragmentShader: 'uniform vec3 uLight, uHaze; varying vec3 vC; varying float vD; void main(){ vec3 c = vC * uLight * 0.9; gl_FragColor = vec4(mix(c, uHaze, 0.25 + 0.45 * smoothstep(250.0, 4500.0, vD)), 1.0); }'
+  vertexShader: 'uniform vec3 uPlayer; varying vec3 vC; varying float vD; varying vec2 vW; void main(){ vC = color; vW = position.xz; vD = distance(position.xz, uPlayer.xz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', // haze by distance from the player (the iso camera is far away)
+  fragmentShader: 'uniform vec3 uLight, uHaze, uFarBox, uFarG; uniform float uFarOn; uniform sampler2D uFarTex; varying vec3 vC; varying float vD; varying vec2 vW; void main(){ vec3 b = vC; vec2 uv = (vW - uFarBox.xy) / uFarBox.z; if (uFarOn > 0.5 && uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) b = texture2D(uFarTex, uv).rgb * (vC.g / max(uFarG.g, 0.01)); vec3 c = b * uLight * 0.9; gl_FragColor = vec4(mix(c, uHaze, 0.25 + 0.45 * smoothstep(250.0, 4500.0, vD)), 1.0); }'
 });
 let FARPEND = false; setInterval(() => { if (FARPEND) { FARPEND = false; farDirty = true; } }, 700); // blocks arrive one by one: refit the far terrain now and then
+/* Runde 464: the colours of the land for the far terrain (worker farPaint: 18 m per pixel, ~9 km) - the shade of the slope stays */
+function farColours(m) { const U = farMat.uniforms; let t = U.uFarTex.value;
+  if (!t || t.image.width !== m.N) { if (t) t.dispose(); t = new THREE.DataTexture(m.data, m.N, m.N, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; U.uFarTex.value = t; }
+  else t.image.data = m.data; t.needsUpdate = true; U.uFarBox.value.set(m.x0, m.z0, m.size); U.uFarOn.value = 1; }
 function updateFar() {
   if (!TERRAIN || !TER.far.size || TER.h0 === null) return;
   if (!farDirty && farAt && Math.hypot(P.x - farAt.x, P.z - farAt.z) < 400) return;
@@ -254,7 +258,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1107' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1108' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1292,7 +1296,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1107" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1108" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1911,6 +1915,7 @@ function onData(e) {
     for (const [k, t] of tiles) if (k.startsWith(m.prefix)) { tiles.delete(k); TILEVER++; for (const [gkey, arr] of bgrid) { const b = arr.filter(i => i.tile !== k); if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } }
   } else if (m.type === 'status') { LOADT.open = m.loading || 0; /* Runde 122: while loading, the info panel shows the open requests */ $('net').hidden = !m.loading || !started || !worldReady; $('netText').textContent = 'Lade Daten (' + m.loading + ')'; }
   else if (m.type === 'lights') addLighthouses(m.key, m.lights); /* Runde 244 */
+  else if (m.type === 'farcol') farColours(m); /* Runde 464 */
   else if (m.type === 'arena') { ARENA_R.set(m.key, m.rects); L2VER++; for (const [gkey, arr] of bgrid) { const b = arr.filter(i => i.tile !== m.key); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } } addCollide(m.key, m.collide, true, true); } /* Runde 245 */
   else if (m.type === 'sights') { SIGHTS.set(m.key, MITTEL ? m.sights.filter(s => s.quiet) : m.sights); } // Runde 154: no sights in the medieval world
   else if (m.type === 'terrain') { if (m.z === TER.z) { TER.tiles.set(m.tx + '_' + m.ty, m.h); carDirty = true; TG_C.clear(); TG_GEN++; /* Runde 292 */ } else TER.far.set(m.tx + '_' + m.ty, m.h); farDirty = true; }
@@ -2553,7 +2558,7 @@ function start() {
   started = true; $('stick').closest('.hud').classList.add('laden'); // Runde 125: no steering while the world builds
   const org = LASTPOS || profile;
   makeWorker(org.lat, org.lon);
-  worker.postMessage({ type: 'init', welt: WELT, lat: org.lat, lon: org.lon, terrain: TERRAIN, view: VIEW, eben: new URLSearchParams(location.search).get('eben') !== '0', verbinden: new URLSearchParams(location.search).get('verbinden') !== '0', breiten: new URLSearchParams(location.search).get('breiten') !== '0', kerboff: new URLSearchParams(location.search).get('kerb') === '0', reprio: new URLSearchParams(location.search).get('reprio') !== '0', gassen: new URLSearchParams(location.search).get('gassen') !== '0', hc: +new URLSearchParams(location.search).get('hc') || 0 }); // ?eben=0: streets follow the slope (comparison)
+  worker.postMessage({ type: 'init', pool: new URLSearchParams(location.search).get('pool'), welt: WELT, lat: org.lat, lon: org.lon, terrain: TERRAIN, view: VIEW, eben: new URLSearchParams(location.search).get('eben') !== '0', verbinden: new URLSearchParams(location.search).get('verbinden') !== '0', breiten: new URLSearchParams(location.search).get('breiten') !== '0', kerboff: new URLSearchParams(location.search).get('kerb') === '0', reprio: new URLSearchParams(location.search).get('reprio') !== '0', gassen: new URLSearchParams(location.search).get('gassen') !== '0', hc: +new URLSearchParams(location.search).get('hc') || 0 }); // ?eben=0: streets follow the slope (comparison)
   const o = merc(org.lat, org.lon); O = { X0: o.X, Y0: o.Y, c: Math.cos(org.lat * Math.PI / 180) };
   const spar = { lat: 52.01436, lon: 8.52763 };
   const s = toLocal(spar.lat, spar.lon), home = toLocal(profile.lat, profile.lon);
@@ -2796,7 +2801,7 @@ function step(now) {
   aimHand(cam); /* Runde 195 */
   window.HX_RTH = rt ? rt.height : innerHeight;
   updateSprites(cam, time, cam === iso, player.position, PRUEF === null && ISO === null); updateCarInstances(P.x, P.z); if (window.updateTiere) try { window.updateTiere(dt, time); } catch (e) { if (!window.TIERERR) { window.TIERERR = 1; console.error('Tiere', e); } } // Runde 82
-  if (window.updateTraffic) try { window.updateTraffic(dt); } catch (e) { if (!window.TRERR) { window.TRERR = 1; console.error('Verkehr', e); } } // a traffic bug never stops the game loop /* Runde 81 */ if (frame % 30 === 0) updateFar(); if (frame % 20 === 0 && P.placed && PRUEF === null && ISO === null) checkSights();
+  if (window.updateTraffic) try { window.updateTraffic(dt); } catch (e) { if (!window.TRERR) { window.TRERR = 1; console.error('Verkehr', e); } } /* a traffic bug never stops the game loop (Runde 81). Runde 464: this was a // comment - the far terrain and the sights card after it never ran */ if (frame % 30 === 0) updateFar(); if (frame % 20 === 0 && P.placed && PRUEF === null && ISO === null) checkSights();
   if (window.WX) try { WX.update(dt, time); } catch (e) { if (!window.WXERR) { window.WXERR = 1; console.error('Wetter', e); } } // Runde 141
   runJobs(); chunkCull(cam); updateLighthouses(cam); /* Runde 244 */
   if (post.uniforms.uMx.value > 0.001) { const pu = post.uniforms; cam.updateMatrixWorld(); pu.uInvProj.value.copy(cam.projectionMatrixInverse); pu.uCamWorld.value.copy(cam.matrixWorld); pu.uCamPos.value.setFromMatrixPosition(cam.matrixWorld);
