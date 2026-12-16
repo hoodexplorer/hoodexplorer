@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1120'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1121'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1120'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1120'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1121'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1121'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1120')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1121')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -918,7 +918,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1120') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1121') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -5594,6 +5594,17 @@ function blockGroups(d, prev) {
     // top mostly over open ground in OSM, but OSM does know buildings there, and they are much lower
     if (share >= 0.08 && share <= 0.5 && top[g] >= 1.5 * med) { set.add(g); tris.set(g, t); if (!prev || !prev.has(g)) post({ type: 'info', msg: 'LoD2-Block ersetzt: Dach ' + top[g].toFixed(0) + ' m, ' + (plat * 9) + ' m², OSM-Anteil ' + (share * 100).toFixed(0) + ' %, OSM-Höhe ' + med.toFixed(0) + ' m' }); }
   }
+  /* Runde 483 (Nutzer, Koeln Tunisstrasse: the WDR Archivhaus, a 15-storey block bridging the street, stood as a white wedge with leaning
+     walls from under the street up to 83 m): LoD2 walls are vertical by construction (footprint drawn up to the roof). A building whose walls
+     lean for a large part is broken in the data - drawn from the map instead where the map knows a building there (OSM also knows its
+     passage height) */
+  { const wA = new Float32Array(d.ng), lA = new Float32Array(d.ng), sx = new Float64Array(d.ng), sz = new Float64Array(d.ng);
+    for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2]; if (d.kind[a] !== 0) continue; const g = d.grp[d.bid[a]];
+      const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz); if (l < 1e-6) continue; const ar = l / 2, q = Math.abs(ny) / l;
+      wA[g] += ar; sx[g] += (P[a * 3] + P[b * 3] + P[c * 3]) / 3 * ar; sz[g] += (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3 * ar; if (q > .1 && q < .9) lA[g] += ar; }
+    for (let g = 0; g < d.ng; g++) { if (set.has(g) || lA[g] < 80 || lA[g] < .25 * wA[g]) continue; const cx = sx[g] / wA[g], cz = sz[g] / wA[g]; let fp = fpAt(cx, cz, null, true); /* raised map buildings (over a passage) are not in the footprint grid */ if (!fp) for (const m of mvt.values()) { if (m.items) for (const it of m.items) if (it.p && it.minH >= 2 && inPoly(cx, cz, it.p)) { fp = it; break; } if (fp) break; }
+      if (!fp) continue; set.add(g); const fx = fp.cx !== undefined ? fp.cx : cx, fz = fp.cz !== undefined ? fp.cz : cz; tris.set(g, (all.get(g) || []).concat([fx - 1, fz - 1, fx + 1, fz - 1, fx, fz + 1, 0])); /* the roof of a broken building may not lie over the map building: its centre counts as inside */ if (!prev || !prev.has(g)) post({ type: 'info', msg: 'LoD2 mit schiefen Wänden durch OSM ersetzt: ' + lA[g].toFixed(0) + ' von ' + wA[g].toFixed(0) + ' m²' }); } }
   set.bids = bids; set.all = all; return { set, tris };
 }
 function wallAt(x, z) { // an OSM castle/town wall here (inside or on its outline - LoD2 walls stand exactly on the outline)
