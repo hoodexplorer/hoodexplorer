@@ -7,7 +7,7 @@
  */
 'use strict';
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1099'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1099'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1100'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1100'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -15,7 +15,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1099')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1100')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -880,7 +880,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
 const HELF = []; let helfOk = null, helfSeq = 0; const helfWait = new Map();
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1099') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1100') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 function helfStart() { if (helfOk !== null) return helfOk; helfOk = false; if (HELFER) return false;
   try { const nv = self.navigator || {}, hc = self.HCTEST || nv.hardwareConcurrency || 2, mem = nv.deviceMemory || 8, n = Math.max(0, Math.min(3, hc - 2, mem <= 4 ? 1 : 3));
     /* started from a blob that loads this file (some browsers do not start a worker from a worker by file address) */
@@ -4885,7 +4885,7 @@ function rasterFill(m, W, H, x0, z0, C, polys, bit) { // scanline fill, even-odd
 /* Shore outline (phone test: the banks were 2 m stairs - many zigzags and triangles): marching squares over the land/water raster
    (diagonals instead of steps), loops closed along the tile edge (outside counts as water), then simplified (Douglas-Peucker, 1 m).
    Returns loops [x, z, ...] with land: true when the loop encloses land (else it encloses a lake inside land). */
-function shoreLoops(land, W, H, x0, z0, C) {
+function shoreLoops(land, W, H, x0, z0, C, snapRing) {
   const L = (i, j) => i >= 0 && j >= 0 && i < W && j < H && land(i, j);
   const P = new Map(), key = (u, v) => Math.round(u * 2) * 100003 + Math.round(v * 2), seg = [];
   const add = (u1, v1, u2, v2) => { const a = key(u1, v1), b = key(u2, v2); for (const [k, u, v] of [[a, u1, v1], [b, u2, v2]]) if (!P.has(k)) P.set(k, { u, v, n: [] }); P.get(a).n.push(b); P.get(b).n.push(a); };
@@ -4905,8 +4905,9 @@ function shoreLoops(land, W, H, x0, z0, C) {
       if (md > tol) { keep[mi] = 1; st.push([a, mi], [mi, b]); } }
     const o = []; for (let i = 0; i < n; i++) if (keep[i]) o.push(pts[i * 2], pts[i * 2 + 1]); return o; };
   const out = [];
-  for (const r of loops) { const n = r.length / 2; let far = 0, fd = 0; for (let i = 1; i < n; i++) { const d = (r[i * 2] - r[0]) ** 2 + (r[i * 2 + 1] - r[1]) ** 2; if (d > fd) { fd = d; far = i; } }
-    const A = dp(r.slice(0, far * 2 + 2), C * .5), B = dp(r.slice(far * 2).concat(r.slice(0, 2)), C * .5);
+  for (const r of loops) { const rs = snapRing ? snapRing(r) : r; /* Runde 452: the raster outline moved onto the map's own shore (see waterField) */
+    const n = rs.length / 2; let far = 0, fd = 0; for (let i = 1; i < n; i++) { const d = (rs[i * 2] - rs[0]) ** 2 + (rs[i * 2 + 1] - rs[1]) ** 2; if (d > fd) { fd = d; far = i; } }
+    const A = dp(rs.slice(0, far * 2 + 2), C * .5), B = dp(rs.slice(far * 2).concat(rs.slice(0, 2)), C * .5);
     const s2 = A.concat(B.slice(2, B.length - 2)); if (s2.length < 6) continue;
     // which side is land? interior lies left of a counter-clockwise loop (x/z maths)
     let ar = 0; for (let i = 0, j = s2.length - 2; i < s2.length; j = i, i += 2) ar += s2[j] * s2[i + 1] - s2[i] * s2[j + 1];
@@ -5002,7 +5003,26 @@ function waterField(polys, lines, toL, cls, G) {
     return (EXA[j * EW + i] * (1 - u) + EXA[j * EW + i + 1] * u) * (1 - v) + (EXA[(j + 1) * EW + i] * (1 - u) + EXA[(j + 1) * EW + i + 1] * u) * v; };
   const hWX = (x, z) => hWater(x, z) - exAt(x, z);
   const WLv = WL();
-  const loops = shoreLoops((i, j) => !wat(j * W + i), W, H, x0, z0, C);
+  /* Runde 452 (Nutzer: Uferkanten; Hamburg Alsterfleet from above: the straight quay was drawn as a saw-tooth - the outline came from the
+     2 m raster, its points lay 0.8 m on either side of the map's shore, p90 1 m): every point of the raster outline within 1.6 m of an edge
+     of the map's water areas that runs the same way moves onto that edge; where two neighbouring points land on different edges, their
+     corner is put in between (sharp quay corners). Straight runs then fall together. The raster stays for walking, depth and flow.
+     Not on the tile edge, not at outdoor-pool basins (their raster is larger on purpose, Runde 261) */
+  const snapRing = (() => { const EG = new Map(), K = 8, X1 = x0 + W * C, Z1 = z0 + H * C, FB = FREI.map(r => { let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (let i = 0; i < r.length; i += 2) { a0 = Math.min(a0, r[i]); a1 = Math.max(a1, r[i]); b0 = Math.min(b0, r[i + 1]); b1 = Math.max(b1, r[i + 1]); } return [a0 - 4, a1 + 4, b0 - 4, b1 + 4]; });
+    for (const pl of polys) for (const r of pl) for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length, ax = r[i], az = r[i + 1], bx = r[j], bz = r[j + 1]; if (ax === bx && az === bz) continue;
+      for (let gx = Math.floor((Math.min(ax, bx) - 2) / K); gx <= Math.floor((Math.max(ax, bx) + 2) / K); gx++) for (let gz = Math.floor((Math.min(az, bz) - 2) / K); gz <= Math.floor((Math.max(az, bz) + 2) / K); gz++) { const k = gx * 100003 + gz; let l = EG.get(k); if (!l) EG.set(k, l = []); l.push(ax, az, bx, bz); } }
+    if (!EG.size) return null;
+    return r => { const n = r.length / 2, S = new Array(n).fill(null);
+      for (let a = 0; a < n; a++) { const x = r[a * 2], z = r[a * 2 + 1]; if (x - x0 < .6 || z - z0 < .6 || X1 - x < .6 || Z1 - z < .6 || FB.some(b => x > b[0] && x < b[1] && z > b[2] && z < b[3])) continue;
+        const l = EG.get(Math.floor(x / K) * 100003 + Math.floor(z / K)); if (!l) continue; const p = (a + n - 4) % n, q = (a + 4) % n, tx = r[q * 2] - r[p * 2], tz = r[q * 2 + 1] - r[p * 2 + 1], tl = Math.hypot(tx, tz) || 1;
+        let bd = 1.6, best = null; for (let e = 0; e < l.length; e += 4) { const ex = l[e + 2] - l[e], ez = l[e + 3] - l[e + 1], L = Math.hypot(ex, ez); if (Math.abs(ex * tx + ez * tz) / (L * tl) < .8) continue;
+          const u = Math.max(0, Math.min(1, ((x - l[e]) * ex + (z - l[e + 1]) * ez) / (L * L))), px = l[e] + ex * u, pz = l[e + 1] + ez * u, dd = Math.hypot(x - px, z - pz); if (dd < bd) { bd = dd; best = [px, pz, l[e], l[e + 1], ex, ez]; } }
+        S[a] = best; }
+      const out = []; for (let a = 0; a < n; a++) { const s0 = S[a]; out.push(s0 ? s0[0] : r[a * 2], s0 ? s0[1] : r[a * 2 + 1]); const s1 = S[(a + 1) % n];
+        if (s0 && s1 && (s0[2] !== s1[2] || s0[3] !== s1[3] || s0[4] !== s1[4])) { const den = s0[4] * s1[5] - s0[5] * s1[4]; if (Math.abs(den) > 1e-6 * Math.hypot(s0[4], s0[5]) * Math.hypot(s1[4], s1[5])) {
+          const t = ((s1[2] - s0[2]) * s1[5] - (s1[3] - s0[3]) * s1[4]) / den, cx = s0[2] + s0[4] * t, cz = s0[3] + s0[5] * t; if (Math.hypot(cx - s0[0], cz - s0[1]) < 2.5 && Math.hypot(cx - s1[0], cz - s1[1]) < 2.5) out.push(cx, cz); } } }
+      return out; }; })();
+  const loops = shoreLoops((i, j) => !wat(j * W + i), W, H, x0, z0, C, snapRing);
   /* Runde 439 (Nutzer: the old stream look is better - "da soll nur der Schnitt im Gelände via Spline erfolgen"): the cut of a narrow
      stream, ditch or drain (line water up to 2.6 m) followed the 2 m raster - jagged, stepped edges. With the grid ground the shore
      outline near such a line is cut into pieces of at most 1.5 m and each point moves onto the parallel curve of the line at half its width
@@ -5078,6 +5098,14 @@ function waterField(polys, lines, toL, cls, G) {
     for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, z > 0 ? i - W : -1, z < H - 1 ? i + W : -1]) if (j >= 0 && !fdep[j] && wat(j)) { fdep[j] = fdep[i] + 1; flim[j] = flim[i]; flow[j * 2] = flow[i * 2]; flow[j * 2 + 1] = flow[i * 2 + 1]; fq.push(j); } }
   const data = new Uint8Array(N * 2);
   for (let i = 0; i < N; i++) { data[i * 2] = wat(i) && !(m[i] & 16) ? Math.max(1, Math.min(255, Math.round(d[i] * C * 4))) : 0; data[i * 2 + 1] = lab[i] === 2 ? 255 : 0; } // distance in 0.25 m (up to 63 m); 0 = land, pier or bridge
+  /* Runde 452: near the shore (up to 6 m) the distance is measured to the smooth outline (loops) instead of the raster steps - the foam
+     line, the depth bands and the waves follow the straight quay, not a saw-tooth. Edges of the outline along the tile edge are no shore */
+  if (loops.length) { const SG = new Map(), K = 8, X1 = x0 + W * C, Z1 = z0 + H * C, edge = (x, z) => x - x0 < .6 || z - z0 < .6 || X1 - x < .6 || Z1 - z < .6;
+    for (const { ring: r } of loops) for (let a = 0, n = r.length / 2; a < n; a++) { const b = (a + 1) % n, ax = r[a * 2], az = r[a * 2 + 1], bx = r[b * 2], bz = r[b * 2 + 1]; if (edge(ax, az) && edge(bx, bz)) continue;
+      for (let gx = Math.floor(Math.min(ax, bx) / K); gx <= Math.floor(Math.max(ax, bx) / K); gx++) for (let gz = Math.floor(Math.min(az, bz) / K); gz <= Math.floor(Math.max(az, bz) / K); gz++) { const k = gx * 100003 + gz; let l = SG.get(k); if (!l) SG.set(k, l = []); l.push(ax, az, bx, bz); } }
+    for (let i = 0; i < N; i++) { if (!data[i * 2] || d[i] * C > 6) continue; const x = x0 + (i % W + .5) * C, z = z0 + (Math.floor(i / W) + .5) * C, gx = Math.floor(x / K), gz = Math.floor(z / K); let bd = Infinity;
+      for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = SG.get((gx + u) * 100003 + gz + v); if (l) for (let q = 0; q < l.length; q += 4) { const ex = l[q + 2] - l[q], ez = l[q + 3] - l[q + 1], L2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((x - l[q]) * ex + (z - l[q + 1]) * ez) / L2)), dd = Math.hypot(x - l[q] - ex * t, z - l[q + 1] - ez * t); if (dd < bd) bd = dd; } }
+      if (bd < 8) data[i * 2] = Math.max(1, Math.min(255, Math.round((bd + C * .5) * 4))); } } /* + half a cell: the raster distance ran to the middle of the land cell, the shader's bands and foam are tuned to it */
   /* Runde 264: bed kind and clearness per cell (texture for the water shader: L = kind * 32, A = sight depth * 40 in m), and the bed itself:
      one quad per 2 m cell where the water is see-through (up to 16 m from the shore and while the depth is below ~3.5 x the sight depth),
      plus the land cells along the shore (no gaps under the smoothed bank). Deeper water is opaque - the old dark floor lies under it. */
