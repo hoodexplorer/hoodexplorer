@@ -211,10 +211,10 @@ function farH(x, z) { // coarse terrain (zoom 11) for the distant hills
 let farMesh = null, farDirty = false, farAt = null;
 // own light haze instead of the dense fog: distant hills fade only partly into the fog colour (aerial perspective)
 const farMat = new THREE.ShaderMaterial({
-  uniforms: { uLight: spriteUniforms.uLight, uHaze: spriteUniforms.uFogColor, uPlayer: spriteUniforms.uPlayer, uFarTex: { value: null }, uFarBox: { value: new THREE.Vector3(0, 0, 1) }, uFarOn: { value: 0 }, uFarG: { value: new THREE.Color('#86a060') } },
+  uniforms: { uLight: spriteUniforms.uLight, uHaze: spriteUniforms.uFogColor, uPlayer: spriteUniforms.uPlayer, uFarTex: { value: null }, uFarBox: { value: new THREE.Vector3(0, 0, 1) }, uFarOn: { value: 0 }, uFarG: { value: new THREE.Color('#86a060') }, uPend: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uPendN: { value: 0 }, uT: { value: 0 }, tGlyph: { value: null }, uMxA: { value: new THREE.Color('#c8ffd0') }, uMxB: { value: new THREE.Color('#00c853') } },
   vertexColors: true,
   vertexShader: 'uniform vec3 uPlayer; varying vec3 vC; varying float vD; varying vec2 vW; void main(){ vC = color; vW = position.xz; vD = distance(position.xz, uPlayer.xz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', // haze by distance from the player (the iso camera is far away)
-  fragmentShader: 'uniform vec3 uLight, uHaze, uFarBox, uFarG; uniform float uFarOn; uniform sampler2D uFarTex; varying vec3 vC; varying float vD; varying vec2 vW; void main(){ vec3 b = vC; vec2 uv = (vW - uFarBox.xy) / uFarBox.z; if (uFarOn > 0.5 && uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) b = texture2D(uFarTex, uv).rgb * (vC.g / max(uFarG.g, 0.01)); vec3 c = b * uLight * 0.9; gl_FragColor = vec4(mix(c, uHaze, 0.25 + 0.45 * smoothstep(250.0, 4500.0, vD)), 1.0); }'
+  fragmentShader: 'uniform vec3 uLight, uHaze, uFarBox, uFarG, uMxA, uMxB; uniform float uFarOn, uPendN, uT; uniform vec4 uPend[16]; uniform sampler2D uFarTex, tGlyph; varying vec3 vC; varying float vD; varying vec2 vW; void main(){ for (int i = 0; i < 16; i++) { if (float(i) >= uPendN) break; vec4 r = uPend[i]; if (vW.x > r.x && vW.x < r.z && vW.y > r.y && vW.y < r.w) { float cs = max(7.0, vD * 0.02); vec2 cell = floor(vW / cs), lp = fract(vW / cs); float h1 = fract(sin(cell.x * 12.9898) * 43758.5); float dy = mod(cell.y + uT * (1.4 + h1 * 2.6) * 1.6 + h1 * 61.0, 26.0), tr = exp(-dy * 0.22); float gi = floor(fract(sin(dot(cell, vec2(41.3, 289.1)) + floor(uT * (dy < 1.0 ? 9.0 : 0.6 + h1))) * 9573.1) * 16.0); vec2 gq = floor(vec2(lp.x, 1.0 - lp.y) * 8.0); float gp = texture2D(tGlyph, vec2((gi * 8.0 + gq.x + 0.5) / 128.0, 1.0 - (gq.y + 0.5) / 8.0)).r; vec3 g = mix(uMxB, uMxA, clamp(tr * 1.3 - 0.25, 0.0, 1.0)) * (0.25 + 1.4 * tr) * gp; gl_FragColor = vec4(uMxB * 0.05 + g * (1.0 - smoothstep(1500.0, 3500.0, vD) * 0.6), 1.0); return; } } vec3 b = vC; vec2 uv = (vW - uFarBox.xy) / uFarBox.z; if (uFarOn > 0.5 && uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) b = texture2D(uFarTex, uv).rgb * (vC.g / max(uFarG.g, 0.01)); vec3 c = b * uLight * 0.9; gl_FragColor = vec4(mix(c, uHaze, 0.25 + 0.45 * smoothstep(250.0, 4500.0, vD)), 1.0); }'
 });
 let FARPEND = false; setInterval(() => { if (FARPEND) { FARPEND = false; farDirty = true; } }, 700); // blocks arrive one by one: refit the far terrain now and then
 /* Runde 464: the colours of the land for the far terrain (worker farPaint: 18 m per pixel, ~9 km) - the shade of the slope stays */
@@ -258,7 +258,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1108' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1109' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1296,7 +1296,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1108" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1109" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1916,6 +1916,7 @@ function onData(e) {
   } else if (m.type === 'status') { LOADT.open = m.loading || 0; /* Runde 122: while loading, the info panel shows the open requests */ $('net').hidden = !m.loading || !started || !worldReady; $('netText').textContent = 'Lade Daten (' + m.loading + ')'; }
   else if (m.type === 'lights') addLighthouses(m.key, m.lights); /* Runde 244 */
   else if (m.type === 'farcol') farColours(m); /* Runde 464 */
+  else if (m.type === 'pend') { const U = farMat.uniforms; U.uPendN.value = Math.min(16, m.r.length); m.r.slice(0, 16).forEach((r, i) => U.uPend.value[i].set(r[0], r[1], r[2], r[3])); } /* Runde 465 */
   else if (m.type === 'arena') { ARENA_R.set(m.key, m.rects); L2VER++; for (const [gkey, arr] of bgrid) { const b = arr.filter(i => i.tile !== m.key); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } } addCollide(m.key, m.collide, true, true); } /* Runde 245 */
   else if (m.type === 'sights') { SIGHTS.set(m.key, MITTEL ? m.sights.filter(s => s.quiet) : m.sights); } // Runde 154: no sights in the medieval world
   else if (m.type === 'terrain') { if (m.z === TER.z) { TER.tiles.set(m.tx + '_' + m.ty, m.h); carDirty = true; TG_C.clear(); TG_GEN++; /* Runde 292 */ } else TER.far.set(m.tx + '_' + m.ty, m.h); farDirty = true; }
@@ -2544,7 +2545,10 @@ function checkReady() {
   const waited = Date.now() - readyTimer;
   if (!loaded.ground && waited > 15000 && !checkReady.slow) { checkReady.slow = true; if (!(window.HXLI && HXLI.note('Die Kartendaten kommen gerade langsam – einen Moment Geduld …'))) toast('Kartendaten kommen gerade langsam – einen Moment Geduld …', 5000); }
   if (!loaded.ground) return; // Runde 120 (simulated map outage): without a single ground tile the world is not shown - the veil stays, a toast says why
-  if (waited < 30000 && !(loaded.ground && (loaded.bld || waited > 8000) && JOBQ[0].length + JOBQ[1].length < 4 && groundAround(100) >= 7)) return;
+  /* Runde 465 (Nutzer: man konnte schon laufen, sah aber nur graue und grüne Fernlandschaft, der Rest kam viel später): ready only when
+     built ground really lies under the figure and all around it (150 m, every point) and no blocks wait; the 30 s limit no longer
+     lets an empty world through - after 45 s the near ground (60 m) is enough, after 120 s it is shown anyway */
+  if (waited < 120000 && !(loaded.ground && (loaded.bld || waited > 8000) && JOBQ[0].length + JOBQ[1].length < 4 && groundAround(150) >= 9) && !(waited > 45000 && groundAround(60) >= 7)) return;
   {
     worldReady = true; if (!LOADT.ready) LOADT.ready = performance.now(); $('stick').closest('.hud').classList.remove('laden'); // Runde 125: controls fade in
     const hi = profile.name ? 'Hallo ' + profile.name + '! ' : '';
@@ -2652,10 +2656,12 @@ function updateWake(dt) {
    phone stays cooler (no thermal throttling) and the battery lasts longer. Frames in between are skipped (60, 90, 120 Hz screens) */
 let CAP30 = !!store.get('hx.cap30');
 { const t = $('tCap'); t.checked = CAP30; t.addEventListener('change', e => { CAP30 = e.target.checked; store.set('hx.cap30', CAP30); ftAcc = 0; ftN = 0; ftBad = 0; ftGood = 0; }); }
+/* Runde 465: the zone still being built shows the Matrix code (same glyphs and colours as the loading veil) */
+farMat.uniforms.tGlyph.value = mxTex; farMat.uniforms.uMxA = post.uniforms.uMxA; farMat.uniforms.uMxB = post.uniforms.uMxB;
 function step(now) {
   requestAnimationFrame(step);
   if (CAP30 && now - last < 1000 / 30 - 4) return;
-  let dt = Math.min(.05, (now - last) / 1000); last = now; time += dt; frame++; waterTime.value = time; waterRain.value = window.WX && WX.state ? WX.state.rain || 0 : 0;
+  let dt = Math.min(.05, (now - last) / 1000); last = now; time += dt; frame++; waterTime.value = time; farMat.uniforms.uT.value = time; waterRain.value = window.WX && WX.state ? WX.state.rain || 0 : 0;
   updateWrecks(dt);
   if (!rt) makeRT();
   if (started && P.placed && $('profile').hidden) {
