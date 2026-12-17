@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1173'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1176'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1173'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1173'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1176'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1176'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1173')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1176')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -940,7 +940,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1173') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1176') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6031,12 +6031,17 @@ function pump() {
        background woke with every timer overdue: all builds at once were called hung. Now each step of the build sets the count back to 0,
        and a timer that fires far too late (the page slept) only starts a new count */
     let dog = 0, armT = 0; const arm = () => { if (freed) return; clearTimeout(dog); armT = performance.now(); dog = setTimeout(() => { if (performance.now() - armT > 75000) { arm(); return; } post({ type: 'warn', msg: job.kind + ': hängt, neu angefordert' + (job.rec ? ' ' + job.rec.tx + '/' + job.rec.ty + ' (' + (BAUL.get(job.rec.tx + '/' + job.rec.ty) || 'kein Schritt') + ')' : '') }); try { if (job.cancel) job.cancel(); } catch (e) { } free(); }, 60000); };
-    arm(); if (job.rec) job.rec.arm = arm; /* Runde 470: the 60 s count from the start of the build, not from the wait for a builder */
+    arm(); if (job.rec) { job.rec.arm = arm; job.rec.step = false; WAITR.add(job.rec); } /* Runde 470: the 60 s count from the start of the build, not from the wait for a builder */
+    /* Runde 510 (Nutzer-Protokoll Handy v1173, Berlin: "Karte: hängt, neu angefordert" ohne Kachel, fünfmal in 2 min, und einmal "(kein Schritt)"):
+       the rebuilds (alleys, bridges, ramps, tiles built side by side) went into the queue without their tile, so no step of theirs fed the
+       watchdog - 60 s after the start they were called hung while they waited for a builder or were building; the dead job ran on beside a
+       new one. Every build job now carries its tile. And a job still waiting for its turn (no step of its own yet) is fed by any step of
+       any build: it only waits while others make progress */
     /* Runde 485 (phone, standing still: "Lade Daten" and jerks for ever; measured Berlin: the two start tiles were dropped and built anew
        68 s after the start): a later rebuild of the same tile (bridge or ramp from a neighbour) runs loadMVT with the same rec and called
        rec.arm - the watchdog of the FIRST job, long finished. 60 s later it called the finished tile hung, deleted it, and it was built again.
        A finished job's watchdog can no longer be armed */
-    job.run().catch(e => post({ type: 'warn', msg: job.kind + ': ' + (e && e.message || e) + ' @ ' + String(e && e.stack || '').split('\n').slice(1, 4).join(' | ') })).finally(() => { clearTimeout(dog); if (job.rec && job.rec.arm === arm) job.rec.arm = null; free(); });
+    job.run().catch(e => post({ type: 'warn', msg: job.kind + ': ' + (e && e.message || e) + ' @ ' + String(e && e.stack || '').split('\n').slice(1, 4).join(' | ') })).finally(() => { clearTimeout(dog); if (job.rec && job.rec.arm === arm) { job.rec.arm = null; WAITR.delete(job.rec); } free(); });
   }
   status();
 }
@@ -6420,14 +6425,14 @@ function gassenRebuild(tid, flush) { for (const [k, C] of GASSC) { const r = mvt
     if (!flush && l2Pending(k, tid)) { if (!r.l2Wait) { r.l2Wait = true; setTimeout(() => gassenRebuild(null, true), 20000); } continue; }
     r.l2Wait = false; r.state = 'loading'; const [tx, ty] = k.split('/').map(Number), n = 1 << Z, hs = WORLD / n / 2, at = [(tx + .5) / n * WORLD - HALF, HALF - (ty + .5) / n * WORLD];
     /* Runde 423: ranked like a first build, but behind missing ground nearby (a hole is worse than a street running into a house) */
-    enqueue({ kind: 'Karte', prio: (pos ? jobDist({ at, hs }, pos.X, pos.Y, pos.AX || pos.X, pos.AY || pos.Y) * O.c : 0) - 100, at, hs, base: -100, dropDist: () => 1e9, run: () => loadMVT(r, k) }); } }
-function brRebuild(from, k) { const r = mvt.get(k); if (!r || r.state !== 'ready') return; const m = r.brFrom || (r.brFrom = new Map()), n = m.get(from) || 0; if (n >= 3) return; /* at most 3 times per pair: no ping-pong */ m.set(from, n + 1); r.state = 'loading'; enqueue({ kind: 'Karte', prio: -300, run: () => loadMVT(r, k) }); }
+    enqueue({ kind: 'Karte', prio: (pos ? jobDist({ at, hs }, pos.X, pos.Y, pos.AX || pos.X, pos.AY || pos.Y) * O.c : 0) - 100, at, hs, base: -100, dropDist: () => 1e9, rec: r, run: () => loadMVT(r, k) }); } }
+function brRebuild(from, k) { const r = mvt.get(k); if (!r || r.state !== 'ready') return; const m = r.brFrom || (r.brFrom = new Map()), n = m.get(from) || 0; if (n >= 3) return; /* at most 3 times per pair: no ping-pong */ m.set(from, n + 1); r.state = 'loading'; enqueue({ kind: 'Karte', rec: r, prio: -300, run: () => loadMVT(r, k) }); }
 function pendRebuild(from, n0) { // a neighbour that is already built gets rebuilt once, so it carries the ramp on
   const n = 1 << Z, done = new Set();
   for (let i = n0; i < PENDR.length; i++) { const e = PENDR[i]; if (e.from !== from) continue; const l = Math.hypot(e.dx, e.dz) || 1, x = e.p[0] + e.dx / l * 20, z = e.p[1] + e.dz / l * 20;
     const X = x / O.c + O.X0, Y = -z / O.c + O.Y0, tx = Math.floor((X + HALF) / WORLD * n), ty = Math.floor((HALF - Y) / WORLD * n), k = tx + '/' + ty;
     if (k === from || done.has(k)) continue; done.add(k); const r = mvt.get(k);
-    if (r && r.state === 'ready' && !(r.rampFrom || (r.rampFrom = new Set())).has(from)) { r.rampFrom.add(from); r.state = 'loading'; enqueue({ kind: 'Karte', prio: -300, run: () => loadMVT(r, k) }); } } }
+    if (r && r.state === 'ready' && !(r.rampFrom || (r.rampFrom = new Set())).has(from)) { r.rampFrom.add(from); r.state = 'loading'; enqueue({ kind: 'Karte', rec: r, prio: -300, run: () => loadMVT(r, k) }); } } }
 let BAU = Promise.resolve(); function bauSperre() { let rel; const p = new Promise(r => { rel = r; }), prev = BAU; BAU = prev.then(() => p); return prev.then(() => rel); }
 /* ================================================================ Runde 463: worker pool (Nutzer: "in sinnvoller Reihenfolge beides umsetzen")
    Map tiles are built by pool workers (copies of this worker) at the same time. A tile build adds to stores that later builds (and the LoD2
@@ -6465,7 +6470,7 @@ function poolSize(m) { const q = m.pool; if (q !== null && q !== undefined && q 
 function poolStart(n) { if (HELFER || POOLW.length || !n || !INITMSG || !tilesUrl) return; MAINREC = { fp: [], cg: [], l2: [] };
   for (let i = 1; i <= n; i++) { let w; try { w = new Worker(helferUrl()); } catch (e) { break; } const W = { w, idx: i, busy: null, dead: false, fails: 0, wait: new Map() };
     w.onmessage = e => { const m = e.data; if (m && m.pgat) { BWAIT.push({ tx: m.tx, ty: m.ty, W, pid: m.pgat }); buildKick(); return; } if (m && m.pid) { const f = W.wait.get(m.pid); if (f) { W.wait.delete(m.pid); f(m); } return; }
-      if (m && m.type === 'bau' && m.l) for (const [k, , txt] of m.l) { BAUL.set(k, txt); const r = mvt.get(k); if (r && r.arm) r.arm(); } /* Runde 507: a step of the build feeds the watchdog */
+      if (m && m.type === 'bau' && m.l) { for (const [k, , txt] of m.l) { BAUL.set(k, txt); const r = mvt.get(k); if (r) r.step = true; if (r && r.arm) r.arm(); } waitFeed(); } /* Runde 507: a step of the build feeds the watchdog */
       post(m); }; /* everything else (notes, warnings): on to the game */
     w.onerror = e => { post({ type: 'warn', msg: 'Pool-Worker ' + i + ': ' + (e.message || e) }); };
     w.postMessage({ type: 'pinit', init: INITMSG, tilesUrl, idx: i }); POOLW.push(W); }
@@ -6488,7 +6493,7 @@ const adjK = (a, b) => { const [ax, ay] = a.split('/').map(Number), [bx, by] = b
 function blindAdd(a, b) { let s = BLIND.get(a); if (!s) BLIND.set(a, s = new Set()); s.add(b); }
 function parDone(key) { FINO.set(key, ++FINN); const b = BLIND.get(key); BLIND.delete(key); if (b) { let need = false; for (const k of b) if (FINO.get(k) < FINO.get(key)) need = true; if (need) PARRE.add(key); } if (!PAR && PARRE.size) parFlush(); }
 const firstDue = key => { const [x, y] = key.split('/').map(Number); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { if (!a && !b) continue; const k = (x + a) + '/' + (y + b), r = mvt.get(k); if (r && r.state === 'loading' && !FINO.has(k)) return true; } return false; };
-function parFlush() { const go = []; for (const key of PARRE) { const r = mvt.get(key); if (!r || r.state !== 'ready') { PARRE.delete(key); continue; } if (firstDue(key)) continue; PARRE.delete(key); go.push(key); r.state = 'loading'; enqueue({ kind: 'Karte', prio: -300, run: () => loadMVT(r, key) }); }
+function parFlush() { const go = []; for (const key of PARRE) { const r = mvt.get(key); if (!r || r.state !== 'ready') { PARRE.delete(key); continue; } if (firstDue(key)) continue; PARRE.delete(key); go.push(key); r.state = 'loading'; enqueue({ kind: 'Karte', rec: r, prio: -300, run: () => loadMVT(r, key) }); }
   if (go.length) post({ type: 'info', msg: 'Nachbau gleichzeitig gebauter Kacheln: ' + go.join(' ') }); }
 function parSet(on) { PAR = !!on; if (!PAR) { parFlush(); buildKick(); } }
 function poolRank(L) { if (pos && L.length > 1) { const n = 1 << Z, d = q => { const cx = (q.tx + .5) / n * WORLD - HALF, cy = HALF - (q.ty + .5) / n * WORLD; return jobDist({ at: [cx, cy], hs: WORLD / n / 2 }, pos.X, pos.Y, pos.AX || pos.X, pos.AY || pos.Y); };
@@ -6551,7 +6556,8 @@ async function loadMVT(rec, key) {
    newest step per tile; the loading panel moves the street step with them */
 const BAUM = new Map(); let BAUT = 0;
 const BAUL = new Map(); /* Runde 485: last step per tile, for the watchdog message */
-function bauMeld(key, f, txt) { BAUM.set(key, [f, txt]); BAUL.set(key, txt); if (!HELFER) { const r = mvt.get(key); if (r && r.arm) r.arm(); } const t = performance.now(); if (t - BAUT < 150 && f < 1) return; BAUT = t; post({ type: 'bau', l: [...BAUM].map(([k, v]) => [k, v[0], v[1]]) }); BAUM.clear(); }
+const WAITR = new Set(); function waitFeed() { for (const r of WAITR) if (!r.step && r.arm) r.arm(); }
+function bauMeld(key, f, txt) { BAUM.set(key, [f, txt]); BAUL.set(key, txt); if (!HELFER) { const r = mvt.get(key); if (r) r.step = true; if (r && r.arm) r.arm(); waitFeed(); } const t = performance.now(); if (t - BAUT < 150 && f < 1) return; BAUT = t; post({ type: 'bau', l: [...BAUM].map(([k, v]) => [k, v[0], v[1]]) }); BAUM.clear(); }
 async function mvtGather(rec, key, kompP) {
   const url = tilesUrl.replace('{z}', Z).replace('{x}', rec.tx).replace('{y}', rec.ty);
   bauMeld(key, .02, 'Lade Kartenkachel'); let buf = await cget(url);
