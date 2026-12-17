@@ -271,7 +271,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1134' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1135' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -986,10 +986,13 @@ bldMat.onBeforeCompile = sh => {
         break; }
       vec3 nn = normalize(vWNor);
       if (abs(nn.y) < 0.3) diffuseColor.rgb *= 1.15; // walls only get side light; lift them so light render reads as light, like on the photos
-      float fd = clamp(1.0 - (length(vRel - uFocusRel) - 70.0) / 90.0, 0.0, 1.0);
+      float fd = smoothstep(0.35, 0.6, 1.0 / max(length(fwidth(vRel)), 1e-4)); /* Runde 492 (Nutzer: von Ferne gehen zu viele Details verloren): facade and roof detail by its size on screen instead of a fixed 70-160 m around the focus - drawn while a metre is at least ~1/2 screen pixel; smaller patterns are already filtered to their mean (hxAtl, farW), so nothing crawls */
       vec3 toCam = normalize(uCamRel - vRel);
       float face = abs(dot(toCam, nn));
       if (abs(nn.y) < 0.3 && vFac.x > 0.5) diffuseColor.rgb *= mix(0.92, 1.0, fd * smoothstep(0.03, 0.12, face)); // faded walls keep a hint of windows
+      if (abs(nn.y) < 0.3 && vFac.x > 0.5 && vWall.y > 0.05 && mod(floor(vFac.x / 8.0), 2.0) < 0.5) { /* Runde 492 (Nutzer: von weiter weg geht das Leuchten der Fenster verloren): where the window raster is too small to draw a wall glows with its mean - glass share x lit share, the lit share varies per wall like in the detailed raster; one flat value per wall - soft blotches turned into crawling dither dots while the view turned */
+        float fw0 = 1.0 - fd * smoothstep(0.03, 0.12, face), lit = 0.3 + 0.5 * fract(sin(floor(vWall.x * 7.0) * 12.9898) * 43758.5);
+        totalEmissiveRadiance += uGlow * (mod(vFac.x, 8.0) > 5.5 ? 0.08 : 0.22) * lit * fw0 * (1.0 - hxCh); }
       if (fd > 0.0 && abs(nn.y) < 0.3 && vFac.x > 0.5) {
         fd *= smoothstep(0.03, 0.12, face); // only walls seen really edge-on lose the window raster (avoids flicker)
         float era = mod(vFac.x, 8.0);
@@ -1353,7 +1356,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1134" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1135" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
