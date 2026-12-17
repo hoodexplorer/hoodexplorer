@@ -6,7 +6,7 @@
    "lizenz": "OpenStreetMap-Mitwirkende, ODbL"
   },
   "baeume": {
-   "pfad": "daten/baeume/",
+   "pfad": "../hoodexplorer-daten/baeume/",
    "raster": 0.025,
    "lizenz": "ESA WorldCover 2021, CC BY 4.0",
    "bbox": [
@@ -45,7 +45,7 @@
    "hinweis": "Runde 342: lichte Durchfahrtshoehen der Bruecken ueber Bundeswasserstrassen (bezogen auf den hoechsten Schifffahrtswasserstand), erzeugt mit werkzeuge/wsv_bruecken.py"
   },
   "strassen": {
-   "pfad": "daten/strassen/",
+   "pfad": "../hoodexplorer-daten/strassen/",
    "lizenz": "abgeleitet aus OpenStreetMap (ODbL)",
    "hinweis": "Breite, Spuren, Gehwege, Parken je Strassenstueck, erzeugt mit werkzeuge/strassen_kacheln.py; fehlt die Quelle, gilt die Klassenbreite"
   }
@@ -218,11 +218,11 @@
     "lizenz": "basemap.de / BKG, dl-de/by-2-0"
    },
    "baujahr": {
-    "pfad": "daten/zensus/",
+    "pfad": "../hoodexplorer-daten/zensus/",
     "lizenz": "Zensus 2022, Statistisches Bundesamt, dl-de/by-2-0"
    },
    "osm": {
-    "pfad": "daten/osm/",
+    "pfad": "../hoodexplorer-daten/osm/",
     "lizenz": "OpenStreetMap-Mitwirkende, ODbL (Geofabrik-Auszug)"
    }
   }

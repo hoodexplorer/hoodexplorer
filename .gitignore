@@ -10,3 +10,8 @@ daten/hoehen/*.bin
 *.bak
 Thumbs.db
 .DS_Store
+# Runde 500: grosse Kachel-Pakete liegen im Repo hoodexplorer-daten (werkzeuge/daten_veroeffentlichen.py)
+daten/osm/pak/
+daten/baeume/pak/
+daten/strassen/pak/
+daten/zensus/pak/
