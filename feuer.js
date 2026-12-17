@@ -94,6 +94,22 @@ function distPoly(x, z, p) { if (X.inPoly(x, z, p)) return 0; let d = 1e9;
   for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const ax = p[j], az = p[j + 1], ex = p[i] - ax, ez = p[i + 1] - az, l2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2));
     d = Math.min(d, Math.hypot(ax + ex * t - x, az + ez * t - z)); } return d; }
 const SLOTS = 16, slotUsed = new Array(SLOTS).fill(null);
+/* Runde 501 (Nutzer: angezuendete Haeuser brannten nicht immer vollstaendig ab, Teile blieben stehen): a LoD2 building with a stepped roof
+   collides by its single roof faces (Runde 479), each one an item - the fire took one face and its box, the rest of the building stayed.
+   The fire takes the whole building: all items of the same LoD2 building (tile and group) as one outline (convex hull), highest top, lowest base */
+const WHOLE = new Map();
+function whole(it) { if (!it || !it.l2 || it.g === undefined) return it; const key = it.tile + ':' + it.g, w = WHOLE.get(key); if (w && w.src.has(it)) return w;
+  const cx = (it.minx + it.maxx) / 2, cz = (it.minz + it.maxz) / 2, r = Math.max(60, Math.hypot(it.maxx - it.minx, it.maxz - it.minz) * 2), src = new Set(), P = [];
+  let h = -1e9, base = 1e9; const G = X.BG; if (!G) return it;
+  for (let ix = Math.floor((cx - r) / CELLM); ix <= Math.floor((cx + r) / CELLM); ix++) for (let iz = Math.floor((cz - r) / CELLM); iz <= Math.floor((cz + r) / CELLM); iz++)
+    for (const q of G.get(gk(ix, iz)) || []) if (q.l2 && q.tile === it.tile && q.g === it.g && !src.has(q)) { src.add(q); if (q.h > h) h = q.h; if (q.base < base) base = q.base; for (let i = 0; i < q.p.length; i += 2) P.push([q.p[i], q.p[i + 1]]); }
+  if (src.size < 2) return it;
+  P.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+  for (const p of P) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  const H = lo.slice(0, -1).concat(up.slice(0, -1)); if (H.length < 3) return it;
+  const p = Float32Array.from(H.flat()); let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); c = Math.min(c, p[i + 1]); d = Math.max(d, p[i + 1]); }
+  const m = { p, h, base, minx: a, maxx: b, minz: c, maxz: d, tile: it.tile, l2: true, g: it.g, src, whole: true }; WHOLE.set(key, m); return m; }
 function houseOf(it) { for (const h of F.houses) if (h.it === it) return h; return null; }
 function makeHouse(it) {
   let slot = slotUsed.indexOf(null);
@@ -114,11 +130,11 @@ function makeHouse(it) {
     if (dh < bay * 1.45 && Math.abs(dy) < fh * 1.3) A.nb.push([B, dy > fh * .5 ? 2.2 : dy < -fh * .5 ? .45 : 1]); }
   const h = { it, cells, obb, slot, burn: 0, burnt: 0, char: 0, t0: performance.now() / 1000, tIgn: 0, hot: 0, gas: R() < F.gasShare, boom: 0, ...fallKind(hh), near: null, crew: null, wet: 0 };
   slotUsed[slot] = h; F.houses.push(h); return h; }
-function nearHouses(h) { if (h.near) return h.near; const it = h.it, o = []; for (const n of itemsNear((it.minx + it.maxx) / 2, (it.minz + it.maxz) / 2, Math.max(it.maxx - it.minx, it.maxz - it.minz) / 2 + 7)) if (n !== it) o.push(n); return (h.near = o); }
+function nearHouses(h) { if (h.near) return h.near; const it = h.it, o = []; for (const n of itemsNear((it.minx + it.maxx) / 2, (it.minz + it.maxz) / 2, Math.max(it.maxx - it.minx, it.maxz - it.minz) / 2 + 7)) if (n !== it && !(it.src && it.src.has(n))) o.push(n); return (h.near = o); }
 /* heat the cells around a point: the one house nearest to it (up to r m) - or the given one */
 function ignite(x, y, z, r, amt, only) { let any = false, its = [];
   if (only) its = [only]; else { let bd = r; for (const it of itemsNear(x, z, r)) { const d = distPoly(x, z, it.p); if (d <= bd) { bd = d; its = [it]; } } }
-  for (const it of its) { let h = houseOf(it); if (!h) h = makeHouse(it); if (!h) continue;
+  for (const it0 of its) { const it = whole(it0); let h = houseOf(it); if (!h) h = makeHouse(it); if (!h) continue;
     let hit = false, nc = null, nd = 1e9;
     for (const c of h.cells) { if (c.gone) continue; const d = Math.hypot(c.x - x, c.z - z, (c.y - y) * .6); if (d < r) { c.heat += amt * (1 - d / r * .6); any = hit = true; } else if (d < nd && !c.roof) { nd = d; nc = c; } }
     /* Runde 410 (Nutzer, Bielefeld Brüggemannstraße: ein 90 x 90 m großes Haus fing nicht an zu brennen): a big house has its ~48 wall cells
@@ -333,7 +349,7 @@ function loop(now) {
   const P = X.P, cam = X.camera, cx = cam.position.x, cz = cam.position.z, day = 1 - .6 * (X.night || 0);
   nI = 0; let level = 0;
   // the houses: shader boxes, flames, smoke, sparks
-  if (U && U.uBurnA) { const A = U.uBurnA.value, B = U.uBurnB.value; for (let i = 0; i < SLOTS; i++) { const h = slotUsed[i]; if (!h) { B[i].w = 0; if (U.uBurnD) U.uBurnD.value[i].set(1e4, 0, 0, 0); continue; } const o = h.obb;
+  if (U && U.uBurnA) { const A = U.uBurnA.value, B = U.uBurnB.value; for (let i = 0; i < SLOTS; i++) { const h = slotUsed[i]; if (!h) { B[i].w = 0; if (U.uBurnD) U.uBurnD.value[i].set(1e4, 0, 0, 0); continue; } const o = h.obb; if (U.uBurnG) U.uBurnG.value[i] = h.it.l2 && h.it.g !== undefined ? h.it.g : 0;
       A[i].set(o.cx - P.x, o.cz - P.z, o.c, o.s); B[i].set(o.hu + .7, o.hv + .7, h.char, h.boom ? 2 : h.burn ? 1.3 : h.char > .02 ? 1 : 0);
       const ig = h.ign; if (ig && U.uBurnC) U.uBurnC.value[i].set(ig.x - P.x, ig.y, ig.z - P.z, h.R || 0);
       if (h.cut < 1e3) { h.cutS += (h.cut - h.cutS) * Math.min(1, dt * 5);

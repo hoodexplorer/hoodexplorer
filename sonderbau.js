@@ -144,9 +144,9 @@
     for (const sx of [-1, 1]) gothic_tower(b, sx * 9, 88, 7, [[30, 0], [18, .5], [12, 1]], 20, 'sand', 'sand_d');
   };
   R.brandenburger_tor = b => { const S = 'sand', D = 'sand_d';
-    b.box(41, 13, 1.2, 0, 0, 0, M(D));
-    for (const row of [-4.2, 4.2]) colonnade(b, -17.5, 17.5, row, 1.2, 6, .9, 13.5, S);
-    for (const xw of [-10.5, -3.5, 3.5, 10.5]) b.box(1.6, 7.0, 13.5, xw, 0, 1.2, M(S));
+    b.box(41, 13, .3, 0, 0, 0, M(D)); /* Runde 501: a low step (was 1.2 m) - the passages are at street level, one walks through */
+    for (const row of [-4.2, 4.2]) colonnade(b, -17.5, 17.5, row, .3, 6, .9, 14.4, S);
+    for (const xw of [-10.5, -3.5, 3.5, 10.5]) b.box(1.6, 7.0, 14.4, xw, 0, .3, M(S));
     b.box(41, 12, 3.6, 0, 0, 14.7, M(S)); for (let i = 0; i < 30; i++) b.box(.5, .2, 1.6, -19.5 + i * 1.35, -6.05, 16.0, M(D));
     b.box(41, 12, .6, 0, 0, 18.3, M('sand_l')); b.box(26, 10, 3.2, 0, 0, 18.9, M(S)); b.box(14, 8, 1.8, 0, 0, 22.1, M(S)); b.box(15, 9, .5, 0, 0, 22.1, M(D));
     quadriga(b, 0, .5, 23.9, 1.45);
@@ -246,7 +246,8 @@
   function model(id) { if (CACHE.has(id)) return CACHE.get(id); const b = new B(); R[id](b);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const s of b.shapes) for (const p of s.V) { if (p[2] < -.5) continue; if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
-    const m = { shapes: b.shapes, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hw: (x1 - x0) / 2, hd: (y1 - y0) / 2 }; CACHE.set(id, m); return m; }
+    let top = 0; for (const s of b.shapes) for (const p of s.V) if (p[2] > top) top = p[2];
+    const m = { shapes: b.shapes, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hw: (x1 - x0) / 2, hd: (y1 - y0) / 2, top }; CACHE.set(id, m); return m; }
   function frame(e, ax, az) { const m = model(e.id), yaw = Math.PI - e.front * Math.PI / 180, c = Math.cos(yaw), s = Math.sin(yaw);
     // Blender (x, y, z) -> game (x, z, -y), rotated by yaw about the vertical, centre of the model on the anchor
     const toG = p => { const gx = p[0] - m.cx, gz = -(p[1] - m.cy); return [ax + gx * c + gz * s, p[2], az - gx * s + gz * c]; };
@@ -267,7 +268,22 @@
             if (hi - lo >= 4 && yt - yb >= 4) { F0 = 2 + e.fac * 512; F1 = Math.min(yt, 499); W0 = lo; W1 = hi - lo; W2 = yt; } } }
         for (let k = 1; k + 1 < f.length; k++) { const a = V[f[0]], b2 = V[f[k]], c2 = V[f[k + 1]]; G.tri(a[0], a[1], a[2], b2[0], b2[1], b2[2], c2[0], c2[1], c2[2], sh.col, hx, hy, hz, F0, F1, W0, W1, W2); n++; } } }
     return n; }
+  /* Runde 501 (Nutzer: durchs Brandenburger Tor laeuft man durch Saeulen und steckt im Boden): the LoD2 buildings under a model are hidden and
+     no longer collide (Runde 479), the model itself had no collision. Every part that stands on the ground (bottom <= 2.5 m above the model's
+     base) collides as a prism over its outline (convex hull) up to its top; parts hanging higher (an attic over the passages, a roof on piers)
+     do not, so passages stay open. Result: [{ring: [x, z, ...], y0, y1}] relative to the model base. */
+  function hull(P) { P.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+    for (const p of P) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    return lo.slice(0, -1).concat(up.slice(0, -1)); }
+  function solids(e, ax, az) { const { m, toG } = frame(e, ax, az), out = [];
+    for (const sh of m.shapes) { const V = sh.V.map(toG); let y0 = Infinity, y1 = -Infinity; for (const p of V) { if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+      if (y0 > 2.5 || y1 < .3) continue;
+      const H = hull(V.map(p => [p[0], p[2]])); if (H.length < 3) continue; let A = 0; for (let i = 0; i < H.length; i++) { const a = H[i], b = H[(i + 1) % H.length]; A += a[0] * b[1] - b[0] * a[1]; }
+      if (Math.abs(A) / 2 < .08) continue; // posts thinner than ~0.3 m: no wall
+      out.push({ ring: H.flat(), y0, y1 }); }
+    return out; }
   const inRect = (x, z, r) => { let ins = false; for (let i = 0, j = 3; i < 4; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins; } return ins; };
   const OFF = (() => { try { return new URLSearchParams(self.location.search).get('sonder') === '0'; } catch (e) { return false; } })(); // Runde 208: ?sonder=0 in the page = models off
-  self.SONDER = { list: OFF ? [] : LIST, all: LIST, frame, emit, inRect, model };
+  self.SONDER = { list: OFF ? [] : LIST, all: LIST, frame, emit, inRect, model, solids };
 })();
