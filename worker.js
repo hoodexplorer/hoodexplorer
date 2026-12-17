@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1164'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1173'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1164'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1164'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1173'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1173'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1164')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1173')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -940,7 +940,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1164') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1173') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1018,11 +1018,30 @@ function ribBuild(ribs, hf, shade, TB) {
     const dir = []; for (let i = 0; i + 1 < np_; i++) { const dx = L[i * 2 + 2] - L[i * 2], dz = L[i * 2 + 3] - L[i * 2 + 1], Ls = Math.hypot(dx, dz); dir.push(dx / Ls, dz / Ls, Ls); }
     const mc = TS.length >> 1; let row = null, rowP = null;
     const ctrOf = P => [(P[0][0] + P[P.length - 1][0]) / 2, (P[0][1] + P[P.length - 1][1]) / 2];
+    /* Runde 508 (Nutzer: "weniger Punkte, wenn sich optisch und funktional nichts ändert"): a cross section that lies on the straight
+       piece between the one before and the one after it - every corner within 1 mm of the line between theirs, the strip between two
+       neighbouring columns plane within 1 mm, shade and colour the mean of theirs at that point (as the GPU would interpolate) - adds
+       nothing: the two pieces become one. Rows dropped since the last kept one are checked again against each longer piece. Tile edges,
+       bends and line ends break the run; the skirt walls keep their own corners per row. Measured at 8 places (Berlin, Bielefeld hill,
+       Stuttgart Weinsteige, Elbbrücken, Deutzer Brücke, Wuppertal, Bremen Breitenweg, Blaues Wunder): 20-50 % fewer corners, of ~2 million
+       samples per tile at most 84 off by more than 2 mm (at most 7 mm, slopes), the picture the same */
+    const piece = (A, B) => { for (let k = 0; k + 1 < B.length; k++) { if (half && k === half - 1) continue; T(A[k], B[k], B[k + 1], 0); T(A[k], B[k + 1], A[k + 1], 0); } };
+    const onLine = (A, B, Cq) => { for (let k = 0; k < B.length; k++) { const a = A[k] * 3, b = B[k] * 3, q = Cq[k] * 3, ex = p[q] - p[a], ey = p[q + 1] - p[a + 1], ez = p[q + 2] - p[a + 2], L2 = ex * ex + ey * ey + ez * ez; if (L2 < 1e-8) return false;
+        const t = ((p[b] - p[a]) * ex + (p[b + 1] - p[a + 1]) * ey + (p[b + 2] - p[a + 2]) * ez) / L2; if (!(t > 0 && t < 1)) return false;
+        const dx = p[a] + ex * t - p[b], dy = p[a + 1] + ey * t - p[b + 1], dz = p[a + 2] + ez * t - p[b + 2]; if (dx * dx + dy * dy + dz * dz > 1e-6) return false;
+        for (let j = 0; j < 3; j++) if (Math.abs(n[a + j] + (n[q + j] - n[a + j]) * t - n[b + j]) > 1e-3 || Math.abs(c[a + j] + (c[q + j] - c[a + j]) * t - c[b + j]) > 1 / 1024) return false; }
+      for (let k = 0; k + 1 < A.length; k++) { const a = A[k] * 3, a2 = A[k + 1] * 3, q = Cq[k] * 3, q2 = Cq[k + 1] * 3, ux = p[q] - p[a], uy = p[q + 1] - p[a + 1], uz = p[q + 2] - p[a + 2], vx = p[q2] - p[a], vy = p[q2 + 1] - p[a + 1], vz = p[q2 + 2] - p[a + 2];
+        const Nx = uy * vz - uz * vy, Ny = uz * vx - ux * vz, Nz = ux * vy - uy * vx, Nl = Math.hypot(Nx, Ny, Nz); if (Nl < 1e-6) return false;
+        if (Math.abs((p[a2] - p[a]) * Nx + (p[a2 + 1] - p[a + 1]) * Ny + (p[a2 + 2] - p[a + 2]) * Nz) / Nl > 1e-3) return false; }
+      return true; };
+    let mA = null, mB = null, mD = []; const flush = () => { if (mA) piece(mA, mB); mA = mB = null; mD = []; };
     let skP = null; const emitRow = (pts, HS) => { const C = ctrOf(pts), r = pts.map((q, k) => V(q[0], q[1], y, col, C[0], C[1], HS ? HS[k] : undefined));
       const sk = skirt ? [0, r.length - 1].map(k => SK(pts[k][0], pts[k][1], p[r[k] * 3 + 1], col)) : null;
       if (row && ownP((rowP[mc][0] + pts[mc][0]) / 2, (rowP[mc][1] + pts[mc][1]) / 2)) { /* each piece: the tile its middle lies in (and 2 m beyond, Runde 506) */
-        for (let k = 0; k + 1 < r.length; k++) { if (half && k === half - 1) continue; T(row[k], r[k], r[k + 1], 0); T(row[k], r[k + 1], row[k + 1], 0); }
+        if (mA && mB === row && onLine(mA, row, r) && mD.every(B => onLine(mA, B, r))) { mD.push(row); mB = r; }
+        else { flush(); mA = row; mB = r; }
         if (sk && skP) for (let e = 0; e < 2; e++) { const a = skP[e], b = sk[e]; if (a < 0 || b < 0) continue; pushI(a, b, b + 1); pushI(a, b + 1, a + 1); pushI(a, b + 1, b); pushI(a, a + 1, b + 1); for (let q = 0; q < 4; q++) pushD(0); } }
+      else flush();
       row = r; rowP = pts; skP = sk; };
     /* where the ground bends between two cross sections (embankment edge, cut) the straight piece would cut the corner and sink below the
        grid: halved while the middle of a column lies more than 1.5 cm off the ground, down to 0.5 m */
@@ -1045,8 +1064,13 @@ function ribBuild(ribs, hf, shade, TB) {
       if (s + 2 < np_) { const vx = dir[s * 3 + 3], vz = dir[s * 3 + 4], cs = ux * vx + uz * vz;
         if (cs < .5) { station(ex, ez, nx, nz); cap(ex, ez); row = rowP = null; station(ex, ez, -vz, vx); } /* sharp bend: end, disc, start again */
         else { let bx = nx - vz, bz = nz + vx; const bl = Math.hypot(bx, bz); bx /= bl; bz /= bl; const sc = 1 / Math.max(.5, bx * nx + bz * nz); station(ex, ez, bx * sc, bz * sc); } }
-      else { station(ex, ez, nx, nz); endCap(ex, ez); } } }
-  return { p: Float32Array.from(p.subarray(0, np)), n: n.slice(0, np), c: c.slice(0, np), i: I.slice(0, nI), d: D.slice(0, nD) };
+      else { station(ex, ez, nx, nz); endCap(ex, ez); } } flush(); }
+  /* Runde 508: corners no triangle uses any more (dropped cross sections, pieces of the neighbour's) are left out, the rest keeps its order */
+  const nv = np / 3, NEW = new Int32Array(nv).fill(-1); for (let i = 0; i < nI; i++) NEW[I[i]] = 0; let m = 0; for (let v = 0; v < nv; v++) if (NEW[v] === 0) NEW[v] = m++;
+  const P2 = new Float32Array(m * 3), N2 = new Float32Array(m * 3), C2 = new Float32Array(m * 3);
+  for (let v = 0; v < nv; v++) { const w = NEW[v]; if (w < 0) continue; for (let j = 0; j < 3; j++) { P2[w * 3 + j] = p[v * 3 + j]; N2[w * 3 + j] = n[v * 3 + j]; C2[w * 3 + j] = c[v * 3 + j]; } }
+  const I2 = new Uint32Array(nI); for (let i = 0; i < nI; i++) I2[i] = NEW[I[i]];
+  return { p: P2, n: N2, c: C2, i: I2, d: D.slice(0, nD) };
 }
 /* Runde 481: does the triangle (6 numbers from o in T) overlap the box [a, b] x [c, d]? - no edge has the whole box strictly outside */
 function triBox(T, o, a, b, c, d) { for (let k = 0; k < 3; k++) { const k2 = (k + 1) % 3, k3 = (k + 2) % 3, ax = T[o + k * 2], az = T[o + k * 2 + 1], ex = T[o + k2 * 2] - ax, ez = T[o + k2 * 2 + 1] - az;
