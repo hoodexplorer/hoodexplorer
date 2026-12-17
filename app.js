@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1176' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1185' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1389,7 +1389,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1176" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1185" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2218,7 +2218,7 @@ function hxLog(s, merge) { const L = HXLOG.lines, k = s.split(':')[0], now = per
 const LOGT = { ground: 'Boden', bld: 'Häuser', lod2: 'LoD2-Häuser', water: 'Wasser', trees: 'Bäume', sights: 'Sehenswürdigkeiten' };
 function hxLogMsg(m) { const lt = LOGT[m.type];
   if (lt && m.key) { const tk = String(m.key).match(/^[a-z]+:[^:_]+/), id = m.type + '|' + (tk ? tk[0] : m.key); if (!HXLOG.seen.has(id)) { HXLOG.seen.add(id); hxLog(lt + ' ' + (tk ? tk[0] : m.key)); } }
-  else if (m.type === 'warn') hxLog('Warnung: ' + m.msg); else if (m.type === 'info') { if (!/^[A-Z0-9_]{4,}\b/.test(m.msg) && !/[\[{]/.test(m.msg)) hxLog(m.msg.split(':')[0] + (m.msg.includes(':') ? ':' + m.msg.split(':').slice(1).join(':').slice(0, 80) : ''), true); } /* no raw debug lines */ else if (m.type === 'farcol') hxLog('Fernlandschaft eingefärbt');
+  else if (m.type === 'warn') hxLog('Warnung: ' + m.msg); else if (m.type === 'info') { if (!/^[A-Z0-9_]{4,}\b/.test(m.msg) && !/[\[{]/.test(m.msg)) hxLog(m.msg.split(':')[0] + (m.msg.includes(':') ? ':' + m.msg.split(':').slice(1).join(':').slice(0, /^Bauzeit /.test(m.msg) ? 200 : 80) : ''), true); } /* no raw debug lines; Runde 511: the build times whole */ else if (m.type === 'farcol') hxLog('Fernlandschaft eingefärbt');
   else if (m.type === 'terrainH0') hxLog('Gelände da (Höhe ' + Math.round(m.h0) + ' m)');
   else if (m.type === 'drop') { hxLog('Abgebaut ' + m.prefix); for (const id of [...HXLOG.seen]) if (id.endsWith('|' + m.prefix)) HXLOG.seen.delete(id); }
   else if (m.type === 'pend' && m.r.length !== HXLOG.pend) { HXLOG.pend = m.r.length; hxLog('Kacheln im Bau: ' + m.r.length); } }
