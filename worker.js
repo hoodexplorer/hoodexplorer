@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1190'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1198'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1190'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1190'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1198'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1198'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1190')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1198')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -335,9 +335,17 @@ function ensureFar() {
   for (let ty = Math.floor(py(pos.Y + R0) / 256); ty <= Math.floor(py(pos.Y - R0) / 256); ty++)
     for (let tx = Math.floor(px(pos.X - R0) / 256); tx <= Math.floor(px(pos.X + R0) / 256); tx++) terrTile(tx, ty, 11);
 }
-function rawPx(px, py) { const t = tReady.get(Math.floor(px / 256) + '_' + Math.floor(py / 256)); if (!t) return null; return t[(Math.floor(py) & 255) * 256 + (Math.floor(px) & 255)]; }
+/* Runde 515 (Ladezeit Handy, Bauzeiten gleichmäßig über alle Schritte verteilt): the terrain height is asked for millions of times per tile
+   (water, ground, streets, houses); each ask built a text key four times to find its terrain tile in a Map. The last tile found is kept
+   (tiles are only ever added), and when the four pixels lie in one tile they are read from it directly - the same numbers, the same sums */
+let RPX = 0, RPY = 0, RPT = null;
+function rawTile(tx, ty) { if (RPT !== null && tx === RPX && ty === RPY) return RPT; const t = tReady.get(tx + '_' + ty); if (!t) return null; RPX = tx; RPY = ty; RPT = t; return t; }
+function rawPx(px, py) { const t = rawTile(Math.floor(px / 256), Math.floor(py / 256)); if (!t) return null; return t[(Math.floor(py) & 255) * 256 + (Math.floor(px) & 255)]; }
 function rawH(x, z) { // bilinear between pixel centres
-  const [px, py] = tPix(x, z), fx = px - 0.5, fy = py - 0.5, ix = Math.floor(fx), iy = Math.floor(fy), u = fx - ix, v = fy - iy;
+  const X = x / O.c + O.X0, Y = -z / O.c + O.Y0, nn = (1 << TZ) * 256, px = (X + HALF) / WORLD * nn, py = (HALF - Y) / WORLD * nn;
+  const fx = px - 0.5, fy = py - 0.5, ix = Math.floor(fx), iy = Math.floor(fy), u = fx - ix, v = fy - iy, lx = ix & 255, ly = iy & 255;
+  if (lx !== 255 && ly !== 255) { const t = rawTile(Math.floor(ix / 256), Math.floor(iy / 256)); if (!t) return null; const o = ly * 256 + lx;
+    return (t[o] * (1 - u) + t[o + 1] * u) * (1 - v) + (t[o + 256] * (1 - u) + t[o + 257] * u) * v; }
   const a = rawPx(ix, iy), b = rawPx(ix + 1, iy), c = rawPx(ix, iy + 1), d = rawPx(ix + 1, iy + 1);
   if (a === null || b === null || c === null || d === null) return a !== null ? a : null;
   return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
@@ -971,7 +979,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1190') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1198') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
