@@ -228,16 +228,16 @@
 
   // ---------------------------------------------------------------- Verzeichnis: Mitte (lat, lon), Hauptfassade schaut nach front (Grad, 0 = Nord, 90 = Ost)
   const LIST = [
-    { id: 'koelner_dom', name: 'Kölner Dom', lat: 50.94133, lon: 6.95812, front: 270 },
-    { id: 'ulmer_muenster', name: 'Ulmer Münster', lat: 48.39841, lon: 9.99155, front: 270 },
+    { id: 'koelner_dom', name: 'Kölner Dom', lat: 50.94133, lon: 6.95812, front: 270, fac: 1 },
+    { id: 'ulmer_muenster', name: 'Ulmer Münster', lat: 48.39841, lon: 9.99155, front: 270, fac: 1 },
     { id: 'brandenburger_tor', name: 'Brandenburger Tor', lat: 52.51627, lon: 13.37770, front: 90 },
-    { id: 'neuschwanstein', name: 'Schloss Neuschwanstein', lat: 47.55755, lon: 10.74958, front: 64 },
-    { id: 'frauenkirche', name: 'Frauenkirche Dresden', lat: 51.05186, lon: 13.74155, front: 270 },
+    { id: 'neuschwanstein', name: 'Schloss Neuschwanstein', lat: 47.55755, lon: 10.74958, front: 64, fac: 3 },
+    { id: 'frauenkirche', name: 'Frauenkirche Dresden', lat: 51.05186, lon: 13.74155, front: 270, fac: 1 },
     { id: 'fernsehturm', name: 'Berliner Fernsehturm', lat: 52.52082, lon: 13.40940, front: 0 },
-    { id: 'holstentor', name: 'Holstentor', lat: 53.86626, lon: 10.67965, front: 270 }, /* Runde 324 (Nutzer: "total verschoben und steht auf einer Straße"): Mitte laut OSM (way 27075168), vorher 16 m nördlich */
-    { id: 'reichstag', name: 'Reichstag', lat: 52.51862, lon: 13.37618, front: 270 },
+    { id: 'holstentor', name: 'Holstentor', lat: 53.86626, lon: 10.67965, front: 270, fac: 3 }, /* Runde 324 (Nutzer: "total verschoben und steht auf einer Straße"): Mitte laut OSM (way 27075168), vorher 16 m nördlich */
+    { id: 'reichstag', name: 'Reichstag', lat: 52.51862, lon: 13.37618, front: 270, fac: 6 },
     { id: 'hermannsdenkmal', name: 'Hermannsdenkmal', lat: 51.91165, lon: 8.83949, front: 270 },
-    { id: 'elbphilharmonie', name: 'Elbphilharmonie', lat: 53.54130, lon: 9.98381, front: 180 },
+    { id: 'elbphilharmonie', name: 'Elbphilharmonie', lat: 53.54130, lon: 9.98381, front: 180, fac: 5 },
   ];
 
   /* place(e, lx, lz): game coordinates of the centre. Returns the built model in game coordinates (triangles with outward hints) and
@@ -257,7 +257,15 @@
       for (const f of sh.F) { let fx = 0, fy = 0, fz = 0; for (const i of f) { fx += V[i][0]; fy += V[i][1]; fz += V[i][2]; } fx /= f.length; fy /= f.length; fz /= f.length;
         let hx = fx - cx, hy = fy - cy, hz = fz - cz;
         if (!sh.convex) { if (f.length > 4 && Math.abs(V[f[0]][1] - V[f[1]][1]) < 1e-6 && Math.abs(V[f[1]][1] - V[f[2]][1]) < 1e-6) { hx = 0; hz = 0; hy = fy > cy ? 1 : -1; } } // caps of extruded outlines
-        for (let k = 1; k + 1 < f.length; k++) { const a = V[f[0]], b2 = V[f[k]], c2 = V[f[k + 1]]; G.tri(a[0], a[1], a[2], b2[0], b2[1], b2[2], c2[0], c2[1], c2[2], sh.col, hx, hy, hz); n++; } } }
+        /* Runde 497 (Nutzer: Reichstag ohne Fenster; Gegenprobe mit Earth): the facade style of the model (e.fac: 1 church, 3 castle, 5 glass, 6 civic - from the real building) goes on
+           every large upright face (>= 4 m wide and high) - spires, domes, columns and narrow piers stay as modelled */
+        let F0 = 0, F1 = 0, W0 = 0, W1 = 0, W2 = 0;
+        if (e.fac && G.f && f.length >= 3) { const a = V[f[0]], b2 = V[f[1]], c2 = V[f[2]], ux = b2[0] - a[0], uy = b2[1] - a[1], uz = b2[2] - a[2], vx = c2[0] - a[0], vy = c2[1] - a[1], vz = c2[2] - a[2];
+          let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const nl = Math.hypot(nx, ny, nz);
+          if (nl > 1e-9 && Math.abs(ny / nl) < .25) { if (nx * hx + nz * hz < 0) { nx = -nx; nz = -nz; } const hl = Math.hypot(nx, nz), tx = -nz / hl, tz = nx / hl; let lo = Infinity, hi = -Infinity, yb = Infinity, yt = -Infinity;
+            for (const i of f) { const p = V[i], t = p[0] * tx + p[2] * tz; if (t < lo) lo = t; if (t > hi) hi = t; if (p[1] < yb) yb = p[1]; if (p[1] > yt) yt = p[1]; }
+            if (hi - lo >= 4 && yt - yb >= 4) { F0 = 2 + e.fac * 512; F1 = Math.min(yt, 499); W0 = lo; W1 = hi - lo; W2 = yt; } } }
+        for (let k = 1; k + 1 < f.length; k++) { const a = V[f[0]], b2 = V[f[k]], c2 = V[f[k + 1]]; G.tri(a[0], a[1], a[2], b2[0], b2[1], b2[2], c2[0], c2[1], c2[2], sh.col, hx, hy, hz, F0, F1, W0, W1, W2); n++; } } }
     return n; }
   const inRect = (x, z, r) => { let ins = false; for (let i = 0, j = 3; i < 4; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins; } return ins; };
   const OFF = (() => { try { return new URLSearchParams(self.location.search).get('sonder') === '0'; } catch (e) { return false; } })(); // Runde 208: ?sonder=0 in the page = models off

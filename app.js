@@ -271,7 +271,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1139' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1140' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1071,7 +1071,10 @@ bldMat.onBeforeCompile = sh => {
             }
             else if (det && ax < hw + pw.x && f.y > y0 - pw.y * 1.2 && f.y <= y0) tx.b = 1.0;                         // sill
             else if (det && ax < hw + pw.x && f.y >= y1 && f.y < y1 + pw.y * 1.2 && era < 2.5) tx.b = 0.7;            // lintel
-            if (farW > 0.0) tx.r = mix(tx.r, 2.0 * hw * (y1 - y0), farW);
+            /* Runde 497 (Gegenprobe Reichstag: schräg gesehene Wände ganz glatt): each axis on its own - a wall seen at a slant has its storeys still several pixels high
+               while the bays shrink below a pixel; there the windows of a storey merge into a calm band instead of the whole wall going flat */
+            float farX = smoothstep(.5, .7, pw.x), farY = smoothstep(.5, .7, pw.y);
+            if (farX + farY > 0.0) tx.r = mix(tx.r, mix(step(ax, hw), 2.0 * hw, farX) * mix(step(y0, f.y) * step(f.y, y1), y1 - y0, farY), max(farX, farY));
             if (colI > 3.5 && era > 2.5 && f.y < 0.26) { tx.r = 0.0; tx.b = 0.55; tx.g = 0.55; } // balcony parapet
           } else if (colI > 5.5) {
             if (abs(f.x - 0.5) < 0.17 && f.y < 0.72) tx.g = 0.33; // front door
@@ -1089,7 +1092,10 @@ bldMat.onBeforeCompile = sh => {
             float nbw = max(1.0, floor(L / 4.5 + 0.3)), bw = L / nbw, fu = fract(t0 / bw) - 0.5, ax2 = abs(fu) * bw;
             float y0 = 2.2, y1 = max(4.0, min(eave * 0.78, eave - 1.2)), r = 0.55;
             bool inArch = wy > y1 - r ? (ax2 * ax2 + (wy - (y1 - r)) * (wy - (y1 - r)) < r * r) : true;
-            if (party < 0.5 && L > 3.0 && ax2 < r && wy > y0 && wy < y1 && inArch) { tx.r = 1.0; stain = 1.0; if (ax2 > r - pwx * 1.2) { tx.r = 0.0; tx.b = 0.9; } }
+            /* Runde 497 (Gegenprobe mit Earth, Reichstag/Frauenkirche: glatte Wände): the 1-px frame took the whole window once a pixel was wider than a third of it - far off
+               and on walls seen at a slant the windows vanished. The frame only where it can be drawn, below ~2 px per bay the glass share of the bay (as the plain kit) */
+            float fX = smoothstep(.5, .7, pwx / bw);
+            if (party < 0.5 && L > 3.0 && wy > y0 && wy < y1) { float wx = mix(ax2 < r && inArch ? 1.0 : 0.0, 2.0 * r / bw, fX); if (wx > 0.0) { tx.r = wx; stain = 1.0; if (pwx < r * 0.5 && ax2 < r && ax2 > r - pwx * 1.2) { tx.r = 0.0; tx.b = 0.9; } } }
             if (wy < 0.6) tx.g = 0.42;
           } else if (style < 2.5) { // tower: narrow slits every ~6 m of height, louvre band below the top
             float row = floor(wy / 6.0), fy = wy - row * 6.0, ac = abs(t0 - L * 0.5);
@@ -1100,7 +1106,7 @@ bldMat.onBeforeCompile = sh => {
             tx.g = 0.46 + 0.08 * fract(sin(by * 12.9 + bx2 * 7.3) * 4375.5);
             if (fract(wy / 0.45) < 0.12 || fract((t0 + mod(by, 2.0) * 0.4) / 0.8) < 0.06) tx.g = 0.4;
             float fu = fract(t0 / 3.4) - 0.5, fv = fract(wy / 3.6);
-            if (party < 0.5 && abs(fu) < 0.12 && fv > 0.35 && fv < 0.75 && wy > 2.0 && wy < eave - 0.8) tx = vec4(1.0, 0.5, 0.0, 1.0);
+            if (party < 0.5 && fv > 0.35 && fv < 0.75 && wy > 2.0 && wy < eave - 0.8) { float wx = mix(step(abs(fu), 0.12), 0.24, smoothstep(.5, .7, pwx / 3.4)); if (wx > 0.0) tx = vec4(wx, 0.5, 0.0, 1.0); } // Runde 497: far off the glass share
           } else if (style < 4.5) { // station / hall: tall arched glass bays at ground level
             float fu = fract(t0 / 6.0) - 0.5, ax2 = abs(fu) * 6.0, top = min(eave - 1.0, 9.0);
             if (party < 0.5 && ax2 < 2.2 && wy > 0.8 && (wy < top - 2.2 || ax2 * ax2 + (wy - (top - 2.2)) * (wy - (top - 2.2)) < 4.84)) { tx.r = 1.0; if (mod(floor(t0 / 0.75), 2.0) < 0.5 && fract(t0 / 0.75) < 0.15) tx.r = 0.0; }
@@ -1109,7 +1115,8 @@ bldMat.onBeforeCompile = sh => {
             if (fract(t0 / 1.2) < 0.12 || fract(wy / 1.2) < 0.12) { tx.r = 0.0; tx.b = 0.7; }
           } else { // civic (town hall, museum, theatre): high storeys, tall windows, cornices
             float sh2 = 4.6, row = floor(wy / sh2), fy = fract(wy / sh2), fu = fract(t0 / 3.2) - 0.5;
-            if (party < 0.5 && abs(fu) < 0.17 && fy > 0.25 && fy < 0.8 && wy < eave - 0.8) { tx.r = 1.0; if (abs(fu) > 0.17 - pwx / 3.2 * 1.2) { tx.r = 0.0; tx.b = 0.9; } }
+            if (party < 0.5 && fy > 0.25 && fy < 0.8 && wy < eave - 0.8) { float wx = mix(step(abs(fu), 0.17), 0.34, smoothstep(.5, .7, pwx / 3.2)); // Runde 497: frame only where it can be drawn
+              if (wx > 0.0) { tx.r = wx; if (pwx < 0.27 && abs(fu) < 0.17 && abs(fu) > 0.17 - pwx / 3.2 * 1.2) { tx.r = 0.0; tx.b = 0.9; } } }
             if (fy > 0.95 && row > 0.5) tx.b = 0.7;
           }
         }
@@ -1364,7 +1371,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1139" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1140" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
