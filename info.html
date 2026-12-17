@@ -147,7 +147,7 @@ h3.eh{font-size:17px;margin:34px 0 4px}
 
 <h2 id="schnittstellen">3. Angebundene Schnittstellen</h2>
 <p class="muted">Das Spiel fragt offene Dienste direkt aus dem Browser ab – ohne eigenen Server, ohne Schlüssel. Was sich selten ändert oder nur gesammelt sinnvoll ist, wird vorher zu kleinen Datenpaketen aufbereitet und liegt neben dem Spiel auf GitHub Pages. Jede Quelle hat einen Rückfall.</p>
-<figure class="card"><svg viewBox="0 0 900 640" role="img" aria-labelledby="tapi"><title id="tapi">Live-Dienste und vorbereitete Datenpakete und welcher Teil des Spiels sie abfragt</title>
+<figure class="card"><svg viewBox="0 0 900 580" role="img" aria-labelledby="tapi"><title id="tapi">Live-Dienste und vorbereitete Datenpakete und welcher Teil des Spiels sie abfragt</title>
 <text x="20" y="30" class="t1" font-size="15" style="fill:var(--c2)">LIVE IM SPIEL</text>
 <text x="20" y="48" class="t2">bei jedem Besuch, je Kachel bzw. je Suche</text>
 <g><rect x="25" y="65" width="200" height="62" fill="var(--shadow)"/><rect x="20" y="60" width="200" height="62" fill="var(--card)" stroke="var(--c1)" stroke-width="3"/><text x="32" y="84" class="t1" font-size="13">OpenFreeMap</text><text x="32" y="102" class="t2">Vektorkacheln z14 + z12</text><text x="32" y="116" class="t2">(grob: Fernlandschaft)</text></g>
@@ -157,9 +157,8 @@ h3.eh{font-size:17px;margin:34px 0 4px}
 <g><rect x="25" y="353" width="200" height="62" fill="var(--shadow)"/><rect x="20" y="348" width="200" height="62" fill="var(--card)" stroke="var(--c6)" stroke-width="3"/><text x="32" y="372" class="t1" font-size="13">Transitous</text><text x="32" y="390" class="t2">Busse, Bahnen, Züge</text><text x="32" y="404" class="t2">Fahrplan + Echtzeit</text></g>
 <g><rect x="25" y="425" width="200" height="62" fill="var(--shadow)"/><rect x="20" y="420" width="200" height="62" fill="var(--card)" stroke="var(--c4)" stroke-width="3"/><text x="32" y="444" class="t1" font-size="13">Overpass (OSM)</text><text x="32" y="462" class="t2">Märkte je 4-km-Zelle</text><text x="32" y="476" class="t2">4 Server im Wechsel</text></g>
 <g><rect x="25" y="497" width="200" height="62" fill="var(--shadow)"/><rect x="20" y="492" width="200" height="62" fill="var(--card)" stroke="var(--ink2)" stroke-width="3"/><text x="32" y="516" class="t1" font-size="13">Nominatim → Photon</text><text x="32" y="534" class="t2">Ortssuche, Rückfall:</text><text x="32" y="548" class="t2">geladene Straßen</text></g>
-<g><rect x="25" y="569" width="200" height="50" fill="var(--shadow)"/><rect x="20" y="564" width="200" height="50" fill="var(--card)" stroke="var(--line)" stroke-width="3"/><text x="32" y="586" class="t1" font-size="13">Wikipedia</text><text x="32" y="602" class="t2">Link zur Sehenswürdigkeit</text></g>
 <path d="M220 91 H300 V200 H340" class="pipe" stroke="var(--c1)"/><path d="M220 163 H290 V215 H340" class="pipe" stroke="var(--c5)"/><path d="M220 235 H340" class="pipe" stroke="var(--c3)"/><path d="M220 307 H290 V255 H340" class="pipe" stroke="var(--c2)"/>
-<path d="M220 379 H340" class="pipe" stroke="var(--c6)"/><path d="M220 451 H290 V530 H340" class="pipe" stroke="var(--c4)"/><path d="M220 523 H280 V545 H340" class="pipe" stroke="var(--ink2)"/><path d="M220 589 H300 V560 H340" class="pipe" stroke="var(--line)"/>
+<path d="M220 379 H340" class="pipe" stroke="var(--c6)"/><path d="M220 451 H290 V530 H340" class="pipe" stroke="var(--c4)"/><path d="M220 523 H280 V545 H340" class="pipe" stroke="var(--ink2)"/>
 <g><rect x="345" y="175" width="210" height="100" fill="var(--shadow)"/><rect x="340" y="170" width="210" height="100" fill="var(--soft-c3)" stroke="var(--c3)" stroke-width="3"/><text x="352" y="196" class="t1" font-size="15">Welt-Worker</text><text x="352" y="216" class="t2">+ Klone im Pool</text><text x="352" y="236" class="t2">legt alles je Kachel</text><text x="352" y="252" class="t2">übereinander, baut</text></g>
 <g><rect x="345" y="349" width="210" height="62" fill="var(--shadow)"/><rect x="340" y="344" width="210" height="62" fill="var(--soft-c2)" stroke="var(--c6)" stroke-width="3"/><text x="352" y="368" class="t1" font-size="15">Nahverkehrs-Worker</text><text x="352" y="388" class="t2">Fahrten → Positionen</text></g>
 <g><rect x="345" y="505" width="210" height="72" fill="var(--shadow)"/><rect x="340" y="500" width="210" height="72" fill="var(--soft-c5)" stroke="var(--c5)" stroke-width="3"/><text x="352" y="524" class="t1" font-size="15">Haupt-Thread</text><text x="352" y="544" class="t2">Märkte, Suche, Karte</text><text x="352" y="560" class="t2">(selten, im Hintergrund)</text></g>
@@ -192,7 +191,8 @@ h3.eh{font-size:17px;margin:34px 0 4px}
 <tr><td class="k">Nominatim, Photon</td><td>Ortssuche</td><td>mit Zeitlimit, nacheinander; ohne Netz: Suche in geladenen Straßen</td></tr>
 <tr><td class="k">PEGELONLINE (WSV)</td><td>mittlere Wasserstände von 444 Pegeln</td><td>vorbereitet, 11 KB</td></tr>
 <tr><td class="k">Inland ENC (ELWIS)</td><td>lichte Höhen der Brücken über Bundeswasserstraßen</td><td>vorbereitet</td></tr>
-<tr><td class="k">Wikidata, Wikipedia</td><td>Weihnachtsmärkte, Burgen; Link zur Sehenswürdigkeit</td><td>vorbereitet bzw. Link</td></tr>
+<tr><td class="k">Wikidata, Wikipedia</td><td>Weihnachtsmärkte, Burgen</td><td>vorbereitet</td></tr>
+<tr><td class="k">Wikipedia-Link</td><td>„Mehr erfahren“ bei einer Sehenswürdigkeit öffnet eine Wikipedia-Suche</td><td>nur ein Link – das Spiel fragt Wikipedia nicht ab</td></tr>
 </tbody>
 </table>
 </div>
