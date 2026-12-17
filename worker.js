@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1140'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1141'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1140'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1140'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1141'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1141'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1140')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1141')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -394,7 +394,7 @@ function osmTile(k) {
       for (let i = 0; i < nb; i++, p += 16) {
         const [x, z] = loc(dv.getUint16(p, true), dv.getUint16(p + 2, true)), fl = dv.getUint8(p + 10);
         out.blds.push({ x, z, wall: fl & 1 ? liftWall(dv.getUint8(p + 4) / 255, dv.getUint8(p + 5) / 255, dv.getUint8(p + 6) / 255) : null,
-          roof: fl & 2 ? [dv.getUint8(p + 7) / 255, dv.getUint8(p + 8) / 255, dv.getUint8(p + 9) / 255] : null,
+          roof: fl & 2 ? tameRoof([dv.getUint8(p + 7) / 255, dv.getUint8(p + 8) / 255, dv.getUint8(p + 9) / 255]) : null,
           mat: dv.getUint8(p + 11), shape: dv.getUint8(p + 12), levels: dv.getUint8(p + 13), year: fl & 4 ? dv.getUint16(p + 14, true) : 0, util: !!(fl & 8), btype: (fl >> 4) & 7, landmark: !!(fl & 128) });
       }
       const np = dv.getUint32(p, true); p += 4;
@@ -405,7 +405,7 @@ function osmTile(k) {
         for (let i = 0; i < ns && p + 17 <= buf.byteLength; i++) {
           const nv = dv.getUint16(p, true), h = dv.getUint16(p + 2, true) / 10, mh = dv.getUint16(p + 4, true) / 10, rh = dv.getUint16(p + 6, true) / 10;
           const shape = dv.getUint8(p + 8), mat = dv.getUint8(p + 9), pf = dv.getUint8(p + 10);
-          const wall = pf & 1 ? [dv.getUint8(p + 11) / 255, dv.getUint8(p + 12) / 255, dv.getUint8(p + 13) / 255] : null, roof = pf & 2 ? [dv.getUint8(p + 14) / 255, dv.getUint8(p + 15) / 255, dv.getUint8(p + 16) / 255] : null;
+          const wall = pf & 1 ? [dv.getUint8(p + 11) / 255, dv.getUint8(p + 12) / 255, dv.getUint8(p + 13) / 255] : null, roof = pf & 2 ? tameRoof([dv.getUint8(p + 14) / 255, dv.getUint8(p + 15) / 255, dv.getUint8(p + 16) / 255]) : null;
           p += 17; const ring = new Float32Array(nv * 2); let cx = 0, cz = 0;
           for (let k = 0; k < nv; k++, p += 4) { const [x, z] = loc(dv.getInt16(p, true) / 10, dv.getInt16(p + 2, true) / 10); ring[k * 2] = x; ring[k * 2 + 1] = z; cx += x; cz += z; }
           out.parts.push(Object.assign({ ring, h, mh, rh, shape, mat, wall, roof, x: cx / nv, z: cz / nv }, bbox(ring)));
@@ -829,6 +829,28 @@ function fpAt(x, z, not, withParts) { /* withParts: also OSM building parts (Run
   for (const it of a) { if (it === not || (it.part && !withParts) || x < it.minx || x > it.maxx || z < it.minz || z > it.maxz) continue; if (inPoly(x, z, it.p) && (!best || it.h > best.h)) best = it; }
   return best;
 }
+/* Runde 498 (Earth-Gegenprobe: Schloss Charlottenburg als weißer Wohnblock): OSM records are points at the middle of their building - for a U-, L- or ring-shaped
+   building that point lies in the courtyard, outside the outline, and the type, year and material were lost. fpNear: the outline that holds the point, else the
+   outline whose own area middle lies at the point (within a tenth of its size) */
+function areaMid(r) { let A = 0, cx = 0, cz = 0; for (let i = 0, n = r.length; i < n; i += 2) { const j = (i + 2) % n, c = r[i] * r[j + 1] - r[j] * r[i + 1]; A += c; cx += (r[i] + r[j]) * c; cz += (r[i + 1] + r[j + 1]) * c; } return Math.abs(A) < 1e-6 ? null : [cx / (3 * A), cz / (3 * A)]; }
+function edgeDist(x, z, r) { let d = Infinity; for (let i = 0, n = r.length; i < n; i += 2) { const j = (i + 2) % n, ax = r[i], az = r[i + 1], ux = r[j] - ax, uz = r[j + 1] - az, L = ux * ux + uz * uz;
+  const t = L > 0 ? Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / L)) : 0; d = Math.min(d, Math.hypot(x - ax - ux * t, z - az - uz * t)); } return d; }
+function fpNear(x, z, onlyParts) { if (!onlyParts) { const hit = fpAt(x, z); if (hit) return hit; }
+  const a = fpgrid.get(gkey(Math.floor(x / CELL), Math.floor(z / CELL))); if (!a) return null; let best = null, bd = Infinity;
+  for (const it of a) { if (!!it.part !== !!onlyParts || x < it.minx - 6 || x > it.maxx + 6 || z < it.minz - 6 || z > it.maxz + 6) continue;
+    let d = inPoly(x, z, it.p) ? 0 : edgeDist(x, z, it.p); // up to 6 m beside the outline
+    const m = it.mid || (it.mid = areaMid(it.p)); if (m && Math.hypot(m[0] - x, m[1] - z) < 2 + 0.1 * Math.hypot(it.maxx - it.minx, it.maxz - it.minz)) d = Math.min(d, 1); // the middle of a courtyard building
+    if (d <= 6 && (d < bd || (d === bd && best && it.h > best.h))) { bd = d; best = it; } }
+  return best; }
+/* Runde 498: the tile builder puts a record at the mean of its outline's nodes - for a U-shaped palace with a detailed front that is somewhere in the courtyard.
+   When no outline holds the point or lies within 6 m: the smallest outline whose box holds it (only for records with a type or year) */
+function fpBox(x, z, parts) { const a = fpgrid.get(gkey(Math.floor(x / CELL), Math.floor(z / CELL))); if (!a) return null; let best = null, ba = Infinity;
+  for (const it of a) { if (!!it.part !== !!parts || x < it.minx || x > it.maxx || z < it.minz || z > it.maxz) continue; const ar = (it.maxx - it.minx) * (it.maxz - it.minz); if (ar < ba) { ba = ar; best = it; } }
+  return best; }
+/* Runde 498: a part without its own record takes type, year and levels from the hidden outline of its building (filled from the records, any tile) */
+function inheritFp(fp, x, z) { if (!fp || fp.btype) return fp; const a = fpgrid.get(gkey(Math.floor(x / CELL), Math.floor(z / CELL))); if (!a) return fp;
+  for (const it of a) if (it.part && (it.btype || it.year) && x >= it.minx && x <= it.maxx && z >= it.minz && z <= it.maxz && inPoly(x, z, it.p)) { if (it.btype) fp.btype = it.btype; if (it.year && !fp.year) fp.year = it.year; if (it.landmark) fp.landmark = true; if (it.levels && !fp.levels) fp.levels = it.levels; break; }
+  return fp; }
 // coarse grid of where streets and squares are (6 m cells): decides which side of a house faces the street
 const roadGrid = new Set(), rg = (x, z) => Math.floor(x / 6) * 100003 + Math.floor(z / 6);
 const DRVG = new Set(), rg4 = (x, z) => Math.floor(x / 4) * 100003 + Math.floor(z / 4); /* Runde 328c: 4 m cells on the axis of carriageways on the ground (no bridge, no tunnel) */
@@ -918,7 +940,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1140') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1141') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -3503,7 +3525,12 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) sq.push(r.x + (u * c - v * sn) * s2, r.z + (u * sn + v * c) * s2);
       fallbackBuilding(ground, [sq], 2.5 + sd * 3, 0, stoneWall(sd, r.x, r.z), roofGuess(r.x, r.z, sd, 3), sd, 'yes', 8, { btype: 7 }); }
     for (const r of osm.blds) {
-      const fp = fpAt(r.x, r.z); if (!fp) continue;
+      const fp = fpNear(r.x, r.z); /* Runde 498: courtyard buildings, points just beside the outline */
+      const hid = fpNear(r.x, r.z, true); /* Runde 498: a building drawn from its parts has its own outline hidden in the map tile - the record belongs to every part inside it */
+      let fpB = null, hidB = null; if (!fp && !hid && (r.btype || r.year)) { hidB = fpBox(r.x, r.z, true); if (!hidB) fpB = fpBox(r.x, r.z, false); }
+      for (const h of [hid, hidB, fpB]) if (h) { if (r.year && !h.year) h.year = r.year; if (r.btype && !h.btype) h.btype = r.mat === 6 ? 5 : r.btype; if (r.landmark) h.landmark = true; } // Runde 498
+      if (hid) { if (r.year && !hid.year) hid.year = r.year; if (r.btype && !hid.btype) hid.btype = r.mat === 6 ? 5 : r.btype; if (r.landmark) hid.landmark = true; if (r.levels && !hid.levels) hid.levels = r.levels; } // parts take it over (inheritFp)
+      if (!fp) { if (hid && (r.wall || r.roof)) gridAdd(Object.assign({ p: hid.p, wall: r.wall, roof: r.roof, brick: false, src: 3, tile: tkey }, bbox(hid.p))); continue; }
       if (r.year) fp.year = r.year;
       if (r.levels) fp.levels = r.levels;
       if (r.btype) fp.btype = r.btype; if (r.shape) fp.shape = r.shape; if (r.landmark) fp.landmark = true; if (r.mat === 6) fp.btype = 5; // glass facade wins over the building type (new Memorial Church: blue glass)
@@ -3519,7 +3546,8 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     for (const a of osm.areas || []) if (a.kind === 1) for (const it of items) {
       if (it.btype || it.maxx < a.minx || it.minx > a.maxx || it.maxz < a.minz || it.minz > a.maxz) continue;
       let cx = 0, cz = 0; for (let i = 0; i < it.p.length; i += 2) { cx += it.p[i]; cz += it.p[i + 1]; } cx /= it.p.length / 2; cz /= it.p.length / 2;
-      if (inPoly(cx, cz, a.ring)) { it.btype = 3; it.shop = false; }
+      const same = Math.abs(it.minx - a.minx) < 3 && Math.abs(it.maxx - a.maxx) < 3 && Math.abs(it.minz - a.minz) < 3 && Math.abs(it.maxz - a.maxz) < 3; // Runde 498: the castle itself, U-shaped (middle in its courtyard)
+      if (same || inPoly(cx, cz, a.ring)) { it.btype = 3; it.shop = false; }
     }
     // halls: large flat buildings, or buildings in industrial/commercial areas
     for (const it of items) {
@@ -4837,6 +4865,15 @@ function parseB3dm(buf, tile) {
   const cent = new Float32Array(nb * 2), seed = new Float32Array(nb), top = new Float32Array(nb);
   for (let k = 0; k < nv; k++) { const y = pos[k * 3 + 1]; if (y > top[bid[k]]) top[bid[k]] = y; }
   for (let b = 0; b < nb; b++) { cent[b * 2] = cnt[b] ? sx[b] / cnt[b] : 0; cent[b * 2 + 1] = cnt[b] ? sz[b] / cnt[b] : 0; seed[b] = hashStr(ids && ids[b] ? ids[b] : String(b + tile.id)); }
+  /* Runde 498 (Earth-Gegenprobe: Schloss Charlottenburg als weißer Wohnblock): the vertex mean of a U- or L-shaped building lies in its courtyard - outside the
+     building, so no OSM outline was found there (no castle style, no year, no material). Such buildings take the middle of their largest roof triangle instead */
+  { const inR = new Uint8Array(nb), bestA = new Float32Array(nb), bx = new Float32Array(nb), bz = new Float32Array(nb);
+    for (let i = 0; i < idx.length; i += 3) { const a = idx[i], b2 = idx[i + 1], c = idx[i + 2], b = bid[a]; if (kind[a] === 0) continue;
+      const ax = pos[a * 3], az = pos[a * 3 + 2], ux = pos[b2 * 3] - ax, uz = pos[b2 * 3 + 2] - az, vx = pos[c * 3] - ax, vz = pos[c * 3 + 2] - az, d = ux * vz - uz * vx;
+      if (Math.abs(d) < 1e-6) continue; const A = Math.abs(d) / 2;
+      if (A > bestA[b]) { bestA[b] = A; bx[b] = ax + (ux + vx) / 3; bz[b] = az + (uz + vz) / 3; }
+      if (!inR[b]) { const px = cent[b * 2] - ax, pz = cent[b * 2 + 1] - az, s1 = (px * vz - pz * vx) / d, s2 = (ux * pz - uz * px) / d; if (s1 >= 0 && s2 >= 0 && s1 + s2 <= 1) inR[b] = 1; } }
+    for (let b = 0; b < nb; b++) if (!inR[b] && bestA[b] > 0) { cent[b * 2] = bx[b]; cent[b * 2 + 1] = bz[b]; } }
   // several batches (wall surfaces, roof surfaces) belong to the same building: group them by gml_id
   const grp = new Uint32Array(nb), gIndex = new Map();
   for (let b = 0; b < nb; b++) { const id = ids && ids[b] ? ids[b] : 'b' + b; let g = gIndex.get(id); if (g === undefined) { g = gIndex.size; gIndex.set(id, g); } grp[b] = g; }
@@ -4901,8 +4938,9 @@ function colourLod2(t) {
   const roofA = new Float32Array(t.ng || 0), flatA = new Float32Array(t.ng || 0); if (t.ng && t.idx && t.kind) { const P = t.pos, I = t.idx;
     for (let i = 0; i < I.length; i += 3) { const a = I[i], b2 = I[i + 1], c = I[i + 2]; if (t.kind[a] !== 2) continue; const ux = P[b2 * 3] - P[a * 3], uy = P[b2 * 3 + 1] - P[a * 3 + 1], uz = P[b2 * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz); if (l < 1e-6) continue; const g = t.grp[t.bid[a]], ar = Math.abs(ny) / 2; roofA[g] += ar; if (Math.abs(ny) / l > .97) flatA[g] += ar; } }
+  let gM = null; if (t.roofM) { gM = new Int32Array(t.ng || 1).fill(-1); for (let b = 0; b < t.nb; b++) if (t.roofM[b * 3] >= 0 && gM[t.grp[b]] < 0) gM[t.grp[b]] = b; }
   for (let b = 0; b < t.nb; b++) {
-    const s = t.seed[b], cx = t.cent[b * 2], cz = t.cent[b * 2 + 1], src = colourAt(cx, cz), fp = fpAt(cx, cz);
+    const s = t.seed[b], cx = t.cent[b * 2], cz = t.cent[b * 2 + 1], src = colourAt(cx, cz), fp = inheritFp(fpAt(cx, cz), cx, cz);
     own[b] = fp;
     const gg = t.grp[b], lodHall = flatA[gg] >= .6 * roofA[gg] && ((roofA[gg] >= 2500 && t.top[b] < 22) || (roofA[gg] >= 1200 && t.top[b] < 16)) && /* like the map rule: > 1200 m2 under 16 m */ !(fp && ((fp.year && fp.year < 1950) || fp.btype || fp.levels > 3 || fp.landmark || fp.util));
     const era = (fp && fp.hall || lodHall) && t.top[b] < 22 ? 6 : eraFromYear(fp && fp.year) || eraAt(cx, cz, s) || eraGuess(t.top[b], fp ? (fp.maxx - fp.minx) * (fp.maxz - fp.minz) : 200);
@@ -4910,7 +4948,8 @@ function colourLod2(t) {
     const fArea = fp ? Math.abs(ringArea(fp.p)) : 999;
     if ((fp && fp.util) || (t.top[b] < 4.5 && fArea < 60)) code[b] += 8; // shed, garage, tiny annex: no windows (drawn like a party wall)
     lvls[b] = (fp && fp.levels) || 0;
-    const m = t.roofM && t.roofM[b * 3] >= 0 ? [t.roofM[b * 3], t.roofM[b * 3 + 1], t.roofM[b * 3 + 2]] : null;
+    const mb = t.roofM && t.roofM[b * 3] >= 0 ? b : gM ? gM[t.grp[b]] : -1; /* Runde 498: a roof part without its own measurement takes the one of its building */
+    const m = mb >= 0 ? [t.roofM[mb * 3], t.roofM[mb * 3 + 1], t.roofM[mb * 3 + 2]] : null;
     wallC[b] = src && src.wall ? src.wall : fp && fp.btype === 3 ? castleWall(era, s, cx, cz, 700) : fp && (fp.btype === 1 || fp.btype === 2) ? sacredWall(era, s, cx, cz) : fp && fp.btype === 6 ? civicWall(era, s, cx, cz) : wallFor(era, s, cx, cz);
     if (src && src.wall ? src.brick : wallC[b].brick) code[b] += 128;
     roofC[b] = m || (src && src.roof) || roofGuess(cx, cz, s, t.top[b], fp && fp.btype);
@@ -5788,6 +5827,10 @@ function roofGuess(x, z, s, h, bt) {
     const tile = ROOFS[[0, 1, 2, 6][Math.floor(hashStr('rt' + s) * 4)]], dark = ROOFS[4 + Math.floor(hashStr('rd' + s) * 2)]; // neutral slate grey (the dark tones read blue on big roofs - Celle)
     if (sl) return r < 0.85 ? dark : tile; return r < 0.85 ? tile : dark; } /* Runde 241 (2nd sample: grey roofs outside slate land) */
   return (slateRegion(x, z) && hashStr('sl' + s) < 0.8) || (h >= 14 && hashStr('hr' + s) < 0.65) ? ROOF_TONES.dark[Math.floor(s * ROOF_TONES.dark.length)] : ROOFS[Math.floor(hashStr('r' + s) * ROOFS.length)]; }
+/* Runde 498 (Earth-Gegenprobe Schloss Nymphenburg: knallrote Dächer): OSM roof:colour is often a colour name (red, green) - pure screen colours.
+   Strong colours are mapped onto real roof tones (tile, copper); plain or measured colours stay */
+function tameRoof(c) { const [h, s, l] = rgb2hsl(c[0], c[1], c[2]); if (s < 0.55) return c; const set = h < 0.12 || h > 0.9 ? ROOF_TONES.tile : h > 0.2 && h < 0.6 ? ROOF_TONES.copper : null; if (!set) return c;
+  let best = set[0], bd = Infinity; for (const t of set) { const d = Math.abs(rgb2hsl(t[0], t[1], t[2])[2] - Math.min(l, 0.55)); if (d < bd) { bd = d; best = t; } } return best; }
 function snapRoof(r, g, b, type, flat) {
   let set = type === 3 ? ROOF_TONES.solar : type === 4 ? ROOF_TONES.green : type === 1 ? ROOF_TONES.dark : flat || type === 2 ? ROOF_TONES.flat : null;
   const [h, s, l] = rgb2hsl(r, g, b);
@@ -5846,7 +5889,10 @@ async function measureWith(src, rec, roofM, roofT) {
     let r = 0, gg = 0, bb = 0, k = 0;
     for (let i = Math.floor(n * 0.3); i < Math.ceil(n * 0.85); i++) { const j = order[i]; r += s[j * 3]; gg += s[j * 3 + 1]; bb += s[j * 3 + 2]; k++; } // drop shadows and glare
     r /= k; gg /= k; bb /= k;
-    const flat = flatN[b] > roofN[b];
+    /* Runde 498 (Earth-Gegenprobe Schloss Charlottenburg: graues Dach statt rotem): a mansard roof has a large flat top - counted as a flat roof it
+       got a flat-roof grey even though the photo is clearly tile red. Clearly red = tiled roof */
+    const hm = rgb2hsl(r, gg, bb), redTile = (hm[0] < 0.07 || hm[0] > 0.95) && hm[1] > 0.28;
+    const flat = flatN[b] > roofN[b] && !redTile; // also where LoD2 models a mansard as a flat block (red flat roofs are rare)
     roofT[b] = roofTypeOf(r, gg, bb, flat);
     if (!flat && roofT[b] === 0 && slateRegion(d.cent[b * 2], d.cent[b * 2 + 1])) { // slate country: only clearly red roofs are tiles
       const hsl = rgb2hsl(r, gg, bb); if (!((hsl[0] < 0.07 || hsl[0] > 0.95) && hsl[1] > 0.28)) roofT[b] = 1;
@@ -5897,7 +5943,7 @@ async function overpassColours(t) {
     const p = new Float32Array(d.ll.length);
     for (let i = 0; i < d.ll.length; i += 2) { const m = merc(d.ll[i], d.ll[i + 1]); p[i] = lx(m.X); p[i + 1] = lz(m.Y); }
     const wall = parseCol(d.wall) || (d.mat && MATERIAL[d.mat] ? hex(MATERIAL[d.mat]) : null);
-    const roof = parseCol(d.roof) || (d.rmat && RMAT[d.rmat] ? hex(RMAT[d.rmat]) : null);
+    const roof = (d.roof && parseCol(d.roof) ? tameRoof(parseCol(d.roof)) : null) || (d.rmat && RMAT[d.rmat] ? hex(RMAT[d.rmat]) : null);
     if (!wall && !roof) continue;
     gridAdd(Object.assign({ p, wall, roof, src: 2, tile: 'op' + t.id }, bbox(p))); n++;
   }
