@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1185'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1186'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1185'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1185'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1186'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1186'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1185')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1186')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -888,9 +888,10 @@ const BRP = new Map(), brpPend = new Map(), sthWait = new Map(); let STH = null,
 /* Runde 512 (Nutzer-Protokolle Handy v1173/v1176, Berlin: die ersten Kacheln erst nach 22-28 s; Bauzeiten am PC: 3,7 von 8,4 s "Warte auf
    das Brückennetz"): the Spree bridges join 15 tiles into one structure. One helper worked out their pieces one tile after the other, and
    brKomp asked for them one at a time as it found them - seven waves, 5 s on the PC, about 25 s on a phone, while the builders waited with
-   their cores idle. Now 1-3 helpers share the tiles (the one with the fewest open tiles), and brKomp asks for every tile it will look at
-   at once: the 3x3 around its own tile at the start (they are built soon anyway), then all neighbours of a piece together. The result is
-   the same: the tiles are taken into the search in the same order as before */
+   their cores idle. Now 1-3 helpers share the tiles (one queue, one tile at a time each, the ones waited for first), and brKomp asks for
+   the neighbours of every piece in its queue at once. The result is the same: the tiles are taken into the search in the same order as
+   before. Runde 513 (Handy-Protokoll v1185: no faster, the phone's cores are all busy at the start): the 3x3 fetched ahead is gone - a
+   third of the pieces worked out were not part of any structure, extra work exactly when the phone has none to spare */
 let STHN = 1;
 function sthStart() { if (sthOk !== null) return sthOk; sthOk = false; if (HELFER || !INITMSG || !tilesUrl) return false;
   const hc = (self.navigator && navigator.hardwareConcurrency) || 2, mem = (self.navigator && navigator.deviceMemory) || 8; STHN = hc >= 8 && mem > 4 ? 3 : hc >= 6 ? 2 : 1;
@@ -934,7 +935,6 @@ function tileBoxL(k) { const [tx, ty] = k.split('/').map(Number), toL = tileMk(t
 async function brKomp(tx, ty) { // the bridge structures of this tile: its pieces and every piece joined to them (an end within 12 m of the other's line), across tiles
   const own = tx + '/' + ty, M = 12, T = new Map(), got = new Map(), sel = new Map(), q = [];
   const load = async k => { if (!T.has(k)) { const v = (await brStuecke(k)).pcs; if (!T.has(k)) T.set(k, v); } return T.get(k); };
-  brStuecke(own).catch(() => { }); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) brStuecke((tx + dx) + '/' + (ty + dy), true).catch(() => { }); /* Runde 512: asked for at once, behind the ones needed now */
   const dSeg = (x, z, P) => { let m = Infinity; for (let i = 0; i + 1 < P.length; i++) { const ex = P[i + 1][0] - P[i][0], ez = P[i + 1][1] - P[i][1], l2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - P[i][0]) * ex + (z - P[i][1]) * ez) / l2)); m = Math.min(m, Math.hypot(P[i][0] + ex * u - x, P[i][1] + ez * u - z)); } return m; };
   const joined = (r, o) => [r.a, r.b].some(q => dSeg(q[0], q[1], o.pts || [o.a, o.b]) < M) || [o.a, o.b].some(q => dSeg(q[0], q[1], r.pts || [r.a, r.b]) < M);
   const add = (k, i, r) => { let s2 = sel.get(k); if (!s2) sel.set(k, s2 = new Set()); if (s2.has(i)) return; s2.add(i); q.push([k, r]); };
@@ -958,7 +958,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1185') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1186') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
