@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1186'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1190'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1186'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1186'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1190'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1190'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1186')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1190')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -901,14 +901,27 @@ function sthStart() { if (sthOk !== null) return sthOk; sthOk = false; if (HELFE
 const STQ = [], STJ = new Map(); let STN = 0;
 function sthPump() { for (const W of STH) { if (W.busy || !STQ.length) continue; let b = 0; for (let i = 1; i < STQ.length; i++) if (STQ[i].p < STQ[b].p || (STQ[i].p === STQ[b].p && STQ[i].n < STQ[b].n)) b = i;
     const j = STQ.splice(b, 1)[0]; W.busy = true; j.go(W); } }
+/* Runde 514 (Handy-Protokolle: 8 s "Warte auf das Brückennetz" nach jeder neuen Version - the pieces were kept under the game version, so
+   every release made every player work them out again on the first visit, for the whole structure): the pieces of the last version are kept
+   too (brp:last:tile) and used at once when the current ones are missing. Once the world is free, each piece list taken over that way is
+   worked out again by the current rules (behind everything else); is it different (the rules changed), it is kept and every tile built
+   with it is built again - so Runde 426 (old pieces, a hole in the tracks) cannot stay */
+const BRV = [], BRVS = new Set(), KUSE = new Map(), STALEB = new Set(); let BRVrun = false;
+function brVerifyKick() { if (PAR || BRVrun || !BRV.length) return; BRVrun = true; const k = BRV.shift();
+  brRechne(k, 2).then(r => { BRVS.delete(k); const a = JSON.stringify(BRP.get(k)), b = JSON.stringify(r); BRP.set(k, r);
+    if (a !== b) { post({ type: 'info', msg: 'Brückenstücke nach neuen Regeln: ' + k }); for (const t of KUSE.get(k) || []) { const R = mvt.get(t); if (!R) continue;
+      if (R.state === 'ready') { R.state = 'loading'; enqueue({ kind: 'Karte', rec: R, prio: -300, run: () => loadMVT(R, t) }); } else STALEB.add(t); } } })
+    .catch(() => { }).finally(() => { BRVrun = false; brVerifyKick(); }); }
+function brRechne(k, p) { const ck = 'brp:' + BRP_VER + ':' + k;
+  return new Promise((res, rej) => { const j = { p, n: ++STN, go: W => { STJ.delete(k); const id = ++sthSeq, [x, y] = k.split('/').map(Number), done = () => { W.busy = false; sthPump(); },
+        t = setTimeout(() => { sthWait.delete(id); done(); rej(new Error('Brueckenstuecke ' + k + ': keine Antwort')); }, 90000);
+      sthWait.set(id, m => { clearTimeout(t); done(); if (m.err) rej(new Error(m.err)); else res(m.r); }); W.w.postMessage({ type: 'stuecke', id, tx: x, ty: y }); } };
+      if (p < 2) STJ.set(k, j); STQ.push(j); sthPump(); }).then(r => { const js = JSON.stringify(r); cput(ck, js); cput('brp:last:' + k, js); return r; }); }
 function brStuecke(k, pre) { if (BRP.has(k)) return Promise.resolve(BRP.get(k)); if (brpPend.has(k)) { const j = STJ.get(k); if (j && !pre) j.p = 0; return brpPend.get(k); }
   const ck = 'brp:' + BRP_VER + ':' + k; /* worked out once per tile and kept (the version in the key: new rules, new pieces) */
   const p = (async () => { const c = await cget(ck, 60 * 864e5); if (c) { const r = JSON.parse(c); BRP.set(k, r); return r; }
-    const r = await new Promise((res, rej) => { const j = { p: pre ? 1 : 0, n: ++STN, go: W => { STJ.delete(k); const id = ++sthSeq, [x, y] = k.split('/').map(Number), done = () => { W.busy = false; sthPump(); },
-        t = setTimeout(() => { sthWait.delete(id); done(); rej(new Error('Brueckenstuecke ' + k + ': keine Antwort')); }, 90000);
-      sthWait.set(id, m => { clearTimeout(t); done(); if (m.err) rej(new Error(m.err)); else res(m.r); }); W.w.postMessage({ type: 'stuecke', id, tx: x, ty: y }); } };
-      STJ.set(k, j); STQ.push(j); sthPump(); });
-    BRP.set(k, r); cput(ck, JSON.stringify(r)); return r; })();
+    { const o = await cget('brp:last:' + k, 60 * 864e5); if (o) { const r = JSON.parse(o); BRP.set(k, r); if (!BRVS.has(k)) { BRVS.add(k); BRV.push(k); brVerifyKick(); } return r; } } /* Runde 514 */
+    const r = await brRechne(k, pre ? 1 : 0); BRP.set(k, r); return r; })();
   brpPend.set(k, p); p.finally(() => brpPend.delete(k)).catch(() => { }); return p; }
 function tileMk(tx, ty, ext) { const n = 1 << Z; return (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; }; }
 /* Runde 426 (Nutzer, Bielefeld Arndtstrasse: a pale sheet sloping 12 m from the expressway deck down to the street under it): the outline and
@@ -947,7 +960,7 @@ async function brKomp(tx, ty) { // the bridge structures of this tile: its piece
   while (q.length && sel.size <= 25) { for (const it of q) nks(it); const it = q.shift(), r = it[1];
     for (const nk of nks(it)) { const L = await load(nk); L.forEach((o, i) => { if (!(sel.get(nk) && sel.get(nk).has(i)) && joined(r, o)) add(nk, i, o); }); }
     for (const [k2, L] of T) L.forEach((o, i) => { if (!(sel.get(k2) && sel.get(k2).has(i)) && joined(r, o)) add(k2, i, o); }); }
-  const out = new Map(); for (const k of [...sel.keys()].sort()) out.set(k, [...sel.get(k)].sort((a, b) => a - b)); return out; }
+  const out = new Map(); for (const k of [...sel.keys()].sort()) { out.set(k, [...sel.get(k)].sort((a, b) => a - b)); let u = KUSE.get(k); if (!u) KUSE.set(k, u = new Set()); u.add(own); } return out; }
 async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a tile from its own data, as loadMVT gathers them
   await quellen(); const url = tilesUrl.replace('{z}', Z).replace('{x}', tx).replace('{y}', ty); let buf = await cget(url); if (!buf) { buf = await (await fetchOk(url)).arrayBuffer(); cput(url, buf); }
   const n = 1 << Z, cx = (tx + .5) / n * WORLD - HALF, cy = HALF - (ty + .5) / n * WORLD, half = WORLD / n / 2;
@@ -958,7 +971,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1186') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1190') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6513,7 +6526,7 @@ function parDone(key) { FINO.set(key, ++FINN); const b = BLIND.get(key); BLIND.d
 const firstDue = key => { const [x, y] = key.split('/').map(Number); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { if (!a && !b) continue; const k = (x + a) + '/' + (y + b), r = mvt.get(k); if (r && r.state === 'loading' && !FINO.has(k)) return true; } return false; };
 function parFlush() { const go = []; for (const key of PARRE) { const r = mvt.get(key); if (!r || r.state !== 'ready') { PARRE.delete(key); continue; } if (firstDue(key)) continue; PARRE.delete(key); go.push(key); r.state = 'loading'; enqueue({ kind: 'Karte', rec: r, prio: -300, run: () => loadMVT(r, key) }); }
   if (go.length) post({ type: 'info', msg: 'Nachbau gleichzeitig gebauter Kacheln: ' + go.join(' ') }); }
-function parSet(on) { PAR = !!on; if (!PAR) { parFlush(); buildKick(); } }
+function parSet(on) { PAR = !!on; if (!PAR) { parFlush(); buildKick(); brVerifyKick(); } }
 function poolRank(L) { if (pos && L.length > 1) { const n = 1 << Z, d = q => { const cx = (q.tx + .5) / n * WORLD - HALF, cy = HALF - (q.ty + .5) / n * WORLD; return jobDist({ at: [cx, cy], hs: WORLD / n / 2 }, pos.X, pos.Y, pos.AX || pos.X, pos.AY || pos.Y); };
     L.sort((a, b) => d(a) - d(b)); } }
 function poolKick() { const live = POOLW.filter(W => !W.dead); if (!live.length) { while (PWAIT.length) PWAIT.shift().res(null); return; }
@@ -6617,7 +6630,7 @@ function mvtPrep(out) { if (out.prepped) return; out.prepped = true;
   if (g.det) { const nv = g.pos.length / 3, th = new Uint8Array(nv), ix = g.idx; let any = 0; for (let t = 0; t < g.det.length; t++) if (g.det[t] === 2) { any = 1; for (let k = 0; k < 3; k++) th[ix ? ix[t * 3 + k] : t * 3 + k] = 255; } g.thin = any ? th : null; }
 }
 function mvtFinish(rec, key, out, pn0) {
-  rec.state = 'ready'; if (PENDR.length > pn0) pendRebuild(key, pn0); rec.buckets = out.buckets; rec.items = out.items;
+  rec.state = 'ready'; if (STALEB.delete(key)) setTimeout(() => { if (rec.state !== 'ready' || mvt.get(key) !== rec) return; rec.state = 'loading'; enqueue({ kind: 'Karte', rec, prio: -300, run: () => loadMVT(rec, key) }); }, 0); /* Runde 514: built with pieces found outdated meanwhile */ if (PENDR.length > pn0) pendRebuild(key, pn0); rec.buckets = out.buckets; rec.items = out.items;
   const g = out.ground, gl = out.glow;
   post({ type: 'ground', key: 'm:' + key, pos: g.pos, nor: g.nor, col: g.col, idx: g.idx || null, det: g.det, thin: g.thin || null, cidx: g.cidx, cinfo: g.cinfo, glow: gl, collide: out.collide, names: out.names, samples: out.samples, sqNames: out.sqNames, pedNames: out.pedNames, spawn: out.spawn, start: out.start, welt: out.welt, map: out.map, spr: out.spr, refl: out.refl, cars: out.cars, dips: out.dips, pass: out.pass, einr: out.einr, pools: out.pools, poolF: out.poolF, rails: out.rails, dz: out.dz, span: out.span, ramp: out.ramp, elev: out.elev, gtex: out.gtex }, [...(out.gtex ? [out.gtex.img.buffer] : []), ...(g.idx ? [g.idx.buffer] : []), g.pos.buffer, g.nor.buffer, g.col.buffer, g.cidx.buffer, g.cinfo.buffer, gl.pos.buffer, gl.nor.buffer, gl.col.buffer, gl.cidx.buffer, gl.cinfo.buffer, out.spr.buffer, out.refl.buffer, out.cars.buffer]);
   if (out.water) { const w = out.water, f = w.field; if (f) f.S = out.waterS;
