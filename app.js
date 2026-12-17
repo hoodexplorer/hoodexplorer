@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1160' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1162' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1389,7 +1389,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1160" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1162" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2654,7 +2654,7 @@ function jumpTo(x, z) {
   if (worker) worker.postMessage({ type: 'pos', x: P.x, z: P.z });
   /* Runde 466 (Nutzer: Matrix beim Teleport): where the world is not built yet, the jump loads like the start - Matrix, card, no steering */
   { const ll = toLatLon(P.x, P.z); hxLog('Teleport nach ' + ll[0].toFixed(5) + ', ' + ll[1].toFixed(5) + ' (' + ($('bmInfo').textContent.split(' · ')[0] || '') + ')' + (worldReady && groundAround(150) < 9 ? ' – noch nicht gebaut, lädt' : ' – schon gebaut')); }
-  if (worldReady && groundAround(150) < 9) { worldReady = false; mxIntro = 1; veil = .5; readyTimer = Date.now(); $('stick').closest('.hud').classList.add('laden'); }
+  if (worldReady && groundAround(150) < 9) { worldReady = false; if (worker) worker.postMessage({ type: 'frei', on: false }); /* Runde 505 */ mxIntro = 1; veil = .5; readyTimer = Date.now(); $('stick').closest('.hud').classList.add('laden'); }
   $('bigmap').hidden = true; toast('Unterwegs zu ' + ($('bmInfo').textContent.split(' · ')[0]), 2200);
 }
 function toLatLon(x, z) { const X = x / O.c + O.X0, Y = -z / O.c + O.Y0; return [Math.atan(Math.sinh(Y / R)) * 180 / Math.PI, X / R * 180 / Math.PI]; }
@@ -2769,7 +2769,7 @@ function checkReady() {
   if (waited < 120000 && !(loaded.ground && (loaded.bld || waited > 8000) && JOBQ[0].length + JOBQ[1].length < 4 && groundAround(150) >= 9) && !(waited > 45000 && groundAround(60) >= 7)) return;
   {
     hxLog('Welt frei nach ' + ((Date.now() - readyTimer) / 1000).toFixed(1) + ' s (Boden 150 m: ' + groundAround(150) + '/9, wartend ' + JOBQ[0].length + '/' + JOBQ[1].length + ')');
-    worldReady = true; if (!LOADT.ready) LOADT.ready = performance.now(); $('stick').closest('.hud').classList.remove('laden'); // Runde 125: controls fade in
+    worldReady = true; if (worker) worker.postMessage({ type: 'frei', on: true }); /* Runde 505 */ if (!LOADT.ready) LOADT.ready = performance.now(); $('stick').closest('.hud').classList.remove('laden'); // Runde 125: controls fade in
     const hi = profile.name ? 'Hallo ' + profile.name + '! ' : '';
     const lab = (profile.label || '').split(',')[0].trim(), wo = lab && !/^link/i.test(lab) && !LASTPOS ? 'in ' + lab : (() => { const st = streetAt(P.x, P.z, 40); return st ? 'rund um ' + st : ''; })(); // Runde 92: greeting instead of the lights game
     setTimeout(() => toast(hi + 'Willkommen' + (wo ? ' ' + wo : '') + '! ' + ({ west: 'Willkommen im Wilden Westen – schau dich zu Fuß um.', cyber: 'Neonstadt bei Nacht – zu Fuß oder mit dem Auto.', mittel: 'Eine Stadt im Mittelalter – schau dich zu Fuß um.' }[WELT] || 'Schau dich um – zu Fuß, mit dem Auto oder mit Bus und Bahn.'), 4200), 500);

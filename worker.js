@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1160'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1162'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1160'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1160'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1162'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1162'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1160')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1162')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -940,7 +940,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1160') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1162') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -975,12 +975,18 @@ const RTINC = new Map(); function rtinCoords(K) { let c = RTINC.get(K); if (c) r
    bisector, at most twice as wide); across, columns at most 4 m apart; an underlay (pavement, kerb) only its side strips beyond the carriageway. Heights come straight from the grid surface (hf) plus the layer
    height, the hill shade like the laid ground. Ends and sharp bends (over 60 degrees) get a round disc like the old joints. Dashes:
    2.5 m every 6 m, 16 cm wide, as before (in 0.5 m pieces). Returns positions, normals, colours, index, detail per triangle (dashes 1) */
+/* Runde 505 (Ladezeit: ~550 000 ribbon corners per tile, pushed one by one into plain lists): growing typed buffers - positions in
+   64 bit as before (they are read back for the winding and the bend test), normals and colours straight in 32 bit, as Float32Array.from
+   rounded them; the shade comes in a shared scratch instead of a new list per corner. The same numbers, less memory traffic */
+function growF(T, need) { if (need <= T.length) return T; const N = new T.constructor(Math.max(need, T.length * 2)); N.set(T); return N; }
 function ribBuild(ribs, hf, shade, TB) {
-  const p = [], n = [], c = [], I = [], D = [];
+  let p = new Float64Array(1 << 16), n = new Float32Array(1 << 16), c = new Float32Array(1 << 16), I = new Uint32Array(1 << 16), D = new Uint8Array(1 << 14), np = 0, nI = 0, nD = 0;
+  const pushI = (a, b, q) => { if (nI + 3 > I.length) I = growF(I, nI + 3); I[nI++] = a; I[nI++] = b; I[nI++] = q; }, pushD = d => { if (nD + 1 > D.length) D = growF(D, nD + 1); D[nD++] = d; };
+  const pushV = (x, y, z, a, b, q, r, g, bl) => { if (np + 3 > p.length) { p = growF(p, np + 3); n = growF(n, np + 3); c = growF(c, np + 3); } p[np] = x; p[np + 1] = y; p[np + 2] = z; n[np] = a; n[np + 1] = b; n[np + 2] = q; c[np] = r; c[np + 1] = g; c[np + 2] = bl; np += 3; return np / 3 - 1; };
   /* heights from the grid as it lies under bridge decks already (pushed down at its corners); the ribbon's own 3-8 cm keep it below the deck */
   /* Runde 433: a ribbon may bring its own height function (bridge decks); it is asked with the point and the centre of its cross section */
-  let H = hf; const V = (x, z, y, col, cx = x, cz = z, h) => { const s = shade(x, z); p.push(x, (h === undefined ? H(x, z, cx, cz) : h) + y, z); /* h: the height, when the caller has it already (Runde 481) */ n.push(s[1], s[2], s[3]); c.push(col[0] * s[0], col[1] * s[0], col[2] * s[0]); return p.length / 3 - 1; };
-  const T0 = (a, b, q, d) => { const ax = p[a * 3], az = p[a * 3 + 2]; if ((p[b * 3 + 2] - az) * (p[q * 3] - ax) - (p[b * 3] - ax) * (p[q * 3 + 2] - az) < 0) I.push(a, q, b); else I.push(a, b, q); D.push(d); };
+  let H = hf; const V = (x, z, y, col, cx = x, cz = z, h) => { const s = shade(x, z), yy = (h === undefined ? H(x, z, cx, cz) : h) + y; /* h: the height, when the caller has it already (Runde 481) */ return pushV(x, yy, z, s[1], s[2], s[3], col[0] * s[0], col[1] * s[0], col[2] * s[0]); };
+  const T0 = (a, b, q, d) => { const ax = p[a * 3], az = p[a * 3 + 2]; if ((p[b * 3 + 2] - az) * (p[q * 3] - ax) - (p[b * 3] - ax) * (p[q * 3 + 2] - az) < 0) pushI(a, q, b); else pushI(a, b, q); pushD(d); };
   /* a piece of a line (4 m) belongs to the tile its middle lies in (a disc: its centre) and is drawn there whole - cut at the tile edge, a
      line the neighbour has a little differently left gaps; drawn by both, overlaps */
   const T = T0, own = (x, z) => !TB || (x >= TB[0] && x < TB[2] && z >= TB[1] && z < TB[3]);
@@ -990,7 +996,7 @@ function ribBuild(ribs, hf, shade, TB) {
   /* Runde 447: a street on its own height line may lie over the ground beside it (two levels side by side, the lower band wins the grid):
      its outer edges get a wall down to the ground (skirt, 20 % darker), where the ground lies 12 cm to 2 m under the edge (higher: a
      ramp at its abutment over a street passing under - a wall there hid the street, Bielefeld Stapenhorststraße); ramps have none */
-  const SK = (x, z, top, col) => { const gy = hf(x, z); if (top - gy < .12 || top - gy > 2) return -1; const a = p.length / 3; p.push(x, top, z, x, gy - .05, z); n.push(0, 1, 0, 0, 1, 0); for (let q = 0; q < 2; q++) c.push(col[0] * .8, col[1] * .8, col[2] * .8); return a; };
+  const SK = (x, z, top, col) => { const gy = hf(x, z); if (top - gy < .12 || top - gy > 2) return -1; const a = pushV(x, top, z, 0, 1, 0, col[0] * .8, col[1] * .8, col[2] * .8); pushV(x, gy - .05, z, 0, 1, 0, col[0] * .8, col[1] * .8, col[2] * .8); return a; };
   for (const [l0, w, y, col, kind, inner, , hOwn, skirt] of ribs) { H = hOwn || hf;
     const L = []; for (let i = 0; i + 1 < l0.length; i += 2) { const x = l0[i], z = l0[i + 1]; if (!L.length || Math.hypot(x - L[L.length - 2], z - L[L.length - 1]) > .01) L.push(x, z); }
     if (L.length < 4) continue;
@@ -1011,7 +1017,7 @@ function ribBuild(ribs, hf, shade, TB) {
       const sk = skirt ? [0, r.length - 1].map(k => SK(pts[k][0], pts[k][1], p[r[k] * 3 + 1], col)) : null;
       if (row && own((rowP[mc][0] + pts[mc][0]) / 2, (rowP[mc][1] + pts[mc][1]) / 2)) { /* each piece: the tile its middle lies in */
         for (let k = 0; k + 1 < r.length; k++) { if (half && k === half - 1) continue; T(row[k], r[k], r[k + 1], 0); T(row[k], r[k + 1], row[k + 1], 0); }
-        if (sk && skP) for (let e = 0; e < 2; e++) { const a = skP[e], b = sk[e]; if (a < 0 || b < 0) continue; I.push(a, b, b + 1, a, b + 1, a + 1, a, b + 1, b, a, a + 1, b + 1); D.push(0, 0, 0, 0); } }
+        if (sk && skP) for (let e = 0; e < 2; e++) { const a = skP[e], b = sk[e]; if (a < 0 || b < 0) continue; pushI(a, b, b + 1); pushI(a, b + 1, a + 1); pushI(a, b + 1, b); pushI(a, a + 1, b + 1); for (let q = 0; q < 4; q++) pushD(0); } }
       row = r; rowP = pts; skP = sk; };
     /* where the ground bends between two cross sections (embankment edge, cut) the straight piece would cut the corner and sink below the
        grid: halved while the middle of a column lies more than 1.5 cm off the ground, down to 0.5 m */
@@ -1035,7 +1041,7 @@ function ribBuild(ribs, hf, shade, TB) {
         if (cs < .5) { station(ex, ez, nx, nz); cap(ex, ez); row = rowP = null; station(ex, ez, -vz, vx); } /* sharp bend: end, disc, start again */
         else { let bx = nx - vz, bz = nz + vx; const bl = Math.hypot(bx, bz); bx /= bl; bz /= bl; const sc = 1 / Math.max(.5, bx * nx + bz * nz); station(ex, ez, bx * sc, bz * sc); } }
       else { station(ex, ez, nx, nz); endCap(ex, ez); } } }
-  return { p: Float32Array.from(p), n: Float32Array.from(n), c: Float32Array.from(c), i: Uint32Array.from(I), d: Uint8Array.from(D) };
+  return { p: Float32Array.from(p.subarray(0, np)), n: n.slice(0, np), c: c.slice(0, np), i: I.slice(0, nI), d: D.slice(0, nD) };
 }
 /* Runde 481: does the triangle (6 numbers from o in T) overlap the box [a, b] x [c, d]? - no edge has the whole box strictly outside */
 function triBox(T, o, a, b, c, d) { for (let k = 0; k < 3; k++) { const k2 = (k + 1) % 3, k3 = (k + 2) % 3, ax = T[o + k * 2], az = T[o + k * 2 + 1], ex = T[o + k2 * 2] - ax, ez = T[o + k2 * 2 + 1] - az;
@@ -1079,7 +1085,8 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
     const ax = TX[o6], az = TX[o6 + 1], bx = TX[o6 + 2], bz = TX[o6 + 3], cx = TX[o6 + 4], cz = TX[o6 + 5];
     const r0 = Math.max(0, Math.ceil(Math.min(az, bz, cz) - .5)), r1 = Math.min(H - 1, Math.floor(Math.max(az, bz, cz) - .5));
     for (let row = r0; row <= r1; row++) { const zc = row + .5; let lo = Infinity, hi = -Infinity;
-      for (const [x0, z0, x1, z1] of [[ax, az, bx, bz], [bx, bz, cx, cz], [cx, cz, ax, az]]) { if ((z0 <= zc && z1 >= zc) || (z1 <= zc && z0 >= zc)) { const x = z1 === z0 ? Math.min(x0, x1) : x0 + (x1 - x0) * (zc - z0) / (z1 - z0), x2 = z1 === z0 ? Math.max(x0, x1) : x; if (x < lo) lo = x; if (x2 > hi) hi = x2; } }
+      for (let e = 0; e < 3; e++) { const x0 = TX[o6 + e * 2], z0 = TX[o6 + e * 2 + 1], e2 = e === 2 ? 0 : e + 1, x1 = TX[o6 + e2 * 2], z1 = TX[o6 + e2 * 2 + 1]; /* Runde 505: no arrays per row (was 4 per row and triangle) */
+        if ((z0 <= zc && z1 >= zc) || (z1 <= zc && z0 >= zc)) { const x = z1 === z0 ? Math.min(x0, x1) : x0 + (x1 - x0) * (zc - z0) / (z1 - z0), x2 = z1 === z0 ? Math.max(x0, x1) : x; if (x < lo) lo = x; if (x2 > hi) hi = x2; } }
       const c0 = Math.max(0, Math.ceil(lo - .5)), c1 = Math.min(W - 1, Math.floor(hi - .5)); if (c1 < c0) continue;
       let o = row * W + c0;
       for (let col = c0; col <= c1; col++, o++) {
@@ -1234,18 +1241,19 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
   { /* pins: segments of all profiled lines in a 16 m cell grid */ const C = 16, SG = new Map(), PL = [...PROF.keys()];
     PL.forEach((L, li) => { for (let i = 0; i + 3 < L.length; i += 2) { for (let gx = Math.floor((Math.min(L[i], L[i + 2]) - 2) / C); gx <= Math.floor((Math.max(L[i], L[i + 2]) + 2) / C); gx++) for (let gz = Math.floor((Math.min(L[i + 1], L[i + 3]) - 2) / C); gz <= Math.floor((Math.max(L[i + 1], L[i + 3]) + 2) / C); gz++) { const key = gx * 100003 + gz; let l = SG.get(key); if (!l) SG.set(key, l = []); l.push(li, i); } } });
     const meets = []; /* [la, sa, lb, sb] */
-    const PLM = PL.reduce((m, L) => Math.max(m, L.length), 0) + 1;
     const svAt = (L, A, i, u) => A.cum[i >> 1] + (A.cum[(i >> 1) + 1] - A.cum[i >> 1]) * u;
-    PL.forEach((L, la) => { const A = lineOf(L), seen = new Set();
+    /* Runde 505 (Ladezeit): a segment pair is tested once per segment of this line - a stamp per segment of the others (its number from SO)
+       instead of a growing set per line, and the cells of a segment straight from the loops (they are distinct anyway) */
+    const SO = new Int32Array(PL.length + 1); for (let q = 0; q < PL.length; q++) SO[q + 1] = SO[q] + (PL[q].length >> 1); const STP = new Int32Array(SO[PL.length] + 1); let stp = 0;
+    PL.forEach((L, la) => { const A = lineOf(L);
       /* ends of this line near any other line (ends meeting, a line ending on another) */
       for (const [k, sv] of [[0, 0], [L.length - 2, A.T]]) { const x = L[k], z = L[k + 1], l = SG.get(Math.floor(x / C) * 100003 + Math.floor(z / C)) || []; const bestBy = new Map();
         for (let t = 0; t < l.length; t += 2) { const lb = l[t], i = l[t + 1]; if (lb === la) continue; const M = PL[lb], ex = M[i + 2] - M[i], ez = M[i + 3] - M[i + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - M[i]) * ex + (z - M[i + 1]) * ez) / L2)), d = Math.hypot(M[i] + ex * u - x, M[i + 1] + ez * u - z);
           if (d < 1.5 && (!bestBy.has(lb) || bestBy.get(lb)[0] > d)) bestBy.set(lb, [d, svAt(M, lineOf(M), i, u)]); }
         for (const [lb, [, sb]] of bestBy) meets.push([la, sv, lb, sb]); }
       /* proper crossings of two segments (la < lb once) */
-      for (let i = 0; i + 3 < L.length; i += 2) { const ax = L[i], az = L[i + 1], bx = L[i + 2], bz = L[i + 3];
-        const cells = new Set(); for (let gx = Math.floor(Math.min(ax, bx) / C); gx <= Math.floor(Math.max(ax, bx) / C); gx++) for (let gz = Math.floor(Math.min(az, bz) / C); gz <= Math.floor(Math.max(az, bz) / C); gz++) cells.add(gx * 100003 + gz);
-        for (const key of cells) { const l = SG.get(key) || []; for (let t = 0; t < l.length; t += 2) { const lb = l[t], j = l[t + 1]; if (lb <= la) continue; const tag = (i * PL.length + lb) * PLM + j; if (seen.has(tag)) continue; seen.add(tag); /* Runde 481: a number, not a text (load time) */ const M = PL[lb], cx = M[j], cz = M[j + 1], dx = M[j + 2], dz = M[j + 3];
+      for (let i = 0; i + 3 < L.length; i += 2) { const ax = L[i], az = L[i + 1], bx = L[i + 2], bz = L[i + 3]; stp++;
+        for (let gx = Math.floor(Math.min(ax, bx) / C); gx <= Math.floor(Math.max(ax, bx) / C); gx++) for (let gz = Math.floor(Math.min(az, bz) / C); gz <= Math.floor(Math.max(az, bz) / C); gz++) { const l = SG.get(gx * 100003 + gz); if (!l) continue; for (let t = 0; t < l.length; t += 2) { const lb = l[t], j = l[t + 1]; if (lb <= la) continue; const sg = SO[lb] + (j >> 1); if (STP[sg] === stp) continue; STP[sg] = stp; const M = PL[lb], cx = M[j], cz = M[j + 1], dx = M[j + 2], dz = M[j + 3];
           const den = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx); if (Math.abs(den) < 1e-9) continue; const u = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / den, v = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / den;
           if (u <= .001 || u >= .999 || v <= .001 || v >= .999) continue; meets.push([la, svAt(L, A, i, u), lb, svAt(M, lineOf(M), j, v)]); } } } });
     for (const [la, sa, lb, sb] of meets) { const Pa = PROF.get(PL[la]), Pb = PROF.get(PL[lb]), ha = profS(Pa, sa), hb = profS(Pb, sb); if (Math.abs(ha - hb) > 1.5) continue; /* different levels */
@@ -1331,9 +1339,9 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
   const RS = []; for (const [L, A] of rampOf) { const hw = (wMax.get(L) || 3) / 2 + RAS_G;
     for (const q of A.R) { const len = Math.min(q.Lr - q.s0, q.dir > 0 ? A.T - q.sv0 : q.sv0), m = Math.max(1, Math.ceil(len / 2)); let prev = null;
       for (let k = 0; k <= m; k++) { const sv = q.sv0 + q.dir * len * k / m, [x, z] = ptAt(L, A, sv), o = profAt(A, sv, x, z) - g0(x, z); if (prev) RS.push(prev[0], prev[1], prev[2], x, z, o, hw, 1); prev = [x, z, o]; } } }
-  const RB = ribBuild(GR.concat(BR), gridH,
+  const SHS = new Float64Array(4), RB = ribBuild(GR.concat(BR), gridH,
     (x, z) => { const d = S * .5, gx = sH(x + d, z) - sH(x - d, z), gz = sH(x, z + d) - sH(x, z - d), l2 = Math.hypot(gx, 2 * d, gz), mx = -gx / l2, my = 2 * d / l2, mz = -gz / l2, lit = mx * SUN_L[0] + my * SUN_L[1] + mz * SUN_L[2] - SUN_L[1];
-      return [Math.max(0.7, Math.min(1.15, 1 + lit * 2.6)), mx, my, mz]; }, TB);
+      SHS[0] = Math.max(0.7, Math.min(1.15, 1 + lit * 2.6)); SHS[1] = mx; SHS[2] = my; SHS[3] = mz; return SHS; }, TB);
   g.ribs = null; g.bribs = null;
   return { img: tex, pal, W, H, px, x0: TB[0], z0: TB[1], GP, RB, RS: RS.length ? new Float32Array(RS) : null,
     merge(r) { /* the laid rest (not indexed) and the grid in one indexed geometry; det 0 for the grid */
@@ -6393,7 +6401,7 @@ let BAU = Promise.resolve(); function bauSperre() { let rel; const p = new Promi
    mills, stadium pitches, street candidates. What one build added (a "unit", recorded by capStart/capEnd) goes to the main worker, which takes it
    in and hands it on to every pool worker; what the main worker adds itself (LoD2 houses and colours) and drops go the same way. Neighbouring
    tiles are never built at the same time, so every build sees its neighbours as in a build one after another (in some order - the code
-   tolerates any order: lvStitch, pendRebuild). */
+   tolerates any order: lvStitch, pendRebuild). Runde 505: until the world is free they may, and are built again after (see PAR). */
 let CAP = null, MAINREC = null, POOLIDX = 0, PSEQ = 0;
 const POOLW = [], PBUSY = new Map(), PWAIT = [], KOMPW = new Map(), L2DONE = [], GOW = new Map();
 const PSETS = () => ({ roadGrid, DRVG, wetCells, castleAreas }), PMAPS = () => ({ PLATP, RAILP, MILLS, STADP, GASSC });
@@ -6432,6 +6440,21 @@ function poolNear(tx, ty) { for (const k of PBUSY.keys()) { const [x, y] = k.spl
    only its BUILD waits while a neighbour builds (PBUSY = tiles being built). The ranking and the protection of a waiting higher-ranked
    tile hold for the builds as before; free workers go first to tiles that may build at once, the rest gather ahead for blocked ones */
 const BWAIT = [];
+/* Runde 505 (Nutzer-Protokoll Berlin Luisenstrasse, Handy: Welt frei nach 42 s): the start lay at the corner of four tiles; neighbours never
+   build at the same time, so all four came one after another (~10 s each on the phone) while two pool workers idled. Until the world is
+   free (and again after a jump) neighbours may build at once. Each such build does not see its neighbour's stores; once the world is free,
+   every tile that was built blind to a neighbour finished before it is built again (then it sees it - the order of a build one after
+   another: the first finished stays, the later ones follow). PAR: parallel allowed; BLIND: tile -> neighbours built at the same time;
+   FINO: finish order; PARRE: tiles to build again. A rebuild waits while a neighbour still waits for its first build (it would hold that
+   tile back - Bielefeld: the fourth start tile came 14 s late behind two rebuilds) */
+let PAR = true, FINN = 0; const BLIND = new Map(), FINO = new Map(), PARRE = new Set();
+const adjK = (a, b) => { const [ax, ay] = a.split('/').map(Number), [bx, by] = b.split('/').map(Number); return a !== b && Math.abs(ax - bx) <= 1 && Math.abs(ay - by) <= 1; };
+function blindAdd(a, b) { let s = BLIND.get(a); if (!s) BLIND.set(a, s = new Set()); s.add(b); }
+function parDone(key) { FINO.set(key, ++FINN); const b = BLIND.get(key); BLIND.delete(key); if (b) { let need = false; for (const k of b) if (FINO.get(k) < FINO.get(key)) need = true; if (need) PARRE.add(key); } if (!PAR && PARRE.size) parFlush(); }
+const firstDue = key => { const [x, y] = key.split('/').map(Number); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { if (!a && !b) continue; const k = (x + a) + '/' + (y + b), r = mvt.get(k); if (r && r.state === 'loading' && !FINO.has(k)) return true; } return false; };
+function parFlush() { const go = []; for (const key of PARRE) { const r = mvt.get(key); if (!r || r.state !== 'ready') { PARRE.delete(key); continue; } if (firstDue(key)) continue; PARRE.delete(key); go.push(key); r.state = 'loading'; enqueue({ kind: 'Karte', prio: -300, run: () => loadMVT(r, key) }); }
+  if (go.length) post({ type: 'info', msg: 'Nachbau gleichzeitig gebauter Kacheln: ' + go.join(' ') }); }
+function parSet(on) { PAR = !!on; if (!PAR) { parFlush(); buildKick(); } }
 function poolRank(L) { if (pos && L.length > 1) { const n = 1 << Z, d = q => { const cx = (q.tx + .5) / n * WORLD - HALF, cy = HALF - (q.ty + .5) / n * WORLD; return jobDist({ at: [cx, cy], hs: WORLD / n / 2 }, pos.X, pos.Y, pos.AX || pos.X, pos.AY || pos.Y); };
     L.sort((a, b) => d(a) - d(b)); } }
 function poolKick() { const live = POOLW.filter(W => !W.dead); if (!live.length) { while (PWAIT.length) PWAIT.shift().res(null); return; }
@@ -6445,7 +6468,9 @@ function buildKick() { /* tiles still gathering on a worker rank too: a nearer o
   const L = BWAIT.slice(); for (const W of POOLW) if (!W.dead && W.busy && !PBUSY.has(W.busy) && !BWAIT.some(b => b.W === W)) { const [tx, ty] = W.busy.split('/').map(Number); L.push({ tx, ty, gath: true }); }
   poolRank(L); const held = [];
   for (const q of L) {
-    if (q.gath || poolNear(q.tx, q.ty) || held.some(h => Math.abs(h.tx - q.tx) <= 1 && Math.abs(h.ty - q.ty) <= 1)) { held.push(q); continue; } /* no tile next to a waiting higher-ranked one may start first */
+    if (q.gath) { if (!PAR) held.push(q); continue; }
+    if (!PAR && (poolNear(q.tx, q.ty) || held.some(h => Math.abs(h.tx - q.tx) <= 1 && Math.abs(h.ty - q.ty) <= 1))) { held.push(q); continue; } /* no tile next to a waiting higher-ranked one may start first */
+    { const key = q.tx + '/' + q.ty; for (const k of PBUSY.keys()) if (adjK(k, key)) { blindAdd(key, k); blindAdd(k, key); } } /* Runde 505 */
     PBUSY.set(q.tx + '/' + q.ty, q.W); BWAIT.splice(BWAIT.indexOf(q), 1); poolFlushMain(); q.W.w.postMessage({ type: 'pgo', pid: q.pid }); } }
 function poolRelease(W) { PBUSY.delete(W.busy); W.busy = null; for (let i = BWAIT.length - 1; i >= 0; i--) if (BWAIT[i].W === W) BWAIT.splice(i, 1); buildKick(); poolKick(); }
 async function poolMVT(rec, key) {
@@ -6456,7 +6481,7 @@ async function poolMVT(rec, key) {
     r = await new Promise((res, rej) => { const t = setTimeout(() => { W.wait.delete(pid); rej(new Error('keine Antwort')); }, 180000); W.wait.set(pid, m => { clearTimeout(t); if (m.err) rej(new Error(m.err)); else res(m); });
       W.w.postMessage({ type: 'pbau', pid, tx: rec.tx, ty: rec.ty });
       (kompP || Promise.resolve(null)).then(komp => { const brp = []; if (komp) for (const k of komp.keys()) if (k !== key && BRP.has(k)) brp.push([k, BRP.get(k)]); W.w.postMessage({ type: 'pkomp', pid, komp, brp }); }); });
-    r.pn0 = PENDR.length; r.l2at = l2at; capApply(r.u); poolUnit(r.u, W.idx); W.fails = 0;
+    r.pn0 = PENDR.length; r.l2at = l2at; capApply(r.u); poolUnit(r.u, W.idx); W.fails = 0; parDone(key);
   } catch (e) { post({ type: 'warn', msg: 'Pool ' + key + ': ' + e.message + ' - hier gebaut' }); if (++W.fails >= 2) { W.dead = true; try { W.w.terminate(); } catch (e2) { } } return 'local'; }
   finally { poolRelease(W); }
   const out = r.out; for (const G of out.buckets.values()) Object.setPrototypeOf(G, Geo.prototype);
@@ -6814,6 +6839,7 @@ self.onmessage = e => {
   if (m.type === 'wo') { whereAmI(m.x, m.z).then(r => post({ type: 'wo', id: m.id, r }), () => post({ type: 'wo', id: m.id, r: null })); return; }
   if (m.type === 'maptile') { mapTile(m.z, m.x, m.y).catch(err => post({ type: 'maptile', key: m.z + '/' + m.x + '/' + m.y, z: m.z, map: null })); return; }
   if (m.type === 'init') { INITMSG = m; applyInit(m); update(); }
+  else if (m.type === 'frei') parSet(!m.on); /* Runde 505: world free -> neighbours one after another again, blind builds again */
   else if (m.type === 'pos' && O) { pos = { X: m.x / O.c + O.X0, Y: -m.z / O.c + O.Y0, AX: (m.x + Math.max(-700, Math.min(700, (m.vx || 0) * 8))) / O.c + O.X0, AY: -(m.z + Math.max(-700, Math.min(700, (m.vz || 0) * 8))) / O.c + O.Y0 }; update(); } // AX/AY: where the player will be in ~8 s (Runde 56: load ahead at speed)
   else if (m.type === 'prefetch') { // warm the cache while the player is still in the profile screen
     TERRAIN_ON = !!m.terrain;
