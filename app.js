@@ -271,7 +271,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1135' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1136' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -986,13 +986,13 @@ bldMat.onBeforeCompile = sh => {
         break; }
       vec3 nn = normalize(vWNor);
       if (abs(nn.y) < 0.3) diffuseColor.rgb *= 1.15; // walls only get side light; lift them so light render reads as light, like on the photos
-      float fd = smoothstep(0.35, 0.6, 1.0 / max(length(fwidth(vRel)), 1e-4)); /* Runde 492 (Nutzer: von Ferne gehen zu viele Details verloren): facade and roof detail by its size on screen instead of a fixed 70-160 m around the focus - drawn while a metre is at least ~1/2 screen pixel; smaller patterns are already filtered to their mean (hxAtl, farW), so nothing crawls */
+      float hxPm = 1.0 / max(length(fwidth(vRel)), 1e-4), fd = smoothstep(0.8, 1.2, hxPm), hxSimp = max(uSimple, 1.0 - step(2.5, hxPm)); /* Runde 493 (Nutzer-Bild Unter den Linden, Handy Px 2: helle Flecken auf den Fassaden): at 1-2 render pixels per window the random shutters and lights of each window became blotchy noise - the full window kit only from ~2.5 px per metre, below that the plain kit (one clean window per bay, filtered), below ~1 px per metre the wall's mean */ /* Runde 492 (Nutzer: von Ferne gehen zu viele Details verloren): facade and roof detail by its size on screen instead of a fixed 70-160 m around the focus - drawn while a metre is at least ~1/2 screen pixel; smaller patterns are already filtered to their mean (hxAtl, farW), so nothing crawls */
       vec3 toCam = normalize(uCamRel - vRel);
       float face = abs(dot(toCam, nn));
       if (abs(nn.y) < 0.3 && vFac.x > 0.5) diffuseColor.rgb *= mix(0.92, 1.0, fd * smoothstep(0.03, 0.12, face)); // faded walls keep a hint of windows
       if (abs(nn.y) < 0.3 && vFac.x > 0.5 && vWall.y > 0.05 && mod(floor(vFac.x / 8.0), 2.0) < 0.5) { /* Runde 492 (Nutzer: von weiter weg geht das Leuchten der Fenster verloren): where the window raster is too small to draw a wall glows with its mean - glass share x lit share, the lit share varies per wall like in the detailed raster; one flat value per wall - soft blotches turned into crawling dither dots while the view turned */
         float fw0 = 1.0 - fd * smoothstep(0.03, 0.12, face), lit = 0.3 + 0.5 * fract(sin(floor(vWall.x * 7.0) * 12.9898) * 43758.5);
-        totalEmissiveRadiance += uGlow * (mod(vFac.x, 8.0) > 5.5 ? 0.08 : 0.22) * lit * fw0 * (1.0 - hxCh); }
+        totalEmissiveRadiance += uGlow * (mod(vFac.x, 8.0) > 5.5 ? 0.12 : 0.35) * lit * fw0 * (1.0 - hxCh); }
       if (fd > 0.0 && abs(nn.y) < 0.3 && vFac.x > 0.5) {
         fd *= smoothstep(0.03, 0.12, face); // only walls seen really edge-on lose the window raster (avoids flicker)
         float era = mod(vFac.x, 8.0);
@@ -1040,7 +1040,7 @@ bldMat.onBeforeCompile = sh => {
         float alt = era > 2.5 ? (street > 0.5 ? 0.0 : step(0.35, fract(vWall.x * 0.137))) : variant;
         float colI = plain ? 3.0 : (cell.y < 0.5 ? (shop > 0.5 && street > 0.5 ? 2.0 : (door > 0.5 ? 6.0 : 1.0 + alt * 4.0)) : alt * 4.0);
         vec4 tx; float refl = 0.0, stain = 0.0;
-        if (uSimple > 0.5) {
+        if (hxSimp > 0.5) {
           // isometric view: a storey is only ~13 screen pixels, the detailed kit would turn into noise.
           // Draw one clean window per bay instead (r = glass, g = shade, b = light trim).
           // pixel-art kit (like the tree sprites): every window gets a 1-px light frame, a reflection pixel top left
@@ -1113,16 +1113,16 @@ bldMat.onBeforeCompile = sh => {
         if (era > 5.5) {
           // hall (industrial/commercial): trapezoidal sheet, one ribbon window, roller gates towards the street
           float t0 = vAlong;
-          tx = vec4(0.0, uSimple > 0.5 ? 0.5 : (mod(floor(t0 / 0.45), 2.0) > 0.5 ? 0.5 : 0.47), 0.0, 1.0);
+          tx = vec4(0.0, hxSimp > 0.5 ? 0.5 : (mod(floor(t0 / 0.45), 2.0) > 0.5 ? 0.5 : 0.47), 0.0, 1.0);
           if (wy > 3.4 && wy < 4.3 && L > 8.0 && party < 0.5) tx.r = 1.0;
           float gate = mod(t0, 16.0);
-          if (street > 0.5 && L > 12.0 && gate > 6.0 && gate < 10.5 && wy < 4.0) { tx.r = 0.0; tx.g = uSimple > 0.5 ? 0.36 : (mod(floor(wy / 0.3), 2.0) > 0.5 ? 0.36 : 0.33); }
+          if (street > 0.5 && L > 12.0 && gate > 6.0 && gate < 10.5 && wy < 4.0) { tx.r = 0.0; tx.g = hxSimp > 0.5 ? 0.36 : (mod(floor(wy / 0.3), 2.0) > 0.5 ? 0.36 : 0.33); }
           if (wy < 0.45) tx.g = 0.4;
           if (wy > vWall.z - 0.6) tx.g = 0.58;   // light top edge (attic)
         }
         float rnd = fract(sin(dot(cell + mod(floor(vCell29) + uOrgCell, 256.0), vec2(12.9898, 78.233))) * 43758.5453); // Runde 69: rounded per pixel (rounded per corner it smeared across walls: noise in the windows)
         float shade = tx.g * 2.0;
-        if (brick > 0.5 && uSimple < 0.5 && tx.r < 0.5 && tx.b < 0.5) { // brick bond: courses and staggered joints in world space
+        if (brick > 0.5 && hxSimp < 0.5 && tx.r < 0.5 && tx.b < 0.5) { // brick bond: courses and staggered joints in world space
           float t0 = vAlong, by = floor(wy / 0.26), bf = fract(wy / 0.26);
           float bx = (t0 + mod(by, 2.0) * 0.27) / 0.54;
           float mortar = max(step(bf, 0.18), step(fract(bx), 0.09));
@@ -1130,7 +1130,7 @@ bldMat.onBeforeCompile = sh => {
           shade *= mix(1.03, mortar > 0.5 ? 1.14 : 0.93 + 0.1 * fract(sin(by * 12.9 + floor(bx) * 7.1) * 4375.5), bk);
         }
         vec3 wall = diffuseColor.rgb * shade;
-        wall = mix(wall, mix(diffuseColor.rgb, vec3(0.95, 0.93, 0.88), 0.75), tx.b);
+        wall = mix(wall, mix(diffuseColor.rgb, vec3(0.95, 0.93, 0.88), 0.75), tx.b * smoothstep(2.0, 4.0, hxPm)); // light trim only where a window has room for it (below ~3 px per metre the 1-px frames turned the small windows into pale blocks)
         vec3 glass = uGlass * (0.8 + 0.45 * rnd);
         glass = mix(glass, vec3(0.82, 0.9, 0.98), refl * 0.65);
         if (stain > 1.5) glass = mix(vec3(0.10, 0.22, 0.55), vec3(0.2, 0.38, 0.75), fract(sin(dot(floor(vec2(vAlong, wy) / 1.2), vec2(3.7, 9.1))) * 437.5)); // blue glass blocks
@@ -1140,7 +1140,7 @@ bldMat.onBeforeCompile = sh => {
         // roller shutters (very common in Germany): pulled down by a random amount, more often on newer buildings
         float closure = fract(rnd * 7.31) * (era > 2.5 ? 0.9 : 0.5);
         float fy = fract(v);
-        if ((colI > 1.5 && colI < 2.5) || era > 5.5) closure = 0.0; // no shutters on shop windows
+        if ((colI > 1.5 && colI < 2.5) || era > 5.5 || hxSimp > 0.5) closure = 0.0; // no shutters on shop windows; none in the plain kit either (a closed shutter filled the whole small window light grey: pale blotches at night)
         if (fy > 0.8 - closure * 0.55) { // shutter: one flat colour with a dark bottom edge (stripes turned into noise on the phone)
           glass = vec3(0.80, 0.79, 0.76);
           if (fy < 0.8 - closure * 0.55 + fwidth(v) * 1.1) glass *= 0.62;
@@ -1169,7 +1169,7 @@ bldMat.onBeforeCompile = sh => {
         vec2 sd = length(nn.xz) > 0.05 ? normalize(nn.xz) : vec2(0.0, 1.0);
         vec2 uv = vRoof;
         float rT = vFac.y < 7.5 ? vFac.y : 2.0; /* Runde 247 (Berlin Ostkreuz: the hall roof comes as wall faces and carries the wall code 2003 - the atlas was read far outside and the roof turned black): flat faces with a wall code get the flat-roof tile */
-        vec4 tx = uSimple > 0.5 ? vec4(0.0, (rT < 0.5 || rT > 4.5) ? mix(mod(floor(uv.y * 3.0), 2.0) > 0.5 ? 0.5 : 0.46, 0.48, smoothstep(.3, .55, fwidth(uv.y * 3.0))) : 0.5, 0.0, 1.0) // calm tile rows (Runde 400: blend to their mean once a row is under ~2 px - they made moiré)
+        vec4 tx = hxSimp > 0.5 ? vec4(0.0, (rT < 0.5 || rT > 4.5) ? mix(mod(floor(uv.y * 3.0), 2.0) > 0.5 ? 0.5 : 0.46, 0.48, smoothstep(.3, .55, fwidth(uv.y * 3.0))) : 0.5, 0.0, 1.0) // calm tile rows (Runde 400: blend to their mean once a row is under ~2 px - they made moiré)
                                 : hxAtl(vec2(rT, 0.0), uv);
         vec3 rc = diffuseColor.rgb * (tx.g * 2.0);
         rc = mix(rc, mix(diffuseColor.rgb, vec3(0.85), 0.5), tx.b);
@@ -1356,7 +1356,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1135" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1136" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
