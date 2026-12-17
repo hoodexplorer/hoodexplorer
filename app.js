@@ -271,7 +271,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1155' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1156' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1117,8 +1117,14 @@ bldMat.onBeforeCompile = sh => {
             float fu = fract(t0 / 6.0) - 0.5, ax2 = abs(fu) * 6.0, top = min(eave - 1.0, 9.0);
             if (party < 0.5 && ax2 < 2.2 && wy > 0.8 && (wy < top - 2.2 || ax2 * ax2 + (wy - (top - 2.2)) * (wy - (top - 2.2)) < 4.84)) { tx.r = 1.0; if (mod(floor(t0 / 0.75), 2.0) < 0.5 && fract(t0 / 0.75) < 0.15) tx.r = 0.0; }
           } else if (style < 5.5) { // glass: glazed wall in a fine concrete grid (e.g. new Kaiser Wilhelm Memorial Church)
+            /* Runde 503 (Nutzer-Bild Berlin Bellevuestrasse, Handy Px 2: Moiré auf einer Glasfassade): the 14 cm grid lines every 1.2 m were set per pixel -
+               under a pixel wide they hit or missed by chance and beat into stripes. Each line is box-filtered over the pixel's footprint
+               (exact coverage): sharp where a line is wider than a pixel, its mean share where it is not */
             tx.r = 1.0; stain = 2.0;
-            if (fract(t0 / 1.2) < 0.12 || fract(wy / 1.2) < 0.12) { tx.r = 0.0; tx.b = 0.7; }
+            vec2 gq = vec2(t0, wy) / 1.2, gh = max(vec2(pwx, pwy) / 1.2, vec2(1e-4)) * 0.5;
+            vec2 gc = ((floor(gq + gh) * 0.12 + min(fract(gq + gh), vec2(0.12))) - (floor(gq - gh) * 0.12 + min(fract(gq - gh), vec2(0.12)))) / (2.0 * gh);
+            float gl = 1.0 - (1.0 - clamp(gc.x, 0.0, 1.0)) * (1.0 - clamp(gc.y, 0.0, 1.0));
+            tx.r = 1.0 - gl; tx.b = 0.7 * gl;
           } else { // civic (town hall, museum, theatre): high storeys, tall windows, cornices
             float sh2 = 4.6, row = floor(wy / sh2), fy = fract(wy / sh2), fu = fract(t0 / 3.2) - 0.5;
             if (party < 0.5 && fy > 0.25 && fy < 0.8 && wy < eave - 0.8) { float wx = mix(step(abs(fu), 0.17), 0.34, smoothstep(.5, .7, pwx / 3.2)); // Runde 497: frame only where it can be drawn
@@ -1154,7 +1160,7 @@ bldMat.onBeforeCompile = sh => {
         wall = mix(wall, mix(diffuseColor.rgb, vec3(0.95, 0.93, 0.88), 0.75), tx.b * smoothstep(2.0, 4.0, hxPm)); // light trim only where a window has room for it (below ~3 px per metre the 1-px frames turned the small windows into pale blocks)
         vec3 glass = uGlass * (0.8 + 0.45 * rnd);
         glass = mix(glass, vec3(0.82, 0.9, 0.98), refl * 0.65);
-        if (stain > 1.5) glass = mix(vec3(0.10, 0.22, 0.55), vec3(0.2, 0.38, 0.75), fract(sin(dot(floor(vec2(vAlong, wy) / 1.2), vec2(3.7, 9.1))) * 437.5)); // blue glass blocks
+        if (stain > 1.5) glass = mix(vec3(0.10, 0.22, 0.55), vec3(0.2, 0.38, 0.75), mix(fract(sin(dot(floor(vec2(vAlong, wy) / 1.2), vec2(3.7, 9.1))) * 437.5), 0.5, smoothstep(0.2, 0.35, max(fwidth(vAlong), fwidth(wy)) / 1.2))); /* Runde 503: panes under ~4 px get their mean tint - a random tint per 2-3 px was noise */ // blue glass blocks
         else if (stain > 0.5) { float k = fract(sin(dot(floor(vec2(vAlong, wy) / 0.45), vec2(12.9, 78.2))) * 43758.5);
           glass = k < 0.3 ? vec3(0.2, 0.3, 0.62) : k < 0.55 ? vec3(0.62, 0.18, 0.18) : k < 0.75 ? vec3(0.78, 0.62, 0.22) : vec3(0.25, 0.45, 0.32); } // stained glass
         glass = mix(glass, vec3(0.78, 0.74, 0.66), step(0.86, rnd) * 0.55); // some curtains
@@ -1377,7 +1383,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1155" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1156" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
