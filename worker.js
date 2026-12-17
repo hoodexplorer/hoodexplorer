@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1162'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1163'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1162'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1162'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1163'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1163'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1162')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1163')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -940,7 +940,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1162') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1163') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -990,6 +990,11 @@ function ribBuild(ribs, hf, shade, TB) {
   /* a piece of a line (4 m) belongs to the tile its middle lies in (a disc: its centre) and is drawn there whole - cut at the tile edge, a
      line the neighbour has a little differently left gaps; drawn by both, overlaps */
   const T = T0, own = (x, z) => !TB || (x >= TB[0] && x < TB[2] && z >= TB[1] && z < TB[3]);
+  /* Runde 506 (Nutzer, Berlin Luisenstraße: eine grüne Linie quer über die Straße an der Kachelgrenze): each tile has the line clipped a
+     little differently, so its cross sections lie elsewhere than the neighbour's - between the last piece of one and the first of the other
+     a gap up to half a metre opened and the ground showed through. Pieces (not dashes, not discs) are drawn up to 2 m past the tile: the
+     ends overlap instead of leaving a gap (same colour and height, the overlap does not show) */
+  const ownP = (x, z) => !TB || (x >= TB[0] - 2 && x < TB[2] + 2 && z >= TB[1] - 2 && z < TB[3] + 2);
   const disc = (x, z, h, y, col) => { if (!own(x, z)) return; const nr = Math.max(1, Math.ceil(h / 5)), K = 8, ctr = V(x, z, y, col); let prev = null;
     for (let r = 1; r <= nr; r++) { const ring = []; for (let k = 0; k < K; k++) { const a = k / K * Math.PI * 2; ring.push(V(x + Math.cos(a) * h * r / nr, z + Math.sin(a) * h * r / nr, y, col, x, z)); }
       for (let k = 0; k < K; k++) { const k2 = (k + 1) % K; if (!prev) T(ctr, ring[k], ring[k2], 0); else { T(prev[k], ring[k], ring[k2], 0); T(prev[k], ring[k2], prev[k2], 0); } } prev = ring; } };
@@ -1015,7 +1020,7 @@ function ribBuild(ribs, hf, shade, TB) {
     const ctrOf = P => [(P[0][0] + P[P.length - 1][0]) / 2, (P[0][1] + P[P.length - 1][1]) / 2];
     let skP = null; const emitRow = (pts, HS) => { const C = ctrOf(pts), r = pts.map((q, k) => V(q[0], q[1], y, col, C[0], C[1], HS ? HS[k] : undefined));
       const sk = skirt ? [0, r.length - 1].map(k => SK(pts[k][0], pts[k][1], p[r[k] * 3 + 1], col)) : null;
-      if (row && own((rowP[mc][0] + pts[mc][0]) / 2, (rowP[mc][1] + pts[mc][1]) / 2)) { /* each piece: the tile its middle lies in */
+      if (row && ownP((rowP[mc][0] + pts[mc][0]) / 2, (rowP[mc][1] + pts[mc][1]) / 2)) { /* each piece: the tile its middle lies in (and 2 m beyond, Runde 506) */
         for (let k = 0; k + 1 < r.length; k++) { if (half && k === half - 1) continue; T(row[k], r[k], r[k + 1], 0); T(row[k], r[k + 1], row[k + 1], 0); }
         if (sk && skP) for (let e = 0; e < 2; e++) { const a = skP[e], b = sk[e]; if (a < 0 || b < 0) continue; pushI(a, b, b + 1); pushI(a, b + 1, a + 1); pushI(a, b + 1, b); pushI(a, a + 1, b + 1); for (let q = 0; q < 4; q++) pushD(0); } }
       row = r; rowP = pts; skP = sk; };
@@ -1024,7 +1029,7 @@ function ribBuild(ribs, hf, shade, TB) {
     /* Runde 481 (Ladezeit: ~0.5 s per tile went into the own height line of profiled streets, asked ~900 000 times): the heights this test
        computes (the new cross section, the middle one) are handed on to the halves and the drawn row instead of being asked again */
     const refine = (B, dep, HB) => { const A = rowP, Ar = row;
-      if (dep < 3 && own((A[mc][0] + B[mc][0]) / 2, (A[mc][1] + B[mc][1]) / 2)) { let bad = false; const CA = ctrOf(A), CB = ctrOf(B), CM = [(CA[0] + CB[0]) / 2, (CA[1] + CB[1]) / 2];
+      if (dep < 3 && ownP((A[mc][0] + B[mc][0]) / 2, (A[mc][1] + B[mc][1]) / 2)) { let bad = false; const CA = ctrOf(A), CB = ctrOf(B), CM = [(CA[0] + CB[0]) / 2, (CA[1] + CB[1]) / 2];
         if (!HB) HB = B.map(q => H(q[0], q[1], CB[0], CB[1])); const M = A.map((a, k) => [(a[0] + B[k][0]) / 2, (a[1] + B[k][1]) / 2]), HM = new Array(B.length);
         for (let k = 0; k < B.length; k++) { const hA = p[Ar[k] * 3 + 1] - y; HM[k] = H(M[k][0], M[k][1], CM[0], CM[1]); if (Math.abs(HM[k] - (hA + HB[k]) / 2) > .015) { bad = true; break; } }
         if (bad) { for (let k = 0; k < B.length; k++) if (HM[k] === undefined) HM[k] = H(M[k][0], M[k][1], CM[0], CM[1]); refine(M, dep + 1, HM); refine(B, dep + 1, HB); return; } }
