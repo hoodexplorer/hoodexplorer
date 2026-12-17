@@ -69,11 +69,6 @@ footer{margin-top:50px;font:13px var(--mono);color:var(--muted)}
 .shots figure{margin:0}
 .shots img{width:100%;height:auto;display:block;border:2px solid var(--line);box-shadow:5px 5px 0 var(--shadow);image-rendering:pixelated}
 
-.mood{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:22px 0 0}
-.mood figure{margin:0}
-.mood img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;display:block;border:2px solid var(--line);box-shadow:4px 4px 0 var(--shadow);image-rendering:pixelated}
-.mood figcaption{font:12px var(--mono);color:var(--muted);margin-top:6px}
-@media (max-width:760px){.mood{grid-template-columns:1fr}}
 .feat .fi{width:30px;height:30px;display:block;margin-bottom:8px;shape-rendering:crispEdges}
 .g3{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
 .stats{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
@@ -103,13 +98,6 @@ h3.eh{font-size:17px;margin:34px 0 4px}
 <h1><span class="px" aria-hidden="true"></span>HoodExplorer</h1>
 <p class="lead">Eine begehbare Pixel-Welt für jeden Ort in Deutschland – live im Browser gebaut, nur aus offenen Daten. Diese Seite zeigt, was das Spiel kann und wie es technisch funktioniert.</p>
 <div class="toc"><a href="#fluss">Daten</a><a href="#technik">Technik</a><a href="#regeln">Regeln</a><a href="#funktionen">Funktionen</a><a href="#einstellungen">Einstellungen</a><a href="#quellen">Quellen</a></div>
-<div class="mood">
-  <figure><img src="doku/dresden.png" alt="Dresden aus der Iso-Ansicht: Schloss, Hofkirche, Augustusbrücke und Elbe" loading="lazy" width="1287" height="807"><figcaption>Dresden, Iso-Ansicht</figcaption></figure>
-  <figure><img src="doku/koeln.png" alt="Köln aus der Iso-Ansicht: Hohenzollernbrücke mit Zug über dem Rhein" loading="lazy" width="1287" height="807"><figcaption>Köln, Hohenzollernbrücke</figcaption></figure>
-  <figure><img src="doku/strasse.jpg" alt="Figur auf der Straße zwischen wartenden Autos und Passanten" loading="lazy" width="640" height="480"><figcaption>Unterwegs zu Fuß</figcaption></figure>
-  <figure><img src="doku/nacht.jpg" alt="Leuchtturm bei Nacht mit Lichtbündeln" loading="lazy" width="640" height="480"><figcaption>Sternennacht an der Küste</figcaption></figure>
-</div>
-
 <h2 id="fluss">1. Datenquellen und Datenfluss</h2>
 <p class="muted">Das Spiel fragt offene Dienste direkt aus dem Browser ab – ohne eigenen Server, ohne Schlüssel. Was sich selten ändert, ist vorher zu kleinen Datenpaketen aufbereitet und liegt neben dem Spiel auf GitHub Pages. Für jede Kachel (etwa 1 km) legt der Worker-Pool alles am selben Ort übereinander, wendet die Regeln an und baut die Geometrie; der Haupt-Thread zeichnet und lässt die Stadt leben.</p>
 <figure class="card"><svg viewBox="0 0 900 790" role="img" aria-labelledby="tf"><title id="tf">Live-Dienste und vorbereitete Pakete fließen über den Worker-Pool in die Pixel-Welt; Nahverkehr, Märkte und Suche laufen auf eigenen Wegen</title>
