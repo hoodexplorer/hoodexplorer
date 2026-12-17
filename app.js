@@ -119,6 +119,12 @@ const TUN = { segs: [], g: new Map(), ver: -1, meshes: new Map(), xray: false };
 const TUN_D = 6, TUN_H = 5.2;
 function tunGround(x, z) { return DZ_APP.size ? dzH(x, z) : terrainRaw(x, z); }
 function tunRebuild() { if (TUN.ver === TILEVER) return; TUN.ver = TILEVER; TUN.segs = []; TUN.g.clear();
+  /* Runde 504 (Nutzer: ruckelt im Stehen, Potsdamer Platz): every tunnel end without a trough looked through all streets of all loaded tiles
+     for one ending within 8 m - with the Tiergarten tunnel 18 ms on the PC at each new tile (≈ 100 ms on the phone). The street ends go into
+     an 8 m grid once per rebuild */
+  const ENDS = new Map(); { const add = (x, z) => { const k = Math.floor(x / 8) * 100003 + Math.floor(z / 8); let l = ENDS.get(k); if (!l) ENDS.set(k, l = []); l.push(x, z); };
+    for (const t2 of tiles.values()) for (const r2 of t2.roads || []) { if (r2.k !== 'm') continue; const q = r2.p; if (q.length < 4) continue; add(q[0], q[1]); add(q[q.length - 2], q[q.length - 1]); } }
+  const endNear = (x, z) => { const cx = Math.floor(x / 8), cz = Math.floor(z / 8); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = ENDS.get((cx + a) * 100003 + cz + b); if (l) for (let i = 0; i < l.length; i += 2) if (Math.hypot(l[i] - x, l[i + 1] - z) < 8) return true; } return false; };
   for (const [key, t] of tiles) for (const r of t.roads || []) { if (r.k !== 't' || r.rail) continue; const p0 = r.p, n = p0.length / 2; if (n < 2) continue;
     // both ends 10 m longer: the tube reaches into the approach trough (also where the portal moved back behind a street, Runde 79 R5)
     const p = Float32Array.from(p0), hasP = [false, false]; { const e = (i, j, w) => { const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l; let ext = 10;
@@ -126,7 +132,7 @@ function tunRebuild() { if (TUN.ver === TILEVER) return; TUN.ver = TILEVER; TUN.
         for (const a of DIPS_APP.values()) for (let q = 0; q < a.length; q += 8) { if (a[q + 5] >= 0) continue; const ox = a[q] - p[i], oz = a[q + 1] - p[i + 1], along = ox * ux + oz * uz, lat = Math.abs(-ox * uz + oz * ux);
           if (along > -12 && along < 70 && lat < a[q + 4] + 3 && -(a[q + 2] * ux + a[q + 3] * uz) > .85) { ext = Math.max(ext, along + 2); hasP[w] = true; } }
         if (!hasP[w]) { ext = 0; // no trough: an open end only where a surface street goes on - else a tile seam or the next tunnel piece (stays deep)
-          let open = false; for (const t2 of tiles.values()) { for (const r2 of t2.roads || []) { if (r2.k !== 'm') continue; const q = r2.p; if (Math.hypot(q[0] - p[i], q[1] - p[i + 1]) < 8 || Math.hypot(q[q.length - 2] - p[i], q[q.length - 1] - p[i + 1]) < 8) { open = true; break; } } if (open) break; }
+          const open = endNear(p[i], p[i + 1]);
           if (!open) hasP[w] = true; }
         p[i] += ux * ext; p[i + 1] += uz * ext; }; e(0, 2, 0); e(p.length - 2, p.length - 4, 1); }
     let L = 0; const cum = [0]; for (let i = 0; i + 3 < p.length; i += 2) cum.push(L += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1])); if (L < 20) continue;
@@ -271,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1156' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1160' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1163,11 +1169,11 @@ bldMat.onBeforeCompile = sh => {
         if (stain > 1.5) glass = mix(vec3(0.10, 0.22, 0.55), vec3(0.2, 0.38, 0.75), mix(fract(sin(dot(floor(vec2(vAlong, wy) / 1.2), vec2(3.7, 9.1))) * 437.5), 0.5, smoothstep(0.2, 0.35, max(fwidth(vAlong), fwidth(wy)) / 1.2))); /* Runde 503: panes under ~4 px get their mean tint - a random tint per 2-3 px was noise */ // blue glass blocks
         else if (stain > 0.5) { float k = fract(sin(dot(floor(vec2(vAlong, wy) / 0.45), vec2(12.9, 78.2))) * 43758.5);
           glass = k < 0.3 ? vec3(0.2, 0.3, 0.62) : k < 0.55 ? vec3(0.62, 0.18, 0.18) : k < 0.75 ? vec3(0.78, 0.62, 0.22) : vec3(0.25, 0.45, 0.32); } // stained glass
-        glass = mix(glass, vec3(0.78, 0.74, 0.66), step(0.86, rnd) * 0.55); // some curtains
+        if (stain < 0.5) glass = mix(glass, vec3(0.78, 0.74, 0.66), step(0.86, rnd) * 0.55); // some curtains (Runde 504: not on glass walls and stained glass)
         // roller shutters (very common in Germany): pulled down by a random amount, more often on newer buildings
         float closure = fract(rnd * 7.31) * (era > 2.5 ? 0.9 : 0.5);
         float fy = fract(v);
-        if ((colI > 1.5 && colI < 2.5) || era > 5.5 || hxSimp > 0.5) closure = 0.0; // no shutters on shop windows; none in the plain kit either (a closed shutter filled the whole small window light grey: pale blotches at night)
+        if ((colI > 1.5 && colI < 2.5) || era > 5.5 || hxSimp > 0.5 || stain > 0.5) closure = 0.0; /* Runde 504 (Nutzer-Bild Center am Potsdamer Platz: graue Stufenbaender auf der Glasfassade): shutters cut per office bay and storey ran across the glass wall - a glass wall and stained glass have none */ // no shutters on shop windows; none in the plain kit either (a closed shutter filled the whole small window light grey: pale blotches at night)
         if (fy > 0.8 - closure * 0.55) { // shutter: one flat colour with a dark bottom edge (stripes turned into noise on the phone)
           glass = vec3(0.80, 0.79, 0.76);
           if (fy < 0.8 - closure * 0.55 + fwidth(v) * 1.1) glass *= 0.62;
@@ -1383,7 +1389,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1156" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1160" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }

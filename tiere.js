@@ -79,8 +79,15 @@ function tiRoadGrid(roads) { let g = TI_RDW.get(roads); if (g) return g; g = new
   for (const r of roads) { if (r.k !== 'm' && r.k !== 't') continue; const p = r.p, hw = r.w / 2 + .5;
     for (let i = 0; i + 3 < p.length; i += 2) { const sg = [p[i], p[i + 1], p[i + 2], p[i + 3], hw]; for (let ix = Math.floor((Math.min(p[i], p[i + 2]) - hw) / 8); ix <= Math.floor((Math.max(p[i], p[i + 2]) + hw) / 8); ix++) for (let iz = Math.floor((Math.min(p[i + 1], p[i + 3]) - hw) / 8); iz <= Math.floor((Math.max(p[i + 1], p[i + 3]) + hw) / 8); iz++) { const k = ix * 100003 + iz; let l = g.get(k); if (!l) g.set(k, l = []); l.push(sg); } } }
   return g; }
+/* Runde 504 (Nutzer: ruckelt im Stehen, Potsdamer Platz): every query went through all tiles, so each new tile - also one far off at the
+   edge of the loading ring - had its grid built at once (Berlin: 10-50 ms per tile on the PC). A tile's grid is built only when a query
+   falls inside its roads' bounds (kept per road list, a cheap pass) */
+const TI_RBB = new WeakMap();
+function tiRoadBox(roads) { let b = TI_RBB.get(roads); if (b) return b; b = [1e9, -1e9, 1e9, -1e9]; TI_RBB.set(roads, b);
+  for (const r of roads) { if (r.k !== 'm' && r.k !== 't') continue; const p = r.p, hw = r.w / 2 + .5; for (let i = 0; i < p.length; i += 2) { if (p[i] - hw < b[0]) b[0] = p[i] - hw; if (p[i] + hw > b[1]) b[1] = p[i] + hw; if (p[i + 1] - hw < b[2]) b[2] = p[i + 1] - hw; if (p[i + 1] + hw > b[3]) b[3] = p[i + 1] + hw; } }
+  return b; }
 function tiOnRoad(x, z) { const k = Math.floor(x / 8) * 100003 + Math.floor(z / 8);
-  for (const t of X2.tiles.values()) { if (!t.roads) continue; const l = tiRoadGrid(t.roads).get(k); if (!l) continue;
+  for (const t of X2.tiles.values()) { if (!t.roads) continue; const bb = tiRoadBox(t.roads); if (x < bb[0] || x > bb[1] || z < bb[2] || z > bb[3]) continue; const l = tiRoadGrid(t.roads).get(k); if (!l) continue;
     for (const s of l) { const ex = s[2] - s[0], ez = s[3] - s[1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - s[0]) * ex + (z - s[1]) * ez) / L2)); if (Math.hypot(s[0] + ex * u - x, s[1] + ez * u - z) < s[4]) return true; } }
   return false; }
 function tiFree(x, z) { return !X2.buildingAt(x, z) && !X2.waterAt(x, z) && !tiOnRoad(x, z); }

@@ -276,8 +276,10 @@
     const arr = new Float32Array(max * 4), att = new T.InstancedBufferAttribute(arr, 4); att.setUsage(T.DynamicDrawUsage); geo.setAttribute('iP', att); geo.instanceCount = 0;
     const mesh = new T.Mesh(geo, mat); mesh.frustumCulled = false; mesh.visible = false; scene.add(mesh);
     const C = { ready: false, NV, mesh, cols: list.map(v => colsOf(v.kl)), list };
-    let i = 0; const step = () => { const t0 = performance.now(); while (i < NV && performance.now() - t0 < 30) { list[i].row = i; variant(list[i], img.data, W); i++; }
-      if (i < NV) return setTimeout(step, 0); g2.putImageData(img, 0, 0); tex.needsUpdate = true; free(); C.ready = true; mesh.visible = true; if (done) done(C); };
+    /* Runde 504 (Nutzer: ruckelt im Stehen): up to 30 ms of variants at a time were one hitch each on the phone (~150 ms) - one variant at a
+       time with a frame or two in between */
+    let i = 0; const step = () => { list[i].row = i; variant(list[i], img.data, W); i++;
+      if (i < NV) return setTimeout(step, 40); g2.putImageData(img, 0, 0); tex.needsUpdate = true; free(); C.ready = true; mesh.visible = true; if (done) done(C); };
     setTimeout(step, 0);
     const SEC = Math.PI / 4;
     /* figures: { x, y, z, h, var, step, stand } - cam: the camera position */
