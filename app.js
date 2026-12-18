@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1272' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1275' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1411,7 +1411,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1272" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1275" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3538,7 +3538,7 @@ function rideTap(o) {
   Object.assign(RIDE, { on: true, key: o.key, pose: ps, out: false, cam: camMode, from: [P.x, P.z] }); O.riding = o.key;
   player.visible = false; P.speed = 0; P.vy = 0; if (camMode !== 'dio') setCam('dio');
   for (const id of ['bJump', 'bUse', 'bWheel', 'bRun', 'bCall', 'bCar']) $(id).hidden = true;
-  window.HXSTAT && HXSTAT.add('fahrten'); toast('Eingestiegen: ' + what + (ps.name ? ' ' + ps.name : '') + ' · Aussteigen mit dem Knopf unten', 2600); }
+  rnxLoad(o.key, ps); window.HXSTAT && HXSTAT.add('fahrten'); toast('Eingestiegen: ' + what + (ps.name ? ' ' + ps.name : '') + ' · Aussteigen mit dem Knopf unten', 2600); }
 /* Runde 536 (Nutzer: "der gelbe Block gefällt mir, aber mehr wie das richtige Fahrzeug ... mit so vielen Wagen, wie dazugehören ... pinke,
    feine Kanten ... die Spline, auf der er fährt, auch grafisch darstellen"): under the ground every car of the ridden vehicle is drawn as
    its own model in see-through yellow with thin pink edges (drawn over everything), and its line - 150 m back, 600 m ahead - as a pink
@@ -3583,8 +3583,38 @@ function rideGlow(ps) {
 function rideStep(dt) {
   const O = window.OEPNV, ps = O && RIDE.key ? O.pose(RIDE.key) : null;
   if (!ps) { rideExit('Endstation – ausgestiegen'); return; }
-  RIDE.pose = ps; P.x = ps.x; P.z = ps.z; P.y = terrainH(ps.x, ps.z); P.yaw = Math.atan2(ps.dx, ps.dz); P.speed = 0; P.vy = 0; P.ground = true; rideGlow(ps);
+  rnxDraw(); RIDE.pose = ps; P.x = ps.x; P.z = ps.z; P.y = terrainH(ps.x, ps.z); P.yaw = Math.atan2(ps.dx, ps.dz); P.speed = 0; P.vy = 0; P.ground = true; rideGlow(ps);
   if (ps.v < .5 && (RIDE.out || ps.end)) rideExit(ps.end && !RIDE.out ? 'Endstation – ausgestiegen' : 'Ausgestiegen'); }
+/* Runde 541 (Nutzer: "wenn man drinsitzt, das nach Fahrplan fährt, sollen die nächsten Haltestellen angezeigt werden"): on boarding a
+   real-timetable trip the whole trip is fetched once (Transitous v5/trip: every stop with arrival/departure, real time where known);
+   a small board at the top lists the next four stops with clock time and minutes; passed stops drop off by the clock */
+const RNX = { el: null, key: null, stops: null, head: '', name: '', drawn: 0 };
+async function rnxLoad(key, ps) { Object.assign(RNX, { key, stops: null, head: '', name: ps.name || '', drawn: 0 }); rnxHide();
+  if (!key || (window.OEPNV && OEPNV.src === 'sim')) return;
+  try { const r = await fetch(TRN + 'v5/trip?tripId=' + encodeURIComponent(key)); if (!r.ok) return; const d = await r.json();
+    const legs = (d.legs || []).filter(l => l.tripId === key || !l.tripId); if (!legs.length || RNX.key !== key || !RIDE.on) return;
+    const S = [], t = v => v ? Date.parse(v) : NaN;
+    for (const l of legs) { const all = [l.from, ...(l.intermediateStops || []), l.to];
+      for (const s of all) { if (!s || !s.name) continue; const a = t(s.arrival), b = t(s.departure); const p = S[S.length - 1]; if (p && p.n === s.name) { if (isFinite(b)) p.b = b; continue; }
+        S.push({ n: s.name, a: isFinite(a) ? a : b, b: isFinite(b) ? b : a, tr: s.track || '' }); } }
+    const city = ((S[0] && S[0].n) || '').split(/[, ]/)[0], cut = n => city.length > 2 && n.startsWith(city) && /^[, ]/.test(n.slice(city.length)) && n.length > city.length + 3 ? n.slice(city.length).replace(/^[,\s]+/, '') : n; // the town name in front of every stop
+    for (const x of S) x.n = cut(x.n);
+    RNX.stops = S; RNX.head = cut(legs[0].headsign || (legs[legs.length - 1].to || {}).name || ''); RNX.name = legs[0].displayName || legs[0].routeShortName || RNX.name; RNX.drawn = 0; rnxDraw(); } catch (e) {} }
+function rnxHide() { if (RNX.el) RNX.el.hidden = true; }
+function rnxDraw() { if (!RIDE.on || !RNX.stops || RNX.key !== RIDE.key) return; const now = Date.now(); if (now - RNX.drawn < 1000) return; RNX.drawn = now;
+  if (!RNX.el) { const st = document.createElement('style');
+    st.textContent = '#rnx{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 64px);transform:translateX(-50%);width:min(88vw,360px);background:#14161acc;border:3px solid #2e3238;border-radius:6px;padding:7px 10px 5px;z-index:55;font-family:var(--f-body);color:#ffb020;pointer-events:none;image-rendering:pixelated}'
+      + '#rnx .k{font-size:13px;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#rnx .r{display:flex;gap:8px;align-items:center;font-size:13px;padding:2px 0;border-top:1px solid #23262b}'
+      + '#rnx .z{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#rnx .u{color:#8a8f96;font-variant-numeric:tabular-nums}#rnx .m{font-variant-numeric:tabular-nums;white-space:nowrap;min-width:46px;text-align:right}'
+      + '#rnx .r.n .z{color:#ffd060;font-weight:600}#rnx .m.s{animation:abfb 1s steps(2) infinite}@keyframes abfb{50%{opacity:.3}}';
+    document.head.appendChild(st); const el = document.createElement('div'); el.id = 'rnx'; el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); RNX.el = el; }
+  const el = RNX.el, hm = v => { const d = new Date(v); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const N = RNX.stops.filter(s => s.b > now - 5000).slice(0, 4); el.textContent = ''; el.hidden = false;
+  const k = document.createElement('div'); k.className = 'k'; k.textContent = (RNX.name ? RNX.name + ' ' : '') + (RNX.head ? '→ ' + RNX.head : ''); el.append(k);
+  if (!N.length) { const r = document.createElement('div'); r.className = 'r'; r.textContent = 'Endstation erreicht'; el.append(r); return; }
+  N.forEach((s, i) => { const r = document.createElement('div'); r.className = 'r' + (i ? '' : ' n'); const z = document.createElement('span'); z.className = 'z'; z.textContent = (i ? '' : 'Nächster Halt: ') + s.n;
+    const u = document.createElement('span'); u.className = 'u'; u.textContent = hm(s.a); const m = document.createElement('span'); const mi = Math.round((s.a - now) / 60000), at = s.a <= now;
+    m.className = 'm' + (at || mi <= 0 ? ' s' : ''); m.textContent = at ? 'hält' : mi <= 0 ? 'gleich' : mi + ' min'; r.append(z, u, m); el.append(r); }); }
 function rideExitReq() {
   if (!RIDE.on) return; const ps = RIDE.pose;
   if (ps && ps.v > 1.5 && !RIDE.out) { RIDE.out = true; toast('Steigt an der nächsten Haltestelle aus (nochmal tippen: sofort)', 2000); return; }
@@ -3614,7 +3644,7 @@ function exitPoint(ps) {
   return RIDE.from; } // nothing found: back where the ride began (a place the figure stood on)
 function rideExit(msg) {
   if (!RIDE.on) return; const O = window.OEPNV, ps = RIDE.pose || { x: P.x, z: P.z, dx: 0, dz: 1, tun: false, cat: 'bus' };
-  const q = exitPoint(ps); RIDE.on = false; RIDE.key = null; if (O) O.riding = null; rideGlow(null);
+  const q = exitPoint(ps); RIDE.on = false; RIDE.key = null; rnxHide(); if (O) O.riding = null; rideGlow(null);
   P.x = q[0]; P.z = q[1]; P.y = terrainH(q[0], q[1]); P.vy = 0; P.speed = 0; P.ground = true; P.hop = null; player.visible = true;
   for (const id of ['bJump', 'bUse', 'bWheel', 'bRun']) $(id).hidden = false;
   if (RIDE.cam && RIDE.cam !== camMode) setCam(RIDE.cam); toast(msg || 'Ausgestiegen', 1400); }
