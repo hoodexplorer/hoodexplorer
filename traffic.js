@@ -156,6 +156,8 @@ function updateTraffic(dt) {
     let gap = 99; const look = (ox, oz, lat, j, half) => { const rx = ox - c.x, rz = oz - c.z, al = rx * fx + rz * fz; if (al <= 0 || al > 40) return; if (Math.abs(rx * fz - rz * fx) > lat) return; if (j >= 0) { const o = cs[j], co = Math.sin(o.h) * fx + Math.cos(o.h) * fz; if (co < -.5) return; if (Math.abs(co) < .5 && j > i) return; } const free = al - c.len / 2 - half; if (free < gap) gap = free; };
     for (let j = 0; j < cs.length; j++) if (j !== i) look(cs[j].x, cs[j].z, 1.6, j, cs[j].len / 2);
     look(px, pz, 2.2, -1, .5);
+    /* Runde 567: a level crossing with its lights on - stop at the boom (a car already past it drives on) */
+    if (window.HXBUE) for (const s of HXBUE.stops) { const rx = s[0] - c.x, rz = s[1] - c.z, al = rx * fx + rz * fz; if (al <= 0 || al > 70 || Math.abs(rx * fz - rz * fx) > 4.5) continue; const free = al - c.len / 2 - s[2]; if (free > -.5 && free < gap) gap = free; }
     let vt = Math.min(c.vmax, Math.max(0, (gap - 2.5) * 1.1)); if (c.park) vt = 0; else if (c.dest && c.n < 0) vt = Math.min(vt, 2 + (c.L - c.t) * .6); // parked at the scene / slowing down to it
     if (c.n >= 0) { const nx = G.xs[c.n] - c.bx, nz = G.zs[c.n] - c.bz, co = (nx * (c.bx - c.ax) + nz * (c.bz - c.az)) / ((Math.hypot(nx, nz) || 1) * c.L); if (co < .75) vt = Math.min(vt, 4.5 + (c.L - c.t) * .55); } // slow down before turning
     c.brk = vt < c.v - .4 || (c.v < .6 && vt < 1); // Runde 95: brake lights when slowing down or standing in the queue

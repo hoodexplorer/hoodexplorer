@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1314' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1315' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -735,7 +735,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1314 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1315 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1446,7 +1446,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1314" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1315" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2235,7 +2235,7 @@ function onData(e) {
     farDirty = true;
     addMesh(m.key, m, m.gtex ? rasMat(m.key, m.gtex) : groundMat);
     if (m.glow && m.glow.pos.length) addMesh(m.key + ':glow', m.glow, lampMat);
-    addBeacons(m.key, m.bea); addRotors(m.key, m.rot);
+    addBeacons(m.key, m.bea); addRotors(m.key, m.rot); if (window.HXBUE) HXBUE.add(scene, m.key, m.bue); /* Runde 567: level crossings */
     addSprites(m.key, m.spr);
     if (m.refl && m.refl.length) { const k = m.key + ':sprr', old = meshes.get(k); if (old) { scene.remove(old); old.geometry.dispose(); } const rm = makeSpriteMesh(m.refl, false); rm.renderOrder = 1; scene.add(rm); meshes.set(k, rm); } // tree reflections on the water
     setCarTile(m.key, m.cars);
@@ -2283,7 +2283,7 @@ function onData(e) {
   else if (m.type === 'lod2') { addL2H(m.key, m.pos, m.gid, m.idx); if (m.collide) addCollide(m.key, m.collide, true, false, m.collideG); addMesh(m.key, m, bldMat); addSprites(m.key, m.spr); loaded.bld = true; checkReady(); }
   else if (m.type === 'recolour') { const o = meshes.get(m.key); if (o) { const a = o.geometry.attributes; a.color.array.set(m.col); a.color.needsUpdate = true; if (m.fac && a.aFac) { a.aFac.array.set(m.fac); a.aFac.needsUpdate = true; } if (m.wal && a.aWall) { a.aWall.array.set(m.wal); a.aWall.needsUpdate = true; } } }
   else if (m.type === 'signs') setSigns(m.key, m.list); /* Runde 255 */
-  else if (m.type === 'drop') { for (const k of [...SIGNG.keys()]) if (k.startsWith(m.prefix)) setSigns(k, null); dropRotors(m.prefix);
+  else if (m.type === 'drop') { for (const k of [...SIGNG.keys()]) if (k.startsWith(m.prefix)) setSigns(k, null); dropRotors(m.prefix); if (window.HXBUE) HXBUE.drop(m.prefix);
     for (const [k, mt] of RASM) if (k.startsWith(m.prefix)) { mt.userData.pal.dispose(); mt.userData.tex.dispose(); mt.dispose(); RASM.delete(k); } /* Runde 429 */
     if (m.prefix.startsWith('l:') || [...bgrid.values()].some(a => a.some(i => i.l2 && i.tile.startsWith(m.prefix)))) for (const [gkey, arr] of bgrid) { const b = arr.filter(i => !(i.l2 && i.tile.startsWith(m.prefix))); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } }
     for (const k of [...L2B.keys()]) if (k.startsWith(m.prefix)) { L2B.delete(k); L2VER++; }
@@ -3168,7 +3168,7 @@ farMat.uniforms.tGlyph.value = mxTex; farMat.uniforms.uMxA = post.uniforms.uMxA;
 function step(now) {
   requestAnimationFrame(step);
   if (CAP30 && now - last < 1000 / 30 - 4) return;
-  let dt = Math.min(.05, (now - last) / 1000); last = now; time += dt; frame++; waterTime.value = time; if (window.HXLICHT) HXLICHT.takt(renderer.getPixelRatio()); if (ROTS.size) rotTick(dt); farMat.uniforms.uT.value = time; waterRain.value = window.WX && WX.state ? WX.state.rain || 0 : 0;
+  let dt = Math.min(.05, (now - last) / 1000); last = now; time += dt; frame++; waterTime.value = time; if (window.HXLICHT) HXLICHT.takt(renderer.getPixelRatio()); if (ROTS.size) rotTick(dt); if (window.HXBUE) HXBUE.tick(dt, window.OEPNV && OEPNV.items); farMat.uniforms.uT.value = time; waterRain.value = window.WX && WX.state ? WX.state.rain || 0 : 0;
   updateWrecks(dt);
   if (!rt) makeRT();
   if (started && P.placed && $('profile').hidden) {

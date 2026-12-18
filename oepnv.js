@@ -191,7 +191,7 @@ function place(items, key, p, s, mode, kseed, now) { // the cars of one vehicle 
     if (rail && q[4]) { hidden++; continue; } // tunnel or no track here
     const ck = key + ':' + k; let c = O.cache.get(ck); if (!c) O.cache.set(ck, c = { y: undefined, hx: 1e9, hz: 1e9 });
     if (Math.abs(q[0] - c.hx) + Math.abs(q[1] - c.hz) > 1) { c.hx = q[0]; c.hz = q[1]; c.y = X.terrainH(q[0], q[1], c.y === undefined ? undefined : c.y + 1); } c.used = now;
-    items.push({ type: I[vid], x: q[0], y: c.y, z: q[1], h: Math.atan2(q[2], q[3]) + (rev ? Math.PI : 0), st: c, key, k, len }); } // st: state of an articulated bus (Runde 140)
+    items.push({ type: I[vid], x: q[0], y: c.y, z: q[1], h: Math.atan2(q[2], q[3]) + (rev ? Math.PI : 0), st: c, key, k, len, rl: rail ? 1 : 0 }); } // st: state of an articulated bus (Runde 140)
   return hidden;
 }
 function update(px, pz, vx, vz, dt) {
