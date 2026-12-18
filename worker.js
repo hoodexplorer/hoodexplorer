@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1281'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1284'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1281'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1281'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1284'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1284'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1281')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1284')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -991,7 +991,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1281') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1284') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -4008,9 +4008,13 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       const mid = at(L / 2), st = stations.find(sp => Math.hypot(sp.x - mid[0], sp.z - mid[1]) < 300 && !sp.v);
       let t0, t1; if (a.kind >= 5) { t0 = 0; t1 = L; } else if (st) { const len = Math.min(120, L * .5); t0 = L / 2 - len / 2; t1 = L / 2 + len / 2; } else if (L > 40) { t0 = L / 2 - 4; t1 = L / 2 + 4; } else continue;
       const rw = Math.min(7, w + .8), rid = ++ROOFID;
-      for (let t = t0; t < t1 - .5; t += 6) { const e = Math.min(t1, t + 6), [x0, z0, dx, dz] = at(t), [x1, z1] = at(e), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, sl = Math.hypot(x1 - x0, z1 - z0); if (sl < .5) continue;
+      /* Runde 545 (Nutzer, Bielefeld Hbf: "die Bahnsteigdächer werden nicht durchsichtig ... Dachblöcke dürfen sich nicht überlagern"): the same
+         platform is often mapped twice (area and line); both got a roof, one over the other - only one could hide. A roof piece whose middle
+         lies under a roof piece already built is left out (and its posts) */
+      const underRoof = (x, z) => { for (let j = 0; j < roofs.length; j += 7) { if (roofs[j + 6] === rid) continue; const ux = x - roofs[j], uz = z - roofs[j + 1]; if (Math.abs(ux * roofs[j + 2] + uz * roofs[j + 3]) < roofs[j + 4] && Math.abs(-ux * roofs[j + 3] + uz * roofs[j + 2]) < roofs[j + 5]) return true; } return false; };
+      for (let t = t0; t < t1 - .5; t += 6) { const e = Math.min(t1, t + 6), [x0, z0, dx, dz] = at(t), [x1, z1] = at(e), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, sl = Math.hypot(x1 - x0, z1 - z0); if (sl < .5 || underRoof(mx, mz)) continue;
         obox2(ground, mx, 3.7, mz, sl + .05, .28, rw, dx, dz, PROOF, true); roofs.push(+mx.toFixed(2), +mz.toFixed(2), +dx.toFixed(4), +dz.toFixed(4), +((sl + .05) / 2 + .3).toFixed(2), +(rw / 2 + .3).toFixed(2), rid); }
-      for (let t = t0 + 2; t <= t1 - 2; t += 9) { const [x0, z0] = at(t); ground.box(x0, .55, z0, .22, 3.2, .22, POST); } } }
+      for (let t = t0 + 2; t <= t1 - 2; t += 9) { const [x0, z0] = at(t); if (!roofs.some((v, j) => j % 7 === 6 && v === rid && Math.hypot(roofs[j - 6] - x0, roofs[j - 5] - z0) < roofs[j - 2] + .5)) continue; ground.box(x0, .55, z0, .22, 3.2, .22, POST); } } }
   /* Runde 243: hospitals, police and fire stations get a sign on the facade towards the street - hospital: white band with a red cross,
      police: blue band with a white line, fire brigade: red band with a white line. The map POI is matched to the building under it (or the
      nearest one within 25 m); the band sits at three quarters of the wall height, as ground geometry (lifted with the terrain). */

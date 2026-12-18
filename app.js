@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1281' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1284' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -430,7 +430,14 @@ function roofUpdate() { let id = 0; hxRoofN.value = 0; if (hxCov.value.w <= 0) r
   for (let grow = true; grow && set.length < 24;) { grow = false;
     for (const q of near) { if (ids.has(q[6])) continue;
       if (set.some(r => Math.abs(q[2] * r[2] + q[3] * r[3]) > .85 && Math.hypot(q[0] - r[0], q[1] - r[1]) < q[4] + r[4] + 1 && Math.abs(-(q[0] - r[0]) * r[3] + (q[1] - r[1]) * r[2]) < r[5])) { ids.add(q[6]); for (const z of near) if (z[6] === q[6]) set.push(z); grow = true; } } }
-  let n = 0; for (const q of set) { if (n >= 24) break; hxRoofA.value[n].set(q[0], q[1], q[2], q[3]); hxRoofB.value[n].set(q[4], q[5]); n++; }
+  /* Runde 545: a long platform roof is up to 70 pieces of 6 m, the shader takes 24 - pieces in a straight row are joined into one box,
+     and when more than 24 remain, the ones nearest the figure go */
+  const M = []; for (const q of set) { const m = M[M.length - 1];
+    if (m && m[6] === q[6] && Math.abs(q[2] * m[2] + q[3] * m[3]) > .998) { const ux = q[0] - m[0], uz = q[1] - m[1], sa = ux * m[2] + uz * m[3], lat = -ux * m[3] + uz * m[2];
+      if (Math.abs(lat) < .4 && Math.abs(sa) < m[4] + q[4] + 1) { const lo = Math.min(-m[4], sa - q[4]), hi = Math.max(m[4], sa + q[4]), c = (lo + hi) / 2; m[0] += m[2] * c; m[1] += m[3] * c; m[4] = (hi - lo) / 2; m[5] = Math.max(m[5], q[5]); continue; } }
+    M.push(q.slice()); }
+  if (M.length > 24) { const dB = q => { const ux = P.x - q[0], uz = P.z - q[1]; return Math.max(0, Math.abs(ux * q[2] + uz * q[3]) - q[4]) + Math.max(0, Math.abs(-ux * q[3] + uz * q[2]) - q[5]); }; M.sort((a, b) => dB(a) - dB(b)); }
+  let n = 0; for (const q of M) { if (n >= 24) break; hxRoofA.value[n].set(q[0], q[1], q[2], q[3]); hxRoofB.value[n].set(q[4], q[5]); n++; }
   hxRoofN.value = n; } /* Runde 527: figure position + radius of the hole in whatever of the ground layer lies over it */
 const hxRH = { value: 258 }; /* Runde 286: render target height for the thin-piece fade (set in makeRT) */
 // squares and pedestrian zones: a paving pattern drawn in the shader (no extra geometry); recognised by their sand colour
@@ -1411,7 +1418,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1281" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1284" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
