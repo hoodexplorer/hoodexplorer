@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1228' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1230' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1389,7 +1389,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1228" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1230" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1581,7 +1581,7 @@ const post = new THREE.ShaderMaterial({
         float th=uOrtho>0.5?1.5:0.05*z0;
         if(abs(zl-z0)>th&&abs(zr-z0)>th&&abs(zd-z0)>th&&abs(zu-z0)>th) rawZ=texture2D(tColor,uv+vec2(t.x,0.)).rgb; }
       bool sky=uHasDepth>0.5&&texture2D(tDepthH,uv).r>0.99999;
-      vec3 paper=uPaper*(0.955+0.05*vn(fc*0.06)+0.035*(hsh(fc)-0.5));
+      vec3 paper=uPaper*(0.97+0.03*vn(fc*0.03)); // Runde 523: soft paper only - the per-pixel grain made small dots everywhere
       vec3 fill=paper;
       if(!sky){
         // the face's tone from the pixel and its four neighbours: windows and small marks melt into the wall (flat faces)
@@ -1590,18 +1590,26 @@ const post = new THREE.ShaderMaterial({
         av/=10.0;
         float L=dot(av,vec3(0.299,0.587,0.114));
         if(uFill>0.5&&uFill<1.5){ float q=floor(clamp((L-0.12)*1.4,0.0,1.0)*3.0+0.5)/3.0; fill=paper*mix(0.74,1.0,q); }          // 1: three flat greys
-        else if(uFill>1.5){ vec3 w=clamp(av/max(L,0.08)*0.9,0.0,1.0); fill=paper*mix(vec3(1.0),w,0.22); }   // 2: a light tint of the hue only - Runde 522: no brightness, so tile and paving patterns vanish
+        else if(uFill>1.5){ vec3 w=clamp(av/max(L,0.08)*0.9,0.0,1.0); fill=paper*mix(vec3(1.0),w,0.14); }   // 2: a light tint of the hue only - Runde 522: no brightness, so tile and paving patterns vanish
       }
-      vec2 jt=(vec2(vn(fc*0.02+bo),vn(fc*0.02+bo+9.0))-0.5)*t*1.3*uJit;
+      /* Runde 523 (Nutzer, Handy: "die Linien können noch sehr viel feiner sein"): a line was a whole render pixel (pixel size 2 = 5-6 phone
+         pixels). The post pass now runs on a finer grid (twice the render pixels) and draws each stroke as a thin line through the edge
+         pixel's centre, across the edge direction; the wobble moves whole render pixels (stays connected) */
+      vec2 rp=vUv*uRes;
+      vec2 jt=(vec2(vn(floor(rp)*0.05+bo),vn(floor(rp)*0.05+bo+9.0))-0.5)*t*1.3*uJit;
       vec2 ue=vUv+jt;
       vec4 E0=texture2D(tEdge,ue);
+      vec2 fp=fract(ue*uRes)-0.5;                                   // where this screen pixel lies inside the render pixel (-0.5..0.5)
       float near=1.0-smoothstep(8.0,70.0,E0.a*150.0);
-      float wd=uThick*near;
-      float dil=max(max(texture2D(tEdge,ue+vec2(t.x*wd,0.)).r,texture2D(tEdge,ue-vec2(t.x*wd,0.)).r),
-                    max(texture2D(tEdge,ue+vec2(0.,t.y*wd)).r,texture2D(tEdge,ue-vec2(0.,t.y*wd)).r));
+      float hw=(0.5+0.6*uThick*near)/max(uFine,1.0), aa=0.8/max(uFine,1.0); // half width: about one screen pixel, a little more in front
+      vec2 g0=E0.gb*2.0-1.0;
+      float dl0=uFine>1.5?abs(dot(fp,g0)):0.0;
+      float lineW=E0.r*(1.0-smoothstep(hw,hw+aa,dl0))*mix(0.55,1.0,near);
       float ov=0.0;
       for(int i=0;i<4;i++){ // overshoot: a line runs on past the corner along its own direction
         vec2 dir=i==0?vec2(1.0,0.0):i==1?vec2(0.0,1.0):i==2?vec2(0.7071,0.7071):vec2(0.7071,-0.7071);
+        float dp=uFine>1.5?abs(dot(fp,vec2(-dir.y,dir.x))):0.0;
+        float thin=1.0-smoothstep(hw,hw+aa,dp);
         for(int k=0;k<6;k++){
           float dist=float(k/2+1)*1.6;
           float sg=mod(float(k),2.0)<0.5?1.0:-1.0;
@@ -1610,10 +1618,9 @@ const post = new THREE.ShaderMaterial({
           vec2 g=S.gb*2.0-1.0;
           float match=smoothstep(0.9,0.985,abs(dot(vec2(-g.y,g.x),dir)));
           float lenT=1.0+4.5*hsh(floor(su*uRes)+3.1);
-          ov=max(ov,S.r*match*step(dist,lenT)*(1.0-dist/7.5));
+          ov=max(ov,S.r*match*step(dist,lenT)*(1.0-dist/7.5)*thin);
         }
       }
-      float lineW=max(E0.r,dil*0.6)*mix(0.45,1.0,near);
       float line=clamp(max(lineW,ov*uOver*mix(0.5,1.0,near)),0.0,1.0);
       col=mix(col,mix(fill,uPen,clamp(line*0.75,0.0,1.0)),uSketch); // Runde 521: a lighter stroke
     }
@@ -1707,7 +1714,7 @@ let blkDev = 1, blkCss = 1, isoSh = '';
 /* Runde 466 (Nutzer: die Lade-Matrix viel feiner und schärfer): while the loading Matrix shows, the canvas gets more pixels (up to the
    device pixels, at most ~2.2 MP) and the post pass draws the glyphs on that finer grid; the scene itself stays at the block size */
 const FINE = { k: 1, on: 1, w: 1, h: 1 };
-function fineSet(on) { const f = on ? FINE.k : 1; if (f === FINE.on) return; FINE.on = f; renderer.setSize(FINE.w * f, FINE.h * f, false); post.uniforms.uFine.value = f; }
+function fineSet(on, km) { const f = on ? Math.min(FINE.k, km || 99) : 1; /* Runde 523: km - the pencil sketch needs at most 2 */ if (f === FINE.on) return; FINE.on = f; renderer.setSize(FINE.w * f, FINE.h * f, false); post.uniforms.uFine.value = f; }
 /* Runde 489: snapping the chase camera to whole render pixels (counted at the depth of the figure, rest as a shift of the picture, as
    the isometric camera does) was tried and dropped - standing still it was calmer, walking forward the whole picture jumped by pixels
    (measured: 13 times more back-and-forth changes per screen pixel) */
@@ -3154,7 +3161,7 @@ function step(now) {
 
   if (worldReady && mxIntro > 0) mxIntro = Math.max(0, mxIntro - dt / 2.5);
   const zeich = cur.sketch > .001; // Runde 519: pencil sketch (edge pass below)
-  fineSet((mxIntro > 0.001 || veil > 0.001) && PRUEF === null && ISO === null);
+  { const mxv = mxIntro > 0.001 || veil > 0.001; fineSet((mxv || zeich) && PRUEF === null && ISO === null, mxv ? 0 : 2); } // Runde 523: the pencil's thin strokes on a grid twice as fine
   { const U = farMat.uniforms; U.uPendN.value = worldReady ? 0 : PENDN; } /* Runde 466: Matrix over tiles in the making only while loading (start, teleport) */
   veil = Math.max(0, veil - dt / (worldReady ? 1.5 : 9)); post.uniforms.uVeil.value = (PRUEF === null && ISO === null) ? veil * veil * (3 - 2 * veil) : 0; // loading veil: full at the start, thins as the world fills, gone soon after it is ready
   { const iv = mxIntro * mxIntro * (3 - 2 * mxIntro); post.uniforms.uMx.value = Math.max(cur.mx || 0, (PRUEF === null && ISO === null) ? iv : 0); }
