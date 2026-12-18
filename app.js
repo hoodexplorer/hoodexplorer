@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1224' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1225' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1389,7 +1389,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1224" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1225" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1574,7 +1574,7 @@ const post = new THREE.ShaderMaterial({
        Handy weit herausgezoomt: "alles ein großes Gematsche"): no hatching, no colour edges (windows, markings) - only the shape */
     if(uSketch>0.001){
       vec2 fc=gl_FragCoord.xy;
-      float bo=floor(uTime*4.0)*1.7;
+      float bo=1.7; // Runde 521: the wobble stays put (4 times a second made the whole picture twitch)
       vec3 rawZ=raw;
       if(uHasDepth>0.5){ // a single pixel of the screen-door raster of a see-through object: the face behind it (its neighbour) instead
         float z0=lin(texture2D(tDepth,uv).r),zl=lin(texture2D(tDepth,uv-vec2(t.x,0.)).r),zr=lin(texture2D(tDepth,uv+vec2(t.x,0.)).r),zd=lin(texture2D(tDepth,uv-vec2(0.,t.y)).r),zu=lin(texture2D(tDepth,uv+vec2(0.,t.y)).r);
@@ -1585,10 +1585,12 @@ const post = new THREE.ShaderMaterial({
       vec3 fill=paper;
       if(!sky){
         // the face's tone from the pixel and its four neighbours: windows and small marks melt into the wall (flat faces)
-        vec3 av=(rawZ*2.0+texture2D(tColor,uv+vec2(t.x,0.)).rgb+texture2D(tColor,uv-vec2(t.x,0.)).rgb+texture2D(tColor,uv+vec2(0.,t.y)).rgb+texture2D(tColor,uv-vec2(0.,t.y)).rgb)/6.0;
+        vec3 av=rawZ*2.0; // Runde 521: wider (two pixels each way) - tile, brick and paving patterns melt into one tone
+        for(int i=0;i<8;i++){ vec2 o=i==0?vec2(1.,0.):i==1?vec2(-1.,0.):i==2?vec2(0.,1.):i==3?vec2(0.,-1.):i==4?vec2(2.,1.):i==5?vec2(-2.,-1.):i==6?vec2(-1.,2.):vec2(1.,-2.); av+=texture2D(tColor,uv+o*t).rgb; }
+        av/=10.0;
         float L=dot(av,vec3(0.299,0.587,0.114));
         if(uFill>0.5&&uFill<1.5){ float q=floor(clamp((L-0.12)*1.4,0.0,1.0)*3.0+0.5)/3.0; fill=paper*mix(0.74,1.0,q); }          // 1: three flat greys
-        else if(uFill>1.5){ vec3 w=clamp(av*1.1+0.2,0.0,1.0); w=floor(w*5.0+0.5)/5.0; fill=paper*mix(vec3(1.0),w,0.6); }   // 2: flat muted colours
+        else if(uFill>1.5){ vec3 w=clamp(av*1.1+0.2,0.0,1.0); w=floor(w*4.0+0.5)/4.0; fill=paper*mix(vec3(1.0),w,0.3); }   // 2: flat muted colours
       }
       vec2 jt=(vec2(vn(fc*0.02+bo),vn(fc*0.02+bo+9.0))-0.5)*t*1.3*uJit;
       vec2 ue=vUv+jt;
@@ -1611,9 +1613,9 @@ const post = new THREE.ShaderMaterial({
           ov=max(ov,S.r*match*step(dist,lenT)*(1.0-dist/7.5));
         }
       }
-      float lineW=max(E0.r,dil*0.9)*mix(0.45,1.0,near);
+      float lineW=max(E0.r,dil*0.6)*mix(0.45,1.0,near);
       float line=clamp(max(lineW,ov*uOver*mix(0.5,1.0,near)),0.0,1.0);
-      col=mix(col,mix(fill,uPen,clamp(line*0.88,0.0,1.0)),uSketch);
+      col=mix(col,mix(fill,uPen,clamp(line*0.75,0.0,1.0)),uSketch); // Runde 521: a lighter stroke
     }
     if(uVeil>0.001){ // loading veil (Runde 59): the classic screen rain over everything, strongest at the very start
       float vc=uFine>1.5?9.0:6.0; vec2 pxV=uFine>1.5?floor(vUv*uRes*uFine):px, cell=floor(pxV/vc), lp=floor(mod(pxV,vc));
@@ -1674,9 +1676,9 @@ const edgeMat = new THREE.ShaderMaterial({
         eC=clamp((lap/i0-0.012)*40.0,0.0,1.0);
         da=d0;
       }
-      /* Runde 520: colour edges (windows, doors, markings) only near - zoomed out they made a mess */
-      float eK=clamp((length(c0-cr)+length(c0-cu)-0.16)*3.5,0.0,1.0)*(uOrtho>0.5?1.0-smoothstep(0.12,0.3,uPx):1.0-smoothstep(15.0,60.0,d0));
-      e=max(max(eS,eC*0.85),eK);
+      /* Runde 521 (Nutzer, Handy, von oben nah: "alles voll mit Querlinien"): no colour edges at all - roof tiles, brick and paving patterns
+         each became a line; only the shape (steps and folds of the depth) is drawn */
+      e=max(eS,eC*0.85);
       if(r0>0.99999) e=0.0;
       { float th=uOrtho>0.5?1.5:0.05*d0; // the screen-door raster of see-through objects (every other pixel) is no line: depth jumps to all four sides
         if(abs(dl-d0)>th&&abs(dr-d0)>th&&abs(dd-d0)>th&&abs(du-d0)>th) e=0.0; }
@@ -1760,7 +1762,7 @@ const MOODS = [
  { id: 'handheld', name: 'Handheld', hint: '4 Grüntöne, grobes Raster', sky: '#9bbc0f', fog: '#8bac0f', fogD: .009, hs: '#ffffff', hg: '#555555', hi: .65, sun: '#ffffff', si: .9, dir: [.4, .8, .3], glass: '#306230', glow: '#000000', stars: 0, lamp: 0, disc: '#9bbc0f', orb: '#ffffff', tint: '#ffffff', sat: 0, con: 1.15, ps: 1, dith: .2, sin: 0, edge: .6,
   pal: ['#0f380f', '#306230', '#8bac0f', '#9bbc0f', '#0f380f', '#306230', '#8bac0f', '#9bbc0f', '#0f380f', '#306230', '#8bac0f', '#9bbc0f'], sw: ['#0f380f', '#306230', '#8bac0f', '#9bbc0f'] },
  /* Runde 519/520: pencil sketch - only the post pass changes (hand-drawn outlines, flat faces), px: pixel size 2 */
- { id: 'bleistift', name: 'Bleistift', hint: 'Handgezeichnete Umrisse auf Papier', sky: '#f4efe4', fog: '#f4efe4', fogD: .011, hs: '#ffffff', hg: '#6a6a6a', hi: .75, sun: '#ffffff', si: .95, dir: [.5, .75, .35], glass: '#5a5a5a', glow: '#8a8a8a', stars: 0, lamp: 0, disc: '#f4efe4', orb: '#ffd35c', tint: '#ffffff', sat: 1, con: 1, ps: 0, dith: 0, sin: 0, edge: 0, sketch: 1, fill: 2, thick: .6, over: 1, px: 2, pal: GRAY, sw: ['#f4efe4', '#e8c4a8', '#cfd9a8', '#b4cbd6', '#5c5c62', '#2e2e34'] }
+ { id: 'bleistift', name: 'Bleistift', hint: 'Handgezeichnete Umrisse auf Papier', sky: '#f4efe4', fog: '#f4efe4', fogD: .011, hs: '#ffffff', hg: '#6a6a6a', hi: .75, sun: '#ffffff', si: .95, dir: [.5, .75, .35], glass: '#5a5a5a', glow: '#8a8a8a', stars: 0, lamp: 0, disc: '#f4efe4', orb: '#ffd35c', tint: '#ffffff', sat: 1, con: 1, ps: 0, dith: 0, sin: 0, edge: 0, sketch: 1, fill: 2, thick: .3, over: 1, px: 2, pal: GRAY, sw: ['#f4efe4', '#e8c4a8', '#cfd9a8', '#b4cbd6', '#5c5c62', '#2e2e34'] }
 ];
 const C = new THREE.Color(), rgb = h => { C.set(h); return [C.r, C.g, C.b]; };
 function flat(m) { const o = { mx: 0 }; for (const k in m) { const v = m[k];
