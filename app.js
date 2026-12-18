@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1279' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1281' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -444,7 +444,7 @@ groundMat.onBeforeCompile = sh => {
        bridge decks and everything else of the ground layer that lies right over the figure (2-9 m above its feet, within a few metres)
        thins out like a house in front of the camera - the figure stays visible under any roof */
     if (uRoofN > 0 && vGW.y > uCov.y + 2.3) { float rb = (mod(floor(gl_FragCoord.x), 2.0) * 2.0 + mod(floor(gl_FragCoord.y), 2.0) + .5) / 4.0; if (rb < .75) for (int i = 0; i < 24; i++) { if (i >= uRoofN) break; vec2 rd = vGW.xz - uRoofA[i].xy; if (abs(dot(rd, uRoofA[i].zw)) < uRoofB[i].x && abs(dot(rd, vec2(-uRoofA[i].w, uRoofA[i].z))) < uRoofB[i].y) discard; } } /* Runde 528: the whole platform roof */
-    if (uCov.w > 0.0 && vGW.y > uCov.y + 3.0 && vGW.y < uCov.y + 9.0) { /* Runde 532: from 3 m - signs (H at 2.1-2.6 m) stay */ float cr = length(vGW.xz - uCov.xz - uCovD.xz * (vGW.y - uCov.y - 1.0) / max(uCovD.y, .25)); /* centred on the line of sight at that height */ if (cr < uCov.w) { float cb = (mod(floor(gl_FragCoord.x), 2.0) * 2.0 + mod(floor(gl_FragCoord.y), 2.0) + .5) / 4.0; if (cb < .75 * (1.0 - smoothstep(uCov.w * .6, uCov.w, cr))) discard; } }
+    /* Runde 544 (Nutzer: "das kreisrunde Unsichtbarwerden bei der Figur kann ganz wieder weg"): the round see-through of Runde 527/532 is gone; whole roofs over the figure (uRoof*) still hide */
     /* Runde 286 (smoother far view, no cost): thin pieces (rails, wires, posts, laths under 0.2 m, thinTri in worker.js) melt away once a
        render pixel covers more than 0.3 m - narrower than half a pixel they only flickered as broken dashes - with the same 2x2 dither */
     if (vThin > 0.0) { float tb = (mod(floor(gl_FragCoord.x), 2.0) * 2.0 + mod(floor(gl_FragCoord.y), 2.0) + .5) / 4.0; if (vThin > mix(.3, .6, tb)) discard; } /* across the view, not along the face: near rails seen flat stay */
@@ -1411,7 +1411,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1279" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1281" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3598,7 +3598,7 @@ function rnxBtn() { if (RNX.bt) return RNX.bt; const b = document.createElement(
   ($('bTalk').parentElement || document.body).appendChild(b); return RNX.bt = b; }
 /* Runde 543 (Nutzer: "der große Lenkknopf links unten muss beim Mitfahren nicht sein; Infos ganz unten, darüber Aussteigen und Info"):
    while riding the joystick is hidden, the board sits at the very bottom and the exit and i buttons stand right above it */
-function rnxBtnsAt(bot) { for (const id of ['bTalk', 'bRnx']) { const b = $(id); if (!b) continue; if (bot == null) b.style.removeProperty('bottom'); else b.style.bottom = (bot + (id === 'bRnx' ? 6 : 0)) + 'px'; } }
+function rnxBtnsAt(bot) { for (const id of ['bTalk', 'bRnx']) { const b = $(id); if (!b) continue; if (bot == null) { if (id === 'bRnx') b.style.bottom = 'calc(40px + env(safe-area-inset-bottom,0px))'; else b.style.removeProperty('bottom'); } else b.style.bottom = (bot + (id === 'bRnx' ? 6 : 0)) + 'px'; } }
 function rnxPlace() { const el = RNX.el; if (!el || el.hidden) { rnxBtnsAt(null); return; } const W = innerWidth, sab = (() => { let q = $('sabProbe'); if (!q) { q = document.createElement('div'); q.id = 'sabProbe'; q.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;height:0;padding-bottom:env(safe-area-inset-bottom,0px)'; document.body.appendChild(q); } return q.offsetHeight; })();
   let L = 10, R = W - 10; const H = el.offsetHeight, B = innerHeight - 10 - sab, T = B - H;
   for (const o of document.querySelectorAll('button, canvas, .chip, [id*="mini"], [id*="where"], [id*="loc"]')) { if (o === el || el.contains(o) || o.id === 'bTalk' || o.id === 'bRnx' || o.closest('#sheet,#profile,#bigmap,#abf')) continue;
