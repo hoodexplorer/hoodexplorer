@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1237' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1239' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -415,18 +415,35 @@ function hxLamp(sh) { // two point lamps computed per pixel: 0 = the figure's la
 function withLamp(mat) { const f = mat.onBeforeCompile; mat.onBeforeCompile = sh => { if (f) f(sh); hxLamp(sh); }; }
 
 const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-const hxCov = { value: new THREE.Vector4() }, hxCovD = { value: new THREE.Vector3(0, 1, 0) }; /* Runde 527: figure position + radius of the hole in whatever of the ground layer lies over it */
+const hxCov = { value: new THREE.Vector4() }, hxCovD = { value: new THREE.Vector3(0, 1, 0) };
+/* Runde 528 (Nutzer: "kann nicht einfach das gesamte Bahnsteigdach ausgeblendet werden, so wie bei den Gebäuden?"): the worker sends each
+   platform roof as a row of boxes with a number; standing under one, all boxes of that roof (up to 24) go to the ground shader, which thins
+   out everything of the ground layer above the figure's head inside them - the whole roof goes, like a house */
+const ROOFS = new Map(), hxRoofA = { value: Array.from({ length: 24 }, () => new THREE.Vector4()) }, hxRoofB = { value: Array.from({ length: 24 }, () => new THREE.Vector2()) }, hxRoofN = { value: 0 };
+function roofUpdate() { let id = 0; hxRoofN.value = 0; if (hxCov.value.w <= 0) return;
+  const inBox = (a, i, x, z) => { const ux = x - a[i], uz = z - a[i + 1]; return Math.abs(ux * a[i + 2] + uz * a[i + 3]) < a[i + 4] && Math.abs(-ux * a[i + 3] + uz * a[i + 2]) < a[i + 5]; };
+  for (const a of ROOFS.values()) { for (let i = 0; i < a.length; i += 7) if (Math.abs(a[i] - P.x) < 40 && Math.abs(a[i + 1] - P.z) < 40 && inBox(a, i, P.x, P.z)) { id = a[i + 6]; break; } if (id) break; }
+  if (!id) return;
+  /* a roof cut by a tile edge has a number in each tile: the boxes that touch it (end to end, same direction) belong to it too */
+  const near = []; for (const a of ROOFS.values()) for (let i = 0; i < a.length; i += 7) if (Math.abs(a[i] - P.x) < 160 && Math.abs(a[i + 1] - P.z) < 160) near.push([a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5], a[i + 6]]);
+  const set = near.filter(q => q[6] === id), ids = new Set([id]);
+  for (let grow = true; grow && set.length < 24;) { grow = false;
+    for (const q of near) { if (ids.has(q[6])) continue;
+      if (set.some(r => Math.abs(q[2] * r[2] + q[3] * r[3]) > .85 && Math.hypot(q[0] - r[0], q[1] - r[1]) < q[4] + r[4] + 1 && Math.abs(-(q[0] - r[0]) * r[3] + (q[1] - r[1]) * r[2]) < r[5])) { ids.add(q[6]); for (const z of near) if (z[6] === q[6]) set.push(z); grow = true; } } }
+  let n = 0; for (const q of set) { if (n >= 24) break; hxRoofA.value[n].set(q[0], q[1], q[2], q[3]); hxRoofB.value[n].set(q[4], q[5]); n++; }
+  hxRoofN.value = n; } /* Runde 527: figure position + radius of the hole in whatever of the ground layer lies over it */
 const hxRH = { value: 258 }; /* Runde 286: render target height for the thin-piece fade (set in makeRT) */
 // squares and pedestrian zones: a paving pattern drawn in the shader (no extra geometry); recognised by their sand colour
 groundMat.onBeforeCompile = sh => {
   sh.uniforms.uFT = waterTime; sh.uniforms.uCausG = { value: causticTex }; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFT; uniform sampler2D uCausG;\nfloat hxH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }');
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; attribute float aThin; varying float vThin; uniform float uRH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     .replace('#include <project_vertex>', '#include <project_vertex>\nvThin = aThin * (projectionMatrix[2][3] != 0.0 ? -mvPosition.z : 1.0) * 2.0 / (projectionMatrix[1][1] * uRH);'); /* metres per render pixel at this corner (0: not thin) */
-  sh.uniforms.uRH = hxRH; sh.uniforms.uCov = hxCov; sh.uniforms.uCovD = hxCovD;
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vThin; uniform vec4 uCov; uniform vec3 uCovD;').replace('#include <color_fragment>', `#include <color_fragment>
+  sh.uniforms.uRH = hxRH; sh.uniforms.uCov = hxCov; sh.uniforms.uCovD = hxCovD; sh.uniforms.uRoofA = hxRoofA; sh.uniforms.uRoofB = hxRoofB; sh.uniforms.uRoofN = hxRoofN;
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vThin; uniform vec4 uCov; uniform vec3 uCovD; uniform vec4 uRoofA[24]; uniform vec2 uRoofB[24]; uniform int uRoofN;').replace('#include <color_fragment>', `#include <color_fragment>
     /* Runde 527 (Nutzer: "die Dächer über den Haltestellen werden nicht durchsichtig, wenn man darunter läuft"): platform roofs, canopies,
        bridge decks and everything else of the ground layer that lies right over the figure (2-9 m above its feet, within a few metres)
        thins out like a house in front of the camera - the figure stays visible under any roof */
+    if (uRoofN > 0 && vGW.y > uCov.y + 2.0) { float rb = (mod(floor(gl_FragCoord.x), 2.0) * 2.0 + mod(floor(gl_FragCoord.y), 2.0) + .5) / 4.0; if (rb < .75) for (int i = 0; i < 24; i++) { if (i >= uRoofN) break; vec2 rd = vGW.xz - uRoofA[i].xy; if (abs(dot(rd, uRoofA[i].zw)) < uRoofB[i].x && abs(dot(rd, vec2(-uRoofA[i].w, uRoofA[i].z))) < uRoofB[i].y) discard; } } /* Runde 528: the whole platform roof */
     if (uCov.w > 0.0 && vGW.y > uCov.y + 2.0 && vGW.y < uCov.y + 9.0) { float cr = length(vGW.xz - uCov.xz - uCovD.xz * (vGW.y - uCov.y - 1.0) / max(uCovD.y, .25)); /* centred on the line of sight at that height */ if (cr < uCov.w) { float cb = (mod(floor(gl_FragCoord.x), 2.0) * 2.0 + mod(floor(gl_FragCoord.y), 2.0) + .5) / 4.0; if (cb < .75 * (1.0 - smoothstep(uCov.w * .6, uCov.w, cr))) discard; } }
     /* Runde 286 (smoother far view, no cost): thin pieces (rails, wires, posts, laths under 0.2 m, thinTri in worker.js) melt away once a
        render pixel covers more than 0.3 m - narrower than half a pixel they only flickered as broken dashes - with the same 2x2 dither */
@@ -1394,7 +1411,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1237" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1239" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2178,6 +2195,7 @@ function onData(e) {
     for (const k of [...L2H.keys()]) if (k.startsWith(m.prefix)) { L2H.delete(k); L2SRC.delete(k); const gm = L2G.get(k); if (gm) for (const g of new Set(gm.values())) L2GC.delete(g); L2G.delete(k); }
     for (const k of [...SIGHTS.keys()]) if (k.startsWith(m.prefix)) SIGHTS.delete(k);
     for (const k of [...LIGHTS.keys()]) if (k.startsWith(m.prefix)) dropLighthouses(k); /* Runde 244 */
+    for (const k of [...ROOFS.keys()]) if (k.startsWith(m.prefix)) ROOFS.delete(k); /* Runde 528 */
     for (const k of [...ARENA_R.keys()]) if (k.startsWith(m.prefix)) { ARENA_R.delete(k); L2VER++; } /* Runde 245 */
     farDirty = true;
     dropCarTiles(m.prefix);
@@ -2197,6 +2215,7 @@ function onData(e) {
     for (const [k, t] of tiles) if (k.startsWith(m.prefix)) { tiles.delete(k); TILEVER++; for (const [sk, it] of SCUT) if (it.tile === k) SCUT.delete(sk); for (const [gkey, arr] of bgrid) { const b = arr.filter(i => i.tile !== k); if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } }
   } else if (m.type === 'status') { LOADT.open = m.loading || 0; /* Runde 122: while loading, the info panel shows the open requests */ $('net').hidden = !m.loading || !started || !worldReady; $('netText').textContent = 'Lade Daten (' + m.loading + ')'; }
   else if (m.type === 'lights') addLighthouses(m.key, m.lights); /* Runde 244 */
+  else if (m.type === 'roofs') ROOFS.set(m.key, m.roofs); /* Runde 528 */
   else if (m.type === 'farcol') farColours(m); /* Runde 464 */
   else if (m.type === 'pend') { const U = farMat.uniforms; PENDN = Math.min(16, m.r.length); m.r.slice(0, 16).forEach((r, i) => U.uPend.value[i].set(r[0], r[1], r[2], r[3])); } /* Runde 465 */
   else if (m.type === 'arena') { ARENA_R.set(m.key, m.rects); L2VER++; for (const [gkey, arr] of bgrid) { const b = arr.filter(i => i.tile !== m.key); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } } addCollide(m.key, m.collide, true, true); } /* Runde 245 */
@@ -3160,7 +3179,7 @@ function step(now) {
   passFrame();
   { const tc = bldUniforms.uToCam.value.set(cam.position.x - P.x, cam.position.y - P.y - 1, cam.position.z - P.z); bldUniforms.uCamDist.value = tc.length(); tc.normalize(); }
   bldUniforms.uSeeR.value = 0; /* Runde 68: no hole any more ("no hole, whole buildings away") - LoD2 buildings go by their number, OSM ones by their footprint */ // a car needs a bigger hole than the figure (Runde 67) // isometric view too (phone test Koblenz: figure hidden behind LoD2 roofs, which have no footprint occluder)
-  if (camMode !== 'chase' || DRV.on) coverUpdate(); updateOccluders(dt); /* Runde 527: the roof over the figure in every view */
+  if (camMode !== 'chase' || DRV.on) coverUpdate(); roofUpdate(); updateOccluders(dt); /* Runde 527: the roof over the figure in every view */
   bldUniforms.uOccFull.value = post.uniforms.uMx.value > .5 ? 1 : 0;
   bldUniforms.uIsoDots.value = camMode === 'dio' ? 1 : 0;
   /* Runde 501 (Nutzer: beim Laufen bleiben die Fenster scharf, beim Drehen flimmern sie - walking moves in whole pixels, a turn cannot): while the view
