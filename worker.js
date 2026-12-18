@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1313'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1314'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1313'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1313'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1314'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1314'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1313')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1314')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1021,7 +1021,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1313') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1314') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1285,14 +1285,17 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
         over a neighbouring road. Where another street lies, only the band itself counts (no slope over it). Under lines on a deck the
         grid only goes down (12 cm under the deck), never up.
      Every other street band rides on the fitted grid and so meets the ramp without a step. */
-  const HN0 = HN.slice(), g0 = (x, z) => { let fi = x / RAS_G - gi0, fj = z / RAS_G - gj0, i = Math.max(0, Math.min(nI - 2, Math.floor(fi))), j = Math.max(0, Math.min(nJ - 2, Math.floor(fj))), u = fi - i, v = fj - j, o = j * nI + i;
+  /* Runde 565 (Nutzer, Altenbeken: Masten schweben, Stufen im Gleisbett): a track runs a kilometre past the tile - beyond the grid g0
+     stretched the edge cell's slope (u, v far past 1): at the end of the Altenbeken viaduct, 280 m off, it took the ground 11 m too high,
+     and the ramp down to the deck dug both tracks up to 10 m into the slope over 300 m. Past the grid the ground is asked directly */
+  const HN0 = HN.slice(), g0 = (x, z) => { let fi = x / RAS_G - gi0, fj = z / RAS_G - gj0; if (fi < 0 || fj < 0 || fi > nI - 1 || fj > nJ - 1) return hNode(x, z); let i = Math.max(0, Math.min(nI - 2, Math.floor(fi))), j = Math.max(0, Math.min(nJ - 2, Math.floor(fj))), u = fi - i, v = fj - j, o = j * nI + i;
     const h00 = HN0[o], h10 = HN0[o + 1], h01 = HN0[o + nI], h11 = HN0[o + nI + 1]; return u + v <= 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v); };
   const GR = (g.ribs || []).slice(), DE = deckEnds || [], rampOf = new Map();
   const isRail = col => Math.abs(col[0] - 95 / 255) < .004 && Math.abs(col[1] - 89 / 255) < .004 && Math.abs(col[2] - 82 / 255) < .004;
   const LI = new Map(), lineOf = L => { let A = LI.get(L); if (!A) { const cum = [0]; for (let i = 2; i < L.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(L[i] - L[i - 2], L[i + 1] - L[i - 1])); A = { R: [], cum, T: cum[cum.length - 1], seen: new Set() }; LI.set(L, A); } return A; };
   const ptAt = (L, A, sv) => { const cm = A.cum; let lo = 1, hi = cm.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cm[m] < sv) lo = m + 1; else hi = m; } const i = Math.max(0, Math.min(cm.length - 2, lo - 1)); /* Runde 448: binary search (was a walk from the start) */ const u = Math.max(0, Math.min(1, (sv - A.cum[i]) / ((A.cum[i + 1] - A.cum[i]) || 1))); return [L[i * 2] + (L[i * 2 + 2] - L[i * 2]) * u, L[i * 2 + 1] + (L[i * 2 + 3] - L[i * 2 + 1]) * u]; };
   /* Runde 481 (Ladezeit): each line once - a set instead of searching the list for every ribbon; a box per line for the searches below */
-  const lines = [], wMax = new Map(), LSEEN = new Set(), LBB = new Map(); for (const r of GR) { if (r[4] === 1 || r[0].length < 4) continue; wMax.set(r[0], Math.max(wMax.get(r[0]) || 0, r[1])); if (!LSEEN.has(r[0])) { LSEEN.add(r[0]); lines.push([r[0], isRail(r[3]) ? .03 : .08]);
+  const lines = [], wMax = new Map(), LSEEN = new Set(), LBB = new Map(), RAILL = new Set(); for (const r of GR) { if (r[4] === 1 || r[0].length < 4) continue; wMax.set(r[0], Math.max(wMax.get(r[0]) || 0, r[1])); if (!LSEEN.has(r[0])) { LSEEN.add(r[0]); lines.push([r[0], isRail(r[3]) ? .03 : .08]); if (isRail(r[3])) RAILL.add(r[0]);
       const L = r[0]; let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < L.length; i += 2) { if (L[i] < a) a = L[i]; if (L[i] > b) b = L[i]; if (L[i + 1] < c) c = L[i + 1]; if (L[i + 1] > d) d = L[i + 1]; } LBB.set(L, [a, b, c, d]); } }
   const Q = [];
   const addR = (L, A, sv0, dir, Lr, s0, tag, Ha) => { if (A.seen.has(tag)) return; A.seen.add(tag); A.R.push({ sv0, dir, Lr, s0, Ha });
@@ -1393,10 +1396,13 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
      carriageway it leaves); the higher band then stands on a wall (its skirt, see ribBuild). Between two side-cell claims the lower one
      wins if they differ by less than 1 m, else the one whose band edge is nearer (the step lies between them in the slope). Beyond, a slope 1 : 1.5 back to the original ground, the nearest slope wins */
   if (PROF.size) { const best = new Float64Array(nI * nJ).fill(NaN), rank = new Float64Array(nI * nJ).fill(Infinity), edge = new Float64Array(nI * nJ).fill(Infinity);
-    for (const [L, Pf] of PROF) { const A = Pf.A, hw = (wMax.get(L) || 3) / 2, core = hw + RAS_G;
+    for (const [L, Pf] of PROF) { const A = Pf.A, hw = (wMax.get(L) || 3) / 2, core = hw + RAS_G, rl = RAILL.has(L);
       let maxO = 0; for (let k = 0; k <= Pf.N; k++) { const [x, z] = ptAt(L, A, k * Pf.ds); maxO = Math.max(maxO, Math.abs(Pf.H[k] - g0(x, z))); } const reach = core + maxO * 1.5 + 1;
       forEachNode(L, reach, (o, x, z, cx, cz, d, sk, su, past) => { const P = profS(Pf, A.cum[sk] + (A.cum[sk + 1] - A.cum[sk]) * su) - .02, h0 = HN0[o]; /* Runde 448: the position along the line from the segment at hand */
-        if (d <= core) { const rk = d <= hw + .5 ? 0 : 1, ed = Math.max(0, d - hw);
+        /* Runde 565 (Nutzer, Altenbeken Am Kalkofen: Stufen im Gleisbett am Hang): a track is 1.6 m wide, the grid 4 m - on a double track
+           the second line held no node of its own over long stretches, its bed fell 2-4 m to the slope and back (a staircase). A track
+           claims the nodes of its ballast bed: 2.9 m each side (half a cell diagonal), so every cross section holds one */
+        if (d <= core || rl && d <= 2.9) { const rk = d <= (rl ? Math.max(hw + .5, 2.9) : hw + .5) ? 0 : 1, ed = Math.max(0, d - hw);
           if (rk < rank[o] || rk === rank[o] && (rk === 0 || Math.abs(P - best[o]) < 1 ? P < best[o] : ed < edge[o])) { rank[o] = rk; best[o] = P; edge[o] = ed; } return; }
         /* Runde 472 (Nutzer, Köln Deutzer Werft: der Uferweg lief über einen Wall quer über die Brückenfahrbahn): the slope ran round the END of
            a line too - the approach that starts at a bridge end (8-11 m up) threw a 6.5 m mound back under the deck, over the path that passes
@@ -3359,7 +3365,12 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         if (lift[0] > .3 || lift[1] > .3) pc.need = sv => { let m = -Infinity; for (const [sc, hr] of pc.rq) m = Math.max(m, hr - .1 * Math.abs(sv - sc)); return m; };
         /* Runde 306 (Heidelberg Alte Bruecke against Google Earth: the end stood on the bank slope, 5 m below the bank road just beyond it -
            the deck dipped there): a land end stands on the top of the bank - the highest ground up to 8 m beyond it, along the line */
-        const topAt = (q, d, l) => { let h = hAt(q[0], q[1]); if (!onEdge(q) && landEnd(q)) for (let k = 2; k <= 8; k += 2) h = Math.max(h, hAt(q[0] + d[0] / l * k, q[1] + d[1] / l * k)); return h; };
+        /* Runde 565 (Nutzer, Altenbeken: Stufen im Gleisbett, Masten schweben): the mapped end of the Altenbeken viaduct lies on the valley side,
+           11 m under the embankment 30 m on - the deck was laid 10 m too low and the ramp to it dug both tracks into the slope for 300 m.
+           Where the ground beyond a track bridge still climbs steeply 8 m on (over 15 % per 2 m step), the top is followed on, up to 40 m,
+           until it levels (tracks never climb like that - it is the abutment; no level within 40 m: a hillside, nothing taken) */
+        const topAt = (q, d, l) => { let h = hAt(q[0], q[1]); if (!onEdge(q) && landEnd(q)) { for (let k = 2; k <= 8; k += 2) h = Math.max(h, hAt(q[0] + d[0] / l * k, q[1] + d[1] / l * k));
+            if (pc.rail) { let pv = hAt(q[0] + d[0] / l * 8, q[1] + d[1] / l * 8), top = h, lv = false; for (let k = 10; k <= 40; k += 2) { const c = hAt(q[0] + d[0] / l * k, q[1] + d[1] / l * k); if (Math.abs(c - pv) < .3) { lv = true; break; } top = Math.max(top, c); pv = c; } if (lv) h = top; } } return h; };
         const e0 = P[0], e1 = P[P.length - 1], n = P.length, d0 = [P[0][0] - P[1][0], P[0][1] - P[1][1]], d1 = [P[n - 1][0] - P[n - 2][0], P[n - 1][1] - P[n - 2][1]], l0 = Math.hypot(...d0) || 1, l1 = Math.hypot(...d1) || 1;
         pc.reg = { a: [e0[0], e0[1]], b: [e1[0], e1[1]], pts: P.map(q => [q[0], q[1]]), T, ly: pc.ly, dm: (pc.up || pc.rf) && LASER() ? [upReq(P, 0) < hAt(e0[0], e0[1]) + 1, upReq(P, n - 1) < hAt(e1[0], e1[1]) + 1] : null, path: pc.path, kd: pc.path ? 'p' : pc.rail ? 'r' : 'm', na: pc.need(0), nb: pc.need(T), ga: topAt(e0, d0, l0) + lift[0], gb: topAt(e1, d1, l1) + lift[1], /* Runde 451: the embankment anchors (R328) and OSM embankment tops (R330) are gone - not used on the laser terrain */ /* Runde 328: a track bridge on its embankment */
           la: !onEdge(e0) && landEnd(e0) && !onDeckOf(e0, pc) && !OMITE.some(q => Math.hypot(q[0] - e0[0], q[1] - e0[1]) < 3), lb: !onEdge(e1) && landEnd(e1) && !onDeckOf(e1, pc) && !OMITE.some(q => Math.hypot(q[0] - e1[0], q[1] - e1[1]) < 3), da: [d0[0] / l0, d0[1] / l0], db: [d1[0] / l1, d1[1] / l1], ea: onEdge(e0), eb: onEdge(e1), gca: goesOnGround(e0), gcb: goesOnGround(e1), twa: spirT.some(t => Math.hypot(t.x - e0[0], t.z - e0[1]) < t.r + 1.5), twb: spirT.some(t => Math.hypot(t.x - e1[0], t.z - e1[1]) < t.r + 1.5) };
@@ -3492,7 +3503,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
             const skip = sv => pyl.some(p => Math.abs(sv - p) < 8) || ((ST === 5 || ST === 8) && pyl.length > 1 ? sv > pyl[0] && sv < pyl[pyl.length - 1] : ST === 6 && (W0 !== null ? sv > W0 && sv < W1 : pyl.some(p => Math.abs(sv - p) < rc * .85)));
             const stns = [a[0], b[0]], pl = MAS ? Math.max(2.2, Math.min(6, SP * .12)) : 2.2;
             for (const q of cand) { if (skip(q[0]) || q[0] < 6 || q[0] > T - 6 || q[3] - q[4] < 3 || onGround(q[1], q[2]) || fpAt(q[1], q[2])) continue;
-              const i = q[5], dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], dl = Math.hypot(dx, dz) || 1, w = Math.max(2, 2 * (hw[Math.min(i, hw.length - 1)] || 3) - .4);
+              const i = q[5], dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], dl = Math.hypot(dx, dz) || 1, w = Math.max(2, pc.ws && pc.ws.length ? pc.ws[Math.min(i, pc.ws.length - 1)] + (pc.rail ? 3 : .8) : 2 * (hw[Math.min(i, hw.length - 1)] || 3) - .4); /* Runde 566: as wide as the drawn slab, not the net width */
               obox(bridgeG, q[1], -(q[3] - q[4]) - 6, q[2], q.len > pl ? Math.min(30, q.len) : pl, q[3] - q[4] + 5, w, dx / dl, dz / dl, PCOL); stns.push(q[0]); }
             for (const p of pyl) stns.push(p); stns.sort((u, v) => u - v); pc.stn.push(stns); for (const p of pyl) pc.pyl.push([p, a[0], b[0], pyl.length, W0, W1]);
             if (MAS) brMasonry(bridgeG, pc, stns, pl, PCOL); } }
@@ -5069,8 +5080,11 @@ function brOver(G, DR, BW) {
     /* Runde 559 (Nutzer, Neue Elbbruecke Hamburg: "die Brueckenkonstruktion schwebt in der Luft"): the truss followed one straight axis for the whole
        group - where the decks bend or are not exactly parallel to it the side walls stood metres beside the deck over the water. Now each panel point
        takes the deck edges of its own band at that station (decks whose line reaches it), the straight axis only where none does */
-    const twOf = o => o._tw || (o._tw = (() => { const r = []; for (let i = 0; i < o.S.length; i += 2) { const q = o.S[i]; r.push([(q[1] - m[0]) * m[2] + (q[2] - m[1]) * m[3], (q[1] - m[0]) * nx + (q[2] - m[1]) * nz, o.hw[Math.min(q[5], o.hw.length - 1)] || 1.5]); } return r; })());
-    const AB = (s, lo, hi, pcs) => { let a = Infinity, b = -Infinity; for (const o of pcs) { let best = null, bd = 8; for (const r of twOf(o)) { const d = Math.abs(r[0] - s); if (d < bd) { bd = d; best = r; } } if (best) { a = Math.min(a, best[1] - best[2] - .4); b = Math.max(b, best[1] + best[2] + .4); } }
+    /* Runde 566 (Nutzer, Neue Elbbruecke: "diese Lücke an der Seite"): a deck's net width (hw) reaches half way to the next line - on the
+       outer side too, where nothing is drawn; the truss stood 3.7 m beside the footway over the water. It takes the drawn slab: the ribbon
+       width and the slab's margin (0.4 m, tracks 1.5 m) */
+    const twOf = o => o._tw || (o._tw = (() => { const r = []; for (let i = 0; i < o.S.length; i += 2) { const q = o.S[i]; r.push([(q[1] - m[0]) * m[2] + (q[2] - m[1]) * m[3], (q[1] - m[0]) * nx + (q[2] - m[1]) * nz, o.ws && o.ws.length ? o.ws[Math.min(q[5], o.ws.length - 1)] / 2 + (o.rail ? 1.5 : .4) : (o.hw[Math.min(q[5], o.hw.length - 1)] || 1.5) + .4]); } return r; })());
+    const AB = (s, lo, hi, pcs) => { let a = Infinity, b = -Infinity; for (const o of pcs) { let best = null, bd = 8; for (const r of twOf(o)) { const d = Math.abs(r[0] - s); if (d < bd) { bd = d; best = r; } } if (best) { a = Math.min(a, best[1] - best[2]); b = Math.max(b, best[1] + best[2]); } }
       if (a > b) { a = lo; b = hi; } return [ax(s, a), ax(s, b), b - a]; };
     const col = g.mat && g.mat !== 4 ? (BR_MATC[g.mat] || BR_STEEL) : BR_STEEL;
     /* the supports of the whole group on one straight axis through the middle of the longest deck (Nutzer, Hohenzollernbruecke: "einer zu viel" -
