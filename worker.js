@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1239'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1247'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1239'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1239'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1247'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1247'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1239')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1247')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -991,7 +991,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1239') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1247') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -3738,17 +3738,20 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       const G = bigAP ? 70 : 20, M0 = bigAP ? 30 : 10, R0 = bigAP ? 25 : 7; /* Runde 278: airliners (type 11) or small planes (type 12) */
       for (let x = x0 + M0; x < x1 - M0 * .66; x += G) for (let z = z0 + M0; z < z1 - M0 * .66; z += G) { if (np > 14 || !inPoly(x, z, q) || fpAt(x, z) || fpAt(x + R0, z) || fpAt(x - R0, z) || fpAt(x, z + R0) || fpAt(x, z - R0) || rnd() < .4) continue;
         cars.push(x, z, Math.floor(rnd() * 8) * Math.PI / 4, bigAP ? 11 : 12, bigAP || rnd() < .6 ? 3 : Math.floor(rnd() * 6), rnd()); np++; } } } }
+  const stops = []; /* Runde 529: x, z, away from the road x, z, type, shelter per 6 */
+  const roofs = []; /* Runde 528: platform roofs as volumes for the app (centre x, z, direction x, z, half length, half width, roof number per 7) - the whole roof goes when the figure stands under it */
   // street furniture from own OSM tiles
   for (const p of osm.pts) {
     if (p.t >= 9) continue; /* Runde 245: water towers, windmills, stations are drawn elsewhere */
     if ((WELT === 'west' || WELT === 'mittel') && p.t !== 1) continue; // Runde 93: no traffic lights, crossings, bus stops, lamps
-    let { x, z } = p;
+    let { x, z } = p, sd = null; /* Runde 529: for stops - along the road (dx, dz) and away from it (nx, nz) */
     if (p.t >= 4 || p.t === 1) { // bus stops, lamps, benches, fountains - and trees (phone test Rheinstrasse: street trees stood in the lane;
       // our carriageway comes from generalised lines and standard widths, real kerb trees land on it) - moved to the kerb on their own side
       const r = roadAt(x, z);
       if (r) { const [rx, rz, dx, dz, w] = r, nx = -dz, nz = dx, side = (x - rx) * nx + (z - rz) * nz;
         if (Math.abs(side) < w / 2 + (p.t === 1 ? 0.8 : 0.4)) { const sg = side < 0 ? -1 : 1, off = w / 2 + (p.t === 4 ? 1.6 : p.t === 1 ? 1.3 : 0.9); x = rx + nx * off * sg; z = rz + nz * off * sg;
-          const f = kerbFree(x, z, nx * sg, nz * sg); if (!f) continue; x = f[0]; z = f[1]; } }
+          const f = kerbFree(x, z, nx * sg, nz * sg); if (!f) continue; x = f[0]; z = f[1]; }
+        if (p.t === 4 || p.t === 5) { const sg2 = (x - rx) * nx + (z - rz) * nz < 0 ? -1 : 1; sd = [dx, dz, nx * sg2, nz * sg2]; } }
     }
     /* Runde 314 (Nutzer, Heidelberg Alte Bruecke: "ein unsichtbarer Weg mit Laternen unter der Bruecke" - the lamps of the bridge stood on
        the river bed, 10 m below its deck): street furniture on a spanning deck stands on the deck (height above the ground there) */
@@ -3776,11 +3779,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         ground.quad([cx - sx - nx * hw, .115, cz - sz - nz * hw], [cx + sx - nx * hw, .115, cz + sz - nz * hw], [cx + sx + nx * hw, .115, cz + sz + nz * hw], [cx - sx + nx * hw, .115, cz - sz + nz * hw], MARK, 0, 1, 0); }
       else for (const k of [-1.6, 1.6]) { const cx = rx + dx * k, cz = rz + dz * k, sx = dx * .1, sz = dz * .1;
         for (let t = -hw; t < hw; t += 1) ground.quad([cx - sx + nx * t, .115, cz - sz + nz * t], [cx + sx + nx * t, .115, cz + sz + nz * t], [cx + sx + nx * (t + .5), .115, cz + sz + nz * (t + .5)], [cx - sx + nx * (t + .5), .115, cz - sz + nz * (t + .5)], MARK, 0, 1, 0); }
-    } else if (p.t === 4) { // bus stop: only the pole with the yellow-green H sign (the made-up shelter stood across pavements and roads)
-      ground.box(x, 0, z, .1, 2.7, .1, POLE); ground.box(x, 2.25, z, .55, .55, .06, hex('#f1c400')); ground.box(x, 2.4, z, .3, .25, .07, hex('#2f8a3a'));
-    } else if (p.t === 5) { // tram stop: platform and sign
-      ground.box(x, 0, z, 8, .22, 2.2, hex('#9a968c')); ground.box(x, .22, z, .1, 2.6, .1, POLE); ground.box(x, 2.5, z, .6, .6, .06, hex('#c8231e'));
-    } else if (p.t === 6) { ground.box(x, 0, z, .16, 4.2, .16, POLE); glow.box(x, 4.1, z, .55, .32, .55, LAMP); }
+    } else if (p.t === 4 || p.t === 5) { stopModel(p, x, z, sd); } else if (p.t === 6) { ground.box(x, 0, z, .16, 4.2, .16, POLE); glow.box(x, 4.1, z, .55, .32, .55, LAMP); }
     else if (p.t === 7) { if (!fpAt(x, z)) { ground.box(x, .38, z, 1.6, .1, .5, hex('#7a5a3a')); ground.box(x, 0, z, 1.4, .38, .3, hex('#3a3c40')); } }
     else if (p.t === 8) { ground.box(x, 0, z, 2.4, .5, 2.4, hex('#a9a59a')); ground.box(x, .5, z, 2.0, .02, 2.0, WATER); ground.box(x, .5, z, .3, 1.2, .3, hex('#a9a59a')); }
   }
@@ -3977,7 +3976,6 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     if (!fp) { const Rr = []; for (let k = 0; k < 8; k++) Rr.push(x + Math.cos(k / 8 * 6.2832) * r, z + Math.sin(k / 8 * 6.2832) * r); collide.push(8, yb + H, yb - 1, ...Rr); } }
   /* Runde 245: railway platforms (OSM): raised light grey strip; a roof on posts - over the whole length where covered, else over the
      middle of platforms near a station (half the length, at most 120 m), a small shelter on long platforms elsewhere */
-  const roofs = []; /* Runde 528: platform roofs as volumes for the app (centre x, z, direction x, z, half length, half width, roof number per 7) - the whole roof goes when the figure stands under it */
   if (WELT === 'heute') { const stations = osm.pts.filter(p => p.t === 12), PLAT = hex('#b9b6ad'), PROOF = hex('#cfd2d4'), POST = hex('#7b8085');
     if (stations.length) for (const r of map.roads) { if (r.k !== 'r') continue; const p = r.p; for (let i = 0; i + 3 < p.length; i += 2) { const l = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (l < .1) continue;
       for (let t = 0; t < l; t += 6) { const x = p[i] + (p[i + 2] - p[i]) * t / l, z = p[i + 1] + (p[i + 3] - p[i + 1]) * t / l; if (!stations.some(sp => Math.abs(sp.x - x) < 400 && Math.abs(sp.z - z) < 400)) continue;
@@ -4052,6 +4050,41 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
   /* Runde 244: lighthouses - a tower (colours from OSM, otherwise red/white bands, white with a red top or brick on old ones) and a light
      record for the app (rotating beam, sector fans, real character). A small footprint at the spot is wrapped by the tower. */
   const lights = [];
+  /* Runde 529 (Nutzer chose the stele and the shelter of the Blender drafts): every bus and tram stop gets an info point - where OSM says
+     shelter=yes a glass shelter along the kerb (open towards the road, LED board under the front of the roof, H sign on its own post),
+     otherwise a stele (post, H sign on top, small LED display at eye height towards the pavement). The shelter only where it fits (no
+     building, no road under it), else the stele. The app gets each stop (position, direction) for the departures board */
+  function stopModel(p, x, z, sd) {
+    const tram = p.t === 5, y0 = tram ? .22 : 0, [dx, dz, nx, nz] = sd || [1, 0, 0, 1], FR = hex('#3a3f46'), GL = hex('#a9c4cf'), DK = hex('#15171b'), YE = hex('#f1c400'), GR = hex('#2f8a3a'), LED = [1, .62, .12];
+    if (tram) obox2(ground, x, 0, z, 8, .22, 2.2, dx, dz, hex('#9a968c'));
+    const sign = (sx, sz, h) => { ground.box(sx, y0, sz, .1, h, .1, POLE); obox2(ground, sx, y0 + h - .5, sz, .06, .55, .55, dx, dz, YE); obox2(ground, sx, y0 + h - .38, sz, .07, .3, .38, dx, dz, tram ? hex('#c8231e') : GR); };
+    const cx = x + nx * .45, cz = z + nz * .45, L = 3.5, D = 1.5, H = 2.5, free = (qx, qz) => !fpAt(qx, qz) && !onRoad(qx, qz);
+    let shel = p.v === 1 && !!sd; if (shel) for (const [u, v] of [[-L / 2, -D / 2], [L / 2, -D / 2], [L / 2, D / 2], [-L / 2, D / 2], [0, 0]]) if (!free(cx + dx * u + nx * v, cz + dz * u + nz * v)) { shel = false; break; }
+    if (shel) {
+      const at = (u, v) => [cx + dx * u + nx * v, cz + dz * u + nz * v];
+      for (const u of [-L / 2 + .05, L / 2 - .05]) for (const v of [-D / 2 + .05, D / 2 - .05]) { const [qx, qz] = at(u, v); ground.box(qx, y0, qz, .08, H, .08, FR); }
+      { const [qx, qz] = at(0, 0); obox2(ground, qx, y0 + H, qz, L + .2, .12, D + .2, dx, dz, FR); roofs.push(+qx.toFixed(2), +qz.toFixed(2), +dx.toFixed(4), +dz.toFixed(4), +(L / 2 + .4).toFixed(2), +(D / 2 + .4).toFixed(2), ++ROOFID); }
+      { const [qx, qz] = at(0, D / 2 - .05); obox2(ground, qx, y0 + .1, qz, L - .1, H - .3, .04, dx, dz, GL); }
+      for (const u of [-L / 2 + .05, L / 2 - .05]) { const [qx, qz] = at(u, .2); obox2(ground, qx, y0 + .1, qz, .04, H - .3, D - .6, dx, dz, GL); }
+      { const [qx, qz] = at(0, D / 2 - .4); obox2(ground, qx, y0 + .42, qz, L - .8, .06, .4, dx, dz, hex('#8a6a48')); obox2(ground, qx, y0, qz, .3, .42, .3, dx, dz, FR); }
+      { const [qx, qz] = at(.6, -D / 2 + .15); obox2(ground, qx, y0 + 2.08, qz, 1.2, .3, .08, dx, dz, DK); for (const k of [0, 1]) for (const f of [-1, 1]) obox2(glow, qx + nx * f * .045, y0 + 2.13 + k * .11, qz + nz * f * .045, 1.05, .05, .01, dx, dz, LED); }
+      { const [qx, qz] = at(L / 2 + .5, -D / 2 + .2); sign(qx, qz, 2.7); }
+      const yb = TERRAIN_ON ? dzLift(cx, cz, hAt(cx, cz)) : 0, wall = (u0, v0, u1, v1) => { const R = []; for (const [u, v] of [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]) R.push(...at(u, v)); collide.push(4, yb + y0 + H, yb - 1, ...R); };
+      wall(-L / 2, D / 2 - .12, L / 2, D / 2 + .02); wall(-L / 2 - .02, -D / 2 + .3, -L / 2 + .1, D / 2); wall(L / 2 - .1, -D / 2 + .3, L / 2 + .02, D / 2);
+    } else {
+      /* Runde 530 (Nutzer: "die Stelen von allen Seiten deutlich erkennbar"): the H sign is a small block with the H on all four sides, the
+         display shows on both faces, an orange band round the post glows (at night from every side) */
+      ground.box(x, y0, z, .15, 2.45, .15, POLE);
+      const hy = y0 + 2.05, HC = tram ? hex('#c8231e') : GR; obox2(ground, x, hy, z, .5, .55, .5, dx, dz, YE);
+      for (const [ax, az, bx, bz] of [[dx, dz, nx, nz], [nx, nz, dx, dz]]) for (const f of [-1, 1]) { const fx = x + bx * f * .255, fz = z + bz * f * .255;
+        obox2(ground, fx, hy + .07, fz, .4, .41, .01, ax, az, HC);
+        for (const g of [-1, 1]) obox2(ground, fx + bx * f * .006 + ax * g * .1, hy + .14, fz + bz * f * .006 + az * g * .1, .06, .27, .01, ax, az, YE);
+        obox2(ground, fx + bx * f * .006, hy + .245, fz + bz * f * .006, .14, .05, .01, ax, az, YE); }
+      obox2(glow, x, y0 + 1.95, z, .17, .06, .17, dx, dz, LED);
+      obox2(ground, x, y0 + 1.15, z, .4, .55, .14, dx, dz, DK);
+      for (const f of [-1, 1]) for (let k = 0; k < 3; k++) obox2(glow, x + nx * f * .075, y0 + 1.25 + k * .14, z + nz * f * .075, .32, .05, .01, dx, dz, LED);
+    }
+    stops.push(+x.toFixed(2), +z.toFixed(2), +nx.toFixed(3), +nz.toFixed(3), p.t, shel ? 1 : 0); }
   if (WELT === 'heute' && LHS) {
     for (const L of LHS) { const x = lx(L.X), z = lz(L.Y); if (!inTB(x, z)) continue;
       let fp = lhFp(x, z), fa = 0, x0 = x, z0 = z; const big = fp ? null : fpAt(x, z), onRoof = !!big, base = onRoof ? (big.h || 0) : 0;
@@ -4725,7 +4758,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     if (LHS) for (const Lh of LHS) add('L', lx(Lh.X), lz(Lh.Y), ''); /* Runde 253: lighthouses (own list; names from the map where it has one) */
     for (const a of (osm && osm.areas) || []) { if (a.kind !== 7 && a.kind !== 8) continue; let x = 0, z = 0; const n = a.ring.length / 2; for (let i = 0; i < a.ring.length; i += 2) { x += a.ring[i]; z += a.ring[i + 1]; } add(a.kind === 7 ? 'S' : 'W', x / n, z / n, ''); } }
   const finG = () => { deckClamp(); for (const f of gTail) f(); const r = Object.assign(ground.out(), { det: detOut(ground, ground.p.length / 9) }); return RAS ? RAS.merge(r) : r; }; /* Runde 338: the laid ground, then the bridge pieces; Runde 429: + the grid */
-  return { pools: [...poolRings].map(r => Array.from(r, v => Math.round(v * 10) / 10)), poolF: [...poolRings].map(r => freiRings.has(r) ? 1 : 0), facs, einr, roofs, pass: new Float32Array(passSegs), span: new Float32Array(spanSegs), ramp: RAS && RAS.RS ? RAS.RS : null, elev: new Float32Array(elevSegs), dz: dzOut, waterS: waterG.S || 16, rails: new Float32Array(railSegs), dips: new Float32Array(dipsOut), refl: new Float32Array(refl), water: waterG.p.length ? Object.assign(waterG.out(), { field: wfield }) : null, poolw: poolG.p.length ? poolG.out() : null, bedg: bedG.p.length ? bedG.out() : null, welt: WOUT, items: fpItems, parts: partsGeo.p.length ? partsGeo.out() : null, sights, lights, cars: new Float32Array(WELT === 'west' || WELT === 'mittel' ? [] : cars), spr: new Float32Array(ground.spr), gtex: RAS ? { img: RAS.img, pal: RAS.pal, W: RAS.W, H: RAS.H, px: RAS.px, x0: RAS.x0, z0: RAS.z0 } : null, ground: gJob ? null : finG(), groundJob: gJob ? gJob.then(finG) : null, glow: Object.assign(glow.out(), { det: detOut(glow, glow.p.length / 9) }), buckets, collide: new Float32Array(collide), names, samples: new Float32Array(samples), sqNames: new Float32Array(sqNames), pedNames: [...pedNames], spawn: new Float32Array(spawn), start: new Float32Array(start), map };
+  return { pools: [...poolRings].map(r => Array.from(r, v => Math.round(v * 10) / 10)), poolF: [...poolRings].map(r => freiRings.has(r) ? 1 : 0), facs, einr, roofs, stops, pass: new Float32Array(passSegs), span: new Float32Array(spanSegs), ramp: RAS && RAS.RS ? RAS.RS : null, elev: new Float32Array(elevSegs), dz: dzOut, waterS: waterG.S || 16, rails: new Float32Array(railSegs), dips: new Float32Array(dipsOut), refl: new Float32Array(refl), water: waterG.p.length ? Object.assign(waterG.out(), { field: wfield }) : null, poolw: poolG.p.length ? poolG.out() : null, bedg: bedG.p.length ? bedG.out() : null, welt: WOUT, items: fpItems, parts: partsGeo.p.length ? partsGeo.out() : null, sights, lights, cars: new Float32Array(WELT === 'west' || WELT === 'mittel' ? [] : cars), spr: new Float32Array(ground.spr), gtex: RAS ? { img: RAS.img, pal: RAS.pal, W: RAS.W, H: RAS.H, px: RAS.px, x0: RAS.x0, z0: RAS.z0 } : null, ground: gJob ? null : finG(), groundJob: gJob ? gJob.then(finG) : null, glow: Object.assign(glow.out(), { det: detOut(glow, glow.p.length / 9) }), buckets, collide: new Float32Array(collide), names, samples: new Float32Array(samples), sqNames: new Float32Array(sqNames), pedNames: [...pedNames], spawn: new Float32Array(spawn), start: new Float32Array(start), map };
 }
 /* Runde 204: an oriented box whose sides face outwards (obox below winds them inwards - seen from outside they were culled) and with a lid */
 /* Runde 286 (smoother far view): a thin face - one side of a long box under 0.2 m thick (rail, wire, post, lath, kerb side). Its short
@@ -6680,6 +6713,7 @@ function mvtFinish(rec, key, out, pn0) {
   if (out.facs && out.facs.length) { FACS.set(key, out.facs); postFac(key); } else FACS.delete(key); /* Runde 254 */
   if (out.lights && out.lights.length) post({ type: 'lights', key: 'm:' + key, lights: out.lights }); /* Runde 244 */
   if (out.roofs && out.roofs.length) post({ type: 'roofs', key: 'm:' + key, roofs: out.roofs }); /* Runde 528 */
+  if (out.stops && out.stops.length) post({ type: 'stops', key: 'm:' + key, stops: out.stops }); /* Runde 529 */
   for (const [owner] of out.buckets) sendBucket(rec, key, owner);
   // LoD2 tiles already shown get another pass now that footprints, shops and colours are known
   for (const r of lod2.values()) if (r.data) { recolour(r); if (r.idx0) recheckBlock(r); }

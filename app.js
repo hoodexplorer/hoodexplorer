@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1239' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1247' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1411,7 +1411,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1239" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1247" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1482,7 +1482,7 @@ const post = new THREE.ShaderMaterial({
     uPen: { value: new THREE.Vector3(.24, .24, .27) }, uPaper: { value: new THREE.Vector3(.955, .93, .87) }, uThick: { value: .6 }, uOver: { value: 1 }, tEdge: { value: dummy }, tDepthH: { value: dummy } },
   vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader: `
-  uniform sampler2D tColor;uniform sampler2D tDepth;uniform vec2 uRes;uniform vec3 uPal[12];
+  uniform sampler2D tColor;uniform highp sampler2D tDepth;const float hxDq=1.0/65536.0;uniform vec2 uRes;uniform vec3 uPal[12];
   uniform float uPS,uDith,uSin,uEdge,uHasDepth,uNear,uFar,uSat,uCon,uOrtho,uMx,uTime,uMxRb;uniform vec3 uTint,uMxA,uMxB;uniform sampler2D tGlyph;varying vec2 vUv;
   float lin(float d){if(uOrtho>0.5)return uNear+d*(uFar-uNear);float z=d*2.0-1.0;return (2.0*uNear*uFar)/(uFar+uNear-z*(uFar-uNear));}
   uniform float uVeil;uniform mat4 uInvProj,uCamWorld;uniform vec3 uCamPos;uniform vec2 uFlow;uniform float uPxW,uPxO,uFine;
@@ -1521,7 +1521,7 @@ const post = new THREE.ShaderMaterial({
          a neighbour 1.2 m farther made a line - but zoomed out each pixel row of a sloping face (ground, roof) lies 1-1.5 m farther than the
          next, so rows flipped across the test. Orthographic depth is linear on a plane: the step must leave the plane (second difference) */
       float po=max(dL+dR-2.0*d0,dD+dU-2.0*d0);
-      e=uOrtho>0.5?clamp((min(m-d0,po)-1.2)*0.5,0.0,1.0):clamp((pk-0.07)*6.0,0.0,1.0); // isometric: depth steps in metres
+      e=uOrtho>0.5?clamp((min(m-d0,po)-1.2)*0.5,0.0,1.0):clamp((pk-max(0.07,6.0*hxDq/uNear*d0))*6.0,0.0,1.0); // isometric: depth steps in metres
     }
     if(uHasDepth>0.5&&uOrtho<0.5){float dz=lin(texture2D(tDepth,uv).r);e*=1.0-smoothstep(350.0,900.0,dz);} // no outlines far away (stripes at the horizon)
     col*=1.0-uEdge*0.6*e;
@@ -1539,7 +1539,7 @@ const post = new THREE.ShaderMaterial({
       if(uHasDepth>0.5){
         float d0=lin(texture2D(tDepth,uv).r),du=lin(texture2D(tDepth,uv+vec2(0.,t.y)).r);
         float dd=lin(texture2D(tDepth,uv-vec2(0.,t.y)).r), rk=(2.0/d0-1.0/dd-1.0/du)*d0; // Runde 468: off the plane, not just farther
-        float rim=uOrtho>0.5?clamp((min(du-d0,du+dd-2.0*d0)-2.0)*0.4,0.0,1.0): /* Runde 485: off the plane, as above */clamp((min((du-d0)/d0,rk)-0.12)*5.0,0.0,1.0);
+        float rim=uOrtho>0.5?clamp((min(du-d0,du+dd-2.0*d0)-2.0)*0.4,0.0,1.0): /* Runde 485: off the plane, as above */clamp((min((du-d0)/d0,rk)-max(0.12,6.0*hxDq/uNear*d0))*5.0,0.0,1.0);
         if(d0>300.0) rim=0.0;
         col=mix(col,min(col*1.28+0.06,vec3(1.0)),uEdge*0.7*rim);
       }
@@ -1569,7 +1569,7 @@ const post = new THREE.ShaderMaterial({
         float z0=lin(dC), zL=lin(texture2D(tDepth,uv-vec2(t.x,0.)).r), zR=lin(texture2D(tDepth,uv+vec2(t.x,0.)).r), zD=lin(texture2D(tDepth,uv-vec2(0.,t.y)).r), zU=lin(texture2D(tDepth,uv+vec2(0.,t.y)).r);
         float jx=max(zL,zR)-z0, kx=z0-min(zL,zR), jy=max(zD,zU)-z0, ky=z0-min(zD,zU), th=uOrtho>0.5?1.5:z0*0.08;
         float crease=((jx>th&&jx>kx*4.0)||(jy>th&&jy>ky*4.0))?1.0:0.0;
-        if(uOrtho<0.5&&max(2.0/z0-1.0/zL-1.0/zR,2.0/z0-1.0/zD-1.0/zU)*z0<0.08) crease=0.0; // Runde 468: a flat street far away is no edge (white lines across)
+        if(uOrtho<0.5&&max(2.0/z0-1.0/zL-1.0/zR,2.0/z0-1.0/zD-1.0/zU)*z0<max(0.08,6.0*hxDq/uNear*z0)) crease=0.0; // Runde 468: a flat street far away is no edge (white lines across)
         vec2 q; float pid;
         vec3 wF=uFine>1.5?wpos(vUv,dC):w; // Runde 466: while loading the post pass runs finer than the render pixels - glyphs sit on the finer grid
         if(abs(n.y)>0.7){ q=vec2(dot(wF.xz,uFlow.yx*vec2(-1.,1.)),dot(wF.xz,uFlow)); pid=floor(w.y*2.0); } // floor/roof: streams run towards the camera
@@ -2015,13 +2015,60 @@ const TALK = ['Moin!', 'Schönes Wetter heute, oder?', 'Ich muss weiter, entschu
 function nearPerson() { const S = window.HXPASS; if (!S || !S.list) return null; let b = null, bd = 2.8; for (const p of S.list) { const d = Math.hypot(p.x - P.x, p.z - P.z); if (d < bd && Math.abs(p.y - P.y) < 2) { bd = d; b = p; } } return b; }
 const ACT_ICON = { talk: $('bTalk').innerHTML, car: $('bCar').innerHTML };
 let actMode = '';
-function actUpdate() { const m = DRV.on ? 'aus' : (DRV.near || DRV.jack) ? 'ein' : nearPerson() ? 'talk' : 'wo'; if (m === actMode) return; actMode = m;
+function actUpdate() { const m = DRV.on ? 'aus' : (DRV.near || DRV.jack) ? 'ein' : nearPerson() ? 'talk' : nearStop() ? 'halt' : 'wo'; if (m === actMode) return; actMode = m;
   const b = $('bTalk'); b.innerHTML = m === 'aus' || m === 'ein' ? ACT_ICON.car : ACT_ICON.talk; b.classList.toggle('on', m !== 'wo');
-  b.setAttribute('aria-label', m === 'aus' ? 'Aussteigen' : m === 'ein' ? (DRV.jack ? 'Auto kapern' : 'Einsteigen') : m === 'talk' ? 'Sprechen' : 'Wo bin ich?'); }
+  b.setAttribute('aria-label', m === 'aus' ? 'Aussteigen' : m === 'ein' ? (DRV.jack ? 'Auto kapern' : 'Einsteigen') : m === 'talk' ? 'Sprechen' : m === 'halt' ? 'Abfahrten' : 'Wo bin ich?'); }
 setInterval(() => { if (started) actUpdate(); }, 150);
 $('bTalk').addEventListener('click', () => { actMode = ''; if (DRV.on) return leaveCar(); if (DRV.near || DRV.jack) return enterCar();
   const p = nearPerson(); if (p) { p.h = Math.atan2(P.x - p.x, P.z - p.z); p.wait = Math.max(p.wait || 0, 4); toast('„' + TALK[(Math.random() * TALK.length) | 0] + '“', 2400); return; }
+  const hs = nearStop(); if (hs) return abfOpen(hs);
   const s = streetAt(P.x, P.z, 40); toast(s ? 'Du bist hier: ' + s : 'Hier hat die Straße keinen Namen.', 2200); });
+
+/* Runde 529 (Nutzer: "an den Haltestellen eine Art Infopunkt, den man benutzen kann, und dann werden die nächsten Abfahrten angezeigt"):
+   next to a stop (stele or shelter from the worker) the context button reads "Abfahrten"; it opens a departures board like the real ones -
+   the next departures with line, destination and minutes, counting down. Data: Transitous (open DELFI data, real time where there is
+   any) - the nearest stop of the stop search, then its stop times; asked only when the board is opened and at most every 45 s while
+   it stays open (sparing use, as agreed for oepnv.js). Closes when walking away, with the X or Escape. */
+const STOPS = new Map(), TRN = 'https://api.transitous.org/api/';
+function nearStop() { let b = null, bd = 3.4; for (const a of STOPS.values()) for (let i = 0; i < a.length; i += 6) { const d = Math.hypot(a[i] - P.x, a[i + 1] - P.z); if (d < bd) { bd = d; b = [a[i], a[i + 1], a[i + 4]]; } } return b; }
+const ABF = { el: null, st: null, id: null, name: '', list: null, last: -1e9, err: '', ids: new Map() };
+function abfEl() { if (ABF.el) return ABF.el; const st = document.createElement('style');
+  st.textContent = '#abf{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 64px);transform:translateX(-50%);width:min(92vw,420px);background:#14161a;border:3px solid #2e3238;border-radius:6px;padding:10px 12px 8px;z-index:60;font-family:var(--f-body);color:#ffb020;box-shadow:0 6px 24px rgba(0,0,0,.5);image-rendering:pixelated}'
+    + '#abf .k{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-size:14px}#abf .k b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#abf .u{color:#e09018;font-variant-numeric:tabular-nums}'
+    + '#abf .x{background:none;border:0;color:#8a8f96;font-size:20px;line-height:1;padding:0 2px;cursor:pointer}#abf .r{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:14px;border-top:1px solid #23262b}'
+    + '#abf .l{min-width:34px;text-align:center;border-radius:3px;font-size:12px;padding:2px 3px;font-weight:500}#abf .z{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#abf .m{font-variant-numeric:tabular-nums;white-space:nowrap}'
+    + '#abf .m.s{animation:abfb 1s steps(2) infinite}@keyframes abfb{50%{opacity:.3}}#abf .f{color:#8a8f96;font-size:11px;margin-top:6px}#abf .rt{color:#5fd07a}';
+  document.head.appendChild(st); const el = document.createElement('div'); el.id = 'abf'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Abfahrten');
+  document.body.appendChild(el); return ABF.el = el; }
+function abfClose() { if (ABF.el) ABF.el.hidden = true; ABF.st = null; }
+function abfOpen(hs) { const el = abfEl(); const same = ABF.st && Math.hypot(ABF.st[0] - hs[0], ABF.st[1] - hs[1]) < 1; ABF.st = hs; el.hidden = false;
+  if (!same) { ABF.list = null; ABF.err = ''; ABF.name = ''; ABF.last = -1e9; } abfDraw(); abfLoad(); }
+async function abfLoad() { const hs = ABF.st; if (!hs || performance.now() - ABF.last < 45000) return; ABF.last = performance.now();
+  try { const [la, lo] = toLatLon(hs[0], hs[1]), key = la.toFixed(4) + ',' + lo.toFixed(4); let hit = ABF.ids.get(key);
+    if (!hit) { const r = await fetch(TRN + 'v1/reverse-geocode?place=' + la.toFixed(5) + ',' + lo.toFixed(5) + '&type=STOP'); const A = r.ok ? await r.json() : [];
+      let bd = 300; for (const a of A) { if (a.type !== 'STOP') continue; const d = Math.hypot((a.lat - la) * 111320, (a.lon - lo) * 111320 * Math.cos(la * Math.PI / 180)); if (d < bd) { bd = d; hit = { id: a.id, name: a.name }; } }
+      if (!hit) { if (ABF.st === hs) { ABF.err = 'Für diese Haltestelle gibt es keine Fahrplandaten.'; abfDraw(); } return; } ABF.ids.set(key, hit); }
+    const r2 = await fetch(TRN + 'v5/stoptimes?stopId=' + encodeURIComponent(hit.id) + '&n=8'); if (!r2.ok) throw new Error(r2.status); const d = await r2.json();
+    if (ABF.st !== hs) return; ABF.name = hit.name; ABF.list = (d.stopTimes || []).map(t => ({ n: t.routeShortName || t.displayName || '?', z: t.headsign || '', c: t.routeColor, tc: t.routeTextColor, rt: !!t.realTime,
+      dep: Date.parse(t.place.departure || t.place.arrival), sch: Date.parse(t.place.scheduledDeparture || t.place.departure || t.place.arrival), mode: t.mode })).filter(t => !isNaN(t.dep)).sort((a, b) => a.dep - b.dep); ABF.err = ''; abfDraw();
+  } catch (e) { if (ABF.st === hs) { ABF.err = navigator.onLine === false ? 'Keine Verbindung.' : 'Abfahrten gerade nicht abrufbar.'; ABF.last = performance.now() - 30000; abfDraw(); } } }
+function abfDraw() { const el = ABF.el; if (!el || el.hidden) return; const now = Date.now(), city = (ABF.name.split(',')[0] || '').trim(), hh = new Date(now);
+  el.textContent = ''; const k = document.createElement('div'); k.className = 'k'; const b = document.createElement('b'); b.textContent = ABF.name ? ABF.name.replace(/^[^,]+,\s*/, '') : 'Haltestelle';
+  const u = document.createElement('span'); u.className = 'u'; u.textContent = String(hh.getHours()).padStart(2, '0') + ':' + String(hh.getMinutes()).padStart(2, '0');
+  const x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.setAttribute('aria-label', 'Schließen'); x.textContent = '×'; x.onclick = abfClose; k.append(b, u, x); el.append(k);
+  if (ABF.err) { const f = document.createElement('div'); f.className = 'r'; f.textContent = ABF.err; el.append(f); return; }
+  if (!ABF.list) { const f = document.createElement('div'); f.className = 'r'; f.textContent = 'Lade Abfahrten …'; el.append(f); return; }
+  const L = ABF.list.filter(t => t.dep > now - 30000).slice(0, 6); if (!L.length) { const f = document.createElement('div'); f.className = 'r'; f.textContent = 'Keine Abfahrten in nächster Zeit.'; el.append(f); }
+  for (const t of L) { const r = document.createElement('div'); r.className = 'r'; const l = document.createElement('span'); l.className = 'l'; l.textContent = t.n;
+    const bg = /^[0-9a-f]{6}$/i.test(t.c || '') ? '#' + t.c : /TRAM|SUBWAY/.test(t.mode) ? '#c8231e' : /RAIL|SUBURBAN/.test(t.mode) ? '#3a6fd8' : '#2f8a3a'; l.style.background = bg;
+    l.style.color = /^[0-9a-f]{6}$/i.test(t.tc || '') ? '#' + t.tc : (parseInt(bg.slice(1, 3), 16) * .3 + parseInt(bg.slice(3, 5), 16) * .59 + parseInt(bg.slice(5, 7), 16) * .11 > 150 ? '#111' : '#fff');
+    const z = document.createElement('span'); z.className = 'z'; z.textContent = city && t.z.startsWith(city + ',') ? t.z.slice(city.length + 1).trim() : t.z;
+    const mi = Math.round((t.dep - now) / 60000), m = document.createElement('span'); m.className = 'm' + (mi <= 0 ? ' s' : ''); m.textContent = mi <= 0 ? 'sofort' : mi + ' min';
+    if (t.rt && Math.abs(t.dep - t.sch) >= 60000) { const dl = Math.round((t.dep - t.sch) / 60000); m.title = (dl > 0 ? '+' : '') + dl + ' min'; }
+    r.append(l, z, m); el.append(r); }
+  const f = document.createElement('div'); f.className = 'f'; f.textContent = 'Fahrplan und Echtzeit: Transitous (DELFI)'; el.append(f); }
+setInterval(() => { if (!ABF.st) return; if (Math.hypot(ABF.st[0] - P.x, ABF.st[1] - P.z) > 8 || DRV.on) return abfClose(); abfDraw(); abfLoad(); }, 5000);
+addEventListener('keydown', e => { if (e.key === 'Escape' && ABF.st) abfClose(); });
 
 /* input */
 const stick = $('stick'), knob = $('knob'); let jx = 0, jy = 0, sid = null;
@@ -2196,6 +2243,7 @@ function onData(e) {
     for (const k of [...SIGHTS.keys()]) if (k.startsWith(m.prefix)) SIGHTS.delete(k);
     for (const k of [...LIGHTS.keys()]) if (k.startsWith(m.prefix)) dropLighthouses(k); /* Runde 244 */
     for (const k of [...ROOFS.keys()]) if (k.startsWith(m.prefix)) ROOFS.delete(k); /* Runde 528 */
+    for (const k of [...STOPS.keys()]) if (k.startsWith(m.prefix)) STOPS.delete(k); /* Runde 529 */
     for (const k of [...ARENA_R.keys()]) if (k.startsWith(m.prefix)) { ARENA_R.delete(k); L2VER++; } /* Runde 245 */
     farDirty = true;
     dropCarTiles(m.prefix);
@@ -2216,6 +2264,7 @@ function onData(e) {
   } else if (m.type === 'status') { LOADT.open = m.loading || 0; /* Runde 122: while loading, the info panel shows the open requests */ $('net').hidden = !m.loading || !started || !worldReady; $('netText').textContent = 'Lade Daten (' + m.loading + ')'; }
   else if (m.type === 'lights') addLighthouses(m.key, m.lights); /* Runde 244 */
   else if (m.type === 'roofs') ROOFS.set(m.key, m.roofs); /* Runde 528 */
+  else if (m.type === 'stops') STOPS.set(m.key, m.stops); /* Runde 529 */
   else if (m.type === 'farcol') farColours(m); /* Runde 464 */
   else if (m.type === 'pend') { const U = farMat.uniforms; PENDN = Math.min(16, m.r.length); m.r.slice(0, 16).forEach((r, i) => U.uPend.value[i].set(r[0], r[1], r[2], r[3])); } /* Runde 465 */
   else if (m.type === 'arena') { ARENA_R.set(m.key, m.rects); L2VER++; for (const [gkey, arr] of bgrid) { const b = arr.filter(i => i.tile !== m.key); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } } addCollide(m.key, m.collide, true, true); } /* Runde 245 */
@@ -2995,7 +3044,7 @@ let COVER = null, COVERG = 0; const _covV = new THREE.Vector3();
 function coverUpdate() { COVER = null; COVERG = 0;
   /* Runde 527 (Nutzer: roofs over stops stay solid): a mapped roof or shelter the figure stands under (outline at its feet, top above its head,
      not on top of it) is hidden like a house in front of the camera - also low ones the cutaway otherwise leaves (under 3.1 m) */
-  if (!PASS_APP.size || DRV.on || !inPassage(P.x, P.z)) { const b = rawBuildingAt(P.x, P.z); if (b && b.h > P.y + 1.9 && (b.base > P.y + 1.2 || b.h - b.base <= CUT_Y + .5)) COVER = b; return; }
+  if (!PASS_APP.size || DRV.on || !inPassage(P.x, P.z)) { const b = rawBuildingAt(P.x, P.z); if (b && b.h > P.y + 1.9 && b.base > P.y - 1 && (b.base > P.y + 1.2 || b.h - b.base <= CUT_Y + .5 && (b.maxx - b.minx) * (b.maxz - b.minz) < 80)) COVER = b; return; }
   const b = rawBuildingAt(P.x, P.z); if (b && b.h > P.y + 2) COVER = b;
   const r = lod2At(Math.floor(P.x / 2) * 100003 + Math.floor(P.z / 2)); if (r && r[1] && r[0] > P.y + 2) COVERG = r[1]; }
 let armD = 16, armPitch = .42, armHold = .42, armLowT = 0, look = 0; // look: -1 (down onto the street) … 0 (normal) … 1 (up at the sky)
