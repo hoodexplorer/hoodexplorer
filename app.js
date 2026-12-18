@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1230' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1232' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1389,7 +1389,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1230" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1232" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1703,7 +1703,17 @@ const edgeMat = new THREE.ShaderMaterial({
   }`,
   depthTest: false, depthWrite: false });
 const edgeScene = new THREE.Scene(); edgeScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), edgeMat));
-let rtE = null;
+/* Runde 524 (Nutzer: "viele Linien sehen doppelt aus"): an edge marks a pixel on each side of it - a thinning pass keeps only the stronger
+   one across the edge (non-maximum suppression), so strokes and overshoots are one pixel row */
+const thinMat = new THREE.ShaderMaterial({ uniforms: { tEdge: { value: null }, uRes: { value: new THREE.Vector2(1, 1) } },
+  vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader: `uniform sampler2D tEdge;uniform vec2 uRes;varying vec2 vUv;
+  void main(){ vec2 t=1.0/uRes; vec4 E=texture2D(tEdge,vUv); vec2 g=E.gb*2.0-1.0;
+    float a=texture2D(tEdge,vUv+g*t).r, b=texture2D(tEdge,vUv-g*t).r;
+    if(E.r<a||E.r<=b&&b>0.0) E.r=0.0;
+    gl_FragColor=E; }`, depthTest: false, depthWrite: false });
+const thinScene = new THREE.Scene(); thinScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), thinMat));
+let rtE = null, rtE2 = null;
 
 let rt = null, userPx = store.get('hx.px') || 3, pxSize = userPx;
 /* Runde 286 (smoother edges at no cost): a block is a WHOLE number of device pixels (pxSize * devicePixelRatio rounded; at 125 %
@@ -1743,7 +1753,8 @@ function makeRT() {
   hxRH.value = rh; HXRS.value.set(rw, rh); post.uniforms.tColor.value = rt.texture; post.uniforms.tDepth.value = hasDepth ? rt.depthTexture : dummy; post.uniforms.uRes.value.set(rw, rh);
   if (rtE) rtE.dispose(); // Runde 519: edge image of the drawing styles
   rtE = new THREE.WebGLRenderTarget(rw, rh, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false });
-  post.uniforms.tEdge.value = rtE.texture; post.uniforms.tDepthH.value = hasDepth ? rt.depthTexture : dummy; edgeMat.uniforms.tColor.value = rt.texture; edgeMat.uniforms.tDepth.value = hasDepth ? rt.depthTexture : dummy; edgeMat.uniforms.uRes.value.set(rw, rh);
+  if (rtE2) rtE2.dispose(); rtE2 = rtE.clone(); thinMat.uniforms.tEdge.value = rtE.texture; thinMat.uniforms.uRes.value.set(rw, rh);
+  post.uniforms.tEdge.value = rtE2.texture; post.uniforms.tDepthH.value = hasDepth ? rt.depthTexture : dummy; edgeMat.uniforms.tColor.value = rt.texture; edgeMat.uniforms.tDepth.value = hasDepth ? rt.depthTexture : dummy; edgeMat.uniforms.uRes.value.set(rw, rh);
 }
 addEventListener('resize', makeRT);
 /* Runde 354 (Nutzer, Handy: ditch banks see-through, not reproducible on the PC): a line under the version in the settings with what the
@@ -3183,7 +3194,7 @@ function step(now) {
   if (zeich) { /* Runde 519: pencil sketch - edge image; Runde 520: in the isometric view the fold and step thresholds grow with the size of a pixel */
     const eu = edgeMat.uniforms; eu.uNear.value = cam.near; eu.uFar.value = cam.far; eu.uOrtho.value = cam.isPerspectiveCamera ? 0 : 1;
     eu.uPx.value = cam.isPerspectiveCamera ? 0 : (cam.top - cam.bottom) / cam.zoom / Math.max(1, rt.height);
-    renderer.setRenderTarget(rtE); renderer.render(edgeScene, postCam); }
+    renderer.setRenderTarget(rtE); renderer.render(edgeScene, postCam); renderer.setRenderTarget(rtE2); renderer.render(thinScene, postCam); }
   renderer.setRenderTarget(null); renderer.render(postScene, postCam);
 
   // HUD
