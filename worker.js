@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1247'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1253'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1247'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1247'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1253'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1253'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1247')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1253')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -38,7 +38,7 @@ const PAKS = new Map();
 function pakOpen(dir, rk) {
   const key = dir + rk;
   if (!PAKS.has(key)) PAKS.set(key, (async () => {
-    const url = dir + 'pak/' + rk + '.pak?v=' + (/osm\/?$/.test(dir) ? 249 : 1); /* Runde 245/248/499: new OSM packs (499: record points inside their building) - never mix an old cached directory with new data */
+    const url = dir + 'pak/' + rk + '.pak?v=' + (/osm\/?$/.test(dir) ? 529 : 1); /* Runde 245/248/499/529: new OSM packs (499: record points inside their building; 529: shelter flag of stops) - never mix an old cached directory with new data */
     let r = await fetch(url, { headers: { Range: 'bytes=0-8191' } });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -387,8 +387,8 @@ function osmTile(k) {
   if (!osmFiles.has(k)) osmFiles.set(k, (async () => {
     let buf = null;
     try {
-      buf = await cget('oa:' + k, 30 * 864e5);
-      if (!buf) { const r = await tileGet(OPFAD, k, OPFAD + k + '.bin?v=5'); /* ?v: new tile version (castle grounds), never the old file from the browser cache */ buf = r.ok ? r.buf : new ArrayBuffer(0); if (r.ok || r.status === 404) cput('oa:' + k, buf) /* Runde 238/240 (new tiles: ruins, halls, sport): read and write under the same key (wrote o5, read o6 - never hit) */; }
+      buf = await cget('ob:' + k, 30 * 864e5); /* Runde 532: new prefix - the tiles of Runde 529 (shelters) must replace the cached ones */
+      if (!buf) { const r = await tileGet(OPFAD, k, OPFAD + k + '.bin?v=5'); /* ?v: new tile version (castle grounds), never the old file from the browser cache */ buf = r.ok ? r.buf : new ArrayBuffer(0); if (r.ok || r.status === 404) cput('ob:' + k, buf) /* Runde 238/240 (new tiles: ruins, halls, sport): read and write under the same key (wrote o5, read o6 - never hit) */; }
     } catch (e) { buf = new ArrayBuffer(0); }
     const out = { blds: [], pts: [], parts: [], areas: [] };
     if (buf.byteLength >= 8) {
@@ -991,7 +991,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1247') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1253') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -4064,8 +4064,9 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       const at = (u, v) => [cx + dx * u + nx * v, cz + dz * u + nz * v];
       for (const u of [-L / 2 + .05, L / 2 - .05]) for (const v of [-D / 2 + .05, D / 2 - .05]) { const [qx, qz] = at(u, v); ground.box(qx, y0, qz, .08, H, .08, FR); }
       { const [qx, qz] = at(0, 0); obox2(ground, qx, y0 + H, qz, L + .2, .12, D + .2, dx, dz, FR); roofs.push(+qx.toFixed(2), +qz.toFixed(2), +dx.toFixed(4), +dz.toFixed(4), +(L / 2 + .4).toFixed(2), +(D / 2 + .4).toFixed(2), ++ROOFID); }
-      { const [qx, qz] = at(0, D / 2 - .05); obox2(ground, qx, y0 + .1, qz, L - .1, H - .3, .04, dx, dz, GL); }
-      for (const u of [-L / 2 + .05, L / 2 - .05]) { const [qx, qz] = at(u, .2); obox2(ground, qx, y0 + .1, qz, .04, H - .3, D - .6, dx, dz, GL); }
+      /* Runde 532: glass is see-through - only its frame rails and a light band show (else the figure vanished behind the back wall) */
+      for (const gy of [.1, 1.25, H - .25]) { const [qx, qz] = at(0, D / 2 - .05); obox2(ground, qx, y0 + gy, qz, L - .1, gy === 1.25 ? .06 : .05, .05, dx, dz, gy === 1.25 ? GL : FR);
+        for (const u of [-L / 2 + .05, L / 2 - .05]) { const [rx, rz] = at(u, .2); obox2(ground, rx, y0 + gy, rz, .05, gy === 1.25 ? .06 : .05, D - .6, dx, dz, gy === 1.25 ? GL : FR); } }
       { const [qx, qz] = at(0, D / 2 - .4); obox2(ground, qx, y0 + .42, qz, L - .8, .06, .4, dx, dz, hex('#8a6a48')); obox2(ground, qx, y0, qz, .3, .42, .3, dx, dz, FR); }
       { const [qx, qz] = at(.6, -D / 2 + .15); obox2(ground, qx, y0 + 2.08, qz, 1.2, .3, .08, dx, dz, DK); for (const k of [0, 1]) for (const f of [-1, 1]) obox2(glow, qx + nx * f * .045, y0 + 2.13 + k * .11, qz + nz * f * .045, 1.05, .05, .01, dx, dz, LED); }
       { const [qx, qz] = at(L / 2 + .5, -D / 2 + .2); sign(qx, qz, 2.7); }

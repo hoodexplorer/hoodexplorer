@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1247' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1253' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -443,8 +443,8 @@ groundMat.onBeforeCompile = sh => {
     /* Runde 527 (Nutzer: "die Dächer über den Haltestellen werden nicht durchsichtig, wenn man darunter läuft"): platform roofs, canopies,
        bridge decks and everything else of the ground layer that lies right over the figure (2-9 m above its feet, within a few metres)
        thins out like a house in front of the camera - the figure stays visible under any roof */
-    if (uRoofN > 0 && vGW.y > uCov.y + 2.0) { float rb = (mod(floor(gl_FragCoord.x), 2.0) * 2.0 + mod(floor(gl_FragCoord.y), 2.0) + .5) / 4.0; if (rb < .75) for (int i = 0; i < 24; i++) { if (i >= uRoofN) break; vec2 rd = vGW.xz - uRoofA[i].xy; if (abs(dot(rd, uRoofA[i].zw)) < uRoofB[i].x && abs(dot(rd, vec2(-uRoofA[i].w, uRoofA[i].z))) < uRoofB[i].y) discard; } } /* Runde 528: the whole platform roof */
-    if (uCov.w > 0.0 && vGW.y > uCov.y + 2.0 && vGW.y < uCov.y + 9.0) { float cr = length(vGW.xz - uCov.xz - uCovD.xz * (vGW.y - uCov.y - 1.0) / max(uCovD.y, .25)); /* centred on the line of sight at that height */ if (cr < uCov.w) { float cb = (mod(floor(gl_FragCoord.x), 2.0) * 2.0 + mod(floor(gl_FragCoord.y), 2.0) + .5) / 4.0; if (cb < .75 * (1.0 - smoothstep(uCov.w * .6, uCov.w, cr))) discard; } }
+    if (uRoofN > 0 && vGW.y > uCov.y + 2.3) { float rb = (mod(floor(gl_FragCoord.x), 2.0) * 2.0 + mod(floor(gl_FragCoord.y), 2.0) + .5) / 4.0; if (rb < .75) for (int i = 0; i < 24; i++) { if (i >= uRoofN) break; vec2 rd = vGW.xz - uRoofA[i].xy; if (abs(dot(rd, uRoofA[i].zw)) < uRoofB[i].x && abs(dot(rd, vec2(-uRoofA[i].w, uRoofA[i].z))) < uRoofB[i].y) discard; } } /* Runde 528: the whole platform roof */
+    if (uCov.w > 0.0 && vGW.y > uCov.y + 3.0 && vGW.y < uCov.y + 9.0) { /* Runde 532: from 3 m - signs (H at 2.1-2.6 m) stay */ float cr = length(vGW.xz - uCov.xz - uCovD.xz * (vGW.y - uCov.y - 1.0) / max(uCovD.y, .25)); /* centred on the line of sight at that height */ if (cr < uCov.w) { float cb = (mod(floor(gl_FragCoord.x), 2.0) * 2.0 + mod(floor(gl_FragCoord.y), 2.0) + .5) / 4.0; if (cb < .75 * (1.0 - smoothstep(uCov.w * .6, uCov.w, cr))) discard; } }
     /* Runde 286 (smoother far view, no cost): thin pieces (rails, wires, posts, laths under 0.2 m, thinTri in worker.js) melt away once a
        render pixel covers more than 0.3 m - narrower than half a pixel they only flickered as broken dashes - with the same 2x2 dither */
     if (vThin > 0.0) { float tb = (mod(floor(gl_FragCoord.x), 2.0) * 2.0 + mod(floor(gl_FragCoord.y), 2.0) + .5) / 4.0; if (vThin > mix(.3, .6, tb)) discard; } /* across the view, not along the face: near rails seen flat stay */
@@ -1411,7 +1411,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1247" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1253" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2013,10 +2013,10 @@ $('bCam').addEventListener('click', () => setCam(camMode === 'chase' ? 'dio' : '
    and turns round); otherwise: where am I. The separate car button is gone */
 const TALK = ['Moin!', 'Schönes Wetter heute, oder?', 'Ich muss weiter, entschuldige.', 'Hast du die Zombies gesehen?', 'Na, auch unterwegs?', 'Kennst du dich hier aus?', 'Pass auf die Autos auf!', 'Hier wohne ich schon ewig.'];
 function nearPerson() { const S = window.HXPASS; if (!S || !S.list) return null; let b = null, bd = 2.8; for (const p of S.list) { const d = Math.hypot(p.x - P.x, p.z - P.z); if (d < bd && Math.abs(p.y - P.y) < 2) { bd = d; b = p; } } return b; }
-const ACT_ICON = { talk: $('bTalk').innerHTML, car: $('bCar').innerHTML };
+const ACT_ICON = { talk: $('bTalk').innerHTML, car: $('bCar').innerHTML, /* Runde 532: at a stop an info sign (i in a circle) */ halt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5v.01" stroke-width="2.6"/></svg>' };
 let actMode = '';
 function actUpdate() { const m = DRV.on ? 'aus' : (DRV.near || DRV.jack) ? 'ein' : nearPerson() ? 'talk' : nearStop() ? 'halt' : 'wo'; if (m === actMode) return; actMode = m;
-  const b = $('bTalk'); b.innerHTML = m === 'aus' || m === 'ein' ? ACT_ICON.car : ACT_ICON.talk; b.classList.toggle('on', m !== 'wo');
+  const b = $('bTalk'); b.innerHTML = m === 'aus' || m === 'ein' ? ACT_ICON.car : m === 'halt' ? ACT_ICON.halt : ACT_ICON.talk; b.classList.toggle('on', m !== 'wo');
   b.setAttribute('aria-label', m === 'aus' ? 'Aussteigen' : m === 'ein' ? (DRV.jack ? 'Auto kapern' : 'Einsteigen') : m === 'talk' ? 'Sprechen' : m === 'halt' ? 'Abfahrten' : 'Wo bin ich?'); }
 setInterval(() => { if (started) actUpdate(); }, 150);
 $('bTalk').addEventListener('click', () => { actMode = ''; if (DRV.on) return leaveCar(); if (DRV.near || DRV.jack) return enterCar();
