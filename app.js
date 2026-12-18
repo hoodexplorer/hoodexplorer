@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1265' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1266' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1411,7 +1411,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1265" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1266" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3539,9 +3539,17 @@ function ghostCar(k, type) {
     GHOST.edge = new THREE.LineBasicMaterial({ color: '#ff4fd8', transparent: true, opacity: .75, depthTest: false, depthWrite: false }); }
   let g = GHOST.cars[k]; if (g && g.type === type) return g; if (g) { scene.remove(g.grp); g.grp.traverse(o => o.geometry && o.geometry.dispose()); }
   const V = window.HXFZ && HXFZ.build()[type]; if (!V) return null; const geo = V.full || V.geo, grp = new THREE.Group();
-  if (!geo.boundingBox) geo.computeBoundingBox(); const bb = geo.boundingBox, bx = new THREE.BoxGeometry(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z); bx.translate((bb.max.x + bb.min.x) / 2, (bb.max.y + bb.min.y) / 2, (bb.max.z + bb.min.z) / 2);
+  if (!geo.boundingBox) geo.computeBoundingBox(); const bb = geo.boundingBox, top = bodyTop(geo), bx = new THREE.BoxGeometry(bb.max.x - bb.min.x, top - bb.min.y, bb.max.z - bb.min.z); bx.translate((bb.max.x + bb.min.x) / 2, (top + bb.min.y) / 2, (bb.max.z + bb.min.z) / 2);
   const m = new THREE.Mesh(geo, GHOST.fill); m.renderOrder = 998; const e = new THREE.LineSegments(new THREE.EdgesGeometry(bx), GHOST.edge); e.renderOrder = 999; bx.dispose(); /* Runde 536b (Nutzer: zu viele pinke Kanten - nur die Außenkanten der Wagen): the 12 edges of each car's outer box */
   m.frustumCulled = e.frustumCulled = false; grp.add(m, e); scene.add(grp); return GHOST.cars[k] = { grp, type }; }
+/* Runde 536c (Nutzer: der mittlere Wagen hat ein Anbauteil auf dem Dach, sein Kasten wurde zu hoch - alle gleich hoch, auch bei Bussen):
+   the top of the car body, not of what stands on its roof - the highest level whose points still span 60 % of the car's length
+   (a pantograph, air conditioner or sign covers only a short piece) */
+function bodyTop(geo) { if (geo.userData.bodyTop !== undefined) return geo.userData.bodyTop; const a = geo.attributes.position, bb = geo.boundingBox, L = bb.max.z - bb.min.z, ys = [];
+  for (let i = 0; i < a.count; i++) ys.push(a.getY(i)); ys.sort((p, q) => q - p); let top = bb.max.y;
+  for (const y of [...new Set(ys.map(v => Math.round(v * 20) / 20))]) { let z0 = Infinity, z1 = -Infinity; for (let i = 0; i < a.count; i++) if (a.getY(i) >= y - .03) { const z = a.getZ(i); if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    if (z1 - z0 >= L * .6) { top = y; break; } }
+  return geo.userData.bodyTop = top; }
 const underY = (x, z) => { const f = tunnelFloor(x, z); return f !== null ? f : null; };
 function rideGlow(ps) {
   const O = window.OEPNV, cars = ps && O && RIDE.key ? O.cars(RIDE.key) || [] : [];
