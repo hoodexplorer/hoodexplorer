@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1292'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1301'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1292'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1292'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1301'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1301'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1292')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1301')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -77,6 +77,9 @@ let DRAPE_TAG = 0;
 
 let O = null;                 // origin {X0, Y0, c}
 const lx = X => (X - O.X0) * O.c, lz = Y => -(Y - O.Y0) * O.c;
+/* Runde 548 (Nutzer: "nach der Fahrt andere Hausfarben als beim frischen Laden am selben Ort"): a cell of about m metres fixed to the earth
+   (mercator, not to the start point) - local x/z start at the start point, so cells counted in them moved with every start */
+const gcell = (x, z, m) => Math.floor((x / O.c + O.X0) / (m * 1.6)) + ':' + Math.floor((-z / O.c + O.Y0) / (m * 1.6));
 const merc = (lat, lon) => ({ X: lon * Math.PI / 180 * R, Y: Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) * R });
 
 /* ------------------------------------------------------------ cache */
@@ -695,7 +698,7 @@ function wallFor(era, s, x, z) {
   if (era === 6) { const c = jitter(HALL[Math.floor(s * HALL.length)], s); c.brick = false; return c; }
   // Street View Hamburg/Dresden: houses of one estate share material and often colour (built together). Decide per ~70 m cell
   // and era, with some houses deviating; old town houses (before 1919) stay individually varied.
-  const ll = toLatLon(x, z), ck = era + ':' + Math.floor(x / 70) + ':' + Math.floor(z / 70), own = hashStr('o' + s) < (era <= 1 ? 0.6 : 0.2);
+  const ll = toLatLon(x, z), ck = era + ':' + gcell(x, z, 70), own = hashStr('o' + s) < (era <= 1 ? 0.6 : 0.2);
   const brick = (own ? hashStr('b' + s) : hashStr('bc' + ck)) < brickProb(era, ll[0], ll[1]);
   const a = brick ? BRICK : (PLASTER[era] || PLASTER[3]), pick = own || era <= 2 ? s : hashStr('pc' + ck);
   const loc = !brick && hashStr('lc' + (own || era <= 2 ? s : ck)) < 0.5 && localColour(ll[0], ll[1], pick);
@@ -991,7 +994,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1292') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1301') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6211,9 +6214,9 @@ async function update() {
     /* Runde 547: early LoD2 under map tiles not built yet (only moving fast: car, train); shown once near, like the others */
     if (WELT === 'heute' && L2_RADIUS > 0 && self.GASSEN !== false && Math.hypot(AX - X, AY - Y) * c > 150) { const hsT = WORLD / n / 2;
       for (const [key, r] of mvt) { if (r.ever || r.state !== 'loading') continue; const cx = (r.tx + .5) / n * WORLD - HALF, cy = HALF - (r.ty + .5) / n * WORLD; let L = [];
-        try { L = await lod2TilesNear(cx, cy, hsT * 1.42 + 300 / c); } catch (e) { }
+        try { L = await lod2TilesNear(cx, cy, hsT + 100 / c); } catch (e) { } /* Runde 550: only those that meet the map tile (they are what rebuilds it) */
         for (const t of L) { if (lod2.has(t.id)) continue; const rec = { state: 'loading', tile: t, data: null, early: true }; lod2.set(t.id, rec); L2HOLD.set(t.id, []);
-          enqueue({ kind: 'LoD2', prio: jobDist({ at: [cx, cy], hs: hsT }, X, Y, AX, AY) * c + 200, at: [t.cx, t.cy], hs: 500, base: 250, dropDist: () => MVT_DROP, cancel: () => { if (lod2.get(t.id) === rec) { lod2.delete(t.id); L2HOLD.delete(t.id); } }, run: () => loadLod2(rec) }); } } }
+          enqueue({ kind: 'LoD2', prio: jobDist({ at: [cx, cy], hs: hsT }, X, Y, AX, AY) * c + 200, at: [t.cx, t.cy], hs: 500, base: 250, dropDist: () => MVT_DROP + 1400, cancel: () => { if (lod2.get(t.id) === rec) { lod2.delete(t.id); L2HOLD.delete(t.id); } }, run: () => loadLod2(rec) }); } } }
     for (const [id, r] of lod2) if (r.early) { const t = r.tile, dR = Math.max(0, Math.min(Math.hypot(t.cx - X, t.cy - Y), Math.hypot(t.cx - AX, t.cy - AY) * 1.15) - 500) * c; if (dR <= L2_RADIUS) { r.early = false; l2Release(id); } }
     L2PASS = pass; if (POOLW.length) buildKick(); /* Runde 517: the LoD2 tiles of this pass are known (queued) */
     // drop far data
@@ -6224,7 +6227,12 @@ async function update() {
     }
     for (const [id, rec] of lod2) {
       if (rec.state === 'loading') continue;
-      if (Math.hypot(rec.tile.cx - X, rec.tile.cy - Y) * c > (rec.early ? MVT_DROP : L2_DROP)) { lod2.delete(id); gridRemove(i => i.tile === 'op' + id); poolUnit({ drop: 'op' + id }); post({ type: 'drop', prefix: 'l:' + id }); }
+      /* Runde 550 (RB61 Bielefeld - Herford mitgefahren: 589 LoD2 loads for 264 tiles): a tile ahead was loaded by its distance to the
+         look-ahead point, but dropped by its distance to the player alone - a second later, then loaded again, built, dropped... Dropped
+         now only when far from both. And the early ones (Runde 547) were taken from up to 2.7 km for map tiles at the edge, past their own
+         drop distance (2.6 km): loaded, dropped, loaded... (held back, so unseen, but work). Now only LoD2 tiles that meet the map tile,
+         kept until 1.4 km past the map tiles' drop distance - a map tile at the edge and its LoD2 tiles go together */
+      if (Math.min(Math.hypot(rec.tile.cx - X, rec.tile.cy - Y), Math.hypot(rec.tile.cx - AX, rec.tile.cy - AY)) * c > (rec.early ? MVT_DROP + 1400 : L2_DROP)) { lod2.delete(id); gridRemove(i => i.tile === 'op' + id); poolUnit({ drop: 'op' + id }); post({ type: 'drop', prefix: 'l:' + id }); }
     }
   } catch (e) { post({ type: 'warn', msg: 'Update: ' + e.message }); }
   busy = false; if (updAgain) { updAgain = false; setTimeout(update, 0); } /* Runde 423: a new position (jump) that came while busy is not left for the next 1.2 s tick */

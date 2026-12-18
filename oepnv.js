@@ -86,12 +86,22 @@ function snap(x, z) {
 }
 function path(tr) {
   tr.segs.sort((a, b) => a.dep - b.dep); const x = [], z = [], f = [], st = [], rail = RAILM.test(tr.mode);
-  for (const g of tr.segs) { const P = g.P; let i0 = null;
+  /* Runde 549 (RB71 Bielefeld - Herford mitgefahren: the train jumped 6.4 km in 10 s): the segments of one trip come from different
+     requests, and their times do not always agree - one with the delay, the next without (Brake - Herford 16:52-16:58 after Hbf - Brake
+     16:53-16:57). Sorted by time, the later stretch came first and the path ran Brake - Herford - back - Hbf - Brake. The order is now
+     the one of the line itself (each stretch starts where the one before ended), and a stretch may not start before the one before has
+     arrived (its times move back by the difference, its length kept) */
+  { const S = tr.segs, used = new Set(), out = [], first = g => [g.P[0], g.P[1]], last = g => [g.P[g.P.length - 2], g.P[g.P.length - 1]], near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 60;
+    while (out.length < S.length) { let g = S.find(q => !used.has(q) && !S.some(o => o !== q && !used.has(o) && near(last(o), first(q)))) || S.find(q => !used.has(q));
+      while (g) { used.add(g); out.push(g); const e = last(g); g = S.find(q => !used.has(q) && near(first(q), e)); } }
+    tr.segs = out; }
+  let tPrev = -Infinity;
+  for (const g of tr.segs) { const P = g.P; let i0 = null; const sh = Math.max(0, tPrev - g.dep), dep = g.dep + sh, arr = g.arr + sh; tPrev = arr;
     for (let i = 0; i < P.length; i += 2) { let px = P[i], pz = P[i + 1], hide = 0;
       if (rail) { const sn = snap(px, pz); if (!sn) hide = 1; else { px = sn[0]; pz = sn[1]; hide = sn[2]; } }
       const n = x.length; if (n && Math.hypot(px - x[n - 1], pz - z[n - 1]) < .05) { if (i0 === null) i0 = n - 1; continue; }
       x.push(px); z.push(pz); f.push(hide); if (i0 === null) i0 = x.length - 1; }
-    st.push({ i0: i0 === null ? x.length - 1 : i0, i1: x.length - 1, dep: g.dep, arr: g.arr }); }
+    st.push({ i0: i0 === null ? x.length - 1 : i0, i1: x.length - 1, dep, arr }); }
   const cum = [0]; for (let i = 1; i < x.length; i++) cum.push(cum[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]));
   for (const q of st) { q.s0 = cum[Math.max(0, q.i0)] || 0; q.s1 = cum[Math.max(0, q.i1)] || 0; }
   tr.path = { x, z, f, cum, st, L: cum[cum.length - 1] || 0, ver: O.railVer };
