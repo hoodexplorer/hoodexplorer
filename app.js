@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1268' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1269' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1411,7 +1411,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1268" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1269" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2673,7 +2673,10 @@ let placeTries = 0;
 function placePlayer() {
   const best = freeStreetPoint(0, 0, 400);
   if (!best && ++placeTries < 4 && PRUEF === null && ISO === null) return; // wait for more map tiles before giving up
-  if (LASTPOS && PRUEF === null && ISO === null) { P.x = 0; P.z = 0; P.yaw = LASTPOS.yaw || 0; } // exactly where the last session ended
+  if (LASTPOS && PRUEF === null && ISO === null) { P.x = 0; P.z = 0; P.yaw = LASTPOS.yaw || 0; // exactly where the last session ended
+    /* Runde 538 (Nutzer: Tab geschlossen während der Fahrt - dann ist die Fahrt weg; ausgestiegen auf sicherem Platz): the last position was the
+       vehicle's (road, rails, above a tunnel) - stand where getting out would put the figure: a pavement, no house, tunnel or courtyard */
+    if (LASTPOS.ride && !(exitOk(0, 0) && !onRoadAt(0, 0))) { const q = exitPoint({ x: 0, z: 0, dx: 0, dz: 1, tun: true, cat: 'bahn', mode: '' }); if (q) { P.x = q[0]; P.z = q[1]; } } }
   else if (best && PRUEF === null && ISO === null) { P.x = best[0]; P.z = best[1]; } P.placed = true; P.y = terrainH(P.x, P.z); P.vy = 0; // stands on the ground right away
   camera.position.set(P.x, 12, P.z + 16);
 }
@@ -3018,7 +3021,7 @@ function start() {
   $('loader').hidden = true; mxAtlas(); readyTimer = Date.now(); checkReady();
   setInterval(checkReady, 1000);
   setInterval(() => { if (worker) worker.postMessage({ type: 'pos', x: P.x, z: P.z, vx: DRV.on ? DV.vx : Math.sin(P.yaw) * P.speed, vz: DRV.on ? DV.vz : Math.cos(P.yaw) * P.speed }); }, 1200);
-  setInterval(() => { if (!P.placed || PRUEF !== null || ISO !== null) return; const x = DRV.on ? DV.x : P.x, z = DRV.on ? DV.z : P.z, ll = toLatLon(x, z); store.set('hx.lastPos', { lat: +ll[0].toFixed(7), lon: +ll[1].toFixed(7), yaw: DRV.on ? DV.h : P.yaw }); }, 3000);
+  setInterval(() => { if (!P.placed || PRUEF !== null || ISO !== null) return; const x = DRV.on ? DV.x : P.x, z = DRV.on ? DV.z : P.z, ll = toLatLon(x, z); store.set('hx.lastPos', { lat: +ll[0].toFixed(7), lon: +ll[1].toFixed(7), yaw: DRV.on ? DV.h : P.yaw, ride: RIDE.on ? 1 : 0 }); }, 3000); /* Runde 538: ride: the figure sat in a bus or train */
 }
 
 function spawnOrbs() {
