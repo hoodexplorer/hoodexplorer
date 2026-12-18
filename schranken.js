@@ -6,6 +6,7 @@
    30 m of it (on the crossing). Then the lamps blink red
    (one second: 0.55 s on) and after 3 s the booms come down (6 s); 4 s after the last car has gone the lamps go out and the booms rise.
    Lamps glow by day too (unlit material, they are signal lights), and stand dark red when off.
+   The bell rings where the crossing has barriers or a mapped bell (see bell() below).
    Cars of the road traffic stop before a busy crossing (traffic.js reads HXBUE.stops).
    Interface: window.HXBUE = { add(scene, key, data), drop(prefix), tick(dt, items), stops } */
 (function () {
@@ -25,7 +26,7 @@
   function add(scene, key, d) { const k = key + ':bue'; drop(k); if (!d || !d.length) return;
     const lamps = [], booms = [], ids = new Set();
     for (let i = 0; i + 7 < d.length; i += 8) { const id = k + '|' + d[i + 1]; ids.add(id); let c = CR.get(id); if (!c) CR.set(id, c = { x: 0, z: 0, busy: 0, quiet: 99, a: OPEN, t: 0, lamps: [], booms: [] });
-      if (d[i] === 0) { c.x = d[i + 2]; c.z = d[i + 4]; }
+      if (d[i] === 0) { c.x = d[i + 2]; c.z = d[i + 4]; c.bell = (d[i + 5] & 8) ? 2 : d[i + 6] > 0 ? 1 : 0; }
       else if (d[i] === 1) { c.lamps.push(lamps.length); lamps.push([d[i + 2], d[i + 3], d[i + 4], d[i + 5], d[i + 6]]); }
       else if (d[i] === 2) { c.booms.push(booms.length); booms.push([d[i + 2], d[i + 3], d[i + 4], d[i + 5], d[i + 6], d[i + 7]]); } }
     const grp = new THREE.Group(), t = { grp, ids, lamps: null, booms: null, L: lamps, B: booms };
@@ -47,5 +48,17 @@
       if (c.busy > 0) stops.push([c.x, c.z, c.sd]);
       const on = c.busy > 0, want = c.busy > 3 ? 0 : OPEN, a0 = c.a; c.a = want < c.a ? Math.max(want, c.a - dt * OPEN / 6) : Math.min(want, c.a + dt * OPEN / 6); if (c.a !== a0) pose(c);
       const t = c.tile; if (!t || !t.lamps) continue; const lit = on && (now % 1) < .55; if (lit !== c.lit) { c.lit = lit; for (const j of c.lamps) t.lamps.setColorAt(j, lit ? ON : OFF); t.lamps.instanceColor.needsUpdate = true; } } }
-  window.HXBUE = { add, drop, tick, stops };
+  /* Runde 569 (Nutzer: "Glockenton noch einbauen"): the bell (Laeutewerk) - an electronic bell strikes about twice a second. It rings while
+     the booms come down on a crossing with barriers, and the whole time the lamps are on where OSM maps a bell (crossing:bell). One bell is
+     heard: the nearest ringing crossing, up to 140 m, softer with distance (area "Bahnuebergang" in the sound settings) */
+  let AC = null, nextT = 0;
+  function strike(t, vol) { const out = window.HXSND ? HXSND.node(AC, 'bahn') : AC.destination, g = AC.createGain(), f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 4200;
+    g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + .004); g.gain.exponentialRampToValueAtTime(.0005, t + .42); g.connect(f); f.connect(out);
+    for (const [m, a] of [[1, 1], [2.02, .45], [2.76, .35], [5.4, .12]]) { const o = AC.createOscillator(), og = AC.createGain(); o.type = 'sine'; o.frequency.value = 1180 * m; og.gain.value = a; o.connect(og); og.connect(g); o.start(t); o.stop(t + .45); } }
+  function bell(dt) { const X = window.HXTR, P = X ? (X.DRV && X.DRV.on ? X.DV : X.P) : null; if (!P) return; let bd = 141;
+    for (const c of CR.values()) if (c.busy > 0 && (c.bell === 2 || c.bell === 1 && c.a > .02)) { const d = Math.hypot(c.x - P.x, c.z - P.z); if (d < bd) bd = d; }
+    if (bd > 140) return; if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } } if (AC.state !== 'running') { AC.resume(); return; }
+    const now = AC.currentTime; if (nextT < now - .5) nextT = now + .02; const vol = .16 * Math.min(1, 12 / (bd + 4)) * (1 - bd / 140);
+    while (nextT < now + .1) { strike(nextT, vol); nextT += .46; } }
+  window.HXBUE = { add, drop, tick: (dt, items) => { tick(dt, items); if (CR.size) bell(dt); }, stops };
 })();
