@@ -253,6 +253,10 @@ O.pose = key => {
   let x = q[0], z = q[1]; if (!rail) { x -= q[3] * 1.7; z += q[2] * 1.7; }
   return { x, z, dx: q[2], dz: q[3], tun: rail && !!q[4], v: Math.abs(s2 - s) * 2, mode, name, cat: CAT(mode), end: p.L - s < 5 };
 };
+/* Runde 551 (Nutzer, RB nach Herford auf dem Handy: "Abschnitte, wo nichts geladen ist"): where the vehicle will be in secs[] seconds,
+   along its line and by its timetable (stops included) - the tiles there are loaded ahead. Timetable trips only */
+O.ahead = (key, secs) => { const r = resolve(key), tr = O.trips.get(key); if (!r || !tr || !tr.path) return null; const p = tr.path, now = Date.now(), out = [];
+  for (const d of secs) { const s = headS(p, now + d * 1000); if (s === null) break; const q = at(p, s); out.push(Math.round(q[0]), Math.round(q[1])); } return out; };
 O.riding = null; // key of the ridden vehicle (kept while riding: see update)
 window.OEPNV = O; window.updateOepnv = update;
 })();

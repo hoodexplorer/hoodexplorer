@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1301'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1303'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1301'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1301'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1303'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1303'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1301')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1303')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -994,7 +994,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1301') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1303') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6119,8 +6119,15 @@ function enqueue(job) { queue.push(job); if (!PUMPQ) { PUMPQ = true; queueMicrot
 /* Runde 422 (Nutzer, Bielefeld Schildesche, Handy: hinter der Figur Himmel statt Boden, "Lade Daten (57)"): the load order used the distance
    to a tile's CENTRE - a map tile is 1.5 km wide, so the ground tile the player stands in (its centre 500-1000 m away) waited behind houses
    tiles and other ground tiles. Now the distance to the tile's edge counts (0 inside), the same in the first rank and in every new rank */
+/* Runde 551 (Nutzer, RB Bielefeld - Herford auf dem Handy: "immer wieder Abschnitte, wo nichts geladen ist oder nur ein paar Häuser"):
+   a map tile takes 18-62 s on the phone, the train crosses one in ~40 s, and loading looked only ~8 s ahead. Riding a timetable vehicle,
+   the app sends where it will be in 15-90 s along its line (pos.AH, at most 4 km off). Tiles there are loaded ahead - ranked by the
+   straight distance from the player to that point (the nearest stretch first), and kept, not dropped, while the line passes them */
+function aheadPts(a, px, pz) { if (!a || !a.length || !O) return null; const out = []; for (let i = 0; i + 1 < a.length; i += 2) { const x = a[i], z = a[i + 1]; if (Math.hypot(x - px, z - pz) > 4000) break; out.push(x / O.c + O.X0, -z / O.c + O.Y0); } return out.length ? out : null; }
+function aheadD(x, y, h) { const A = pos && pos.AH; if (!A) return Infinity; let m = Infinity; for (let i = 0; i < A.length; i += 2) { const d = Math.hypot(Math.max(0, Math.abs(x - A[i]) - (h || 0)), Math.max(0, Math.abs(y - A[i + 1]) - (h || 0))); if (d < m) m = d; } return m; }
 function jobDist(j, X, Y, AX, AY) { const h = j.hs || 0, bx = (x, y) => Math.hypot(Math.max(0, Math.abs(j.at[0] - x) - h), Math.max(0, Math.abs(j.at[1] - y) - h));
-  return Math.min(bx(X, Y), bx(AX, AY) * 1.15); }
+  let d = Math.min(bx(X, Y), bx(AX, AY) * 1.15); const A = pos && pos.AH; if (A) for (let i = 0; i < A.length; i += 2) if (bx(A[i], A[i + 1]) === 0) d = Math.min(d, Math.hypot(A[i] - X, A[i + 1] - Y) * 1.1); return d; }
+function keepDist(j, X, Y, AX, AY) { return Math.min(jobDist(j, X, Y, AX, AY), aheadD(j.at[0], j.at[1], j.hs || 0)); }
 function pump() {
   /* Runde 61 (phone: teleporting back and forth, the new place got no streets): priorities are worked out again from where the player
      is NOW, and jobs for places that are far away by now are dropped (they are asked for again when needed) - before, the jobs of the
@@ -6128,7 +6135,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      j.prio = d + j.base + (d > j.dropDist() ? 1e5 : 0); } } // far by now: to the back, but still built (ready when the player jumps back)
+      j.prio = d + j.base + (keepDist(j, pos.X, pos.Y, AX, AY) * c > j.dropDist() ? 1e5 : 0); } } // far by now: to the back, but still built (ready when the player jumps back)
   /* Runde 517 (Nutzer-Protokoll Handy v1199, Berlin: the LoD2 houses came only after the map tiles, 19-24 s, and every built tile whose
      streets ran into them was built again - 9-25 s each on the phone, the stutter while standing): all slots were held by map tiles waiting
      for a pool worker, while this worker idled. LoD2 tiles have 2 slots of their own now (with pool workers), so the houses are known before
@@ -6194,10 +6201,13 @@ async function update() {
     const n = 1 << Z, rM = MVT_RADIUS / c;
     const t0x = Math.floor((Math.min(X, AX) - rM + HALF) / WORLD * n), t1x = Math.floor((Math.max(X, AX) + rM + HALF) / WORLD * n);
     const t0y = Math.floor((HALF - (Math.max(Y, AY) + rM)) / WORLD * n), t1y = Math.floor((HALF - (Math.min(Y, AY) - rM)) / WORLD * n);
-    for (let tx = t0x; tx <= t1x; tx++) for (let ty = t0y; ty <= t1y; ty++) {
+    const TL = []; for (let tx = t0x; tx <= t1x; tx++) for (let ty = t0y; ty <= t1y; ty++) TL.push(tx, ty);
+    const AHT = new Set(); if (pos.AH) { const e = 250 / c; for (let i = 0; i < pos.AH.length; i += 2) for (const ox of [-e, 0, e]) for (const oy of [-e, 0, e]) { /* Runde 551: the tile under each point ahead, and the one beside it when the line runs near its edge */
+      const tx = Math.floor((pos.AH[i] + ox + HALF) / WORLD * n), ty = Math.floor((HALF - (pos.AH[i + 1] + oy)) / WORLD * n), k = tx + '/' + ty; if (!AHT.has(k)) { AHT.add(k); TL.push(tx, ty); } } }
+    for (let ti = 0; ti < TL.length; ti += 2) { const tx = TL[ti], ty = TL[ti + 1];
       const key = tx + '/' + ty; if (mvt.has(key)) continue; { const fl = mvtFail.get(key); if (fl && Date.now() < fl.until) continue; } // Runde 120: never give up for good - after an outage the map must come back
       const cx = (tx + .5) / n * WORLD - HALF, cy = HALF - (ty + .5) / n * WORLD, dC = Math.hypot(cx - X, cy - Y), dA = Math.hypot(cx - AX, cy - AY);
-      if (Math.min(dC, dA) > rM + WORLD / n * .75) continue; // only tiles near the player or near where they will be
+      if (Math.min(dC, dA) > rM + WORLD / n * .75 && !AHT.has(key)) continue; // only tiles near the player or near where they will be (or on the line ahead)
       const rec = { state: 'loading', tx, ty, pass }; mvt.set(key, rec);
       enqueue({ kind: 'Karte', rec, prio: jobDist({ at: [cx, cy], hs: WORLD / n / 2 }, X, Y, AX, AY) * c - 400, at: [cx, cy], hs: WORLD / n / 2, base: -400, dropDist: () => MVT_DROP * .8, cancel: () => { if (mvt.get(key) === rec) mvt.delete(key); }, run: () => loadMVT(rec, key).catch(e => { mvt.delete(key); const fl = mvtFail.get(key) || { n: 0 }; fl.n++; fl.until = Date.now() + Math.min(60000, 4000 * Math.pow(2, fl.n - 1)); mvtFail.set(key, fl); post({ type: 'quelle', q: 'karte', ok: false }); throw e; }) });
     }
@@ -6212,7 +6222,7 @@ async function update() {
       enqueue({ kind: 'LoD2', prio: d + 250, at: [t.cx, t.cy], hs: 500, base: 250, dropDist: () => L2_DROP, cancel: () => { if (lod2.get(t.id) === rec) lod2.delete(t.id); }, run: () => loadLod2(rec) }); // after the ground tiles nearby (Runde 58: ground, streets, then houses)
     }
     /* Runde 547: early LoD2 under map tiles not built yet (only moving fast: car, train); shown once near, like the others */
-    if (WELT === 'heute' && L2_RADIUS > 0 && self.GASSEN !== false && Math.hypot(AX - X, AY - Y) * c > 150) { const hsT = WORLD / n / 2;
+    if (WELT === 'heute' && L2_RADIUS > 0 && self.GASSEN !== false && (Math.hypot(AX - X, AY - Y) * c > 150 || pos.AH)) { const hsT = WORLD / n / 2;
       for (const [key, r] of mvt) { if (r.ever || r.state !== 'loading') continue; const cx = (r.tx + .5) / n * WORLD - HALF, cy = HALF - (r.ty + .5) / n * WORLD; let L = [];
         try { L = await lod2TilesNear(cx, cy, hsT + 100 / c); } catch (e) { } /* Runde 550: only those that meet the map tile (they are what rebuilds it) */
         for (const t of L) { if (lod2.has(t.id)) continue; const rec = { state: 'loading', tile: t, data: null, early: true }; lod2.set(t.id, rec); L2HOLD.set(t.id, []);
@@ -6223,7 +6233,7 @@ async function update() {
     for (const [key, rec] of mvt) {
       const cx = (rec.tx + .5) / n * WORLD - HALF, cy = HALF - (rec.ty + .5) / n * WORLD;
       if (rec.state === 'loading') continue; // still in the queue or being built: dropped later when ready (else its result had nowhere to go)
-      if (Math.hypot(cx - X, cy - Y) * c > MVT_DROP) { mvt.delete(key); gridRemove(i => i.tile === key); gRemove(fpgrid, i => i.tile === key); poolUnit({ drop: key }); post({ type: 'drop', prefix: 'm:' + key }); }
+      if (Math.hypot(cx - X, cy - Y) * c > MVT_DROP && aheadD(cx, cy, WORLD / n / 2) * c > 300) { mvt.delete(key); gridRemove(i => i.tile === key); gRemove(fpgrid, i => i.tile === key); poolUnit({ drop: key }); post({ type: 'drop', prefix: 'm:' + key }); }
     }
     for (const [id, rec] of lod2) {
       if (rec.state === 'loading') continue;
@@ -6232,7 +6242,7 @@ async function update() {
          now only when far from both. And the early ones (Runde 547) were taken from up to 2.7 km for map tiles at the edge, past their own
          drop distance (2.6 km): loaded, dropped, loaded... (held back, so unseen, but work). Now only LoD2 tiles that meet the map tile,
          kept until 1.4 km past the map tiles' drop distance - a map tile at the edge and its LoD2 tiles go together */
-      if (Math.min(Math.hypot(rec.tile.cx - X, rec.tile.cy - Y), Math.hypot(rec.tile.cx - AX, rec.tile.cy - AY)) * c > (rec.early ? MVT_DROP + 1400 : L2_DROP)) { lod2.delete(id); gridRemove(i => i.tile === 'op' + id); poolUnit({ drop: 'op' + id }); post({ type: 'drop', prefix: 'l:' + id }); }
+      if (Math.min(Math.hypot(rec.tile.cx - X, rec.tile.cy - Y), Math.hypot(rec.tile.cx - AX, rec.tile.cy - AY), rec.early ? aheadD(rec.tile.cx, rec.tile.cy) + 1400 / c : Infinity) * c > (rec.early ? MVT_DROP + 1400 : L2_DROP)) { lod2.delete(id); gridRemove(i => i.tile === 'op' + id); poolUnit({ drop: 'op' + id }); post({ type: 'drop', prefix: 'l:' + id }); }
     }
   } catch (e) { post({ type: 'warn', msg: 'Update: ' + e.message }); }
   busy = false; if (updAgain) { updAgain = false; setTimeout(update, 0); } /* Runde 423: a new position (jump) that came while busy is not left for the next 1.2 s tick */
@@ -7030,7 +7040,7 @@ self.onmessage = e => {
   if (m.type === 'maptile') { mapTile(m.z, m.x, m.y).catch(err => post({ type: 'maptile', key: m.z + '/' + m.x + '/' + m.y, z: m.z, map: null })); return; }
   if (m.type === 'init') { INITMSG = m; applyInit(m); update(); }
   else if (m.type === 'frei') parSet(!m.on); /* Runde 505: world free -> neighbours one after another again, blind builds again */
-  else if (m.type === 'pos' && O) { pos = { X: m.x / O.c + O.X0, Y: -m.z / O.c + O.Y0, AX: (m.x + Math.max(-700, Math.min(700, (m.vx || 0) * 8))) / O.c + O.X0, AY: -(m.z + Math.max(-700, Math.min(700, (m.vz || 0) * 8))) / O.c + O.Y0 }; update(); } // AX/AY: where the player will be in ~8 s (Runde 56: load ahead at speed)
+  else if (m.type === 'pos' && O) { pos = { AH: aheadPts(m.ah, m.x, m.z), X: m.x / O.c + O.X0, Y: -m.z / O.c + O.Y0, AX: (m.x + Math.max(-700, Math.min(700, (m.vx || 0) * 8))) / O.c + O.X0, AY: -(m.z + Math.max(-700, Math.min(700, (m.vz || 0) * 8))) / O.c + O.Y0 }; update(); } // AX/AY: where the player will be in ~8 s (Runde 56: load ahead at speed)
   else if (m.type === 'prefetch') { // warm the cache while the player is still in the profile screen
     TERRAIN_ON = !!m.terrain;
     const o = merc(m.lat, m.lon); if (!O) { O = { X0: o.X, Y0: o.Y, c: Math.cos(m.lat * Math.PI / 180) }; pos = { X: o.X, Y: o.Y }; update(); }
