@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1310' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1311' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -735,10 +735,12 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-function addRotors(key, r) { const k = key + ':rot', old = meshes.get(k); if (old) { scene.remove(old); meshes.delete(k); } if (!r || !r.length) return;
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1311 stopped loading there) */
+function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
+function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
     const im = new THREE.InstancedMesh(ROTG[mk], ROTM, L.length); im.frustumCulled = false; im.userData.rot = L.map(i => Array.from(r.slice(i, i + 8))); grp.add(im); ROTS.add(im); }
-  grp.geometry = { dispose() { } }; /* the tile drop disposes o.geometry - the shared rotor models stay */ scene.add(grp); meshes.set(k, grp); rotTick(0); }
+  scene.add(grp); ROTK.set(k, grp); rotTick(0); }
 const _rM = new THREE.Matrix4(), _rB = new THREE.Matrix4(), _rR = new THREE.Matrix4(), _rS = new THREE.Matrix4(); let rotT = 0;
 function rotTick(dt) { rotT += dt * Math.max(0, spriteUniforms.uWind.value || 0);
   for (const im of ROTS) { if (!im.parent || !im.parent.parent) { ROTS.delete(im); continue; } const L = im.userData.rot;
@@ -1444,7 +1446,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1310" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1311" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2281,7 +2283,7 @@ function onData(e) {
   else if (m.type === 'lod2') { addL2H(m.key, m.pos, m.gid, m.idx); if (m.collide) addCollide(m.key, m.collide, true, false, m.collideG); addMesh(m.key, m, bldMat); addSprites(m.key, m.spr); loaded.bld = true; checkReady(); }
   else if (m.type === 'recolour') { const o = meshes.get(m.key); if (o) { const a = o.geometry.attributes; a.color.array.set(m.col); a.color.needsUpdate = true; if (m.fac && a.aFac) { a.aFac.array.set(m.fac); a.aFac.needsUpdate = true; } if (m.wal && a.aWall) { a.aWall.array.set(m.wal); a.aWall.needsUpdate = true; } } }
   else if (m.type === 'signs') setSigns(m.key, m.list); /* Runde 255 */
-  else if (m.type === 'drop') { for (const k of [...SIGNG.keys()]) if (k.startsWith(m.prefix)) setSigns(k, null);
+  else if (m.type === 'drop') { for (const k of [...SIGNG.keys()]) if (k.startsWith(m.prefix)) setSigns(k, null); dropRotors(m.prefix);
     for (const [k, mt] of RASM) if (k.startsWith(m.prefix)) { mt.userData.pal.dispose(); mt.userData.tex.dispose(); mt.dispose(); RASM.delete(k); } /* Runde 429 */
     if (m.prefix.startsWith('l:') || [...bgrid.values()].some(a => a.some(i => i.l2 && i.tile.startsWith(m.prefix)))) for (const [gkey, arr] of bgrid) { const b = arr.filter(i => !(i.l2 && i.tile.startsWith(m.prefix))); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } }
     for (const k of [...L2B.keys()]) if (k.startsWith(m.prefix)) { L2B.delete(k); L2VER++; }
