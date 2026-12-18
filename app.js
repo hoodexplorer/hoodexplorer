@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1232' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1233' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1389,7 +1389,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1232" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1233" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1600,11 +1600,11 @@ const post = new THREE.ShaderMaterial({
       vec2 ue=vUv+jt;
       vec4 E0=texture2D(tEdge,ue);
       vec2 fp=fract(ue*uRes)-0.5;                                   // where this screen pixel lies inside the render pixel (-0.5..0.5)
-      float near=1.0-smoothstep(8.0,70.0,E0.a*150.0);
+      float str0=E0.a<0.5?1.0:0.0, near=1.0-smoothstep(8.0,70.0,(E0.a-0.5*(1.0-str0))/0.49*150.0); // Runde 525: line flag + depth
       float hw=(0.5+0.6*uThick*near)/max(uFine,1.0), aa=0.8/max(uFine,1.0); // half width: about one screen pixel, a little more in front
       vec2 g0=E0.gb*2.0-1.0;
       float dl0=uFine>1.5?abs(dot(fp,g0)):0.0;
-      float lineW=E0.r*(1.0-smoothstep(hw,hw+aa,dl0))*mix(0.55,1.0,near);
+      float lineW=E0.r*(1.0-smoothstep(hw,hw+aa,dl0))*mix(0.55,1.0,near)*mix(0.4,1.0,str0);
       float ov=0.0;
       for(int i=0;i<4;i++){ // overshoot: a line runs on past the corner along its own direction
         vec2 dir=i==0?vec2(1.0,0.0):i==1?vec2(0.0,1.0):i==2?vec2(0.7071,0.7071):vec2(0.7071,-0.7071);
@@ -1618,7 +1618,7 @@ const post = new THREE.ShaderMaterial({
           vec2 g=S.gb*2.0-1.0;
           float match=smoothstep(0.9,0.985,abs(dot(vec2(-g.y,g.x),dir)));
           float lenT=1.0+4.5*hsh(floor(su*uRes)+3.1);
-          ov=max(ov,S.r*match*step(dist,lenT)*(1.0-dist/7.5)*thin);
+          ov=max(ov,S.r*match*step(dist,lenT)*(1.0-dist/7.5)*thin*step(S.a,0.5)); // only real lines run on past corners
         }
       }
       float line=clamp(max(lineW,ov*uOver*mix(0.5,1.0,near)),0.0,1.0);
@@ -1675,7 +1675,7 @@ const edgeMat = new THREE.ShaderMaterial({
       float m=max(max(dl,dr),max(dd,du)),eS,eC;
       if(uOrtho>0.5){
         float po=max(dl+dr-2.0*d0,dd+du-2.0*d0);
-        float dq=uDq*(uFar-uNear),ts=max(max(1.2,3.0*uPx),8.0*dq),tc=max(max(0.25,0.9*uPx),6.0*dq); // zoomed out a pixel spans metres: only steps and folds that are large for it
+        float dq=uDq*(uFar-uNear),ts=max(max(1.2,3.0*uPx),8.0*dq),tc=max(max(0.35,1.4*uPx),6.0*dq); // Runde 525: folds a bit coarser (less clutter in crowns) // zoomed out a pixel spans metres: only steps and folds that are large for it
         eS=clamp((min(m-d0,po)-ts)/ts*2.0,0.0,1.0);
         float lap=abs(dl+dr-2.0*d0)+abs(dd+du-2.0*d0);
         eC=clamp((lap-tc)/tc,0.0,1.0);
@@ -1684,7 +1684,7 @@ const edgeMat = new THREE.ShaderMaterial({
         eS=clamp(((m-d0)/d0-0.05)*7.0,0.0,1.0)*clamp((pk-0.04)*20.0,0.0,1.0);
         float i0=1.0/d0;
         float lap=abs(1.0/dl+1.0/dr-2.0*i0)+abs(1.0/dd+1.0/du-2.0*i0);
-        float tq=max(0.012,6.0*uDq/uNear*d0); // 16-bit depth noise in 1/depth, relative
+        float tq=max(0.02,6.0*uDq/uNear*d0); // 16-bit depth noise in 1/depth, relative; Runde 525: 0.012 -> 0.02 (less clutter in crowns and figures)
         eC=clamp((lap/i0-tq)/tq*0.5,0.0,1.0);
         da=d0;
       }
@@ -1711,6 +1711,11 @@ const thinMat = new THREE.ShaderMaterial({ uniforms: { tEdge: { value: null }, u
   void main(){ vec2 t=1.0/uRes; vec4 E=texture2D(tEdge,vUv); vec2 g=E.gb*2.0-1.0;
     float a=texture2D(tEdge,vUv+g*t).r, b=texture2D(tEdge,vUv-g*t).r;
     if(E.r<a||E.r<=b&&b>0.0) E.r=0.0;
+    /* Runde 525 (Nutzer: bei Bäumen, Autos, Menschen kreuzen sich zu viele Linien - Krisseln): a stroke counts as a line only where it goes
+       on to both sides along its direction; short bits (crowns, cars, figures) are drawn faint and get no overshoot. Flag in alpha:
+       below 0.5 = line, the depth is kept in the rest */
+    vec2 tg=vec2(-g.y,g.x); bool str=texture2D(tEdge,vUv+tg*t).r>0.25&&texture2D(tEdge,vUv-tg*t).r>0.25;
+    E.a=clamp(E.a,0.0,1.0)*0.49+(str?0.0:0.5);
     gl_FragColor=E; }`, depthTest: false, depthWrite: false });
 const thinScene = new THREE.Scene(); thinScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), thinMat));
 let rtE = null, rtE2 = null;
