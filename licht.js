@@ -10,7 +10,7 @@
   const MUSTER = 'float hxMuster(float k, float t){ float a = mod(t, 4.0); return k < .5 ? 1.0 : k < 1.5 ? ((a < 1.0 || (a >= 1.5 && a < 2.5)) ? 1.0 : 0.0) : (fract(t) < .25 ? 1.0 : 0.0); }';
   const mat = new THREE.ShaderMaterial({ uniforms: uni, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: 'attribute vec2 aK; uniform float uT, uLit, uPx; varying float vA; ' + MUSTER + ' void main(){ vA = hxMuster(aK.x, uT + aK.y) * uLit;'
-      + ' gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = vA > .01 ? (aK.x < .5 ? 7.0 : 10.0) * uPx : 0.0; }',
+      + ' gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = vA > .01 ? (aK.x < .5 ? 11.0 : 15.0) * max(uPx, 1.0) : 0.0; /* Runde 561: seen from far (phone, Px 2) */ }',
     fragmentShader: 'varying float vA; void main(){ float d = length(gl_PointCoord - .5) * 2.0; if (d > 1.0 || vA < .01) discard; float c = smoothstep(.5, .1, d), h = (1.0 - d) * .45;'
       + ' gl_FragColor = vec4(vec3(1.0, .08, .04) * (c * 1.7 + h) * vA + vec3(1.0, .45, .4) * c * c * .35 * vA, 1.0); }' });
   window.HXLICHT = {

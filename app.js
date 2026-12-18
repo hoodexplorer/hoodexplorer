@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1309' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1310' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -726,6 +726,27 @@ poolWMat.onBeforeCompile = sh => { sh.uniforms.uCaus = { value: causticTex }; sh
       float hl = smoothstep(.35, .55, c); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), hl * .8); diffuseColor.a = mix(diffuseColor.a, .75, hl); } `); };
 initCars(scene); // real low-poly cars, one instanced draw per type (cars.js)
 /* Runde 555: aviation lights of wind turbines, towers and chimneys - licht.js (shared night rule, UTC clock, blink patterns) */
+/* Runde 561 (Nutzer: "das Windrad dreht sich nicht, wenn ich Wind anstelle"): wind turbine rotors - one model (three blades, radius 1, with
+   the day marking as parts of the radius: red .7-.8, grey .8-.9, red .9-1 like 6 m bands on a 60 m blade) as an instanced mesh per tile; each
+   frame the instances turn about their hub, speed from the wind slider (0 = still; bigger rotors turn slower, like the real ones, 10-15 rpm) */
+const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h => new THREE.Color(h), W = col('#e9ebe9'), RED = col('#c8402e'), GRY = col('#b9bcbb');
+  for (let b = 0; b < 3; b++) { const a = b * 2.0944, ca = Math.cos(a), sa = Math.sin(a), wd = r => .035 + (.012 - .035) * (r - .02) / .98, seg = mk ? [[.02, .7, W], [.7, .8, RED], [.8, .9, GRY], [.9, 1, RED]] : [[.02, 1, W]];
+    const Q = (r, w) => [ca * r - sa * w, sa * r + ca * w, 0];
+    for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
+  ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+function addRotors(key, r) { const k = key + ':rot', old = meshes.get(k); if (old) { scene.remove(old); meshes.delete(k); } if (!r || !r.length) return;
+  const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
+    const im = new THREE.InstancedMesh(ROTG[mk], ROTM, L.length); im.frustumCulled = false; im.userData.rot = L.map(i => Array.from(r.slice(i, i + 8))); grp.add(im); ROTS.add(im); }
+  grp.geometry = { dispose() { } }; /* the tile drop disposes o.geometry - the shared rotor models stay */ scene.add(grp); meshes.set(k, grp); rotTick(0); }
+const _rM = new THREE.Matrix4(), _rB = new THREE.Matrix4(), _rR = new THREE.Matrix4(), _rS = new THREE.Matrix4(); let rotT = 0;
+function rotTick(dt) { rotT += dt * Math.max(0, spriteUniforms.uWind.value || 0);
+  for (const im of ROTS) { if (!im.parent || !im.parent.parent) { ROTS.delete(im); continue; } const L = im.userData.rot;
+    for (let j = 0; j < L.length; j++) { const [x, y, z, fx, fz, R, ph] = L[j];
+      _rB.makeBasis(_v3a.set(fz, 0, -fx), _v3b.set(0, 1, 0), _v3c.set(fx, 0, fz)).setPosition(x, y, z); _rR.makeRotationZ(ph + rotT * 1.25 * Math.min(1.6, 45 / Math.max(10, R)) * (.9 + .2 * ((ph * 7.31) % 1))); /* Nutzer: "dass die sich nicht komplett synchron alle drehen" - own start position and own speed (+-10 %) per turbine */ _rS.makeScale(R, R, R);
+      im.setMatrixAt(j, _rM.multiplyMatrices(_rB, _rR).multiply(_rS)); }
+    im.instanceMatrix.needsUpdate = true; } }
+const _v3a = new THREE.Vector3(), _v3b = new THREE.Vector3(), _v3c = new THREE.Vector3();
 function addBeacons(key, b) { const k = key + ':bea', old = meshes.get(k); if (old) { scene.remove(old); old.geometry.dispose(); meshes.delete(k); } if (!b || !b.length || !window.HXLICHT) return; const pts = HXLICHT.punkte(b); scene.add(pts); meshes.set(k, pts); }
 const lampMat = new THREE.MeshBasicMaterial({ color: '#cfcac0', vertexColors: true }); // street lamp heads and traffic lights: dim by day, glowing at night
 /* Pixel facade kit: one 128x128 atlas, 16x16 px per module, drawn once at start.
@@ -1423,7 +1444,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1309" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1310" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2212,7 +2233,7 @@ function onData(e) {
     farDirty = true;
     addMesh(m.key, m, m.gtex ? rasMat(m.key, m.gtex) : groundMat);
     if (m.glow && m.glow.pos.length) addMesh(m.key + ':glow', m.glow, lampMat);
-    addBeacons(m.key, m.bea);
+    addBeacons(m.key, m.bea); addRotors(m.key, m.rot);
     addSprites(m.key, m.spr);
     if (m.refl && m.refl.length) { const k = m.key + ':sprr', old = meshes.get(k); if (old) { scene.remove(old); old.geometry.dispose(); } const rm = makeSpriteMesh(m.refl, false); rm.renderOrder = 1; scene.add(rm); meshes.set(k, rm); } // tree reflections on the water
     setCarTile(m.key, m.cars);
@@ -3145,7 +3166,7 @@ farMat.uniforms.tGlyph.value = mxTex; farMat.uniforms.uMxA = post.uniforms.uMxA;
 function step(now) {
   requestAnimationFrame(step);
   if (CAP30 && now - last < 1000 / 30 - 4) return;
-  let dt = Math.min(.05, (now - last) / 1000); last = now; time += dt; frame++; waterTime.value = time; if (window.HXLICHT) HXLICHT.takt(renderer.getPixelRatio()); farMat.uniforms.uT.value = time; waterRain.value = window.WX && WX.state ? WX.state.rain || 0 : 0;
+  let dt = Math.min(.05, (now - last) / 1000); last = now; time += dt; frame++; waterTime.value = time; if (window.HXLICHT) HXLICHT.takt(renderer.getPixelRatio()); if (ROTS.size) rotTick(dt); farMat.uniforms.uT.value = time; waterRain.value = window.WX && WX.state ? WX.state.rain || 0 : 0;
   updateWrecks(dt);
   if (!rt) makeRT();
   if (started && P.placed && $('profile').hidden) {
@@ -3755,6 +3776,7 @@ function driveStep(dt, ix, iy) {
   const fx = Math.sin(DV.h), fz = Math.cos(DV.h), rx = -fz, rz = fx; // forward, right
   let vF = DV.vx * fx + DV.vz * fz, vR = DV.vx * rx + DV.vz * rz;
   const sp = Math.abs(vF);
+  if (!DRV.auto && window.HXLENK) st = HXLENK.schritt(dt, st, vF, DV, tiles); /* Runde 560: Lenkhilfe (lenkhilfe.js) */
   if (!DV.air) {
     // engine and brakes
     let aF = 0; const WG = window.WX ? WX.grip : 1; // Runde 141: wet road, snow, ice - less grip, longer braking, the wheels spin
