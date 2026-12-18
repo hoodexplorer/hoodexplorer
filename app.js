@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1266' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1268' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1411,7 +1411,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1266" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1268" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3513,7 +3513,7 @@ const RIDE = { on: false, key: null, pose: null, out: false, cam: null, glow: nu
 const RIDE_N = { bus: 'Bus', bahn: 'Bahn', zug: 'Zug' };
 function rideUnder(cx, cy) {
   const O = window.OEPNV; if (!O || !O.items || !O.items.length) return null; const r = view.getBoundingClientRect(), v = new THREE.Vector3(), w = new THREE.Vector3(); let best = null, bs = 1;
-  for (const o of O.items) { if (!o.key || Math.hypot(o.x - P.x, o.z - P.z) > 300) continue; const y = o.y || 0;
+  for (const o of O.items) { if (!o.key || Math.hypot(o.x - P.x, o.z - P.z) > 600) continue; const y = o.y || 0;
     v.set(o.x, y + 1.5, o.z).project(cam); if (v.z > 1 || v.z < -1) continue; w.set(o.x, y + 1.5 + (o.len || 10) / 2, o.z).project(cam);
     const px = (v.x + 1) / 2 * r.width + r.left, py = (1 - v.y) / 2 * r.height + r.top, rad = Math.max(30, Math.abs(w.y - v.y) / 2 * r.height), sc = Math.hypot(px - cx, py - cy) / rad;
     if (sc < bs) { bs = sc; best = o; } }
@@ -3522,8 +3522,7 @@ function rideTap(o) {
   const O = window.OEPNV, ps = O.pose(o.key); if (!ps) return;
   if (DRV.on) { toast('Erst aus dem Auto aussteigen', 1400); return; }
   const d = Math.hypot(ps.x - P.x, ps.z - P.z), what = RIDE_N[ps.cat] || 'Fahrzeug';
-  if (d > 25) { toast('Zu weit weg – geh näher heran (' + Math.round(d) + ' m)', 1600); return; }
-  if (ps.v > 1.5) { toast('Fährt gerade – einsteigen, wenn ' + (ps.cat === 'bus' ? 'er' : 'sie') + ' hält', 1600); return; }
+  /* Runde 537 (Nutzer: "jederzeit einsteigen, egal ob sie halten oder nicht - draufgetippt, direkt drin"): no distance or speed limit */
   stopGoCar(); abfClose();
   Object.assign(RIDE, { on: true, key: o.key, pose: ps, out: false, cam: camMode, from: [P.x, P.z] }); O.riding = o.key;
   player.visible = false; P.speed = 0; P.vy = 0; if (camMode !== 'dio') setCam('dio');
@@ -3553,13 +3552,14 @@ function bodyTop(geo) { if (geo.userData.bodyTop !== undefined) return geo.userD
 const underY = (x, z) => { const f = tunnelFloor(x, z); return f !== null ? f : null; };
 function rideGlow(ps) {
   const O = window.OEPNV, cars = ps && O && RIDE.key ? O.cars(RIDE.key) || [] : [];
-  for (let k = 0; k < Math.max(cars.length, GHOST.cars.length); k++) { const c = cars[k], f = c ? underY(c.x, c.z) : null, show = !!c && (c.tun || f !== null);
+  let under = false; /* Runde 537 (Nutzer: die Spline nur, wenn man gerade unter der Erde ist) */
+  for (let k = 0; k < Math.max(cars.length, GHOST.cars.length); k++) { const c = cars[k], f = c ? underY(c.x, c.z) : null, show = !!c && (c.tun || f !== null); if (show) under = true;
     const g = show ? ghostCar(k, c.type) : GHOST.cars[k]; if (!g) continue; g.grp.visible = show; if (!show) continue;
     g.grp.position.set(c.x, f !== null ? f : terrainH(c.x, c.z) - 8, c.z); g.grp.rotation.y = c.h; }
   GHOST.fill && (GHOST.fill.opacity = .4 + .15 * Math.sin(time * 4));
   // the line: rebuilt twice a second
-  if (!ps) { if (GHOST.track) GHOST.track.visible = false; return; }
-  if (time - GHOST.tt < .5 && GHOST.track) return; GHOST.tt = time;
+  if (!ps || !under) { if (GHOST.track) GHOST.track.visible = false; return; }
+  if (time - GHOST.tt < .5 && GHOST.track && GHOST.track.visible) return; GHOST.tt = time;
   const pts = O.track(RIDE.key, 150, 600, 4); if (!pts || pts.length < 6) return;
   const pos = [], idx = [], n = pts.length / 3;
   for (let i = 0; i < n; i++) { const x = pts[3 * i], z = pts[3 * i + 1], j = Math.min(n - 1, i + 1), h = Math.max(0, i - 1);
