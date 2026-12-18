@@ -181,7 +181,7 @@ function place(items, key, p, s, mode, kseed, now) { // the cars of one vehicle 
     if (rail && q[4]) { hidden++; continue; } // tunnel or no track here
     const ck = key + ':' + k; let c = O.cache.get(ck); if (!c) O.cache.set(ck, c = { y: undefined, hx: 1e9, hz: 1e9 });
     if (Math.abs(q[0] - c.hx) + Math.abs(q[1] - c.hz) > 1) { c.hx = q[0]; c.hz = q[1]; c.y = X.terrainH(q[0], q[1], c.y === undefined ? undefined : c.y + 1); } c.used = now;
-    items.push({ type: I[vid], x: q[0], y: c.y, z: q[1], h: Math.atan2(q[2], q[3]) + (rev ? Math.PI : 0), st: c }); } // st: state of an articulated bus (Runde 140)
+    items.push({ type: I[vid], x: q[0], y: c.y, z: q[1], h: Math.atan2(q[2], q[3]) + (rev ? Math.PI : 0), st: c, key, k, len }); } // st: state of an articulated bus (Runde 140)
   return hidden;
 }
 function update(px, pz, vx, vz, dt) {
@@ -198,7 +198,7 @@ function update(px, pz, vx, vz, dt) {
     let liveBus = false, np = 0; /* Runde 486: new tracks - at most 3 ways a frame (all trips at once: 15-20 ms) */
     for (const [id, tr] of O.trips) {
       if (!tr.segs.length || now > tr.segs.reduce((m, q) => Math.max(m, q.arr), 0) + 120000) { O.trips.delete(id); continue; }
-      if (!want(tr.mode)) continue; if (CAT(tr.mode) === 'bus') liveBus = true;
+      if (!want(tr.mode) && id !== O.riding) continue; if (CAT(tr.mode) === 'bus') liveBus = true;
       if (!tr.path || (RAILM.test(tr.mode) && tr.path.ver !== O.railVer)) { if (np++ < 3) path(tr); else if (!tr.path) continue; } const p = tr.path, s = headS(p, now); if (s === null) continue;
       const h = at(p, s); if (Math.hypot(h[0] - px, h[1] - pz) > 600) continue;
       hidden += place(items, id, p, s, tr.mode, tr.k, now); }
@@ -219,5 +219,17 @@ O.simBuses = () => O.on && O.bus && (O.src === 'sim' || !O.live);
   for (const [id, k] of [['tBus', 'bus'], ['tBahn', 'bahn'], ['tZug', 'zug']]) if ($(id)) { $(id).checked = O[k]; $(id).addEventListener('change', e => { O[k] = e.target.checked; save(); }); }
   sync(); })();
 O.sim = SIM;
+/* Runde 534 (Nutzer: in die Fahrzeuge ein- und aussteigen): where a vehicle is now - the middle of its first car, its direction, speed (m/s)
+   and whether it runs in a tunnel. Works for hidden cars too (tunnel), so a ride goes on under the ground. null: the trip is over / gone */
+O.pose = key => {
+  const now = Date.now(); let p, s, s2, mode, name;
+  const sim = SIM.list.find(t => t.id === key);
+  if (sim) { p = sim.p; s = sim.s; s2 = s + sim.v * .5; mode = sim.mode; name = ''; }
+  else { const tr = O.trips.get(key); if (!tr || !tr.segs.length) return null; if (!tr.path || (RAILM.test(tr.mode) && tr.path.ver !== O.railVer)) path(tr); /* new data dropped the path: build it now, the ride goes on */ p = tr.path; s = headS(p, now); if (s === null) return null; s2 = headS(p, now + 500); if (s2 === null) s2 = s; mode = tr.mode; name = tr.name; }
+  const len = (CARS[mode] && CARS[mode][0][1]) || 12, q = at(p, s - len / 2), rail = RAILM.test(mode);
+  let x = q[0], z = q[1]; if (!rail) { x -= q[3] * 1.7; z += q[2] * 1.7; }
+  return { x, z, dx: q[2], dz: q[3], tun: rail && !!q[4], v: Math.abs(s2 - s) * 2, mode, name, cat: CAT(mode), end: p.L - s < 5 };
+};
+O.riding = null; // key of the ridden vehicle (kept while riding: see update)
 window.OEPNV = O; window.updateOepnv = update;
 })();

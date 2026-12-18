@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1255' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1260' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1411,7 +1411,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1255" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1260" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2015,11 +2015,11 @@ const TALK = ['Moin!', 'Schönes Wetter heute, oder?', 'Ich muss weiter, entschu
 function nearPerson() { const S = window.HXPASS; if (!S || !S.list) return null; let b = null, bd = 2.8; for (const p of S.list) { const d = Math.hypot(p.x - P.x, p.z - P.z); if (d < bd && Math.abs(p.y - P.y) < 2) { bd = d; b = p; } } return b; }
 const ACT_ICON = { talk: $('bTalk').innerHTML, car: $('bCar').innerHTML, /* Runde 532: at a stop an info sign (i in a circle) */ halt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5v.01" stroke-width="2.6"/></svg>' };
 let actMode = '';
-function actUpdate() { const m = DRV.on ? 'aus' : (DRV.near || DRV.jack) ? 'ein' : nearPerson() ? 'talk' : nearStop() ? 'halt' : 'wo'; if (m === actMode) return; actMode = m;
-  const b = $('bTalk'); b.innerHTML = m === 'aus' || m === 'ein' ? ACT_ICON.car : m === 'halt' ? ACT_ICON.halt : ACT_ICON.talk; b.classList.toggle('on', m !== 'wo');
-  b.setAttribute('aria-label', m === 'aus' ? 'Aussteigen' : m === 'ein' ? (DRV.jack ? 'Auto kapern' : 'Einsteigen') : m === 'talk' ? 'Sprechen' : m === 'halt' ? 'Abfahrten' : 'Wo bin ich?'); }
+function actUpdate() { const m = RIDE.on ? 'raus' : DRV.on ? 'aus' : (DRV.near || DRV.jack) ? 'ein' : nearPerson() ? 'talk' : nearStop() ? 'halt' : 'wo'; if (m === actMode) return; actMode = m;
+  const b = $('bTalk'); b.innerHTML = m === 'aus' || m === 'ein' || m === 'raus' ? ACT_ICON.car : m === 'halt' ? ACT_ICON.halt : ACT_ICON.talk; b.classList.toggle('on', m !== 'wo');
+  b.setAttribute('aria-label', m === 'aus' || m === 'raus' ? 'Aussteigen' : m === 'ein' ? (DRV.jack ? 'Auto kapern' : 'Einsteigen') : m === 'talk' ? 'Sprechen' : m === 'halt' ? 'Abfahrten' : 'Wo bin ich?'); }
 setInterval(() => { if (started) actUpdate(); }, 150);
-$('bTalk').addEventListener('click', () => { actMode = ''; if (DRV.on) return leaveCar(); if (DRV.near || DRV.jack) return enterCar();
+$('bTalk').addEventListener('click', () => { actMode = ''; if (RIDE.on) return rideExitReq(); if (DRV.on) return leaveCar(); if (DRV.near || DRV.jack) return enterCar();
   const p = nearPerson(); if (p) { p.h = Math.atan2(P.x - p.x, P.z - p.z); p.wait = Math.max(p.wait || 0, 4); toast('„' + TALK[(Math.random() * TALK.length) | 0] + '“', 2400); return; }
   const hs = nearStop(); if (hs) return abfOpen(hs);
   const s = streetAt(P.x, P.z, 40); toast(s ? 'Du bist hier: ' + s : 'Hier hat die Straße keinen Namen.', 2200); });
@@ -3117,7 +3117,7 @@ function step(now) {
   if (started && P.placed && $('profile').hidden) {
     let ix = jx, iy = jy;
     if (sid === null) { ix = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0); iy = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0); }
-    if (DRV.on) driveStep(dt, ix, iy); else {
+    if (DRV.on) driveStep(dt, ix, iy); else if (RIDE.on) rideStep(dt); else {
     let tgt;
     const wf0 = waterFloor(P.x, P.z); P.swim = !!(wf0 && wf0.swim); P.wade = !!(wf0 && !wf0.swim && !wf0.ice); P.ice = !!(wf0 && wf0.ice);
     const BW = P.swim ? HXBODEN.schwimmen : P.wade ? HXBODEN.waten : null; /* Runde 276/277: speeds in the water from the ground table (boden.js) */
@@ -3167,7 +3167,7 @@ function step(now) {
   idleLife(dt, amt);
 
   // houses can appear after the start (more tiles loaded): never leave the player stuck inside one
-  if (frame % 20 === 0 && !DRV.on && P.placed && !P.hop && PRUEF === null && ISO === null && walkBlocked(P.x, P.z) && objTop(P.x, P.z) > P.y + .45 && !(TUN.segs.length && underground(P.x, P.z, P.y))) { const f = freeStreetPoint(P.x, P.z, 300); if (f) { P.x = f[0]; P.z = f[1]; P.speed = 0; } }
+  if (frame % 20 === 0 && !DRV.on && !RIDE.on && P.placed && !P.hop && PRUEF === null && ISO === null && walkBlocked(P.x, P.z) && objTop(P.x, P.z) > P.y + .45 && !(TUN.segs.length && underground(P.x, P.z, P.y))) { const f = freeStreetPoint(P.x, P.z, 300); if (f) { P.x = f[0]; P.z = f[1]; P.speed = 0; } }
   for (let k = orbs.length - 1; k >= 0; k--) {
     const o = orbs[k]; if (frame % 60 === 0) o.y0 = terrainH(o.x, o.z); o.m.position.y = o.y0 + 1.3 + Math.sin(time * 2.2 + o.i) * .25; o.m.rotation.y += dt * 1.5; o.m.rotation.x += dt * .7;
     const d2 = (o.x - P.x) ** 2 + (o.z - P.z) ** 2;
@@ -3345,7 +3345,9 @@ function carUnder(cx, cy) { // the parked car under a tap: projected on the scre
   return best; }
 function tapAt(cx, cy) {
   if (!started || !P.placed || !$('profile').hidden || !$('bigmap').hidden) return;
+  if (RIDE.on) return; // Runde 534: riding - taps do nothing
   { const bx = boxUnder(cx, cy); if (bx) { tapBox(bx); return; } } // a crate on a wall (Runde 72)
+  { const o = rideUnder(cx, cy); if (o) { rideTap(o); return; } } // Runde 534: a bus, tram or train
   const n = carUnder(cx, cy); if (!n) return;
   if (DRV.on) { if (Math.hypot(DV.vx, DV.vz) > 25) { toast('Zu schnell zum Umsteigen', 1200); return; } swapCar(n); return; }
   if (Math.hypot(n.x - P.x, n.z - P.z) < 3.5) { enterCar(n); return; }
@@ -3502,6 +3504,75 @@ function coastCar(i, dx, dz, v) { // Runde 126: the car left while moving rolls 
     if (blocked(nx + dx * 2.2, nz + dz * 2.2)) v = 0; else { DRV.parked[i] = nx; DRV.parked[i + 1] = nz; setCarTile('drv', Float32Array.from(DRV.parked)); }
     if (v > 0) requestAnimationFrame(step); };
   requestAnimationFrame(step); }
+/* Runde 534 (Nutzer: "in die Fahrzeuge ein- und aussteigen ... wenn man unter der Erde ist, über der Erde und auf einer Straße platziert,
+   niemals in einem Gebäude oder Innenhof"): tap a bus, tram or train (oepnv.js) that stands near the figure - the figure rides along,
+   hidden, the camera looks from above (isometric). In a tunnel the vehicle shines through the ground. Getting out waits for the next stop;
+   the figure is set on a public street (not a motorway, bridge or tunnel; no building, water, object or tunnel under it, not enclosed
+   by houses), beside the bus door when that is such a place, else on the nearest one */
+const RIDE = { on: false, key: null, pose: null, out: false, cam: null, glow: null, from: null };
+const RIDE_N = { bus: 'Bus', bahn: 'Bahn', zug: 'Zug' };
+function rideUnder(cx, cy) {
+  const O = window.OEPNV; if (!O || !O.items || !O.items.length) return null; const r = view.getBoundingClientRect(), v = new THREE.Vector3(), w = new THREE.Vector3(); let best = null, bs = 1;
+  for (const o of O.items) { if (!o.key || Math.hypot(o.x - P.x, o.z - P.z) > 300) continue; const y = o.y || 0;
+    v.set(o.x, y + 1.5, o.z).project(cam); if (v.z > 1 || v.z < -1) continue; w.set(o.x, y + 1.5 + (o.len || 10) / 2, o.z).project(cam);
+    const px = (v.x + 1) / 2 * r.width + r.left, py = (1 - v.y) / 2 * r.height + r.top, rad = Math.max(30, Math.abs(w.y - v.y) / 2 * r.height), sc = Math.hypot(px - cx, py - cy) / rad;
+    if (sc < bs) { bs = sc; best = o; } }
+  return best; }
+function rideTap(o) {
+  const O = window.OEPNV, ps = O.pose(o.key); if (!ps) return;
+  if (DRV.on) { toast('Erst aus dem Auto aussteigen', 1400); return; }
+  const d = Math.hypot(ps.x - P.x, ps.z - P.z), what = RIDE_N[ps.cat] || 'Fahrzeug';
+  if (d > 25) { toast('Zu weit weg – geh näher heran (' + Math.round(d) + ' m)', 1600); return; }
+  if (ps.v > 1.5) { toast('Fährt gerade – einsteigen, wenn ' + (ps.cat === 'bus' ? 'er' : 'sie') + ' hält', 1600); return; }
+  stopGoCar(); abfClose();
+  Object.assign(RIDE, { on: true, key: o.key, pose: ps, out: false, cam: camMode, from: [P.x, P.z] }); O.riding = o.key;
+  player.visible = false; P.speed = 0; P.vy = 0; if (camMode !== 'dio') setCam('dio');
+  for (const id of ['bJump', 'bUse', 'bWheel', 'bRun', 'bCall', 'bCar']) $(id).hidden = true;
+  window.HXSTAT && HXSTAT.add('fahrten'); toast('Eingestiegen: ' + what + (ps.name ? ' ' + ps.name : '') + ' · Aussteigen mit dem Knopf unten', 2600); }
+function rideGlow(ps) {
+  if (!RIDE.glow) { RIDE.glow = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#ffb020', transparent: true, opacity: .55, depthTest: false, depthWrite: false }));
+    RIDE.glow.renderOrder = 999; RIDE.glow.frustumCulled = false; scene.add(RIDE.glow); }
+  const g = RIDE.glow; g.visible = !!(ps && ps.tun); if (!g.visible) return;
+  const f = tunnelFloor(ps.x, ps.z), y = (f !== null ? f : terrainH(ps.x, ps.z) - 8) + 1.6, O = window.OEPNV, len = (O.items.find(o => o.key === RIDE.key) || {}).len || 18;
+  g.scale.set(2.8, 3, len); g.position.set(ps.x, y, ps.z); g.rotation.y = Math.atan2(ps.dx, ps.dz); g.material.opacity = .4 + .2 * Math.sin(time * 5); }
+function rideStep(dt) {
+  const O = window.OEPNV, ps = O && RIDE.key ? O.pose(RIDE.key) : null;
+  if (!ps) { rideExit('Endstation – ausgestiegen'); return; }
+  RIDE.pose = ps; P.x = ps.x; P.z = ps.z; P.y = terrainH(ps.x, ps.z); P.yaw = Math.atan2(ps.dx, ps.dz); P.speed = 0; P.vy = 0; P.ground = true; rideGlow(ps);
+  if (ps.v < .5 && (RIDE.out || ps.end)) rideExit(ps.end && !RIDE.out ? 'Endstation – ausgestiegen' : 'Ausgestiegen'); }
+function rideExitReq() {
+  if (!RIDE.on) return; const ps = RIDE.pose;
+  if (ps && ps.v > 1.5 && !RIDE.out) { RIDE.out = true; toast('Steigt an der nächsten Haltestelle aus (nochmal tippen: sofort)', 2000); return; }
+  rideExit('Ausgestiegen'); }
+function enclosedAt(x, z) { // a courtyard: fewer than two of 16 directions reach 60 m without a house
+  let open = 0; for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, dx = Math.sin(a), dz = Math.cos(a); let free = true;
+    for (let d = 3; d <= 60; d += 3) if (buildingAt(x + dx * d, z + dz * d)) { free = false; break; }
+    if (free && ++open >= 2) return false; }
+  return true; }
+function onRoadAt(x, z) { // on the carriageway of a street or on a track
+  for (const t of tiles.values()) for (const r of t.roads || []) { if (r.k === 'p') continue; const p = r.p, hw = r.w / 2 + .3;
+    for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, L2 = dx * dx + dz * dz; if (L2 < .01) continue;
+      if (Math.abs(x - ax - dx * .5) > Math.abs(dx) / 2 + hw + 1 || Math.abs(z - az - dz * .5) > Math.abs(dz) / 2 + hw + 1) continue;
+      const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); if (Math.hypot(x - ax - dx * u, z - az - dz * u) < hw) return true; } }
+  return false; }
+function exitOk(x, z) { return !blocked(x, z) && !walkBlocked(x, z) && tunnelFloor(x, z) === null && !(objTop(x, z) > terrainH(x, z) + .3) && !enclosedAt(x, z); }
+function exitPoint(ps) {
+  if (!ps.tun && (ps.cat === 'bus' || ps.mode === 'TRAM')) for (const sd of ps.cat === 'bus' ? [1] : [1, -1]) { // beside the door
+    for (const o of [2.8, 4, 5.5, 7]) { const x = ps.x - ps.dz * o * sd, z = ps.z + ps.dx * o * sd; if (!onRoadAt(x, z) && exitOk(x, z)) return [x, z]; } }
+  for (const R of [60, 200, 500]) { const c = [];
+    for (const t of tiles.values()) for (const r of t.roads || []) { if (r.k !== 'm' || r.a || r.t || r.r || r.b || r.w < 3) continue; const p = r.p;
+      for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, L2 = dx * dx + dz * dz; if (L2 < .01) continue;
+        const u = Math.max(0, Math.min(1, ((ps.x - ax) * dx + (ps.z - az) * dz) / L2)), L = Math.sqrt(L2), nx = -dz / L, nz = dx / L;
+        for (const off of [r.w / 2 + 1.2, -(r.w / 2 + 1.2), r.w / 2 + 2.5, -(r.w / 2 + 2.5)]) { const x = ax + dx * u + nx * off, z = az + dz * u + nz * off, d = Math.hypot(x - ps.x, z - ps.z); if (d < R) c.push([d, x, z]); } } }
+    c.sort((a, b) => a[0] - b[0]); for (let k = 0; k < Math.min(c.length, 80); k++) if (!onRoadAt(c[k][1], c[k][2]) && exitOk(c[k][1], c[k][2])) return [c[k][1], c[k][2]]; } // the pavement beside the street
+  const f = freeStreetPoint(ps.x, ps.z, 800); if (f) return f;
+  return RIDE.from; } // nothing found: back where the ride began (a place the figure stood on)
+function rideExit(msg) {
+  if (!RIDE.on) return; const O = window.OEPNV, ps = RIDE.pose || { x: P.x, z: P.z, dx: 0, dz: 1, tun: false, cat: 'bus' };
+  const q = exitPoint(ps); RIDE.on = false; RIDE.key = null; if (O) O.riding = null; rideGlow(null);
+  P.x = q[0]; P.z = q[1]; P.y = terrainH(q[0], q[1]); P.vy = 0; P.speed = 0; P.ground = true; P.hop = null; player.visible = true;
+  for (const id of ['bJump', 'bUse', 'bWheel', 'bRun']) $(id).hidden = false;
+  if (RIDE.cam && RIDE.cam !== camMode) setCam(RIDE.cam); toast(msg || 'Ausgestiegen', 1400); }
 $('bCar').addEventListener('click', () => DRV.on ? leaveCar() : enterCar());
 $('bJump').addEventListener('pointerdown', () => { DRV.hb = true; });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('bJump').addEventListener(ev, () => { DRV.hb = false; });
@@ -3536,11 +3607,11 @@ const POPS2 = [];
 setInterval(() => { for (let i = POPS2.length - 1; i >= 0; i--) { const p = POPS2[i]; p.t += .03; const k = p.t / .35; p.m.scale.setScalar(1 + k * 2.2); p.m.material.opacity = Math.max(0, .8 * (1 - k)); if (k >= 1) { scene.remove(p.m); p.m.geometry.dispose(); p.m.material.dispose(); POPS2.splice(i, 1); } } }, 30);
 $('bCall').addEventListener('click', callCar);
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase();
-  if (k === 'c') { DRV.on ? leaveCar() : (DRV.near || DRV.jack) && enterCar(); }
+  if (k === 'c' && !RIDE.on) { DRV.on ? leaveCar() : (DRV.near || DRV.jack) && enterCar(); }
   if (k === 'g' && DRV.on) openBig(true); });
 // button visibility: next to a parked car, or always while driving
 setInterval(() => {
-  if (!started || DRV.on) { $('bCar').hidden = !DRV.on; $('bCall').hidden = true; return; }
+  if (!started || DRV.on || RIDE.on) { $('bCar').hidden = !DRV.on; $('bCall').hidden = true; return; }
   DRV.near = nearestParked(4.5); DRV.jack = DRV.near ? null : stoppedTraffic(3.2); // Runde 130: a traffic car standing in front of the figure can be taken
   $('bCar').hidden = !(DRV.near || DRV.jack); $('bCall').hidden = !!(DRV.near || DRV.jack); $('bCar').setAttribute('aria-label', DRV.jack ? 'Auto kapern' : 'Einsteigen'); $('bCar').classList.toggle('jack', !!DRV.jack);
 }, 250);
