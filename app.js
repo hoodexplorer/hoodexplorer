@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1306' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1307' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -443,10 +443,10 @@ const hxRH = { value: 258 }; /* Runde 286: render target height for the thin-pie
 // squares and pedestrian zones: a paving pattern drawn in the shader (no extra geometry); recognised by their sand colour
 groundMat.onBeforeCompile = sh => {
   sh.uniforms.uFT = waterTime; sh.uniforms.uCausG = { value: causticTex }; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFT; uniform sampler2D uCausG;\nfloat hxH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }');
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; attribute float aThin; varying float vThin; uniform float uRH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
-    .replace('#include <project_vertex>', '#include <project_vertex>\nvThin = aThin * (projectionMatrix[2][3] != 0.0 ? -mvPosition.z : 1.0) * 2.0 / (projectionMatrix[1][1] * uRH);'); /* metres per render pixel at this corner (0: not thin) */
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; attribute float aThin; varying float vThin; varying float vLat; uniform float uRH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvLat = aThin > .3 && aThin < .7 ? 1.0 : 0.0; vThin = vLat > .5 ? 0.0 : aThin * (projectionMatrix[2][3] != 0.0 ? -mvPosition.z : 1.0) * 2.0 / (projectionMatrix[1][1] * uRH);'); /* metres per render pixel at this corner (0: not thin) */
   sh.uniforms.uRH = hxRH; sh.uniforms.uCov = hxCov; sh.uniforms.uCovD = hxCovD; sh.uniforms.uRoofA = hxRoofA; sh.uniforms.uRoofB = hxRoofB; sh.uniforms.uRoofN = hxRoofN;
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vThin; uniform vec4 uCov; uniform vec3 uCovD; uniform vec4 uRoofA[24]; uniform vec2 uRoofB[24]; uniform int uRoofN;').replace('#include <color_fragment>', `#include <color_fragment>
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vThin; varying float vLat; uniform vec4 uCov; uniform vec3 uCovD; uniform vec4 uRoofA[24]; uniform vec2 uRoofB[24]; uniform int uRoofN;').replace('#include <color_fragment>', `#include <color_fragment>
     /* Runde 527 (Nutzer: "die Dächer über den Haltestellen werden nicht durchsichtig, wenn man darunter läuft"): platform roofs, canopies,
        bridge decks and everything else of the ground layer that lies right over the figure (2-9 m above its feet, within a few metres)
        thins out like a house in front of the camera - the figure stays visible under any roof */
@@ -454,6 +454,9 @@ groundMat.onBeforeCompile = sh => {
     /* Runde 544 (Nutzer: "das kreisrunde Unsichtbarwerden bei der Figur kann ganz wieder weg"): the round see-through of Runde 527/532 is gone; whole roofs over the figure (uRoof*) still hide */
     /* Runde 286 (smoother far view, no cost): thin pieces (rails, wires, posts, laths under 0.2 m, thinTri in worker.js) melt away once a
        render pixel covers more than 0.3 m - narrower than half a pixel they only flickered as broken dashes - with the same 2x2 dither */
+    if (vLat > .5) { vec3 lN = normalize(cross(dFdx(vGW), dFdy(vGW))); vec2 lT = normalize(vec2(-lN.z, lN.x) + 1e-5); float lu = dot(vGW.xz, lT), ly = vGW.y, lP = 4.5;
+      vec3 lc = vec3(lu + ly, lu - ly, ly * 2.0) / lP; vec3 ld = abs(fract(lc + .5) - .5) / max(fwidth(lc), 1e-4); vec3 lf = 1.0 / max(fwidth(lc), 1e-4), lw = max(vec3(.25 / lP) * lf, vec3(.45)); /* lf: pixels per bracing period */
+      if (lf.z < 14.0) lw.z = 0.0; if (ld.x > lw.x && ld.y > lw.y && ld.z > lw.z) discard; } /* Runde 555: power tower side faces - X bracing every 4.5 m drawn by the shader, at least ~1 px wide */
     if (vThin > 0.0) { float tb = (mod(floor(gl_FragCoord.x), 2.0) * 2.0 + mod(floor(gl_FragCoord.y), 2.0) + .5) / 4.0; if (vThin > mix(.3, .6, tb)) discard; } /* across the view, not along the face: near rails seen flat stay */
     /* Runde 281 (Nutzer: runway and pitch lines broke into dashes and stairs in the distance - aliasing at the coarse pixel size): thin
        markings (white and yellow lines of runways, taxiways, pitches, roads) melt away once one screen pixel covers more than ~0.6 m of
@@ -722,6 +725,8 @@ poolWMat.onBeforeCompile = sh => { sh.uniforms.uCaus = { value: causticTex }; sh
       float c = min(texture2D(uCaus, q / 4.0 + vec2(t * .03, t * .02)).r, texture2D(uCaus, q / 5.0 - vec2(t * .025, -t * .018)).r);
       float hl = smoothstep(.35, .55, c); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), hl * .8); diffuseColor.a = mix(diffuseColor.a, .75, hl); } `); };
 initCars(scene); // real low-poly cars, one instanced draw per type (cars.js)
+/* Runde 555: aviation lights of wind turbines, towers and chimneys - licht.js (shared night rule, UTC clock, blink patterns) */
+function addBeacons(key, b) { const k = key + ':bea', old = meshes.get(k); if (old) { scene.remove(old); old.geometry.dispose(); meshes.delete(k); } if (!b || !b.length || !window.HXLICHT) return; const pts = HXLICHT.punkte(b); scene.add(pts); meshes.set(k, pts); }
 const lampMat = new THREE.MeshBasicMaterial({ color: '#cfcac0', vertexColors: true }); // street lamp heads and traffic lights: dim by day, glowing at night
 /* Pixel facade kit: one 128x128 atlas, 16x16 px per module, drawn once at start.
    Channels: R = glass, G = wall shade (128 = unchanged), B = light trim.
@@ -1418,7 +1423,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1306" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1307" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1841,6 +1846,7 @@ function applyMood(s) {
   sun.color.setRGB(...s.sun); sun.intensity = s.si * .62; pLight.intensity = s.lamp;
   bldUniforms.uGlass.value.setRGB(...s.glass); bldUniforms.uGlow.value.setRGB(...s.glow);
   const lit = Math.min(1, (s.glow[0] + s.glow[1] + s.glow[2]) * 1.2);
+  if (window.HXLICHT) HXLICHT.stimmung(moodId, s.lamp); /* Runde 555 */
   lampMat.color.setRGB(.8 + (Math.max(s.glow[0], .8) - .8) * lit, .78 + (s.glow[1] - .78) * lit, .72 + (s.glow[2] - .72) * lit);
   starMat.opacity = s.stars; stars.visible = s.stars > .02; discMat.color.setRGB(...s.disc); orbMat.color.setRGB(...s.orb); beamMat.color.setRGB(...s.orb);
   const u = post.uniforms; u.uPal.value.set(s.pal); u.uPS.value = s.ps; u.uDith.value = s.dith; u.uSin.value = s.sin; u.uEdge.value = s.edge;
@@ -1981,13 +1987,17 @@ function setCam(m) { camMode = m; camIcon();
   post.uniforms.uNear.value = cam.near; post.uniforms.uFar.value = cam.far; post.uniforms.uOrtho.value = m === 'dio' ? 1 : 0; applyMood(cur);
   $('rot').hidden = m !== 'dio';
   if (!zoomBtns) { zoomBtns = true; /* Runde 239: zoom buttons in the iso view (further out than before: up to 150) */
-    $('bZoomOut').addEventListener('click', () => { isoZoom = Math.min(150, isoZoom * 1.35); store.set('hx.zoom', isoZoom); fitIso(); });
+    $('bZoomOut').addEventListener('click', () => { isoZoom = Math.min(ZMAX, isoZoom * 1.35); store.set('hx.zoom', isoZoom); fitIso(); });
     $('bZoomIn').addEventListener('click', () => { isoZoom = Math.max(14, isoZoom / 1.35); store.set('hx.zoom', isoZoom); fitIso(); }); }
   toast(m === 'dio' ? 'Isometrische Ansicht: wischen oder Pfeile zum Drehen' : 'Verfolger-Ansicht', 1800); }
+/* Runde 555 (Nutzer: "eine weitere Zoom-Stufe ... auf dem Handy" and "in der ISO-Perspektive die Kamera noch freier positionieren ... Wenn ich
+   sie frei drehe, soll sie beliebig positionierbar sein. Und wenn ich dann diese Buttons druecke, dann springt sie wieder normal"): one more
+   zoom step out (150 -> 200 m half height), swiping turns freely without snapping back; the arrow buttons step to the next 45 degree view */
+const ZMAX = 200;
 function rotateIso(steps) { dioTarget = Math.round((dioTarget + steps * Math.PI / 4) / (Math.PI / 4)) * (Math.PI / 4); }
 $('bRotL').addEventListener('click', () => rotateIso(-1));
 $('bRotR').addEventListener('click', () => rotateIso(1));
-{ // swipe on the map to turn the isometric view; it snaps to the next 45° step when released
+{ // swipe on the map to turn the isometric view freely (Runde 555: no snapping on release)
   let did = null, x0 = 0, y0 = 0;
   // swipe up/down (both views): tilt the camera - look up at towers, down at the street; keys R/F, Bild auf/ab
   let tx0 = 0, ty0 = 0, tt0 = 0;
@@ -1998,7 +2008,7 @@ $('bRotR').addEventListener('click', () => rotateIso(1));
   const pinDist = () => { const v = [...PIN.values()]; return Math.hypot(v[0][0] - v[1][0], v[0][1] - v[1][1]); };
   view.addEventListener('pointerdown', e => { PIN.set(e.pointerId, [e.clientX, e.clientY]); if (PIN.size === 2) { pinD = pinDist(); pinA = null; } });
   view.addEventListener('pointermove', e => { if (!PIN.has(e.pointerId)) return; PIN.set(e.pointerId, [e.clientX, e.clientY]); if (PIN.size !== 2 || camMode !== 'dio') return;
-    const d = pinDist(); if (pinD > 20 && d > 20) { isoZoom = Math.max(14, Math.min(150, isoZoom * pinD / d)); fitIso(); } pinD = d;
+    const d = pinDist(); if (pinD > 20 && d > 20) { isoZoom = Math.max(14, Math.min(ZMAX, isoZoom * pinD / d)); fitIso(); } pinD = d;
     const v = [...PIN.values()], an = Math.atan2(v[1][1] - v[0][1], v[1][0] - v[0][0]); if (pinA !== null) { let da = an - pinA; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; dioTarget -= da; } pinA = an; }); /* Runde 361 (Nutzer): two fingers also turn the view */
   const pinUp = e => { PIN.delete(e.pointerId); if (PIN.size < 2) { pinA = null; if (camMode === 'dio') store.set('hx.zoom', isoZoom); } };
   view.addEventListener('pointerup', pinUp); view.addEventListener('pointercancel', pinUp);
@@ -2006,10 +2016,10 @@ $('bRotR').addEventListener('click', () => rotateIso(1));
     if (camMode === 'dio') dioTarget -= (e.clientX - x0) * 0.008;
     else if (camMode === 'chase' && !DRV.on && started && P.placed) P.yaw -= (e.clientX - x0) * 0.007; /* Runde 245: swipe sideways in the third-person view turns the figure (and the camera behind it) */
     tilt(-(e.clientY - y0) * 0.004); x0 = e.clientX; y0 = e.clientY; });
-  const up = e => { if (e.pointerId !== did) return; did = null; if (camMode === 'dio') rotateIso(0);
+  const up = e => { if (e.pointerId !== did) return; did = null;
     if (e.type === 'pointerup' && Math.hypot(e.clientX - tx0, e.clientY - ty0) < 12 && performance.now() - tt0 < 400 && worldReady) tapAt(e.clientX, e.clientY); }; // a tap, not a swipe
   view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
-  view.addEventListener('wheel', e => { if (camMode !== 'dio') return; isoZoom = Math.max(14, Math.min(150, isoZoom * (e.deltaY > 0 ? 1.1 : 0.9))); store.set('hx.zoom', isoZoom); fitIso(); e.preventDefault(); }, { passive: false });
+  view.addEventListener('wheel', e => { if (camMode !== 'dio') return; isoZoom = Math.max(14, Math.min(ZMAX, isoZoom * (e.deltaY > 0 ? 1.1 : 0.9))); store.set('hx.zoom', isoZoom); fitIso(); e.preventDefault(); }, { passive: false });
 }
 $('bCam').addEventListener('click', () => setCam(camMode === 'chase' ? 'dio' : 'chase'));
 /* Runde 149 (phone test: the button only switched fullscreen on, never off): it toggles now; the icon and label follow the state,
@@ -2202,6 +2212,7 @@ function onData(e) {
     farDirty = true;
     addMesh(m.key, m, m.gtex ? rasMat(m.key, m.gtex) : groundMat);
     if (m.glow && m.glow.pos.length) addMesh(m.key + ':glow', m.glow, lampMat);
+    addBeacons(m.key, m.bea);
     addSprites(m.key, m.spr);
     if (m.refl && m.refl.length) { const k = m.key + ':sprr', old = meshes.get(k); if (old) { scene.remove(old); old.geometry.dispose(); } const rm = makeSpriteMesh(m.refl, false); rm.renderOrder = 1; scene.add(rm); meshes.set(k, rm); } // tree reflections on the water
     setCarTile(m.key, m.cars);
@@ -3134,7 +3145,7 @@ farMat.uniforms.tGlyph.value = mxTex; farMat.uniforms.uMxA = post.uniforms.uMxA;
 function step(now) {
   requestAnimationFrame(step);
   if (CAP30 && now - last < 1000 / 30 - 4) return;
-  let dt = Math.min(.05, (now - last) / 1000); last = now; time += dt; frame++; waterTime.value = time; farMat.uniforms.uT.value = time; waterRain.value = window.WX && WX.state ? WX.state.rain || 0 : 0;
+  let dt = Math.min(.05, (now - last) / 1000); last = now; time += dt; frame++; waterTime.value = time; if (window.HXLICHT) HXLICHT.takt(renderer.getPixelRatio()); farMat.uniforms.uT.value = time; waterRain.value = window.WX && WX.state ? WX.state.rain || 0 : 0;
   updateWrecks(dt);
   if (!rt) makeRT();
   if (started && P.placed && $('profile').hidden) {
