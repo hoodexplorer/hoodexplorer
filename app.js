@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1216' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1220' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1389,7 +1389,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1216" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1220" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1455,7 +1455,9 @@ const post = new THREE.ShaderMaterial({
     uPS: { value: 0 }, uDith: { value: 0 }, uSin: { value: 0 }, uEdge: { value: .4 }, uHasDepth: { value: hasDepth ? 1 : 0 }, uNear: { value: .5 }, uFar: { value: 1000 }, uOrtho: { value: 0 },
     uSat: { value: 1 }, uCon: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
     uMx: { value: 0 }, tGlyph: { value: mxTex }, uTime: waterTime, uMxA: { value: new THREE.Color('#c8ffd0') }, uMxB: { value: new THREE.Color('#00c853') }, uMxRb: { value: 0 }, uVeil: { value: 0 },
-    uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uFlow: { value: new THREE.Vector2(0, 1) }, uPxW: { value: .002 }, uPxO: { value: .1 }, uFine: { value: 1 } },
+    uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uFlow: { value: new THREE.Vector2(0, 1) }, uPxW: { value: .002 }, uPxO: { value: .1 }, uFine: { value: 1 },
+    /* Runde 519: drawing styles (Zeichenstile) */ uSketch: { value: 0 }, uWash: { value: 0 }, uManga: { value: 0 }, uRun: { value: 0 }, uZSimple: { value: 0 }, uZig: { value: 0 }, uJit: { value: 1 },
+    uPen: { value: new THREE.Vector3(.24, .24, .27) }, uPaper: { value: new THREE.Vector3(.955, .93, .87) }, uThick: { value: .6 }, uOver: { value: 1 }, uPxK: { value: .001 }, tEdge: { value: dummy } },
   vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader: `
   uniform sampler2D tColor;uniform sampler2D tDepth;uniform vec2 uRes;uniform vec3 uPal[12];
@@ -1463,6 +1465,41 @@ const post = new THREE.ShaderMaterial({
   float lin(float d){if(uOrtho>0.5)return uNear+d*(uFar-uNear);float z=d*2.0-1.0;return (2.0*uNear*uFar)/(uFar+uNear-z*(uFar-uNear));}
   uniform float uVeil;uniform mat4 uInvProj,uCamWorld;uniform vec3 uCamPos;uniform vec2 uFlow;uniform float uPxW,uPxO,uFine;
   vec3 wpos(vec2 p,float d){vec4 v=uInvProj*vec4(p*2.0-1.0,d*2.0-1.0,1.0);v/=v.w;return (uCamWorld*vec4(v.xyz,1.0)).xyz;}
+  uniform float uSketch,uWash,uManga,uRun,uThick,uOver,uPxK,uZSimple,uZig,uJit;uniform vec3 uPen,uPaper;uniform sampler2D tEdge;
+  float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+    return mix(mix(hsh(i),hsh(i+vec2(1.,0.)),f.x),mix(hsh(i+vec2(0.,1.)),hsh(i+vec2(1.,1.)),f.x),f.y);}
+  vec3 viewPos(vec2 q){float d=texture2D(tDepth,q).r;vec4 p=uInvProj*vec4(q*2.0-1.0,d*2.0-1.0,1.0);return p.xyz/p.w;}
+  float lineAt(vec2 p,vec2 dir,float s,float pw,float wPx,float seed){
+    vec2 al=vec2(-dir.y,dir.x);
+    float x=dot(p,dir)/s+uZig*(abs(fract(dot(p,al)/(s*2.5))-0.5)*2.0-0.5);float k=floor(x+0.5);
+    float dpx=abs(x-k)*s/pw;
+    float m=1.0-smoothstep(wPx*0.5,wPx*0.5+1.0,dpx);
+    float gap=smoothstep(0.22,0.42,vn(vec2(dot(p,al)*0.45/s,k*s*3.7+seed)));
+    return m*gap;
+  }
+  float hatchW(vec2 p,vec2 dir,float spPx,float pw,float wPx,float seed){
+    float lev=log2(spPx*pw);float L=floor(lev);float f=fract(lev);float s=exp2(L);
+    return mix(lineAt(p,dir,s,pw,wPx,seed),lineAt(p,dir,s*2.0,pw,wPx,seed),f);
+  }
+  float dotAt(vec2 p,float s,float pw,float cov){
+    vec2 r=mat2(0.7071,-0.7071,0.7071,0.7071)*p/s;vec2 c=r-floor(r+0.5);
+    float dpx=(length(c)-sqrt(cov/3.1416))*s/pw;
+    return 1.0-smoothstep(-0.7,0.7,dpx);
+  }
+  float dotsW(vec2 p,float cellPx,float pw,float cov){
+    float lev=log2(cellPx*pw);float L=floor(lev);float f=fract(lev);float s=exp2(L);
+    return mix(dotAt(p,s,pw,cov),dotAt(p,s*2.0,pw,cov),f);
+  }
+  float engAt(vec2 p,vec2 dir,float s,float pw,float tn){
+    float x=dot(p,dir)/s;float d=abs(x-floor(x+0.5))*s/pw;
+    float w=mix(0.12,0.7,tn)*s/pw*0.5;
+    return 1.0-smoothstep(w-0.55,w+0.55,d);
+  }
+  float engW(vec2 p,vec2 dir,float spPx,float pw,float tn){
+    float lev=log2(spPx*pw);float L=floor(lev);float f=fract(lev);float s=exp2(L);
+    return mix(engAt(p,dir,s,pw,tn),engAt(p,dir,s*2.0,pw,tn),f);
+  }
   float b2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);}
   float bayer(vec2 a){return b2(0.5*a)*0.25+b2(a);}
   void main(){
@@ -1563,6 +1600,102 @@ const post = new THREE.ShaderMaterial({
       }
       col=mix(col,mxc,uMx);
     }
+    /* Runde 519: drawing styles (pencil, manga). Hatching, washes and dots lie
+       on the surfaces in world space (position and face direction from the depth image), their density stays even on screen by blending
+       two pattern levels a factor 2 apart; outlines come from the edge pass (tEdge: strength, direction, depth). Only the paper grain and
+       the manga speed lines sit on the screen */
+    if(uSketch+uManga>0.001){
+      vec2 fc=gl_FragCoord.xy;
+      float bo=floor(uTime*4.0)*1.7;
+      vec2 uz=uv; vec3 rawZ=raw;
+      if(uHasDepth>0.5){ // a single pixel of the screen-door raster of a see-through object: draw the face behind it (its neighbour) instead
+        float z0=lin(texture2D(tDepth,uv).r),zl=lin(texture2D(tDepth,uv-vec2(t.x,0.)).r),zr=lin(texture2D(tDepth,uv+vec2(t.x,0.)).r),zd=lin(texture2D(tDepth,uv-vec2(0.,t.y)).r),zu=lin(texture2D(tDepth,uv+vec2(0.,t.y)).r);
+        float th=uOrtho>0.5?1.5:0.05*z0;
+        if(abs(zl-z0)>th&&abs(zr-z0)>th&&abs(zd-z0)>th&&abs(zu-z0)>th){ uz=uv+vec2(t.x,0.); rawZ=texture2D(tColor,uz).rgb; } }
+      bool sky=uHasDepth>0.5&&texture2D(tDepth,uz).r>0.99999;
+      vec3 v0=vec3(0.0,0.0,-20.0),nV=vec3(0.0,0.0,1.0),vp=v0,ddx=vec3(1.0,0.0,0.0),ddy=vec3(0.0,1.0,0.0);float den=1.0;
+      if(uHasDepth>0.5){
+        v0=viewPos(uz);vec3 vr=viewPos(uz+vec2(t.x,0.)),vl=viewPos(uz-vec2(t.x,0.)),vu=viewPos(uz+vec2(0.,t.y)),vd=viewPos(uz-vec2(0.,t.y));
+        ddx=abs(vr.z-v0.z)<abs(v0.z-vl.z)?vr-v0:v0-vl;
+        ddy=abs(vu.z-v0.z)<abs(v0.z-vd.z)?vu-v0:v0-vd;
+        // next to the raster of a see-through object the direct neighbours lie on another face: then the pixels two away (half the step)
+        if(abs(ddx.z)>0.05*abs(v0.z)+0.3){ vec3 a=viewPos(uz+vec2(2.0*t.x,0.)),b=viewPos(uz-vec2(2.0*t.x,0.)); vec3 c=abs(a.z-v0.z)<abs(v0.z-b.z)?a-v0:v0-b; if(abs(c.z)<abs(ddx.z)*2.0) ddx=c*0.5; }
+        if(abs(ddy.z)>0.05*abs(v0.z)+0.3){ vec3 a=viewPos(uz+vec2(0.,2.0*t.y)),b=viewPos(uz-vec2(0.,2.0*t.y)); vec3 c=abs(a.z-v0.z)<abs(v0.z-b.z)?a-v0:v0-b; if(abs(c.z)<abs(ddy.z)*2.0) ddy=c*0.5; }
+        nV=normalize(cross(ddx,ddy)+1e-6);
+        vp=v0;
+        if(uOrtho>0.5) den=-nV.z; // parallel rays: the render pixel's centre is close enough
+        else {
+          vec4 fr=uInvProj*vec4(vUv*2.0-1.0,1.0,1.0);vec3 rd=normalize(fr.xyz/fr.w);
+          den=dot(rd,nV);
+          vp=abs(den)>0.08?rd*(dot(v0,nV)/den):v0; // the screen pixel's own point on the face (finer than the render pixel)
+          if(length(vp-v0)>length(ddx)+length(ddy)) vp=v0;
+        }
+      }
+      vec3 wp=(uCamWorld*vec4(vp,1.0)).xyz;
+      vec3 an=abs((uCamWorld*vec4(nV,0.0)).xyz);
+      vec2 pu=an.y>max(an.x,an.z)?wp.xz:(an.x>an.z?wp.zy:wp.xy);
+      float pw=(uOrtho>0.5?1.0:max(-vp.z,0.5))*uPxK/max(abs(den),0.35);
+      float far=uOrtho>0.5?0.0:smoothstep(25.0,110.0,-vp.z);
+      float L=dot(rawZ,vec3(0.299,0.587,0.114));
+      float tone=sky?0.0:clamp((0.8-L)*1.18,0.0,1.0)*(1.0-0.35*far);
+      float gold=step(0.6,rawZ.r)*step(0.5,rawZ.g)*step(rawZ.b,0.4)*step(rawZ.b*1.6,rawZ.r-0.2);
+      vec3 paper=uPaper*(0.955+0.05*vn(fc*0.06)+0.035*(hsh(fc)-0.5));
+      vec2 jt=(vec2(vn(fc*0.02+bo),vn(fc*0.02+bo+9.0))-0.5)*t*1.3*(1.0-0.65*uZSimple)*uJit;
+      vec2 ue=vUv+jt;
+      vec4 E0=texture2D(tEdge,ue);
+      float near=1.0-smoothstep(8.0,70.0,E0.a*150.0);
+      float wd=uThick*near;
+      float dil=max(max(texture2D(tEdge,ue+vec2(t.x*wd,0.)).r,texture2D(tEdge,ue-vec2(t.x*wd,0.)).r),
+                    max(texture2D(tEdge,ue+vec2(0.,t.y*wd)).r,texture2D(tEdge,ue-vec2(0.,t.y*wd)).r));
+      float ov=0.0;
+      if(uZSimple<0.5) for(int i=0;i<4;i++){ // overshoot: lines run on past corners by different lengths
+        vec2 dir=i==0?vec2(1.0,0.0):i==1?vec2(0.0,1.0):i==2?vec2(0.7071,0.7071):vec2(0.7071,-0.7071);
+        for(int k=0;k<6;k++){
+          float dist=float(k/2+1)*1.6;
+          float sg=mod(float(k),2.0)<0.5?1.0:-1.0;
+          vec2 su=ue+dir*sg*dist*t;
+          vec4 S=texture2D(tEdge,su);
+          vec2 g=S.gb*2.0-1.0;
+          float match=smoothstep(0.9,0.985,abs(dot(vec2(-g.y,g.x),dir)));
+          float lenT=1.0+4.5*hsh(floor(su*uRes)+3.1);
+          ov=max(ov,S.r*match*step(dist,lenT)*(1.0-dist/7.5));
+        }
+      }
+      float lineW=max(E0.r,dil*0.9)*mix(0.45,1.0,near);
+      float line=clamp(max(lineW,ov*uOver*mix(0.5,1.0,near)),0.0,1.0);
+      if(uZSimple>0.5) line=smoothstep(0.3,0.6,line);
+      if(uSketch>0.001){
+        float g=0.0;
+        g=max(g,hatchW(pu,vec2(0.7071,0.7071),7.0,pw,1.1,1.0)*step(0.2,tone));
+        g=max(g,hatchW(pu,vec2(0.7071,-0.7071),7.0,pw,1.1,5.0)*step(0.42,tone));
+        g=max(g,hatchW(pu,vec2(1.0,0.0),5.0,pw,1.0,9.0)*step(0.62,tone));
+        g=max(g,hatchW(pu,vec2(0.0,1.0),4.0,pw,1.0,13.0)*step(0.82,tone));
+        g=max(g,0.75*smoothstep(0.9,1.0,tone));
+        if(uZSimple>0.5) g=uWash>0.01?0.0:hatchW(pu,vec2(0.7071,0.7071),8.0,pw,1.2,1.0)*step(0.32,tone);
+        vec3 wc=clamp(rawZ*1.2+0.14,0.0,1.0);
+        if(uZSimple>0.5) wc=clamp(floor(rawZ*4.0+0.5)/4.0*1.15+0.12,0.0,1.0);
+        vec3 base=mix(paper,paper*wc,sky?0.0:uWash*mix(0.55+0.45*vn(pu*0.18+3.0),0.9,uZSimple));
+        vec3 sk=mix(base,uPen,clamp(g*(0.5-0.2*uWash+0.25*uZig)*(0.85+0.3*vn(pu*0.7))+line*0.88,0.0,1.0));
+        sk=mix(sk,vec3(0.98,0.76,0.22),gold*0.85);
+        col=mix(col,sk,uSketch);
+      }
+      if(uManga>0.001){
+        float lv=tone>0.78?1.0:tone>0.42?0.45:tone>0.16?0.18:0.0;
+        if(uZSimple>0.5) lv=tone>0.75?1.0:tone>0.28?0.3:0.0;
+        float dm=lv>0.99?1.0:lv>0.0?dotsW(pu,5.5,pw,lv):0.0;
+        if(sky) dm=0.0;
+        vec3 mg=mix(vec3(0.985),vec3(0.04),dm);
+        mg=mix(mg,vec3(0.02),clamp(line*1.3,0.0,1.0));
+        vec2 qq=(vUv-0.5)*vec2(uRes.x/uRes.y,1.0);
+        float a=(atan(qq.y,qq.x)/6.2832+0.5)*150.0;
+        float k=floor(a);
+        float on=step(0.7,hsh(vec2(k,floor(uTime*10.0))));
+        float ln=0.3+0.22*hsh(vec2(k,3.0));
+        float sp=on*(1.0-smoothstep(0.08,0.3,abs(fract(a)-0.5)))*smoothstep(ln,ln+0.1,length(qq))*uRun;
+        mg=mix(mg,vec3(0.02),sp*0.92);
+        col=mix(col,mg,uManga);
+      }
+    }
     if(uVeil>0.001){ // loading veil (Runde 59): the classic screen rain over everything, strongest at the very start
       float vc=uFine>1.5?9.0:6.0; vec2 pxV=uFine>1.5?floor(vUv*uRes*uFine):px, cell=floor(pxV/vc), lp=floor(mod(pxV,vc));
       float h1=fract(sin(cell.x*12.9898)*43758.5), rows=uRes.y*max(uFine,1.0)/vc, head=fract(uTime*(0.35+h1*0.6)*0.18+h1*7.0)*(rows+18.0)-9.0;
@@ -1578,6 +1711,64 @@ const post = new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false });
 const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post));
+/* Runde 519: edge pass for the drawing styles, at render-pixel size: line strength (r), line direction (gb), depth / 150 (a). Edges from a
+   depth step that leaves the plane (silhouette, Runde 468), a fold of the faces (roof ridges, house corners - second difference of 1/depth,
+   in the isometric view of the depth itself, which is linear there) and a colour step */
+const edgeMat = new THREE.ShaderMaterial({
+  uniforms: { tColor: { value: null }, tDepth: { value: dummy }, uRes: { value: new THREE.Vector2(1, 1) }, uNear: { value: .5 }, uFar: { value: 5000 }, uOrtho: { value: 0 }, uHasDepth: { value: hasDepth ? 1 : 0 } },
+  vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader: `
+  uniform sampler2D tColor;uniform sampler2D tDepth;uniform vec2 uRes;uniform float uNear,uFar,uOrtho,uHasDepth;varying vec2 vUv;
+  float lin(float d){if(uOrtho>0.5)return uNear+d*(uFar-uNear);float z=d*2.0-1.0;return (2.0*uNear*uFar)/(uFar+uNear-z*(uFar-uNear));}
+  float D(vec2 uv){return lin(texture2D(tDepth,uv).r);}
+  float Lu(vec2 uv){return dot(texture2D(tColor,uv).rgb,vec3(0.299,0.587,0.114));}
+  void main(){
+    vec2 t=1.0/uRes;vec2 uv=vUv;
+    vec3 c0=texture2D(tColor,uv).rgb,cr=texture2D(tColor,uv+vec2(t.x,0.)).rgb,cu=texture2D(tColor,uv+vec2(0.,t.y)).rgb;
+    float d0=1.0,dl=1.0,dr=1.0,dd=1.0,du=1.0;
+    if(uHasDepth>0.5){
+      d0=D(uv);dl=D(uv-vec2(t.x,0.));dr=D(uv+vec2(t.x,0.));dd=D(uv-vec2(0.,t.y));du=D(uv+vec2(0.,t.y));
+      /* the screen-door raster of a see-through object (single pixels): a neighbour that sticks out while the pixel two away lies on this
+         face again counts as this face - else every ground pixel beside a raster dot became a fold */
+      float th=uOrtho>0.5?1.5:0.05*d0;
+      if(abs(dl-d0)>th&&abs(D(uv-vec2(2.0*t.x,0.))-d0)<th) dl=d0;
+      if(abs(dr-d0)>th&&abs(D(uv+vec2(2.0*t.x,0.))-d0)<th){ dr=d0; cr=c0; }
+      if(abs(dd-d0)>th&&abs(D(uv-vec2(0.,2.0*t.y))-d0)<th) dd=d0;
+      if(abs(du-d0)>th&&abs(D(uv+vec2(0.,2.0*t.y))-d0)<th){ du=d0; cu=c0; }
+    }
+    float ce=length(c0-cr)+length(c0-cu);
+    float eK=clamp((ce-0.16)*3.5,0.0,1.0);
+    vec2 g=vec2(Lu(uv+vec2(t.x,0.))-Lu(uv-vec2(t.x,0.)),Lu(uv+vec2(0.,t.y))-Lu(uv-vec2(0.,t.y)));
+    float e=eK,da=0.0;
+    if(uHasDepth>0.5){
+      float r0=texture2D(tDepth,uv).r;
+      float m=max(max(dl,dr),max(dd,du)),eS,eC;
+      if(uOrtho>0.5){
+        float po=max(dl+dr-2.0*d0,dd+du-2.0*d0);
+        eS=clamp((min(m-d0,po)-1.2)*0.5,0.0,1.0);
+        float lap=abs(dl+dr-2.0*d0)+abs(dd+du-2.0*d0);
+        eC=clamp((lap-0.25)*2.0,0.0,1.0);
+      } else {
+        float pk=max(2.0/d0-1.0/dl-1.0/dr,2.0/d0-1.0/dd-1.0/du)*d0;
+        eS=clamp(((m-d0)/d0-0.05)*7.0,0.0,1.0)*clamp((pk-0.04)*20.0,0.0,1.0);
+        float i0=1.0/d0;
+        float lap=abs(1.0/dl+1.0/dr-2.0*i0)+abs(1.0/dd+1.0/du-2.0*i0);
+        eC=clamp((lap/i0-0.012)*40.0,0.0,1.0);
+        da=d0;
+      }
+      e=max(max(eS,eC*0.85),eK);
+      if(r0>0.99999) e=0.0;
+      { float th=uOrtho>0.5?1.5:0.05*d0; // the screen-door raster of see-through objects (every other pixel) is no line: depth jumps to all four sides
+        if(abs(dl-d0)>th&&abs(dr-d0)>th&&abs(dd-d0)>th&&abs(du-d0)>th) e=eK*0.3; }
+      if(uOrtho<0.5) e*=1.0-smoothstep(350.0,900.0,d0); // no outlines far away (stripes at the horizon)
+      g+=vec2(dr-dl,du-dd)/d0*6.0;
+    }
+    float gl=length(g); g=gl>1e-5?g/gl:vec2(0.0);
+    gl_FragColor=vec4(e,g*0.5+0.5,clamp(da/150.0,0.0,1.0));
+  }`,
+  depthTest: false, depthWrite: false });
+const edgeScene = new THREE.Scene(); edgeScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), edgeMat));
+let rtE = null;
 
 let rt = null, userPx = store.get('hx.px') || 3, pxSize = userPx;
 /* Runde 286 (smoother edges at no cost): a block is a WHOLE number of device pixels (pxSize * devicePixelRatio rounded; at 125 %
@@ -1615,6 +1806,9 @@ function makeRT() {
   if (hasDepth) { rt.depthTexture = new THREE.DepthTexture(rw, rh); rt.depthTexture.type = THREE.UnsignedIntType; } // 24-bit depth: no striping between flat ground layers
   FINE.k = Math.max(1, Math.min(blkDev, Math.floor(Math.sqrt(2.2e6 / (rw * rh))))); FINE.on = 1; FINE.w = rw; FINE.h = rh; post.uniforms.uFine.value = 1;
   hxRH.value = rh; HXRS.value.set(rw, rh); post.uniforms.tColor.value = rt.texture; post.uniforms.tDepth.value = hasDepth ? rt.depthTexture : dummy; post.uniforms.uRes.value.set(rw, rh);
+  if (rtE) rtE.dispose(); // Runde 519: edge image of the drawing styles
+  rtE = new THREE.WebGLRenderTarget(rw, rh, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false });
+  post.uniforms.tEdge.value = rtE.texture; edgeMat.uniforms.tColor.value = rt.texture; edgeMat.uniforms.tDepth.value = hasDepth ? rt.depthTexture : dummy; edgeMat.uniforms.uRes.value.set(rw, rh);
 }
 addEventListener('resize', makeRT);
 /* Runde 354 (Nutzer, Handy: ditch banks see-through, not reproducible on the PC): a line under the version in the settings with what the
@@ -1643,14 +1837,20 @@ const MOODS = [
  { id: 'sincity', name: 'Sin City', hint: 'Schwarz-Weiß, nur Rot bleibt', sky: '#0b0b0b', fog: '#101010', fogD: .012, hs: '#ffffff', hg: '#222222', hi: .5, sun: '#ffffff', si: 1.15, dir: [-.5, .5, .7], glass: '#202020', glow: '#cccccc', stars: .7, lamp: 1.4, disc: '#ffffff', orb: '#ff1a1a', tint: '#ffffff', sat: 1, con: 1.3, ps: 0, dith: 0, sin: 1, edge: 1, pal: GRAY, sw: ['#000000', '#4d4d4d', '#9a9a9a', '#ffffff', '#d10f14'] },
  { id: 'matrix', name: 'Matrix', hint: 'Alles aus Zeichen – Farbe und Zeichen im Profil', sky: '#000000', fog: '#000000', fogD: .006, hs: '#ffffff', hg: '#444444', hi: .9, sun: '#ffffff', si: .9, dir: [.4, .8, .3], glass: '#101010', glow: '#000000', stars: 0, lamp: 0, disc: '#000000', orb: '#ffffff', tint: '#ffffff', sat: 0, con: 1.2, ps: 0, dith: 0, sin: 0, edge: 1, mx: 1, pal: GRAY, sw: ['#000000', '#003b12', '#00c853', '#c8ffd0'] },
  { id: 'handheld', name: 'Handheld', hint: '4 Grüntöne, grobes Raster', sky: '#9bbc0f', fog: '#8bac0f', fogD: .009, hs: '#ffffff', hg: '#555555', hi: .65, sun: '#ffffff', si: .9, dir: [.4, .8, .3], glass: '#306230', glow: '#000000', stars: 0, lamp: 0, disc: '#9bbc0f', orb: '#ffffff', tint: '#ffffff', sat: 0, con: 1.15, ps: 1, dith: .2, sin: 0, edge: .6,
-  pal: ['#0f380f', '#306230', '#8bac0f', '#9bbc0f', '#0f380f', '#306230', '#8bac0f', '#9bbc0f', '#0f380f', '#306230', '#8bac0f', '#9bbc0f'], sw: ['#0f380f', '#306230', '#8bac0f', '#9bbc0f'] }
+  pal: ['#0f380f', '#306230', '#8bac0f', '#9bbc0f', '#0f380f', '#306230', '#8bac0f', '#9bbc0f', '#0f380f', '#306230', '#8bac0f', '#9bbc0f'], sw: ['#0f380f', '#306230', '#8bac0f', '#9bbc0f'] },
+ /* Runde 519: drawing styles - only the post pass changes (hatching or raster dots on the surfaces, outlines), px: pixel size 2 */
+ { id: 'bleistift', name: 'Bleistift', hint: 'Skizze auf Papier, Schraffur', sky: '#f4efe4', fog: '#f4efe4', fogD: .011, hs: '#ffffff', hg: '#6a6a6a', hi: .75, sun: '#ffffff', si: .95, dir: [.5, .75, .35], glass: '#5a5a5a', glow: '#8a8a8a', stars: 0, lamp: 0, disc: '#f4efe4', orb: '#ffd35c', tint: '#ffffff', sat: 1, con: 1, ps: 0, dith: 0, sin: 0, edge: 0, sketch: 1, wash: 0, thick: .6, over: 1, px: 2, pal: GRAY, sw: ['#f4efe4', '#d8d2c4', '#9a968c', '#5c5c62', '#2e2e34', '#ffd35c'] },
+ { id: 'manga', name: 'Manga', hint: 'Rasterpunkte, Speedlines beim Rennen', sky: '#ffffff', fog: '#ffffff', fogD: .011, hs: '#ffffff', hg: '#5a5a5a', hi: .72, sun: '#ffffff', si: 1.05, dir: [.45, .75, .4], glass: '#4a4a4a', glow: '#ffffff', stars: 0, lamp: 0, disc: '#ffffff', orb: '#ffffff', tint: '#ffffff', sat: 1, con: 1, ps: 0, dith: 0, sin: 0, edge: 0, manga: 1, thick: 1, over: .3, px: 2, pal: GRAY, sw: ['#ffffff', '#e2e2e2', '#a0a0a0', '#4a4a4a', '#0a0a0a'] }
 ];
 const C = new THREE.Color(), rgb = h => { C.set(h); return [C.r, C.g, C.b]; };
 function flat(m) { const o = { mx: 0 }; for (const k in m) { const v = m[k];
   if (k === 'pal') { o.pal = []; v.forEach(h => o.pal.push(...rgb(h))); }
   else if (typeof v === 'string' && v[0] === '#') o[k] = rgb(v);
   else if (typeof v === 'number') o[k] = v;
-  else if (k === 'dir') o.dir = v.slice(); } return o; }
+  else if (k === 'dir') o.dir = v.slice(); }
+  for (const k of ['sketch', 'wash', 'manga', 'zig']) if (o[k] === undefined) o[k] = 0; // Runde 519: drawing fields, so every mood blends into them
+  if (o.thick === undefined) o.thick = .6; if (o.over === undefined) o.over = 1; if (o.jit === undefined) o.jit = 1;
+  if (!o.pen) o.pen = rgb('#3d3d45'); if (!o.paper) o.paper = rgb('#f3eddf'); delete o.px; return o; }
 const clone = s => { const o = {}; for (const k in s) o[k] = Array.isArray(s[k]) ? s[k].slice() : s[k]; return o; };
 let moodId = store.get('hx.mood') || 'spielzeug';
 if (!MOODS.find(m => m.id === moodId)) moodId = 'original';
@@ -1666,6 +1866,7 @@ function applyMood(s) {
   starMat.opacity = s.stars; stars.visible = s.stars > .02; discMat.color.setRGB(...s.disc); orbMat.color.setRGB(...s.orb); beamMat.color.setRGB(...s.orb);
   const u = post.uniforms; u.uPal.value.set(s.pal); u.uPS.value = s.ps; u.uDith.value = s.dith; u.uSin.value = s.sin; u.uEdge.value = s.edge;
   u.uSat.value = s.sat; u.uCon.value = s.con; u.uTint.value.set(...s.tint); u.uMx.value = s.mx || 0; if (s.mx > 0 && !mxDone) { mxDone = true; mxAtlas(); }
+  u.uSketch.value = s.sketch; u.uWash.value = s.wash; u.uManga.value = s.manga; u.uThick.value = s.thick; u.uOver.value = s.over; u.uZig.value = s.zig; u.uJit.value = s.jit; u.uPen.value.set(...s.pen); u.uPaper.value.set(...s.paper);
   if (window.WX) WX.mood(scene, hemi, sun, post.uniforms); // Runde 141: weather (darker, greyer, more haze in rain and snow)
   lightSprites(hemi, sun, scene.fog);
 }
@@ -1680,6 +1881,8 @@ function setMood(id, quiet) {
   const m = MOODS.find(x => x.id === id); if (!m) return;
   moodId = id; store.set('hx.mood', id); from = clone(cur); to = flat(m); tMix = 0;
   document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.id === id));
+  /* Runde 519: drawing styles draw at pixel size 2 (finer lines); the chosen size is kept in hx.px and comes back with the next mood */
+  if (PRUEF === null && ISO === null) { const np = m.px || store.get('hx.px') || 3; if (np !== userPx) { userPx = pxSize = np; if (rt) { makeRT(); markPx(); } } }
   if (!quiet) toast(m.name, 1400);
 }
 MOODS.forEach(m => {
@@ -1701,6 +1904,9 @@ MOODS.forEach(m => {
     }
     requestAnimationFrame(tick); }
   tg.addEventListener('change', e => show(e.target.checked)); show(on); }
+/* Runde 519: "Zeichenstile vereinfacht" - fewer lines (no overshoot, one hatching, flat washes), faster on phones */
+{ const tg = $('tZSimple'), set = (v, say) => { tg.checked = v; post.uniforms.uZSimple.value = v ? 1 : 0; store.set('hx.zsimple', v); if (say) toast(v ? 'Vereinfacht: klare Konturen, wenige Flächen' : 'Volle Zeichnung: Schraffur, Lavur, Raster', 1800); };
+  set(!!store.get('hx.zsimple'), false); tg.addEventListener('change', () => set(tg.checked, true)); }
 function markPx() { document.querySelectorAll('[data-px]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.px === pxSize)); }
 markPx();
 function moodForHour(h) { return h >= 6 && h < 10 ? 'morgen' : h >= 10 && h < 17 ? 'mittag' : h >= 17 && h < 21 ? 'gold' : 'nacht'; }
@@ -3023,7 +3229,8 @@ function step(now) {
   disc.visible = cam === camera; stars.position.copy(cam.position);
 
   if (worldReady && mxIntro > 0) mxIntro = Math.max(0, mxIntro - dt / 2.5);
-  fineSet((mxIntro > 0.001 || veil > 0.001) && PRUEF === null && ISO === null);
+  const zeich = cur.sketch + cur.manga > .001; /* Runde 519: drawing styles draw their lines on the fine grid (screen pixels, as for the loading Matrix) */
+  fineSet((mxIntro > 0.001 || veil > 0.001 || zeich) && PRUEF === null && ISO === null);
   { const U = farMat.uniforms; U.uPendN.value = worldReady ? 0 : PENDN; } /* Runde 466: Matrix over tiles in the making only while loading (start, teleport) */
   veil = Math.max(0, veil - dt / (worldReady ? 1.5 : 9)); post.uniforms.uVeil.value = (PRUEF === null && ISO === null) ? veil * veil * (3 - 2 * veil) : 0; // loading veil: full at the start, thins as the world fills, gone soon after it is ready
   { const iv = mxIntro * mxIntro * (3 - 2 * mxIntro); post.uniforms.uMx.value = Math.max(cur.mx || 0, (PRUEF === null && ISO === null) ? iv : 0); }
@@ -3042,6 +3249,13 @@ function step(now) {
     if (cam.isPerspectiveCamera) pu.uPxW.value = 2 * Math.tan(cam.fov * Math.PI / 360) / rt.height; else pu.uPxO.value = (cam.top - cam.bottom) / cam.zoom / rt.height; }
   if (PLIVE) PLIVE.render(renderer, cam);
   renderer.setRenderTarget(rt); renderer.render(scene, cam);
+  if (zeich) { /* Runde 519: drawing styles - edge image, camera for the world positions, world size of a screen pixel */
+    const pu = post.uniforms, eu = edgeMat.uniforms; cam.updateMatrixWorld();
+    eu.uNear.value = cam.near; eu.uFar.value = cam.far; eu.uOrtho.value = cam.isPerspectiveCamera ? 0 : 1;
+    renderer.setRenderTarget(rtE); renderer.render(edgeScene, postCam);
+    pu.uInvProj.value.copy(cam.projectionMatrixInverse); pu.uCamWorld.value.copy(cam.matrixWorld);
+    const ch = Math.max(1, renderer.domElement.height); pu.uPxK.value = cam.isPerspectiveCamera ? 2 * Math.tan(cam.fov * Math.PI / 360) / ch : (cam.top - cam.bottom) / cam.zoom / ch;
+    pu.uRun.value = Math.max(0, Math.min(1, ((DRV.on ? Math.hypot(DV.vx, DV.vz) : Math.abs(P.speed)) - 5) / 3.5)); }
   renderer.setRenderTarget(null); renderer.render(postScene, postCam);
 
   // HUD
