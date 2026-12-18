@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1311'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1312'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1311'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1311'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1312'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1312'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1311')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1312')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1021,7 +1021,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1311') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1312') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -2990,7 +2990,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
              the part over the tile's own square is drawn (the neighbour draws the rest) */
           if (!/^(path|track|bridleway)$/.test(cls)) { const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0), X0 = Math.min(c0[0], c1[0]), X1 = Math.max(c0[0], c1[0]), Z0 = Math.min(c0[1], c1[1]), Z1 = Math.max(c0[1], c1[1]);
             let t0 = 0, t1 = 1; for (const [pp, qq] of [[-(x1 - x0), x0 - X0], [x1 - x0, X1 - x0], [-(z1 - z0), z0 - Z0], [z1 - z0, Z1 - z0]]) { if (Math.abs(pp) < 1e-12) { if (qq < 0) t1 = -1; continue; } const r = qq / pp; if (pp < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r); }
-            if (t1 - t0 > .01) { const Lc = L * (t1 - t0), cx = x0 + (x1 - x0) * (t0 + t1) / 2, cz = z0 + (z1 - z0) * (t0 + t1) / 2; obox(bridgeG, cx, -1.1, cz, Lc + .05, 1.1, w + (cls === 'rail' || cls === 'transit' ? 3 : .8), dx, dz, hex('#8e8b84')); } }
+            if (t1 - t0 > .01) { const Lc = L * (t1 - t0), cx = x0 + (x1 - x0) * (t0 + t1) / 2, cz = z0 + (z1 - z0) * (t0 + t1) / 2; { const tg0 = bridgeG.tagNow; if (tg0) bridgeG.tagNow = tg0 + 4; obox(bridgeG, cx, -1.1, cz, Lc + .05, 1.1, w + (cls === 'rail' || cls === 'transit' ? 3 : .8), dx, dz, hex('#8e8b84'));; bridgeG.tagNow = tg0; } } }
         }
         if (!isBr && !/^(rail|transit|path|track|bridleway|pier)$/.test(cls)) { (drvLines.meta = drvLines.meta || [])[drvLines.length] = { fast: /^(motorway|trunk)$/.test(cls) || +f.props.ramp === 1, svc: cls === 'service' }; drvLines.push(line); drvA.push(openU && openU.has(lix) ? w / 2 + OPW : w / 2 + (walk ? 2.3 : 0)); if (openU && openU.has(lix)) { (drvLines.force = drvLines.force || new Set()).add(drvLines.length - 1); (drvLines.solo = drvLines.solo || new Set()).add(drvLines.length - 1); } /* Runde 415: levelled as wide as the n414 ones (OPW) */ /* Runde 343: an open underpass is level across, up to its walls */ if (f.props.brunnel !== 'tunnel' && (+f.props.layer || 0) >= 0) sampleLine(line, 2, (x, z) => DRVG.add(rg4(x, z))); } /* Runde 328c: carriageways on the ground */
         if (isBr && !/^(path|track|bridleway|pier|rail|transit)$/.test(cls)) brLines.push({ line, w, cls, layer: +f.props.layer || 1 }); /* road bridges only: railway approaches get no ramp from the height raster */ else if (!isBr) allLines.push({ line, cls, w, tun: f.props.brunnel === 'tunnel', sub, cut: openCut427(f) && (+f.props.layer || 0) < 0 }); else if (/^(path|track|bridleway)$/.test(cls)) sideBr.push({ line, w, cls }); // footbridges: lifted with a raised road bridge they run along (Runde 79)
@@ -4874,14 +4874,18 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     /* Runde 426 (Nutzer, Bielefeld Arndtstrasse: grey wedges up to 12 m on the railway bridge): where the expressway deck crosses over the track
        decks, a corner of the track slab took the nearest centre line - the expressway's, 6 m higher. A piece of a bridge takes a deck of its own
        kind (track, carriageway, path) where one holds the point; only otherwise any */
-    const KD = DRAPE_TAG === 2 ? 'r' : DRAPE_TAG === 3 ? 'm' : DRAPE_TAG === 1 ? 'p' : null; let kb = null, kdd = Infinity;
-    let sb = null, sdd = Infinity, nb = null, nbo = Infinity; for (const i of gCell(SPG, x, z)) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2)), d = Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q), dd = d + (spanSegs[i + 4] < 0 ? 1000 : 0); if (d < Math.abs(spanSegs[i + 4]) && dd < sdd) { sdd = dd; sb = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } if (KD && d < Math.abs(spanSegs[i + 4]) && dd < kdd && spanPc[i / 7] && spanPc[i / 7].reg && spanPc[i / 7].reg.kd === KD) { kdd = dd; kb = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } const o = d - Math.abs(spanSegs[i + 4]); if (o >= 0 && o < 16 && o < nbo) { nbo = o; nb = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } } if (kb !== null) sb = kb; if (sb !== null) return railMax(x, z, sb) - T; // Runde 83: spanning deck, the nearest one (parallel bridges overlap)
+    /* Runde 562 (Nutzer, Neue Elbbruecke Hamburg: "komische Artefakte" - light zigzag on the road): the slab under a deck (tag + 4) took at each
+       corner the nearest deck of its kind - its outer strip lay in the band of the other carriageway, whose deck there runs up to 0.6 m higher
+       than the line's own (the road itself takes its own line), and the slab stuck through the asphalt. A slab corner takes the lowest deck of
+       its kind that holds the point */
+    const SLB = DRAPE_TAG >= 5, DT = SLB ? DRAPE_TAG - 4 : DRAPE_TAG, KD = DT === 2 ? 'r' : DT === 3 ? 'm' : DT === 1 ? 'p' : null; let kb = null, kdd = Infinity;
+    let sb = null, sdd = Infinity, nb = null, nbo = Infinity; for (const i of gCell(SPG, x, z)) { const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2)), d = Math.hypot(x - spanSegs[i] - ex * q, z - spanSegs[i + 1] - ez * q), dd = d + (spanSegs[i + 4] < 0 ? 1000 : 0); if (d < Math.abs(spanSegs[i + 4]) && dd < sdd) { sdd = dd; sb = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } if (KD && d < Math.abs(spanSegs[i + 4]) && dd < kdd && spanPc[i / 7] && spanPc[i / 7].reg && spanPc[i / 7].reg.kd === KD) { const hq = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; if (!SLB || kb === null || hq < kb) { kdd = SLB ? kdd : dd; kb = hq; } } const o = d - Math.abs(spanSegs[i + 4]); if (o >= 0 && o < 16 && o < nbo) { nbo = o; nb = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } } if (kb !== null) sb = kb; if (sb !== null) return railMax(x, z, sb) - T; // Runde 83: spanning deck, the nearest one (parallel bridges overlap)
     if (nb !== null && hAt(x, z) < nb - 1) return railMax(x, z, nb) - T; /* Runde 325 (Dresden Augustusbrücke: a deck piece past the tile edge fell 7 m to the river bed - a 60 degree wedge under the deck): a corner just beside the decks (16 m: pieces reaching over the tile edge) keeps the nearest deck where the ground lies lower */
     /* Runde 426 (Köln Hauptbahnhof: tracks mapped with layer 1 that the bridge net leaves on the ground were drawn dashed): a piece of the bridge
        geometry with no deck under it lies on the ground as the ground is drawn (useDZ: the bridge geometry is laid on the 4 m raster like the
        ground - before, its bed was raised by the raster and the track lay on the 16 m ground under it), without the 20 cm / 6 cm a line on a
        deck stands over its slab (on the ground its ballast lay over the track beside it) */
-    return DRAPE_TAG === 2 ? -.2 : DRAPE_TAG ? -.06 : 0; };
+    return DT === 2 ? -.2 : DT ? -.06 : 0; };
   /* Runde 426 (Nutzer, Bielefeld Arndtstrasse: grey slabs and wedges up to 12 m over the railway bridge): the neighbouring tile drew the bridge
      20 m past its own square (its map piece reaches over the edge) on decks it does not own - its idea of them stood 8 m higher. A tile draws
      its bridges over its own square only, cut at the edge like the ground; the owner draws the rest */
