@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1303' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1304' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1418,7 +1418,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1303" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1304" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3035,6 +3035,12 @@ function start() {
   $('loader').hidden = true; mxAtlas(); readyTimer = Date.now(); checkReady();
   setInterval(checkReady, 1000);
   setInterval(() => { if (worker) worker.postMessage({ type: 'pos', x: P.x, z: P.z, vx: DRV.on ? DV.vx : RIDE.on && RIDE.pose ? RIDE.pose.dx * RIDE.pose.v : Math.sin(P.yaw) * P.speed, vz: DRV.on ? DV.vz : RIDE.on && RIDE.pose ? RIDE.pose.dz * RIDE.pose.v : Math.cos(P.yaw) * P.speed, ah: RIDE.on && RIDE.key && window.OEPNV && OEPNV.ahead ? OEPNV.ahead(RIDE.key, [15, 30, 45, 60, 75, 90]) : null }); /* Runde 551: riding - where the vehicle will be in 15-90 s, along its line */ /* Runde 546: riding sent speed 0 - no loading ahead; now the vehicle's speed along its line */ }, 1200);
+  /* Runde 553 (Nutzer nach der Fahrt Bielefeld - Herford: "wo genau etwas gefehlt hat, weiß ich nicht mehr"): while riding or driving, the
+     load log notes where the map tile under the figure had no ground yet, and for how long - so a log after the ride shows every gap */
+  { let gap = null; setInterval(() => { if (!O || !(RIDE.on || DRV.on)) { gap = null; return; } const ll = toLatLon(P.x, P.z), n = 16384, lr = ll[0] * Math.PI / 180;
+    const k = 'm:' + Math.floor((ll[1] + 180) / 360 * n) + '/' + Math.floor((1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n), t = performance.now();
+    if (!tiles.has(k)) { if (!gap) { gap = { t, k }; hxLog('Lücke: kein Boden bei ' + ll[0].toFixed(5) + ',' + ll[1].toFixed(5) + ' (' + k + ')'); } }
+    else if (gap) { hxLog('Lücke vorbei nach ' + ((t - gap.t) / 1000).toFixed(0) + ' s (' + gap.k + ')'); gap = null; } }, 1000); }
   setInterval(() => { if (!P.placed || PRUEF !== null || ISO !== null) return; const x = DRV.on ? DV.x : P.x, z = DRV.on ? DV.z : P.z, ll = toLatLon(x, z); store.set('hx.lastPos', { lat: +ll[0].toFixed(7), lon: +ll[1].toFixed(7), yaw: DRV.on ? DV.h : P.yaw, ride: RIDE.on ? 1 : 0 }); }, 3000); /* Runde 538: ride: the figure sat in a bus or train */
 }
 
