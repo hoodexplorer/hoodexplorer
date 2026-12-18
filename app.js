@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1233' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1235' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1389,7 +1389,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1233" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1235" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3819,8 +3819,12 @@ function updateLighthouses(cam) { if (!LIGHTS.size) return; const n = moodId ===
     let boost = 0;
     if (u.rot) { u.rot.rotation.y = u.th0 - time * Math.PI / u.per; const dx = cam.isOrthographicCamera ? _lhV.x : cam.position.x - g.position.x, dz = cam.isOrthographicCamera ? _lhV.z : cam.position.z - g.position.z, ang = Math.atan2(-dz, dx);
       for (const b of u.beams) if (!b.userData.fix) { const d = Math.cos(u.rot.rotation.y + b.rotation.y - ang); if (d > 0) boost = Math.max(boost, Math.pow(d, 90)); } }
-    for (const b of u.beams) b.material.uniforms.uI.value = (b.userData.fix ? .14 * on : .45) * n; /* sector fans stay a soft tint, beams carry the show */
-    const k = u.rot ? .55 + boost * 1.6 : on; u.glow.material.opacity = Math.min(1, n * k + boost * .4 * n); u.glow.scale.setScalar(u.gs * (1 + n * .8 + boost * 2.5)); } }
+    for (const b of u.beams) b.material.uniforms.uI.value = (b.userData.fix ? .24 * on : .45) * n; /* sector fans a soft tint (Runde 526: .14 -> .24), beams carry the show */
+    /* Runde 526 (Nutzer, Kiel-Holtenau nachts: "warum leuchtet der Leuchtturm nicht?"): a fixed light (Oc, Iso, F) had only its glow, ~17 m
+       wide - from 300 m one or two pixels, lost in the night blue. The glow keeps a least size on the screen (2.5 % of the view height,
+       lit lantern readable from any distance); rotating lights keep their flare on top */
+    const vh = cam.isPerspectiveCamera ? Math.hypot(g.position.x - cam.position.x, g.position.y - cam.position.y, g.position.z - cam.position.z) * 2 * Math.tan(cam.fov * Math.PI / 360) : (cam.top - cam.bottom) / cam.zoom;
+    const k = u.rot ? .55 + boost * 1.6 : on; u.glow.material.opacity = Math.min(1, n * k + boost * .4 * n); u.glow.scale.setScalar(Math.max(u.gs * (1 + n * .8), vh * .025 * n) * (1 + boost * 2.5)); } }
 function glowTex() { if (glowTex.t) return glowTex.t; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
   const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.4, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return glowTex.t = new THREE.CanvasTexture(c); }
