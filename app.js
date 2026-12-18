@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1225' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1228' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1389,7 +1389,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1225" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1228" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1457,7 +1457,7 @@ const post = new THREE.ShaderMaterial({
     uMx: { value: 0 }, tGlyph: { value: mxTex }, uTime: waterTime, uMxA: { value: new THREE.Color('#c8ffd0') }, uMxB: { value: new THREE.Color('#00c853') }, uMxRb: { value: 0 }, uVeil: { value: 0 },
     uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uFlow: { value: new THREE.Vector2(0, 1) }, uPxW: { value: .002 }, uPxO: { value: .1 }, uFine: { value: 1 },
     /* Runde 519: drawing styles (Zeichenstile) */ uSketch: { value: 0 }, uJit: { value: 1 }, uFill: { value: 0 },
-    uPen: { value: new THREE.Vector3(.24, .24, .27) }, uPaper: { value: new THREE.Vector3(.955, .93, .87) }, uThick: { value: .6 }, uOver: { value: 1 }, tEdge: { value: dummy } },
+    uPen: { value: new THREE.Vector3(.24, .24, .27) }, uPaper: { value: new THREE.Vector3(.955, .93, .87) }, uThick: { value: .6 }, uOver: { value: 1 }, tEdge: { value: dummy }, tDepthH: { value: dummy } },
   vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader: `
   uniform sampler2D tColor;uniform sampler2D tDepth;uniform vec2 uRes;uniform vec3 uPal[12];
@@ -1465,7 +1465,7 @@ const post = new THREE.ShaderMaterial({
   float lin(float d){if(uOrtho>0.5)return uNear+d*(uFar-uNear);float z=d*2.0-1.0;return (2.0*uNear*uFar)/(uFar+uNear-z*(uFar-uNear));}
   uniform float uVeil;uniform mat4 uInvProj,uCamWorld;uniform vec3 uCamPos;uniform vec2 uFlow;uniform float uPxW,uPxO,uFine;
   vec3 wpos(vec2 p,float d){vec4 v=uInvProj*vec4(p*2.0-1.0,d*2.0-1.0,1.0);v/=v.w;return (uCamWorld*vec4(v.xyz,1.0)).xyz;}
-  uniform float uSketch,uThick,uOver,uJit,uFill;uniform vec3 uPen,uPaper;uniform sampler2D tEdge;
+  uniform float uSketch,uThick,uOver,uJit,uFill;uniform vec3 uPen,uPaper;uniform sampler2D tEdge;uniform highp sampler2D tDepthH;
   float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
   float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
     return mix(mix(hsh(i),hsh(i+vec2(1.,0.)),f.x),mix(hsh(i+vec2(0.,1.)),hsh(i+vec2(1.,1.)),f.x),f.y);}
@@ -1577,10 +1577,10 @@ const post = new THREE.ShaderMaterial({
       float bo=1.7; // Runde 521: the wobble stays put (4 times a second made the whole picture twitch)
       vec3 rawZ=raw;
       if(uHasDepth>0.5){ // a single pixel of the screen-door raster of a see-through object: the face behind it (its neighbour) instead
-        float z0=lin(texture2D(tDepth,uv).r),zl=lin(texture2D(tDepth,uv-vec2(t.x,0.)).r),zr=lin(texture2D(tDepth,uv+vec2(t.x,0.)).r),zd=lin(texture2D(tDepth,uv-vec2(0.,t.y)).r),zu=lin(texture2D(tDepth,uv+vec2(0.,t.y)).r);
+        float z0=lin(texture2D(tDepthH,uv).r),zl=lin(texture2D(tDepthH,uv-vec2(t.x,0.)).r),zr=lin(texture2D(tDepthH,uv+vec2(t.x,0.)).r),zd=lin(texture2D(tDepthH,uv-vec2(0.,t.y)).r),zu=lin(texture2D(tDepthH,uv+vec2(0.,t.y)).r);
         float th=uOrtho>0.5?1.5:0.05*z0;
         if(abs(zl-z0)>th&&abs(zr-z0)>th&&abs(zd-z0)>th&&abs(zu-z0)>th) rawZ=texture2D(tColor,uv+vec2(t.x,0.)).rgb; }
-      bool sky=uHasDepth>0.5&&texture2D(tDepth,uv).r>0.99999;
+      bool sky=uHasDepth>0.5&&texture2D(tDepthH,uv).r>0.99999;
       vec3 paper=uPaper*(0.955+0.05*vn(fc*0.06)+0.035*(hsh(fc)-0.5));
       vec3 fill=paper;
       if(!sky){
@@ -1590,7 +1590,7 @@ const post = new THREE.ShaderMaterial({
         av/=10.0;
         float L=dot(av,vec3(0.299,0.587,0.114));
         if(uFill>0.5&&uFill<1.5){ float q=floor(clamp((L-0.12)*1.4,0.0,1.0)*3.0+0.5)/3.0; fill=paper*mix(0.74,1.0,q); }          // 1: three flat greys
-        else if(uFill>1.5){ vec3 w=clamp(av*1.1+0.2,0.0,1.0); w=floor(w*4.0+0.5)/4.0; fill=paper*mix(vec3(1.0),w,0.3); }   // 2: flat muted colours
+        else if(uFill>1.5){ vec3 w=clamp(av/max(L,0.08)*0.9,0.0,1.0); fill=paper*mix(vec3(1.0),w,0.22); }   // 2: a light tint of the hue only - Runde 522: no brightness, so tile and paving patterns vanish
       }
       vec2 jt=(vec2(vn(fc*0.02+bo),vn(fc*0.02+bo+9.0))-0.5)*t*1.3*uJit;
       vec2 ue=vUv+jt;
@@ -1639,7 +1639,11 @@ const edgeMat = new THREE.ShaderMaterial({
   uniforms: { tColor: { value: null }, tDepth: { value: dummy }, uRes: { value: new THREE.Vector2(1, 1) }, uNear: { value: .5 }, uFar: { value: 5000 }, uOrtho: { value: 0 }, uHasDepth: { value: hasDepth ? 1 : 0 }, uPx: { value: 0 } },
   vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader: `
-  uniform sampler2D tColor;uniform sampler2D tDepth;uniform vec2 uRes;uniform float uNear,uFar,uOrtho,uHasDepth,uPx;varying vec2 vUv;
+  /* Runde 522 (Nutzer, Handy: Querstreifen überall, am PC nicht): a sampler without precision is lowp - many phone chips then read the depth with
+     ~11 bits (half floats) and every flat face turned into rows of folds. highp for the depth; the fold thresholds also stay above the noise
+     of a 16-bit depth (uDq) */
+  uniform sampler2D tColor;uniform highp sampler2D tDepth;uniform vec2 uRes;uniform float uNear,uFar,uOrtho,uHasDepth,uPx;varying vec2 vUv;
+  const float uDq=1.0/65536.0;
   float lin(float d){if(uOrtho>0.5)return uNear+d*(uFar-uNear);float z=d*2.0-1.0;return (2.0*uNear*uFar)/(uFar+uNear-z*(uFar-uNear));}
   float D(vec2 uv){return lin(texture2D(tDepth,uv).r);}
   float Lu(vec2 uv){return dot(texture2D(tColor,uv).rgb,vec3(0.299,0.587,0.114));}
@@ -1664,7 +1668,7 @@ const edgeMat = new THREE.ShaderMaterial({
       float m=max(max(dl,dr),max(dd,du)),eS,eC;
       if(uOrtho>0.5){
         float po=max(dl+dr-2.0*d0,dd+du-2.0*d0);
-        float ts=max(1.2,3.0*uPx),tc=max(0.25,0.9*uPx); // zoomed out a pixel spans metres: only steps and folds that are large for it
+        float dq=uDq*(uFar-uNear),ts=max(max(1.2,3.0*uPx),8.0*dq),tc=max(max(0.25,0.9*uPx),6.0*dq); // zoomed out a pixel spans metres: only steps and folds that are large for it
         eS=clamp((min(m-d0,po)-ts)/ts*2.0,0.0,1.0);
         float lap=abs(dl+dr-2.0*d0)+abs(dd+du-2.0*d0);
         eC=clamp((lap-tc)/tc,0.0,1.0);
@@ -1673,7 +1677,8 @@ const edgeMat = new THREE.ShaderMaterial({
         eS=clamp(((m-d0)/d0-0.05)*7.0,0.0,1.0)*clamp((pk-0.04)*20.0,0.0,1.0);
         float i0=1.0/d0;
         float lap=abs(1.0/dl+1.0/dr-2.0*i0)+abs(1.0/dd+1.0/du-2.0*i0);
-        eC=clamp((lap/i0-0.012)*40.0,0.0,1.0);
+        float tq=max(0.012,6.0*uDq/uNear*d0); // 16-bit depth noise in 1/depth, relative
+        eC=clamp((lap/i0-tq)/tq*0.5,0.0,1.0);
         da=d0;
       }
       /* Runde 521 (Nutzer, Handy, von oben nah: "alles voll mit Querlinien"): no colour edges at all - roof tiles, brick and paving patterns
@@ -1731,7 +1736,7 @@ function makeRT() {
   hxRH.value = rh; HXRS.value.set(rw, rh); post.uniforms.tColor.value = rt.texture; post.uniforms.tDepth.value = hasDepth ? rt.depthTexture : dummy; post.uniforms.uRes.value.set(rw, rh);
   if (rtE) rtE.dispose(); // Runde 519: edge image of the drawing styles
   rtE = new THREE.WebGLRenderTarget(rw, rh, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false });
-  post.uniforms.tEdge.value = rtE.texture; edgeMat.uniforms.tColor.value = rt.texture; edgeMat.uniforms.tDepth.value = hasDepth ? rt.depthTexture : dummy; edgeMat.uniforms.uRes.value.set(rw, rh);
+  post.uniforms.tEdge.value = rtE.texture; post.uniforms.tDepthH.value = hasDepth ? rt.depthTexture : dummy; edgeMat.uniforms.tColor.value = rt.texture; edgeMat.uniforms.tDepth.value = hasDepth ? rt.depthTexture : dummy; edgeMat.uniforms.uRes.value.set(rw, rh);
 }
 addEventListener('resize', makeRT);
 /* Runde 354 (Nutzer, Handy: ditch banks see-through, not reproducible on the PC): a line under the version in the settings with what the
