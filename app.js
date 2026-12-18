@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1198' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1199' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1389,7 +1389,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1198" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1199" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -4292,6 +4292,12 @@ document.querySelectorAll('.coinimg').forEach(i => { i.src = COIN_URL; });
 [groundMat, bldMat, carMat].forEach(withLamp);
 /* Runde 144: what the telephone booths (zellen.js) need */
 window.HXZ_API = { scene, P, DRV, tiles, LAYERS, clearCars(x, z, r) { let n = 0; for (const [k, a] of carTiles) { if (k === 'drv') continue; for (let i = 0; i < a.length; i += 6) if (a[i + 3] >= 0 && a[i + 3] < 8 && (a[i] - x) ** 2 + (a[i + 1] - z) ** 2 < r * r) { a[i + 3] = -1; n++; } } if (n) { carDirty = true; carVer++; } return n; }, // Runde 188: no parked cars in front of a telephone booth
+  /* Runde 516 (Nutzer, Handy: Ruckler alle paar Sekunden im Stand, alles geladen): the booths asked clearCars twice each every 3 s - 561 cells
+     in Berlin, each call walking all parked cars (30 ms per round on the PC, ~200 ms on the phone). All circles at once: the cars are walked
+     once and each looks only at the circles in its 8 m cell - the same cars go */
+  clearCarsMany(L) { const C = 8, G = new Map(); for (const c of L) { const [x, z, r] = c; for (let i = Math.floor((x - r) / C); i <= Math.floor((x + r) / C); i++) for (let j = Math.floor((z - r) / C); j <= Math.floor((z + r) / C); j++) { const q = i * 100003 + j; let l = G.get(q); if (!l) G.set(q, l = []); l.push(c); } }
+    let n = 0; if (!G.size) return 0; for (const [k, a] of carTiles) { if (k === 'drv') continue; for (let i = 0; i < a.length; i += 6) { if (!(a[i + 3] >= 0 && a[i + 3] < 8)) continue; const l = G.get(Math.floor(a[i] / C) * 100003 + Math.floor(a[i + 1] / C)); if (!l) continue;
+      for (const [x, z, r] of l) if ((a[i] - x) ** 2 + (a[i + 1] - z) ** 2 < r * r) { a[i + 3] = -1; n++; break; } } } if (n) { carDirty = true; carVer++; } return n; },
   get started() { return started; }, buildingAt: (x, z) => !!buildingAt(x, z), terrainH: (x, z) => terrainH(x, z), water: (x, z) => !!waterFloor(x, z),
   underground: (x, z) => !!(TUN.segs.length && underground(x, z, terrainH(x, z) + 1)), toLocal: (a, b) => toLocal(a, b), toLatLon: (x, z) => toLatLon(x, z), streetAt: (x, z) => streetAt(x, z, 40),
   night: () => Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)) };
