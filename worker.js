@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1312'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1313'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1312'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1312'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1313'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1313'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1312')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1313')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1021,7 +1021,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1312') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1313') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1453,7 +1453,10 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
     (x, z) => { const d = S * .5, gx = sH(x + d, z) - sH(x - d, z), gz = sH(x, z + d) - sH(x, z - d), l2 = Math.hypot(gx, 2 * d, gz), mx = -gx / l2, my = 2 * d / l2, mz = -gz / l2, lit = mx * SUN_L[0] + my * SUN_L[1] + mz * SUN_L[2] - SUN_L[1];
       SHS[0] = Math.max(0.7, Math.min(1.15, 1 + lit * 2.6)); SHS[1] = mx; SHS[2] = my; SHS[3] = mz; return SHS; }, TB);
   g.ribs = null; g.bribs = null;
-  return { img: tex, pal, W, H, px, x0: TB[0], z0: TB[1], GP, RB, RS: RS.length ? new Float32Array(RS) : null,
+  /* Runde 564: the finished grid height (track and street profiles, troughs, decks) for what is set on the ground after it (contact-line masts) */
+  const hFin = (x, z) => { const fi = x / RAS_G - gi0, fj = z / RAS_G - gj0, i = Math.floor(fi), j = Math.floor(fj); if (i < 0 || j < 0 || i >= nI - 1 || j >= nJ - 1) return null; const u = fi - i, v = fj - j, o = j * nI + i;
+    return (HN[o] * (1 - u) + HN[o + 1] * u) * (1 - v) + (HN[o + nI] * (1 - u) + HN[o + nI + 1] * u) * v; };
+  return { hFin, img: tex, pal, W, H, px, x0: TB[0], z0: TB[1], GP, RB, RS: RS.length ? new Float32Array(RS) : null,
     merge(r) { /* the laid rest (not indexed) and the grid in one indexed geometry; det 0 for the grid */
       const n0 = r.pos.length / 3, n1 = n0 + GP.length / 3, pos = new Float32Array(r.pos.length + GP.length + RB.p.length), nor = new Float32Array(pos.length), col = new Float32Array(pos.length), idx = new Uint32Array(n0 + GI.length + RB.i.length);
       pos.set(r.pos); pos.set(GP, r.pos.length); pos.set(RB.p, r.pos.length + GP.length); nor.set(r.nor); nor.set(GN, r.nor.length); nor.set(RB.n, r.nor.length + GN.length); col.set(r.col); col.set(GC, r.col.length); col.set(RB.c, r.col.length + GC.length);
@@ -4086,7 +4089,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
      the overhead wire of electrified railways from OSM (power=line/minor_line, electrified=contact_line). Their wires hang free over the
      ground - they go into their own geometry with absolute heights (wireG, appended after the ground is laid). Under a power line no tree
      stands: a cleared strip of 2 x 30 m (380 kV), 25 m (220 kV), 18 m (110 kV and unknown), 5 m (medium voltage) */
-  const wireG = new Geo(), latG = new Geo(), BEA = [], ROT = [], PWC = new Map(), PWS = [], TWR = new Map(); const pwAt = (x, z) => { const c = PWC.get(Math.floor(x / 32) * 100003 + Math.floor(z / 32)); if (!c) return false;
+  let CTLATER = null; const wireG = new Geo(), latG = new Geo(), BEA = [], ROT = [], PWC = new Map(), PWS = [], TWR = new Map(); const pwAt = (x, z) => { const c = PWC.get(Math.floor(x / 32) * 100003 + Math.floor(z / 32)); if (!c) return false;
     for (const i of c) { const ax = PWS[i], az = PWS[i + 1], ex = PWS[i + 2] - ax, ez = PWS[i + 3] - az, L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)); if (Math.hypot(ax + ex * u - x, az + ez * u - z) < PWS[i + 4]) return true; } return false; };
   if (WELT === 'heute' && osm.bauwerke && osm.bauwerke.length) { const TB = ground.tileBox, gH = (x, z) => TERRAIN_ON ? dzLift(x, z, hAt(x, z)) : 0, seen = new Set(), WIRE = hex('#34373a');
     const absG = { quad: (a, b, c, d, ...r) => wireG.quad(a, b, c, d, ...r), tri: (...r) => wireG.tri(...r) }, own = (x, z) => x >= TB[0] && x < TB[2] && z >= TB[1] && z < TB[3];
@@ -4145,15 +4148,18 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
             if (h >= 1) collide.push(4, Math.max(ya, yb) + h, Math.min(ya, yb) - 1, ax + nx, az + nz, bx + nx, bz + nz, bx - nx, bz - nz, ax - nx, az - nz); } } } }
     /* overhead wire of electrified tracks (not on bridges - the deck height is not known here): a mast every 60 m or less on the side of the track
        away from its neighbours (none where tracks lie on both sides within 6 m), a cantilever over the track, contact wire at 5.5 m and catenary at 6.8 m */
-    const CT = osm.bauwerke.filter(i => i.art === 5), onBr = (x, z) => bridgeGrid.has(bk(Math.floor(x / 8), Math.floor(z / 8))), near = (x, z, self) => { for (const o of CT) { if (o === self) continue; const q = o.pts; for (let k = 0; k + 3 < q.length; k += 2) { const ex = q[k + 2] - q[k], ez = q[k + 3] - q[k + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - q[k]) * ex + (z - q[k + 1]) * ez) / L2)); if (Math.hypot(q[k] + ex * u - x, q[k + 1] + ez * u - z) < 2.2) return true; } } return false; };
+    /* Runde 564 (Nutzer, Altenbeken am Hang: "Stromleitungen schweben. Die Masten, die stehen gar nicht auf dem Boden"): the track runs on its
+       own graded profile (a terrace cut into the slope, 10 m under the blurred levelling the masts took) - the profile is laid only in the
+       grid ground. The contact line is built after it, on the finished ground; a mast stands on the lower of track bed and ground at its foot */
+    CTLATER = gH => { const CT = osm.bauwerke.filter(i => i.art === 5), onBr = (x, z) => bridgeGrid.has(bk(Math.floor(x / 8), Math.floor(z / 8))), near = (x, z, self) => { for (const o of CT) { if (o === self) continue; const q = o.pts; for (let k = 0; k + 3 < q.length; k += 2) { const ex = q[k + 2] - q[k], ez = q[k + 3] - q[k + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - q[k]) * ex + (z - q[k + 1]) * ez) / L2)); if (Math.hypot(q[k] + ex * u - x, q[k + 1] + ez * u - z) < 2.2) return true; } } return false; };
     for (const it of CT) { const p = it.pts, tram = it.a === 2, MC = hex(tram ? '#5d6366' : '#8b9092');
       for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], L = Math.hypot(bx - ax, bz - az), key = 'c' + Math.round(ax) + ',' + Math.round(az) + ',' + Math.round(bx) + ',' + Math.round(bz);
         if (L < 1 || seen.has(key) || !own((ax + bx) / 2, (az + bz) / 2)) continue; seen.add(key); const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx, m = Math.max(1, Math.ceil(L / (tram ? 35 : 60)));
         let prev = null; for (let k = 0; k <= m; k++) { const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m, y0 = gH(x, z), br = onBr(x, z), cur = br ? null : [x, y0 + (tram ? 5.8 : 5.5), z];
           if (cur && prev) { wire(prev[0], prev[1], prev[2], cur[0], cur[1], cur[2], 0, .1); if (!tram) wire(prev[0], prev[1] + 1.3, prev[2], cur[0], cur[1] + 1.3, cur[2], .5, .1); }
           if (cur && k < m) { let sd = 0; for (const s of [1, -1]) if (!near(x + nx * s * 3.4, z + nz * s * 3.4, it)) { sd = s; break; }
-            if (sd) { const mx = x + nx * sd * 3.2, mz = z + nz * sd * 3.2; beam3(absG, mx, y0 - .3, mz, mx, y0 + (tram ? 6.5 : 7.6), mz, .35, MC); beam3(absG, mx, y0 + (tram ? 6.1 : 6.9), mz, x, y0 + (tram ? 5.9 : 6.8), z, .14, MC); beam3(absG, mx, y0 + 5.7, mz, x, y0 + 5.6, z, .1, MC); } }
-          prev = cur; } } } }
+            if (sd) { const mx = x + nx * sd * 3.2, mz = z + nz * sd * 3.2; beam3(absG, mx, Math.min(y0, gH(mx, mz), gH(mx + 1.5, mz), gH(mx - 1.5, mz), gH(mx, mz + 1.5), gH(mx, mz - 1.5)) - .3, mz, mx, y0 + (tram ? 6.5 : 7.6), mz, .35, MC); beam3(absG, mx, y0 + (tram ? 6.1 : 6.9), mz, x, y0 + (tram ? 5.9 : 6.8), z, .14, MC); beam3(absG, mx, y0 + 5.7, mz, x, y0 + 5.6, z, .1, MC); } }
+          prev = cur; } } } }; }
   if (WELT === 'heute' && osm.bauwerke && osm.bauwerke.length) { const TB = ground.tileBox;
     for (const it of osm.bauwerke) { if (it.art !== 2 && it.art !== 3) continue; const p = it.pts, m = it.ol ? p.length / 2 - 1 : p.length / 2; let x = 0, z = 0; for (let k = 0; k < m; k++) { x += p[2 * k]; z += p[2 * k + 1]; } x /= m; z /= m;
       if (x < TB[0] || x >= TB[2] || z < TB[1] || z >= TB[3]) continue; let r = 0; if (it.ol) for (let k = 0; k < m; k++) r = Math.max(r, Math.hypot(p[2 * k] - x, p[2 * k + 1] - z));
@@ -4834,6 +4840,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         if (Math.hypot(ax + fx * t - x, az + fz * t - z) <= hw + .3) return true; } return false; }; }
   bauP(0.6, 'Rastere den Boden'); RASP = bauP; /* the grid ground reports its own steps (Runde 480) */
   const RAS = rasterGround(ground, hAt, deckAt, deckOwn, deckEnds); /* Runde 429; null without terrain */
+  if (CTLATER) { const g0 = (x, z) => TERRAIN_ON ? dzLift(x, z, hAt(x, z)) : 0; CTLATER(RAS && RAS.hFin ? (x, z) => { const h = RAS.hFin(x, z); return h === null ? g0(x, z) : h; } : g0); CTLATER = null; } /* Runde 564 */
   if (!RAS && ground.ribs) { for (const r of ground.ribs) { if (r[4]) dashes(ground, r[0], r[2]); else ribbon(ground, r[0], r[1], r[2], r[3]); } ground.ribs = null; }
   /* Runde 445 (Köln Hbf, viaduct of the Hohenzollernbrücke): where the laser ground reaches up to a track deck (less than 1.5 m below it) the
      ground is the top of the viaduct - between the decks it showed as meadow (no railway area mapped there). Under such deck pieces and 3 m
