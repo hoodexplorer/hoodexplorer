@@ -29,6 +29,11 @@
    "lizenz": "Mapterhorn (mapterhorn.com): DGM1 der Landesvermessungen (GeoBasis-DE / Bayerische Vermessungsverwaltung, SenStadt Berlin, LGB Brandenburg, LGeo Bremen, LGV Hamburg, HVBG Hessen, GeoBasis-DE/M-V, LGLN Niedersachsen, Geobasis NRW, LVermGeoRP, LVGL Saarland, GeoSN, LVermGeo Sachsen-Anhalt, LVermGeo SH, TLBG Thueringen, LGL BW; dl-de/by-2-0, dl-de/zero-2-0, CC BY 4.0), ausserhalb Deutschlands Copernicus u. a.; Ersatz: Terrain Tiles (Mapzen, AWS Open Data)",
    "hinweis": "Runde 341: Laser-Gelaendemodell (1 m, hier als 512-px-Kacheln Zoom 13 = ~6 m/Pixel, im Spiel als 256-px-Kacheln Zoom 14); Hoehen Terrarium (R*256+G+B/256-32768 m); faellt die Quelle aus, nimmt das Spiel 'ersatz' (Zoom 14, 256 px). Nicht selbst gehostet: ganz Deutschland waeren ~8 GB, Mapterhorn erlaubt direkte Nutzung und Zwischenspeichern."
   },
+  "bauwerke": {
+   "pfad": "../hoodexplorer-daten/bauwerke/",
+   "lizenz": "abgeleitet aus OpenStreetMap (ODbL)",
+   "hinweis": "Brueckenbauart und -material, Pfeiler und Pylone, Windraeder, Tuerme, Strom- und Oberleitungen, Mauern, Bahnuebergaenge; erzeugt mit werkzeuge/bauwerke_kacheln.py"
+  },
   "daemme": {
    "pfad": "daten/daemme/",
    "lizenz": "abgeleitet aus OpenStreetMap (ODbL)",

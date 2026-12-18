@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1304'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1305'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1304'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1304'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1305'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1305'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1304')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1305')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -513,6 +513,33 @@ async function hoehenFor(x0, z0, x1, z1) {
 function hoeheAt(x, z) { const c = HHG.get(Math.floor(x / 24) * 100003 + Math.floor(z / 24)); if (!c) return null; let h = null;
   for (let i = 0; i < c.length; i += 5) { const ex = c[i + 2] - c[i], ez = c[i + 3] - c[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - c[i]) * ex + (z - c[i + 1]) * ez) / L2));
     if (Math.hypot(c[i] + ex * q - x, c[i + 1] + ez * q - z) < 6 && (h === null || c[i + 4] < h)) h = c[i + 4]; } return h; }
+/* Runde 554 (Nutzer: Schildescher Viadukt, Koelner Rheinbruecken - "stehen dazu mehr Informationen in den echten OSM-Daten?"): structures the
+   map tiles do not carry (bridge:structure, material, mapped piers and pylons, wind turbines, towers, power lines, overhead lines, walls -
+   werkzeuge/bauwerke_kacheln.py, 2 km raster like the dams). Items { art, a, b, pts (local x,z pairs), ol (closed outline) } */
+const bauFiles = new Map(); let BWPFAD = 'daten/bauwerke/';
+function bauTile(k) {
+  if (!bauFiles.has(k)) bauFiles.set(k, (async () => {
+    let buf = null;
+    try { buf = await cget('bw1:' + k, 30 * 864e5); if (!buf) { const r = await tileGet(BWPFAD, k, BWPFAD + k + '.bin?v=1'); buf = r.ok ? r.buf : new ArrayBuffer(0); if (r.ok || r.status === 404) cput('bw1:' + k, buf); } } catch (e) { buf = new ArrayBuffer(0); }
+    const out = []; if (buf.byteLength < 8) return out;
+    const dv = new DataView(buf), [tx, ty] = k.split('_').map(Number);
+    const P = (E, N) => { const ll = LAEA_INV(E, N), m = merc(ll[0], ll[1]); return [lx(m.X), lz(m.Y)]; };
+    const o = P(tx * OSMT, ty * OSMT), ex = P(tx * OSMT + OSMT, ty * OSMT), ny = P(tx * OSMT, ty * OSMT + OSMT);
+    const ax = (ex[0] - o[0]) / OSMT, az = (ex[1] - o[1]) / OSMT, bx = (ny[0] - o[0]) / OSMT, bz = (ny[1] - o[1]) / OSMT;
+    let p = 4; const n = dv.getUint32(p, true); p += 4;
+    for (let i = 0; i < n && p + 6 <= buf.byteLength; i++) { const art = dv.getUint8(p), a = dv.getUint8(p + 1), b = dv.getUint16(p + 2, true), np = dv.getUint16(p + 4, true); p += 6; const pts = new Float32Array(np * 2);
+      for (let j = 0; j < np && p + 4 <= buf.byteLength; j++, p += 4) { const E = dv.getInt16(p, true), N = dv.getInt16(p + 2, true); pts[j * 2] = o[0] + ax * E + bx * N; pts[j * 2 + 1] = o[1] + az * E + bz * N; }
+      out.push({ art, a, b, pts, ol: np >= 4 && pts[0] === pts[np * 2 - 2] && pts[1] === pts[np * 2 - 1] }); }
+    return out; })());
+  return bauFiles.get(k);
+}
+async function bauFor(x0, z0, x1, z1) {
+  const q = QUELLEN && QUELLEN.basis && QUELLEN.basis.bauwerke; if (!q) return []; BWPFAD = q.pfad || BWPFAD;
+  const keys = new Set(); for (let i = 0; i <= 3; i++) for (let j = 0; j <= 3; j++) { const ll = toLatLon(x0 + (x1 - x0) * i / 3, z0 + (z1 - z0) * j / 3), en = LAEA(ll[0], ll[1]); keys.add(Math.floor(en[0] / OSMT) + '_' + Math.floor(en[1] / OSMT)); }
+  const res = await Promise.all([...keys].map(bauTile)), out = [], seen = new Set();
+  for (const r of res) for (const s of r) { const key = s.art + ':' + s.pts[0].toFixed(1) + ',' + s.pts[1].toFixed(1) + ',' + s.pts.length; if (seen.has(key)) continue; seen.add(key); out.push(s); }
+  return out;
+}
 async function dammFor(x0, z0, x1, z1) {
   const q = QUELLEN && QUELLEN.basis && QUELLEN.basis.daemme; if (!q) return []; DMPFAD = q.pfad || DMPFAD;
   const keys = new Set(); for (let i = 0; i <= 3; i++) for (let j = 0; j <= 3; j++) { const ll = toLatLon(x0 + (x1 - x0) * i / 3, z0 + (z1 - z0) * j / 3), en = LAEA(ll[0], ll[1]); keys.add(Math.floor(en[0] / OSMT) + '_' + Math.floor(en[1] / OSMT)); }
@@ -994,7 +1021,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1304') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1305') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -2253,6 +2280,45 @@ function taper(G, x, z, n, r0, r1, y0, y1, col, a0) { for (let k = 0; k < n; k++
   G.quad([x + Math.cos(b) * r0, y0, z + Math.sin(b) * r0], [x + Math.cos(a) * r0, y0, z + Math.sin(a) * r0], [x + Math.cos(a) * r1, y1, z + Math.sin(a) * r1], [x + Math.cos(b) * r1, y1, z + Math.sin(b) * r1], col, Math.cos(m), (r0 - r1) / Math.max(.1, y1 - y0), Math.sin(m)); } }
 function cone(G, x, z, n, r, y0, y1, col, a0) { for (let k = 0; k < n; k++) { const a = a0 + k / n * 6.2832, b = a0 + (k + 1) / n * 6.2832, m = (a + b) / 2;
   G.tri(x + Math.cos(b) * r, y0, z + Math.sin(b) * r, x + Math.cos(a) * r, y0, z + Math.sin(a) * r, x, y1, z, col, Math.cos(m), r / Math.max(.1, y1 - y0), Math.sin(m)); } }
+/* Runde 554: tall things with a wide reach (rotor blades 50 m out) stand level: the ground geometry is laid onto the terrain vertex by vertex,
+   so a vertex is first lowered by the terrain height there and raised by the one at the foot - on a slope the rotor stays straight */
+function pinG(G, x0, z0) { if (!TERRAIN_ON) return G; const h0 = hAt(x0, z0), f = q => [q[0], q[1] + h0 - hAt(q[0], q[2]), q[2]];
+  return { quad: (a, b, c, d, ...r) => G.quad(f(a), f(b), f(c), f(d), ...r), tri: (ax, ay, az, bx, by, bz, cx, cy, cz, ...r) => G.tri(ax, ay + h0 - hAt(ax, az), az, bx, by + h0 - hAt(bx, bz), bz, cx, cy + h0 - hAt(cx, cz), cz, ...r), flat: (...r) => G.flat(...r) }; }
+/* Runde 554: wind turbine - white tapered tower (8 sides), nacelle, three blades; rotor diameter D and hub height H from OSM (rotor:diameter,
+   height:hub), else D 82 m, H 1.15 D. All rotors of a region face the prevailing wind (west-south-west), the blade angle varies */
+function windTurbine(G, x, z, D, H, seed) {
+  const W = hex('#e9ebe9'), W2 = hex('#d4d7d6'), r0 = Math.max(1.6, D * .025 + .8), r1 = Math.max(1, r0 * .55), fx = -Math.cos(.35), fz = Math.sin(.35); /* rotor faces 250 degrees */
+  for (let k = 0; k < 8; k++) { const a0 = k / 8 * 6.2832, a1 = (k + 1) / 8 * 6.2832, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+    G.quad([x + c0 * r0, 0, z + s0 * r0], [x + c1 * r0, 0, z + s1 * r0], [x + c1 * r1, H, z + s1 * r1], [x + c0 * r1, H, z + s0 * r1], W, (c0 + c1) / 2, 0, (s0 + s1) / 2); }
+  const nl = Math.max(5, D * .11), nh = Math.max(2.4, D * .035); obox2(G, x - fx * nl * .25, H - nh * .3, z - fz * nl * .25, nl, nh, nh, fx, fz, W, true);
+  const hx = x + fx * nl * .3, hz = z + fz * nl * .3, hy = H + nh * .2, sx = -fz, sz = fx, R = D / 2, ph = seed * 6.2832;
+  for (let b = 0; b < 3; b++) { const ang = ph + b * 2.0944, ca = Math.cos(ang), sa = Math.sin(ang), wr = Math.max(1, D * .035), wt = Math.max(.3, D * .006), nx = -sa, ny = ca;
+    const P = (r, w) => [hx + sx * (ca * r + nx * w), hy + sa * r + ny * w, hz + sz * (ca * r + nx * w)];
+    for (const sg of [1, -1]) G.quad(P(1, -wr * .5), P(R, -wt), P(R, wt), P(1, wr * .5), W, fx * sg, 0, fz * sg); }
+  beam3(G, hx, hy, hz, hx + fx * 1.5, hy, hz + fz * 1.5, Math.max(1.4, D * .03), W2); }
+/* Runde 554: towers from OSM man_made: 1 telecommunication tower (concrete shaft, cabin at 0.62 H, antenna), 2 lattice mast, 3 observation
+   tower, 4 chimney, 5 silo, 6 storage tank, 7 gas holder, 8 cooling tower, 9 bell tower, 10 other tower. Height from the tag, else a
+   typical one; r the radius of a mapped outline. Returns the height (0: not drawn) */
+function towerModel(G, x, z, kind, Ht, r, seed) {
+  const CON = hex('#b9b6ae'), CON2 = hex('#a19e96'), RED = hex('#b8473b'), WH = hex('#e6e4de'), STL = hex('#7d8486'), ring = (y0, y1, ra, rb, col, n = 10) => { for (let k = 0; k < n; k++) { const a0 = k / n * 6.2832, a1 = (k + 1) / n * 6.2832, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+    G.quad([x + c0 * ra, y0, z + s0 * ra], [x + c1 * ra, y0, z + s1 * ra], [x + c1 * rb, y1, z + s1 * rb], [x + c0 * rb, y1, z + s0 * rb], col, (c0 + c1) / 2, 0, (s0 + s1) / 2); } },
+    lid = (y, ra, col, n = 10) => { for (let k = 0; k < n; k++) { const a0 = k / n * 6.2832, a1 = (k + 1) / n * 6.2832; G.tri(x, y, z, x + Math.cos(a0) * ra, y, z + Math.sin(a0) * ra, x + Math.cos(a1) * ra, y, z + Math.sin(a1) * ra, col, 0, 1, 0); } };
+  if (kind === 1) { const H = Ht > 30 ? Ht : 140, rs = Math.max(3, H * .035), yc = H * .62; ring(0, yc, rs * 1.3, rs, CON); ring(yc, yc + H * .08, rs * 2.6, rs * 2.6, CON2); lid(yc + H * .08, rs * 2.6, CON2); G.flat([Float32Array.from(Array.from({ length: 10 }, (_, k) => [x + Math.cos(k / 10 * 6.2832) * rs * 2.6, z + Math.sin(k / 10 * 6.2832) * rs * 2.6]).flat())], yc, CON2, 0, 0, -1);
+    ring(yc + H * .08, H * .8, rs * .8, rs * .7, CON); lid(H * .8, rs * .7, CON); for (let k = 0; k < 4; k++) beam3(G, x, H * .8 + k * H * .05, z, x, H * .8 + (k + 1) * H * .05, z, Math.max(.4, 1.2 - k * .25), k % 2 ? WH : RED); return H; }
+  if (kind === 2) { const H = Ht > 5 ? Ht : 40, b = Math.max(1.2, H * .06), lev = Math.max(2, Math.round(H / Math.max(6, b * 1.6))), t = Math.max(.15, H * .004);
+    const C = (y, i) => { const f = 1 - .75 * y / H, a = i * 1.5708 + .785; return [x + Math.cos(a) * b * f, y, z + Math.sin(a) * b * f]; };
+    for (let i = 0; i < 4; i++) for (let l = 0; l < lev; l++) { const y0 = H * l / lev, y1 = H * (l + 1) / lev, A = C(y0, i), B = C(y1, i), A2 = C(y0, (i + 1) % 4), B2 = C(y1, (i + 1) % 4), col = H > 60 && l % 2 ? WH : H > 60 ? RED : STL;
+      beam3(G, A[0], A[1], A[2], B[0], B[1], B[2], t * 1.5, col); beam3(G, A[0], A[1], A[2], B2[0], B2[1], B2[2], t, col); beam3(G, B[0], B[1], B[2], B2[0], B2[1], B2[2], t, col); } return H; }
+  if (kind === 3) { const H = Ht > 4 ? Ht : 28, b = Math.max(2, r * .8 || 2.6), t = .35, lev = Math.max(2, Math.round(H / 5));
+    for (let i = 0; i < 4; i++) { const a = i * 1.5708 + .785, a2 = a + 1.5708, f = .7; beam3(G, x + Math.cos(a) * b, 0, z + Math.sin(a) * b, x + Math.cos(a) * b * f, H, z + Math.sin(a) * b * f, t * 1.4, STL);
+      for (let l = 1; l <= lev; l++) { const y = H * l / lev, g = 1 - (1 - f) * l / lev, y0 = H * (l - 1) / lev, g0 = 1 - (1 - f) * (l - 1) / lev; beam3(G, x + Math.cos(a) * b * g, y, z + Math.sin(a) * b * g, x + Math.cos(a2) * b * g, y, z + Math.sin(a2) * b * g, t, STL); beam3(G, x + Math.cos(a) * b * g0, y0, z + Math.sin(a) * b * g0, x + Math.cos(a2) * b * g, y, z + Math.sin(a2) * b * g, t * .8, STL); } }
+    obox2(G, x, H, z, b * 1.9, .4, b * 1.9, 1, 0, hex('#8a6d4e'), true); return H + .4; }
+  if (kind === 4) { const H = Ht > 8 ? Ht : 60, rs = Math.max(1.2, r || H * .03); ring(0, H, rs * 1.25, rs * .8, hashStr('ch' + seed) < .5 ? hex('#9b5b43') : CON); lid(H, rs * .8, hex('#3a3a3a')); return H; }
+  if (kind === 5 || kind === 6 || kind === 7) { const rr = r > 1.5 ? r : kind === 7 ? 25 : kind === 6 ? 9 : 4, H = Ht > 2 ? Ht : kind === 7 ? Math.max(30, rr * 2.2) : kind === 6 ? Math.min(18, rr * 1.2) : Math.max(15, rr * 6), col = kind === 5 ? CON : kind === 6 ? WH : hex('#8d9890');
+    ring(0, H, rr, rr, col, 14); lid(H, rr, kind === 5 ? CON2 : col, 14); if (kind === 7) for (let k = 1; k < 6; k++) ring(H * k / 6 - .3, H * k / 6 + .3, rr + .25, rr + .25, STL, 14); return H; }
+  if (kind === 8) { const H = Ht > 20 ? Ht : 100, rb = Math.max(r || H * .4, H * .3), rw = rb * .62, rt = rb * .7; ring(0, H * .75, rb, rw, CON, 16); ring(H * .75, H, rw, rt, CON, 16); return H; }
+  if (kind === 10) { const H = Ht > 4 ? Ht : 20, rs = Math.max(1.8, r || 2.5); ring(0, H, rs, rs * .85, CON, 8); lid(H, rs * .85, CON2, 8); return H; }
+  return 0; }
 /* windmill: 1 tower mill (tapered octagon, gallery on tall ones, cap, four sails), 2 post mill (dark wooden box on a trestle, sails),
    3 stump without sails. r and H from the footprint, else typical sizes. */
 function millModel(G, x, z, kind, r, H, seed) {
@@ -3390,15 +3456,37 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
          Never on a street, track or path on the ground under it, not within 6 m of a deck end. */
       { const PIERC = hex('#a8a59e'), gLines = drvLines.map((l, i) => [l, (drvA[i] || 3) + 1.5]).concat(RAILL.filter(l => !RAILBR.has(l)).map(l => [l, 3]));
         const onGround = (x, z) => gLines.some(([l, r]) => { for (let k = 0; k + 3 < l.length; k += 2) { const ex = l[k + 2] - l[k], ez = l[k + 3] - l[k + 1], L2 = ex * ex + ez * ez; if (L2 < .01) continue; const u = Math.max(0, Math.min(1, ((x - l[k]) * ex + (z - l[k + 1]) * ez) / L2)); if (Math.hypot(l[k] + ex * u - x, l[k + 1] + ez * u - z) < r) return true; } return false; });
+        const BS = brStyles(DR, osm && osm.bauwerke); /* Runde 554 */
         for (const pc of DR) { const P = pc.pts, DH = pc.DH, hw = pc.hw, cm = pc.cum, T = pc.T; if (!T || T < 20) continue;
+          const bs = BS.get(pc) || null, ST = bs ? bs.st : 0, MT = bs ? bs.mat : 0, MAS = (ST === 2 || ST === 7) && !brOverArch(ST, MT), LONG = brLong(ST, MT), PCOL = BR_MATC[MT] || PIERC;
           const S = []; for (let sv = 0; sv <= T; sv += 2) { let i = 0; while (i < P.length - 2 && cm[i + 1] < sv) i++; const t = (sv - cm[i]) / ((cm[i + 1] - cm[i]) || 1), x = P[i][0] + (P[i + 1][0] - P[i][0]) * t, z = P[i][1] + (P[i + 1][1] - P[i][1]) * t, h = DH[i] + (DH[i + 1] - DH[i]) * t; S.push([sv, x, z, h, hAt(x, z), i]); }
+          pc.S = S; pc.stn = []; pc.pyl = []; pc.bs = bs;
           let r0 = -1; for (let k = 0; k <= S.length; k++) { const low = k < S.length && S[k][3] - S[k][4] >= 3; if (low && r0 < 0) r0 = k; if (low || r0 < 0) continue;
             const a = S[r0], b = S[k - 1], Lr = b[0] - a[0]; r0 = -1; if (Lr < 20) continue;
-            const ux = (b[1] - a[1]) / (Lr || 1), uz = (b[2] - a[2]) / (Lr || 1), ul = Math.hypot(ux, uz) || 1, cs = S.slice(S.indexOf(a), S.indexOf(b) + 1).map(q => q[3] - q[4]).sort((u, v) => u - v), c = cs[cs.length >> 1], SPt = Math.max(20, Math.min(120, .35 * c * c)), SP = Math.max(20, Math.min(120, 5 * Math.round(Lr / Math.max(1, Math.round(Lr / SPt)) / 5)));
-            let cell = null; for (let j = S.indexOf(a); j <= S.indexOf(b); j++) { const q = S[j], c = Math.floor((q[1] * ux + q[2] * uz) / ul / SP); if (cell === null) { cell = c; continue; } if (c === cell) continue; cell = c;
-              if (q[0] < 6 || q[0] > T - 6 || q[3] - q[4] < 3 || onGround(q[1], q[2]) || fpAt(q[1], q[2])) continue;
+            const ux = (b[1] - a[1]) / (Lr || 1), uz = (b[2] - a[2]) / (Lr || 1), ul = Math.hypot(ux, uz) || 1, cs = S.slice(S.indexOf(a), S.indexOf(b) + 1).map(q => q[3] - q[4]).sort((u, v) => u - v), c = cs[cs.length >> 1];
+            /* Runde 554: long-span structures (steel arch, tied arch, truss, suspension, cable-stayed) span as far as they can - up to 170 m, not 0.35 c² */
+            const SPt = LONG ? Math.max(40, Lr / Math.ceil(Lr / 170)) : Math.max(20, Math.min(120, .35 * c * c)), SP = Math.max(20, Math.min(LONG ? 170 : 120, 5 * Math.round(Lr / Math.max(1, Math.round(Lr / SPt)) / 5)));
+            const ia = S.indexOf(a), ib = S.indexOf(b), cand = [], mp = bs ? bs.sup.filter(u => u[1] !== 3 && u[0] > a[0] - 4 && u[0] < b[0] + 4) : [];
+            if (mp.some(u => u[1] === 1)) { for (const u of mp) if (u[1] === 1) { const q = S[Math.max(ia, Math.min(ib, Math.round(u[0] / 2)))].slice(); q.len = u[2]; cand.push(q); } } /* mapped piers (bridge:support) where there are any */
+            else { let cell = null; for (let j = ia; j <= ib; j++) { const q = S[j], cc = Math.floor((q[1] * ux + q[2] * uz) / ul / SP); if (cell === null) { cell = cc; continue; } if (cc === cell) continue; cell = cc; cand.push(q); } }
+            let pyl = mp.filter(u => u[1] === 2).map(u => u[0]), W0 = null, W1 = null;
+            /* Runde 554: the main span of a suspension or cable-stayed bridge crosses the water (the longest stretch where the ground lies within
+               1.5 m of its lowest point): pylons at its edges - both for a suspension bridge, for a cable-stayed one a single pylon up to 380 m
+               (on the bank with the longer land part behind it - the back span; Koeln Severinsbruecke), else both. Mapped pylons first. */
+            if (ST === 5 || ST === 6 || ST === 8) { const gs = S.slice(ia, ib + 1), gm = Math.min(...gs.map(q => q[4])); let bi = -1, bl = 0, ci = -1;
+              for (let j = 0; j <= gs.length; j++) { const wt = j < gs.length && gs[j][4] < gm + 1.5; if (wt && ci < 0) ci = j; if (!wt && ci >= 0) { if (j - ci > bl) { bl = j - ci; bi = ci; } ci = -1; } }
+              if (bl * 2 >= 40) { W0 = gs[bi][0]; W1 = gs[bi + bl - 1][0]; } }
+            if (!pyl.length && (ST === 5 || ST === 8) && Lr >= 60) pyl = W0 !== null ? [W0, W1] : [a[0] + .18 * Lr, b[0] - .18 * Lr];
+            if (!pyl.length && ST === 6 && Lr >= 60) pyl = W0 !== null ? (W1 - W0 > 380 ? [W0, W1] : [W0 - a[0] > b[0] - W1 ? W0 : W1]) : Lr < 260 ? [a[0] + Lr / 2] : [a[0] + .27 * Lr, b[0] - .27 * Lr];
+            pyl.sort((u, v) => u - v); const rc = pyl.length === 1 ? Lr * .45 : pyl.length ? (pyl[pyl.length - 1] - pyl[0]) * .5 : 0;
+            const skip = sv => pyl.some(p => Math.abs(sv - p) < 8) || ((ST === 5 || ST === 8) && pyl.length > 1 ? sv > pyl[0] && sv < pyl[pyl.length - 1] : ST === 6 && (W0 !== null ? sv > W0 && sv < W1 : pyl.some(p => Math.abs(sv - p) < rc * .85)));
+            const stns = [a[0], b[0]], pl = MAS ? Math.max(2.2, Math.min(6, SP * .12)) : 2.2;
+            for (const q of cand) { if (skip(q[0]) || q[0] < 6 || q[0] > T - 6 || q[3] - q[4] < 3 || onGround(q[1], q[2]) || fpAt(q[1], q[2])) continue;
               const i = q[5], dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], dl = Math.hypot(dx, dz) || 1, w = Math.max(2, 2 * (hw[Math.min(i, hw.length - 1)] || 3) - .4);
-              obox(bridgeG, q[1], -(q[3] - q[4]) - 6, q[2], 2.2, q[3] - q[4] + 5, w, dx / dl, dz / dl, PIERC); } } } } /* Runde 416 (Nutzer, Miltenberg Mainbruecke: "die Bruecke schwebt ueber den Pfeilern"): the pier stood on the drawn ground, its height counted from the raw terrain - where the ground lies lower (river bed, levelled meadow) it ended metres under the deck. Now with the deck (heights there count from the deck): its top 1 m under the deck, its foot 6 m under the raw terrain */
+              obox(bridgeG, q[1], -(q[3] - q[4]) - 6, q[2], q.len > pl ? Math.min(30, q.len) : pl, q[3] - q[4] + 5, w, dx / dl, dz / dl, PCOL); stns.push(q[0]); }
+            for (const p of pyl) stns.push(p); stns.sort((u, v) => u - v); pc.stn.push(stns); for (const p of pyl) pc.pyl.push([p, a[0], b[0], pyl.length, W0, W1]);
+            if (MAS) brMasonry(bridgeG, pc, stns, pl, PCOL); } }
+        try { brOver(bridgeG, DR, osm && osm.bauwerke); } catch (e) { post({ type: 'warn', msg: 'Brückenaufbau: ' + e.message }); } } /* Runde 554: structures above the deck, per group of parallel decks */ /* Runde 416 (Nutzer, Miltenberg Mainbruecke: "die Bruecke schwebt ueber den Pfeilern"): the pier stood on the drawn ground, its height counted from the raw terrain - where the ground lies lower (river bed, levelled meadow) it ended metres under the deck. Now with the deck (heights there count from the deck): its top 1 m under the deck, its foot 6 m under the raw terrain */
       /* Runde 478: stair towers - from the ground up to the deck end that meets them */
       for (const t of spirT) { let best = null, bd = t.r + 3; for (const pc of DR) for (const [q, h] of [[pc.pts[0], pc.hA], [pc.pts[pc.pts.length - 1], pc.hB]]) { const d = Math.hypot(q[0] - t.x, q[1] - t.z); if (d < bd && isFinite(h)) { bd = d; best = h; } }
         if (best === null) continue; const g = hAt(t.x, t.z), H = best - g; if (!(H > 1.5)) continue; const s = t.r * 2, TW = hex('#a7a296'), TD = hex('#8a857a');
@@ -3982,6 +4070,14 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     const r = fp ? Math.max(2.5, Math.min(6.5, Math.sqrt(ar / Math.PI))) : 3.6, H = fp && fp.h > 6 && fp.h < 30 ? fp.h : 7 + r * 1.6, sd = hashStr('mi' + Math.round(x) + ',' + Math.round(z));
     millModel(ground, x, z, m.v || 1, r, H, sd); const yb = TERRAIN_ON ? dzLift(x, z, hAt(x, z)) : 0;
     if (!fp) { const Rr = []; for (let k = 0; k < 8; k++) Rr.push(x + Math.cos(k / 8 * 6.2832) * r, z + Math.sin(k / 8 * 6.2832) * r); collide.push(8, yb + H, yb - 1, ...Rr); } }
+  /* Runde 554: wind turbines and towers, masts, silos, tanks from OSM (werkzeuge/bauwerke_kacheln.py) - the tile whose square holds the point */
+  if (WELT === 'heute' && osm.bauwerke && osm.bauwerke.length) { const TB = ground.tileBox;
+    for (const it of osm.bauwerke) { if (it.art !== 2 && it.art !== 3) continue; const p = it.pts, m = it.ol ? p.length / 2 - 1 : p.length / 2; let x = 0, z = 0; for (let k = 0; k < m; k++) { x += p[2 * k]; z += p[2 * k + 1]; } x /= m; z /= m;
+      if (x < TB[0] || x >= TB[2] || z < TB[1] || z >= TB[3]) continue; let r = 0; if (it.ol) for (let k = 0; k < m; k++) r = Math.max(r, Math.hypot(p[2 * k] - x, p[2 * k + 1] - z));
+      const yb = TERRAIN_ON ? dzLift(x, z, hAt(x, z)) : 0, sd = hashStr('bw' + Math.round(x) + ',' + Math.round(z));
+      if (it.art === 2) { const D = it.a || (it.b ? Math.min(160, it.b / 10 * .9) : 82), H = it.b ? it.b / 10 : Math.max(40, D * 1.15); windTurbine(pinG(ground, x, z), x, z, D, H, sd); const r0 = Math.max(1.6, D * .025 + .8), R = []; for (let k = 0; k < 8; k++) R.push(x + Math.cos(k / 8 * 6.2832) * r0, z + Math.sin(k / 8 * 6.2832) * r0); collide.push(8, yb + H, yb - 1, ...R); continue; }
+      if (fpAt(x, z)) continue; /* a mapped building stands there already (drawn as a house) */
+      const H = towerModel(pinG(ground, x, z), x, z, it.a, it.b / 10, r, sd); if (H) { const r0 = Math.max(1.5, r || 3), R = []; for (let k = 0; k < 8; k++) R.push(x + Math.cos(k / 8 * 6.2832) * r0, z + Math.sin(k / 8 * 6.2832) * r0); collide.push(8, yb + H, yb - 1, ...R); } } }
   /* Runde 245: railway platforms (OSM): raised light grey strip; a roof on posts - over the whole length where covered, else over the
      middle of platforms near a station (half the length, at most 120 m), a small shelter on long platforms elsewhere */
   if (WELT === 'heute') { const stations = osm.pts.filter(p => p.t === 12), PLAT = hex('#b9b6ad'), PROOF = hex('#cfd2d4'), POST = hex('#7b8085');
@@ -4787,6 +4883,120 @@ function thinTri(a, b, c) {
   let s = 0; for (let i = 1; i < 3; i++) if (L[i] < L[s]) s = i; const lmax = Math.max(L[0], L[1], L[2]); if (L[s] >= .2 || lmax < 4 * L[s]) return false;
   for (const o of [(s + 1) % 3, (s + 2) % 3]) { const u = e[s], v = e[o]; if (L[o] < lmax * .5) continue; if (Math.abs(u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (L[s] * L[o] + 1e-9) < .1) return true; }
   return false; }
+/* Runde 554 (Nutzer: Schildescher Viadukt, Koeln - "Gibt es einen Trick, mit dem man bessere Daten zu solchen Bauwerken bekommt?"): bridges
+   by their OSM bridge:structure and material (werkzeuge/bauwerke_kacheln.py, art 1) and mapped piers/pylons (bridge:support, art 8).
+   General rules only: Bauart 1 beam, 2 arch, 3 tied arch, 4 truss, 5 suspension, 6 cable-stayed, 7 humpback, 8 simple suspension;
+   material 1 stone, 2 brick, 3 concrete, 4 steel, 5 wood. A deck takes the structure that most of its points lie in (outline) or beside
+   (a parallel bridge line within its half width + 4 m). */
+const BR_MATC = [null, hex('#ad9f86'), hex('#9a5d48'), hex('#aaa79f'), null, hex('#7d6a52')], BR_STEEL = hex('#6d7b78'), BR_CABLE = hex('#3d4144');
+const brOverArch = (st, mt) => st === 3 || (st === 2 && mt === 4); /* an arch above the deck: tied arches and steel arches; stone, brick, concrete arches carry the deck from below */
+const brLong = (st, mt) => brOverArch(st, mt) || st === 4 || st === 5 || st === 6 || st === 8;
+function brStyles(DR, BW) {
+  const out = new Map(); if (!BW || !BW.length) return out;
+  const B1 = [], SUP = []; for (const it of BW) { if (it.art !== 1 && it.art !== 8) continue; const p = it.pts; let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); c = Math.min(c, p[i + 1]); d = Math.max(d, p[i + 1]); } (it.art === 1 ? B1 : SUP).push([it, a, b, c, d]); }
+  if (!B1.length && !SUP.length) return out;
+  for (const pc of DR) { const P = pc.pts, cm = pc.cum, T = pc.T; if (!T || T < 20) continue;
+    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (const q of P) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); c = Math.min(c, q[1]); d = Math.max(d, q[1]); }
+    const hw = Math.max(1.5, ...pc.hw), box = e => e[1] < b + 20 && e[2] > a - 20 && e[3] < d + 20 && e[4] > c - 20, near = B1.filter(box), sup = SUP.filter(box), votes = new Map(), olv = new Map(); let n = 0;
+    if (near.length) for (let i = 0; i + 1 < P.length; i++) { const x0 = P[i][0], z0 = P[i][1], ex = P[i + 1][0] - x0, ez = P[i + 1][1] - z0, L = Math.hypot(ex, ez); if (L < .5) continue;
+      for (let t = L / 2 % 6; t < L; t += 6) { const x = x0 + ex * t / L, z = z0 + ez * t / L; n++;
+        let hb = null, hsc = -1; for (const [it] of near) { let hit = false; const p = it.pts;
+          if (it.ol) hit = inPoly(x, z, p);
+          else for (let k = 0; k + 3 < p.length && !hit; k += 2) { const fx = p[k + 2] - p[k], fz = p[k + 3] - p[k + 1], F2 = fx * fx + fz * fz; if (F2 < .01 || Math.abs(fx * ex + fz * ez) / (Math.sqrt(F2) * L) < .8) continue;
+            const u = Math.max(0, Math.min(1, ((x - p[k]) * fx + (z - p[k + 1]) * fz) / F2)); if (Math.hypot(p[k] + fx * u - x, p[k + 1] + fz * u - z) < hw + 4) hit = true; }
+          if (hit) { const sc = ((it.b & 255) ? 2 : 0) + (it.a ? 1 : 0); if (sc > hsc) { hsc = sc; hb = it; } } } /* several outlines over one point (the whole bridge and its parts): the one that says most */
+        if (hb) { const key = hb.a * 256 + (hb.b & 255); votes.set(key, (votes.get(key) || 0) + 1); if (hb.ol) olv.set(hb, (olv.get(hb) || 0) + 1); } } }
+    let best = null, bv = 0; for (const [k, v] of votes) if (v > bv) { bv = v; best = k; }
+    const st = best !== null && bv >= Math.max(2, n * .4) ? { st: best >> 8, mat: best & 255 } : { st: 0, mat: 0 }; st.sup = [];
+    { let ob = 0; for (const [o, v] of olv) if (v > ob) { ob = v; st.ol = o; } } /* the outline this deck lies in: decks in different outlines are separate superstructures */
+    for (const [it] of sup) { const p = it.pts, m = it.ol ? p.length / 2 - 1 : p.length / 2; let x = 0, z = 0; for (let k = 0; k < m; k++) { x += p[2 * k]; z += p[2 * k + 1]; } x /= m; z /= m;
+      let bd = Infinity, bsv = 0, bx = 0, bz = 0; for (let i = 0; i + 1 < P.length; i++) { const ex = P[i + 1][0] - P[i][0], ez = P[i + 1][1] - P[i][1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - P[i][0]) * ex + (z - P[i][1]) * ez) / L2)), dd = Math.hypot(P[i][0] + ex * u - x, P[i][1] + ez * u - z); if (dd < bd) { bd = dd; bsv = cm[i] + u * Math.sqrt(L2); bx = P[i][0] + ex * u; bz = P[i][1] + ez * u; } }
+      if (!(bd < hw + (it.ol ? 12 : 8) || (it.ol && inPoly(bx, bz, p)))) continue;
+      let len = 0; if (it.ol) { const k = Math.max(0, Math.min(P.length - 2, P.findIndex((q, i) => i + 1 < P.length && cm[i + 1] >= bsv))), ex = P[k + 1][0] - P[k][0], ez = P[k + 1][1] - P[k][1], el = Math.hypot(ex, ez) || 1; let lo = Infinity, hi = -Infinity;
+        for (let j = 0; j < m; j++) { const v = ((p[2 * j] - x) * ex + (p[2 * j + 1] - z) * ez) / el; lo = Math.min(lo, v); hi = Math.max(hi, v); } len = hi - lo; }
+      st.sup.push([bsv, it.a, len]); } /* the length of a mapped pier along the deck (its outline) */ /* a pier outline across several decks belongs to every deck that runs through it */
+    st.sup.sort((u, v) => u[0] - v[0]); if (st.st || st.mat || st.sup.length) out.set(pc, st); }
+  return out; }
+function beam3(G, ax, ay, az, bx, by, bz, t, col) { // a square beam of thickness t between two points (any slope)
+  const dx = bx - ax, dy = by - ay, dz = bz - az; if (Math.hypot(dx, dy, dz) < .05) return;
+  let sx = -dz, sz = dx, sl = Math.hypot(sx, sz); if (sl < 1e-6) { sx = 1; sz = 0; sl = 1; } sx *= t / 2 / sl; sz *= t / 2 / sl;
+  let ux = dy * sz, uy = dz * sx - dx * sz, uz = -dy * sx; const ul = Math.hypot(ux, uy, uz) || 1; ux *= t / 2 / ul; uy *= t / 2 / ul; uz *= t / 2 / ul;
+  const C = (px, py, pz, i, j) => [px + sx * i + ux * j, py + uy * j, pz + sz * i + uz * j];
+  for (const [i0, j0, i1, j1, hx, hy, hz] of [[1, 1, 1, -1, sx, 0, sz], [1, -1, -1, -1, -ux, -uy, -uz], [-1, -1, -1, 1, -sx, 0, -sz], [-1, 1, 1, 1, ux, uy, uz]])
+    G.quad(C(ax, ay, az, i0, j0), C(bx, by, bz, i0, j0), C(bx, by, bz, i1, j1), C(ax, ay, az, i1, j1), col, hx, hy, hz); }
+const brPT = (pc, s, o) => { const S = pc.S, n = S.length, k = Math.max(0, Math.min(n - 1, Math.round(s / 2))), A = S[Math.max(0, k - 1)], B = S[Math.min(n - 1, k + 1)], dx = B[1] - A[1], dz = B[2] - A[2], L = Math.hypot(dx, dz) || 1;
+  const t = s - S[k][0], x = S[k][1] + dx / L * t, z = S[k][2] + dz / L * t; return [x - dz / L * o, z + dx / L * o, dx / L, dz / L, S[k][3] - S[k][4]]; };
+/* stone, brick and concrete arches carry the deck from below: between two supports the spandrel is filled down to an arch whose crown lies
+   1.2 m under the deck and whose rise is the clearance there (at most half the opening) */
+function brMasonry(G, pc, stns, pl, col) { const hw = Math.max(1.5, ...pc.hw);
+  for (let i = 0; i + 1 < stns.length; i++) { const s0 = stns[i] + (i ? pl / 2 : 0), s1 = stns[i + 1] - (i + 2 < stns.length ? pl / 2 : 0), L = s1 - s0; if (L < 4) continue;
+    const cl = brPT(pc, (s0 + s1) / 2, 0)[4], R = Math.min(L / 2, Math.max(1, cl - 1.7)), ys = -1.2 - R, n = Math.max(4, Math.ceil(L / 1.5));
+    for (let k = 0; k < n; k++) { const u = (k + .5) / n, y = ys + R * Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2)), [x, z, dx, dz, c] = brPT(pc, s0 + L * u, 0), bot = Math.max(y, -c - .5);
+      if (bot < -.1) obox(G, x, bot, z, L / n + .05, -.05 - bot, 2 * hw + .2, dx, dz, col); } } }
+/* above the deck, for a group of parallel decks with the same structure: planes at the outer edges of each band of decks lying side by side
+   (gaps over 3 m: separate superstructures), spans between the supports of the longest deck. Steel arches rise 0.13 of the span (Hohenzollernbruecke against Google Earth: 0.16 stood too high) (lattice of
+   two chords), trusses 0.13 (4-16 m), suspension pylons 0.11 of the main span over the deck with a main cable sagging to 1.5 m, cable-stayed
+   pylons 0.22 of the span between two pylons (0.4 of the arm for a single one) with fans of stays every 12 m */
+function brOver(G, DR, BW) {
+  const L = DR.filter(pc => pc.bs && pc.S && brLong(pc.bs.st, pc.bs.mat)); if (!L.length) return;
+  /* decks of one bridge: same structure, parallel, within 30 m across, and touching or overlapping along (pieces of one line, joined end to end) */
+  const ext = (o, q) => { let lo = Infinity, hi = -Infinity; for (const sv of [0, o.T]) { const p = brPT(o, sv, 0), v = (p[0] - q[0]) * q[2] + (p[1] - q[1]) * q[3]; lo = Math.min(lo, v); hi = Math.max(hi, v); } return [lo, hi]; };
+  const same = (pc, o) => { for (const a of [pc.pts[0], pc.pts[pc.pts.length - 1]]) for (const b of [o.pts[0], o.pts[o.pts.length - 1]]) if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 12) return true; /* joined end to end (also where the line bends away, Koeln-Deutz) */
+    const m = brPT(pc, pc.T / 2, 0), q = brPT(o, o.T / 2, 0); if (Math.abs(q[2] * m[2] + q[3] * m[3]) < .9 || Math.abs((m[0] - q[0]) * -q[3] + (m[1] - q[1]) * q[2]) > 30) return false; const A = ext(pc, q), B = ext(o, q); return A[0] < B[1] + 20 && B[0] < A[1] + 20; };
+  const grp = []; for (const pc of L) { const hits = grp.filter(g => g.st === pc.bs.st && g.pcs.some(o => same(pc, o))); let g = hits[0];
+    if (!g) grp.push(g = { st: pc.bs.st, mat: pc.bs.mat, pcs: [] }); for (const h of hits.slice(1)) { g.pcs.push(...h.pcs); grp.splice(grp.indexOf(h), 1); } g.pcs.push(pc); }
+  const t0 = G.tagNow;
+  for (const g of grp) { const ref = g.pcs.reduce((u, v) => v.T > u.T ? v : u); let m = brPT(ref, ref.T / 2, 0), OST = null;
+    /* Runde 554 (Nutzer, Hohenzollernbruecke: a joint in the middle span - the bridge lies on two map tiles and each one knew only its half of
+       the decks): where the bridge has a mapped outline, its axis, its ends and the mapped piers in it come from the outline - the same in every tile */
+    const ols = [...new Set(g.pcs.map(o => o.bs.ol).filter(Boolean))];
+    if (ols.length) { let sx = 0, sz = 0, n = 0; for (const o of ols) { const p = o.pts; for (let i = 0; i + 2 < p.length; i += 2) { sx += p[i]; sz += p[i + 1]; n++; } } const cx = sx / n, cz = sz / n; let A = 0, B = 0, C = 0;
+      for (const o of ols) { const p = o.pts; for (let i = 0; i + 2 < p.length; i += 2) { const x = p[i] - cx, z = p[i + 1] - cz; A += x * x; B += x * z; C += z * z; } }
+      const th = .5 * Math.atan2(2 * B, A - C); let dx = Math.cos(th), dz = Math.sin(th); if (dx * m[2] + dz * m[3] < 0) { dx = -dx; dz = -dz; } m = [cx, cz, dx, dz];
+      let lo = Infinity, hi = -Infinity, wl = Infinity, wh = -Infinity; for (const o of ols) { const p = o.pts; for (let i = 0; i < p.length; i += 2) { const t = (p[i] - cx) * dx + (p[i + 1] - cz) * dz, w = -(p[i] - cx) * dz + (p[i + 1] - cz) * dx; lo = Math.min(lo, t); hi = Math.max(hi, t); wl = Math.min(wl, w); wh = Math.max(wh, w); } }
+      const pr = []; for (const it of BW || []) { if (it.art !== 8 || it.a !== 1) continue; const p = it.pts, k = it.ol ? p.length / 2 - 1 : p.length / 2; let x = 0, z = 0; for (let j = 0; j < k; j++) { x += p[2 * j]; z += p[2 * j + 1]; } x /= k; z /= k;
+        const t = (x - cx) * dx + (z - cz) * dz, w = -(x - cx) * dz + (z - cz) * dx; if (t > lo + 6 && t < hi - 6 && w > wl - 10 && w < wh + 10) pr.push(t); }
+      pr.sort((u, v) => u - v); const cl = []; for (const v of pr) { const c = cl[cl.length - 1]; if (c && v - c[c.length - 1] < 12) c.push(v); else cl.push([v]); }
+      OST = cl.length ? [lo, ...cl.map(c => c.reduce((u, v) => u + v, 0) / c.length), hi] : (nf => Array.from({ length: nf + 1 }, (_, i) => lo + (hi - lo) * i / nf))(Math.max(1, Math.ceil((hi - lo) / 170))); }
+    const nx = -m[3], nz = m[2], iv = [];
+    G.tagNow = ref.reg.kd === 'r' ? 2 : ref.reg.kd === 'm' ? 3 : 1;
+    for (const o of g.pcs) { let bd = Infinity, off = 0, w = 1.5; for (let i = 0; i < o.S.length; i += 2) { const q = o.S[i], d = Math.hypot(q[1] - m[0], q[2] - m[1]); if (d < bd) { bd = d; off = (q[1] - m[0]) * nx + (q[2] - m[1]) * nz; w = o.hw[Math.min(q[5], o.hw.length - 1)] || 1.5; } } iv.push([off - w, off + w, o.bs.ol || null]); }
+    iv.sort((u, v) => u[0] - v[0]); const bands = []; for (const v of iv) { const B = bands[bands.length - 1]; if (B && v[0] < B[1] + 3 && B[2] === v[2]) B[1] = Math.max(B[1], v[1]); else bands.push(v.slice()); }
+    const planes = []; for (const B of bands) planes.push([B[0] - .4, B[1] + .4]);
+    const col = g.mat && g.mat !== 4 ? (BR_MATC[g.mat] || BR_STEEL) : BR_STEEL;
+    /* the supports of the whole group on one straight axis through the middle of the longest deck (Nutzer, Hohenzollernbruecke: "einer zu viel" -
+       the deck line is split in two pieces and the joint counted as a support): piers of all decks (merged within 12 m), and the real ends of
+       the bridge (the outermost run ends) - a joint between two pieces of one line is no support */
+    const ax = (t, o) => [m[0] + m[2] * t - m[3] * o, m[1] + m[3] * t + m[2] * o], prj = (pc, s) => { const q = brPT(pc, s, 0); return (q[0] - m[0]) * m[2] + (q[1] - m[1]) * m[3]; };
+    let GST = []; { const pr = [], en = []; for (const o of g.pcs) for (const st of o.stn) { const k = q => o.S[Math.max(0, Math.min(o.S.length - 1, Math.round(q / 2)))];
+        for (let i = 0; i < st.length; i++) { const v = prj(o, st[i]); if (i > 0 && i < st.length - 1) pr.push(v); else en.push(v); } }
+      if (en.length >= 2) { const lo0 = Math.min(...en), hi0 = Math.max(...en); pr.sort((u, v) => u - v); const cl = []; for (const v of pr) { if (v <= lo0 + 6 || v >= hi0 - 6) continue; const c = cl[cl.length - 1]; if (c && v - c[c.length - 1] < 12) c.push(v); else cl.push([v]); }
+        GST = [lo0, ...cl.map(c => c.reduce((u, v) => u + v, 0) / c.length), hi0]; } }
+    if (OST) GST = OST;
+    if (brOverArch(g.st, g.mat) || g.st === 4) for (const stns of [GST]) for (let i = 0; i + 1 < stns.length; i++) { const s0 = stns[i], s1 = stns[i + 1], Ls = s1 - s0; if (Ls < 25) continue;
+      if (g.st === 4) { const H = Math.max(4, Math.min(16, Ls * .13)), t = Math.max(.3, Math.min(.8, Ls * .006)), n = Math.max(2, Math.round(Ls / H));
+        for (const [lo, hi] of planes) { let prev = null; for (let k = 0; k <= n; k++) { const s = s0 + Ls * k / n, A = ax(s, lo), Bq = ax(s, hi);
+            for (const [q, pq] of [[A, prev && prev[0]], [Bq, prev && prev[1]]]) { beam3(G, q[0], 0, q[1], q[0], H, q[1], t, col); if (pq) { beam3(G, pq[0], 0, pq[1], q[0], 0, q[1], t, col); beam3(G, pq[0], H, pq[1], q[0], H, q[1], t, col); if (k % 2) beam3(G, pq[0], 0, pq[1], q[0], H, q[1], t * .8, col); else beam3(G, pq[0], H, pq[1], q[0], 0, q[1], t * .8, col); } }
+            if (hi - lo < 24) beam3(G, A[0], H, A[1], Bq[0], H, Bq[1], t * .8, col); prev = [A, Bq]; } } }
+      else { const R = Math.max(4, Math.min(28, Ls * .13)), d = Math.max(.6, Math.min(5, Ls * .03)), t = Math.max(.35, Math.min(1.2, Ls * .008)), n = Math.max(8, Math.round(Ls / 8));
+        for (const [lo, hi] of planes) { let prev = null; for (let k = 0; k <= n; k++) { const u = k / n, f = 4 * u * (1 - u), yl = R * f, yu = yl + d * Math.sqrt(f), s = s0 + Ls * u, A = ax(s, lo), Bq = ax(s, hi);
+            for (const [q, pq] of [[A, prev && prev[0]], [Bq, prev && prev[1]]]) { if (pq) { beam3(G, pq[0], pq[2], pq[1], q[0], yl, q[1], t, col); beam3(G, pq[0], pq[3], pq[1], q[0], yu, q[1], t, col); }
+              if (k > 0 && k < n) { beam3(G, q[0], 0, q[1], q[0], yl, q[1], Math.max(.25, t * .4), col); if (d > 1) beam3(G, q[0], yl, q[1], q[0], yu, q[1], t * .6, col); } }
+            if (f > .75 && k % 2 === 0 && hi - lo < 24) beam3(G, A[0], yu, A[1], Bq[0], yu, Bq[1], t * .7, col);
+            prev = [[A[0], A[1], yl, yu], [Bq[0], Bq[1], yl, yu]]; } } } }
+    if (g.st === 5 || g.st === 8 || g.st === 6) { const P = ref.pyl; if (!P.length) continue; const lo = planes[0][0], hi = planes[planes.length - 1][1], ct = (lo + hi) / 2, pcol = g.mat === 4 ? BR_STEEL : BR_MATC[3];
+      for (const [p, a, b, np, W0, W1] of P) { const others = P.filter(q => q[0] !== p).map(q => q[0]), main = others.length ? Math.min(...others.map(q => Math.abs(q - p))) : W0 !== null ? W1 - W0 : Math.max(p - a, b - p),
+          H = g.st === 6 ? Math.max(15, Math.min(110, others.length ? .22 * main : .26 * main)) : Math.max(g.st === 8 ? 6 : 12, Math.min(90, .11 * main)), A = brPT(ref, p, lo - 1.4), Bq = brPT(ref, p, hi + 1.4), C = brPT(ref, p, ct), cl = A[4] + 6,
+          wside = W0 !== null ? ((W0 + W1) / 2 > p ? 1 : -1) : 0;
+        if (g.st === 6) { beam3(G, A[0], -cl, A[1], C[0], H, C[1], 2.4, pcol); beam3(G, Bq[0], -cl, Bq[1], C[0], H, C[1], 2.4, pcol); beam3(G, A[0], -1.5, A[1], Bq[0], -1.5, Bq[1], 1.6, pcol); /* A-pylon */
+          for (const sg of [-1, 1]) { const reach = Math.min(sg < 0 ? p - a : b - p, others.length ? main / 2 : wside ? (sg === wside ? main * .95 : main * .5) : 1e9, 3.2 * H); for (let r = 14, j = 0; r <= reach; r += 12, j++) { const top = H * (.97 - Math.min(.3, j * .03));
+              for (const o of [lo, hi]) { const D = brPT(ref, p + sg * r, o); beam3(G, C[0], top, C[1], D[0], .3, D[1], .3, BR_CABLE); } } } }
+        else { for (const q of [A, Bq]) beam3(G, q[0], -cl, q[1], q[0], H + 1, q[1], 2.2, pcol); beam3(G, A[0], H, A[1], Bq[0], H, Bq[1], 1.8, pcol); beam3(G, A[0], -1.5, A[1], Bq[0], -1.5, Bq[1], 1.4, pcol); } }
+      if (g.st !== 6) { const ps = P.map(q => q[0]).sort((u, v) => u - v), a = P[0][1], b = P[0][2], H = Math.max(g.st === 8 ? 6 : 12, Math.min(90, .11 * (ps.length > 1 ? ps[ps.length - 1] - ps[0] : b - a)));
+        const yAt = s => { if (ps.length > 1 && s >= ps[0] && s <= ps[ps.length - 1]) { const u = (s - ps[0]) / (ps[ps.length - 1] - ps[0]); return 1.5 + (H - 1.5) * (2 * u - 1) ** 2; } const e = s < ps[0] ? a : b, p = s < ps[0] ? ps[0] : ps[ps.length - 1], u = Math.abs(s - e) / (Math.abs(p - e) || 1); return .5 + (H - .5) * u * u; };
+        for (const o of [lo, hi]) { let prev = null; for (let s = a; s <= b + .01; s += 10) { const q = brPT(ref, s, o), y = yAt(s); if (prev) beam3(G, prev[0], prev[2], prev[1], q[0], y, q[1], .5, BR_CABLE); if (y > 1.2) beam3(G, q[0], 0, q[1], q[0], y, q[1], .2, BR_CABLE); prev = [q[0], q[1], y]; } } } } }
+  G.tagNow = t0; }
 function obox2(G, x, y, z, len, h, wid, dx, dz, col, lid) {
   const ax = dx * len / 2, az = dz * len / 2, bx = -dz * wid / 2, bz = dx * wid / 2, y1 = y + h;
   const c = [[x - ax - bx, z - az - bz], [x + ax - bx, z + az - bz], [x + ax + bx, z + az + bz], [x - ax + bx, z - az + bz]];
@@ -6725,7 +6935,7 @@ async function mvtGather(rec, key, kompP) {
   /* Runde 423 (Ladezeiten: at a new place the sources came one after the other, and the bridge net of the neighbours - built in its own
      helper - only started after all of them): the bridge net starts first, the sources are fetched at the same time (they do not depend
      on each other: each one only fills its own store) */
-  const [l2, , , osm, streets, trees, daemme] = await Promise.all([
+  const [l2, , , osm, streets, trees, daemme, , bauwerke] = await Promise.all([
     q(lod2TilesNear(cx, cy, WORLD / n / 2 + 600).catch(() => [])),
     q(ensureZensus(lx(cx - half), lz(cy + half), lx(cx + half), lz(cy - half))),
     q(ensureTerrain(lx(cx - half - 50), lz(cy + half + 50), lx(cx + half + 50), lz(cy - half - 50))),
@@ -6733,8 +6943,9 @@ async function mvtGather(rec, key, kompP) {
     q(strFor(lx(cx - half), lz(cy + half), lx(cx + half), lz(cy - half)).catch(() => [])),
     q(baumFor(lx(cx - half), lz(cy + half), lx(cx + half), lz(cy - half), mulberry(rec.tx * 31 + rec.ty))),
     q(TERRAIN_ON ? dammFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)).catch(() => []) : []),
-    q(TERRAIN_ON ? hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)).catch(() => { }) : null)]); /* Runde 342 */ /* Runde 330 */
-  osm.streets = streets; osm.trees = trees; osm.daemme = daemme;
+    q(TERRAIN_ON ? hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)).catch(() => { }) : null), /* Runde 342 */ /* Runde 330 */
+    q(bauFor(lx(cx - half - 400), lz(cy + half + 400), lx(cx + half + 400), lz(cy - half - 400)).catch(() => []))]); /* Runde 554: +400 m - a bridge reaching into the tile is matched as a whole */
+  osm.streets = streets; osm.trees = trees; osm.daemme = daemme; osm.bauwerke = bauwerke || [];
   post({ type: 'info', msg: 'Baumkarte ' + key + ': ' + (osm.trees ? osm.trees.length / 2 + ' Baeume' : 'nicht verfuegbar') });
   const layers = decodeMVT(buf); await dipsAround(rec.tx, rec.ty, layers);
   if (WELT === 'mittel') await burgPrep(cx - half, cy - half, cx + half, cy + half); // Runde 154: castles and towns around this tile
