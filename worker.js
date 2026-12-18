@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1199'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1215'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1199'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1199'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1215'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1215'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1199')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1215')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -916,19 +916,31 @@ function sthPump() { for (const W of STH) { if (W.busy || !STQ.length) continue;
    with it is built again - so Runde 426 (old pieces, a hole in the tracks) cannot stay */
 const BRV = [], BRVS = new Set(), KUSE = new Map(), STALEB = new Set(); let BRVrun = false;
 function brVerifyKick() { if (PAR || BRVrun || !BRV.length) return; BRVrun = true; const k = BRV.shift();
-  brRechne(k, 2).then(r => { BRVS.delete(k); const a = JSON.stringify(BRP.get(k)), b = JSON.stringify(r); BRP.set(k, r);
-    if (a !== b) { post({ type: 'info', msg: 'Brückenstücke nach neuen Regeln: ' + k }); for (const t of KUSE.get(k) || []) { const R = mvt.get(t); if (!R) continue;
+  brRechne(k, 2).then(r => { BRVS.delete(k); const same = brSame(BRP.get(k), r); BRP.set(k, r);
+    if (!same) { post({ type: 'info', msg: 'Brückenstücke nach neuen Regeln: ' + k }); for (const t of KUSE.get(k) || []) { const R = mvt.get(t); if (!R) continue;
       if (R.state === 'ready') { R.state = 'loading'; enqueue({ kind: 'Karte', rec: R, prio: -300, run: () => loadMVT(R, t) }); } else STALEB.add(t); } } })
     .catch(() => { }).finally(() => { BRVrun = false; brVerifyKick(); }); }
 function brRechne(k, p) { const ck = 'brp:' + BRP_VER + ':' + k;
   return new Promise((res, rej) => { const j = { p, n: ++STN, go: W => { STJ.delete(k); const id = ++sthSeq, [x, y] = k.split('/').map(Number), done = () => { W.busy = false; sthPump(); },
         t = setTimeout(() => { sthWait.delete(id); done(); rej(new Error('Brueckenstuecke ' + k + ': keine Antwort')); }, 90000);
       sthWait.set(id, m => { clearTimeout(t); done(); if (m.err) rej(new Error(m.err)); else res(m.r); }); W.w.postMessage({ type: 'stuecke', id, tx: x, ty: y }); } };
-      if (p < 2) STJ.set(k, j); STQ.push(j); sthPump(); }).then(r => { const js = JSON.stringify(r); cput(ck, js); cput('brp:last:' + k, js); return r; }); }
+      if (p < 2) STJ.set(k, j); STQ.push(j); sthPump(); }).then(r => { const js = JSON.stringify(Object.assign({ o: [O.X0, O.Y0, O.c, H0] }, r)); cput(ck, js); cput('brp:last:' + k, js); return r; }); }
+/* Runde 517 (gemessen, Bielefeld: every kept piece list "after new rules", the kept and the new pieces 1267 m apart): the pieces are in the
+   local frame of the start point (lx, lz), and they were kept without it - a later start elsewhere took them shifted by the distance between
+   the two starts (bridges joined wrong, ramps at the wrong place), and Runde 514 found them all changed and built every tile again. They are
+   kept with their start point now and moved into this one when read; lists kept without it are worked out again */
+function brpRead(js) { const r = JSON.parse(js); if (!r || !r.o || r.o.length < 4) return null; const [X0, Y0, c, h0] = r.o; delete r.o; if (X0 === O.X0 && Y0 === O.Y0 && c === O.c && h0 === H0) return r;
+  const P = q => { const X = q[0] / c + X0, Y = -q[1] / c + Y0; q[0] = (X - O.X0) * O.c; q[1] = -(Y - O.Y0) * O.c; }, dh = (h0 || 0) - (H0 || 0); /* heights: over the terrain height at the start point (H0) */
+  const Hm = (o, f) => { if (typeof o[f] === 'number') o[f] += dh; };
+  for (const pc of r.pcs || []) { if (pc.a) P(pc.a); if (pc.b) P(pc.b); if (pc.pts) for (const q of pc.pts) P(q); Hm(pc, 'ga'); Hm(pc, 'gb'); Hm(pc, 'na'); Hm(pc, 'nb'); } for (const q of r.upf || []) { P(q); Hm(q, 2); } return r; }
+function brSame(a, b) { if (typeof a === 'number' && !isFinite(a)) a = null; if (typeof b === 'number' && !isFinite(b)) b = null; /* kept as JSON: NaN and Infinity became null */
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < .05; /* moved from another start point: some mm */
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return a === b; if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b); if (ka.length !== kb.length) return false; for (const k of ka) if (!brSame(a[k], b[k])) return false; return true; }
 function brStuecke(k, pre) { if (BRP.has(k)) return Promise.resolve(BRP.get(k)); if (brpPend.has(k)) { const j = STJ.get(k); if (j && !pre) j.p = 0; return brpPend.get(k); }
   const ck = 'brp:' + BRP_VER + ':' + k; /* worked out once per tile and kept (the version in the key: new rules, new pieces) */
-  const p = (async () => { const c = await cget(ck, 60 * 864e5); if (c) { const r = JSON.parse(c); BRP.set(k, r); return r; }
-    { const o = await cget('brp:last:' + k, 60 * 864e5); if (o) { const r = JSON.parse(o); BRP.set(k, r); if (!BRVS.has(k)) { BRVS.add(k); BRV.push(k); brVerifyKick(); } return r; } } /* Runde 514 */
+  const p = (async () => { if (TERRAIN_ON && H0 === null) await ensureTerrain(0, 0, 0, 0); const c = await cget(ck, 60 * 864e5), rc = c && brpRead(c); if (rc) { BRP.set(k, rc); return rc; }
+    { const o = await cget('brp:last:' + k, 60 * 864e5), r = o && brpRead(o); if (r) { BRP.set(k, r); if (!BRVS.has(k)) { BRVS.add(k); BRV.push(k); brVerifyKick(); } return r; } } /* Runde 514 */
     const r = await brRechne(k, pre ? 1 : 0); BRP.set(k, r); return r; })();
   brpPend.set(k, p); p.finally(() => brpPend.delete(k)).catch(() => { }); return p; }
 function tileMk(tx, ty, ext) { const n = 1 << Z; return (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; }; }
@@ -979,7 +991,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1199') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1215') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6043,7 +6055,7 @@ function status() { let a = 0, b = 0; for (const v of mvt.values()) if (v.state 
 /* Runde 470 (Nutzer, Lade-Protokoll Köln am Handy: die Kachel unter der Figur kam als fünfte, nach 48 s; alle nacheinander in Namensreihenfolge):
    every job started the moment it was queued, before the next one was in the list - the first tiles of a pass (west, then north) took the
    slots, whatever their distance. Now the jobs of one pass are queued first and started together, nearest first */
-let PUMPQ = false;
+let PUMPQ = false, RUNL2 = 0;
 function enqueue(job) { queue.push(job); if (!PUMPQ) { PUMPQ = true; queueMicrotask(() => { PUMPQ = false; pump(); }); } }
 /* Runde 422 (Nutzer, Bielefeld Schildesche, Handy: hinter der Figur Himmel statt Boden, "Lade Daten (57)"): the load order used the distance
    to a tile's CENTRE - a map tile is 1.5 km wide, so the ground tile the player stands in (its centre 500-1000 m away) waited behind houses
@@ -6058,10 +6070,15 @@ function pump() {
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
       j.prio = d + j.base + (d > j.dropDist() ? 1e5 : 0); } } // far by now: to the back, but still built (ready when the player jumps back)
-  while (running < 3 + POOLW.length && queue.length) { /* Runde 463: more slots with pool workers (a slot waits while its builder or a neighbour is busy) */
+  /* Runde 517 (Nutzer-Protokoll Handy v1199, Berlin: the LoD2 houses came only after the map tiles, 19-24 s, and every built tile whose
+     streets ran into them was built again - 9-25 s each on the phone, the stutter while standing): all slots were held by map tiles waiting
+     for a pool worker, while this worker idled. LoD2 tiles have 2 slots of their own now (with pool workers), so the houses are known before
+     most map tiles start their streets */
+  while (queue.length) { /* Runde 463: more slots with pool workers (a slot waits while its builder or a neighbour is busy) */
     queue.sort((a, b) => a.prio - b.prio);
-    const job = queue.shift(); running++; let freed = false;
-    const free = () => { if (freed) return; freed = true; running--; status(); pump(); };
+    let qi = 0, l2s = false; if (running >= 3 + POOLW.length) { if (!POOLW.length || RUNL2 >= 2) break; qi = queue.findIndex(j => j.kind === 'LoD2'); if (qi < 0) break; l2s = true; }
+    const job = queue.splice(qi, 1)[0]; if (l2s) RUNL2++; else running++; let freed = false;
+    const free = () => { if (freed) return; freed = true; if (l2s) RUNL2--; else running--; status(); pump(); };
     /* Runde 77 (phone: "Lade Daten" for ever, no ground ahead): a job that never ends held one of the 3 slots for good; after 60 s
        its slot is freed and its tile is forgotten, so it is asked for again */
     /* Runde 507 (Nutzer-Protokoll Handy, Berlin: Kacheln "hängt, neu angefordert (Verbinde Wege)" immer wieder, nach 20 min noch im Bau):
@@ -6113,6 +6130,7 @@ async function update() {
     }
     if (!POOLW.length && !HELFER && INITMSG && !self.POOLTRY) { self.POOLTRY = 1; poolStart(poolSize(INITMSG)); post({ type: 'info', msg: 'Hilfsworker: ' + POOLW.length + ' (Kerne ' + (self.navigator && navigator.hardwareConcurrency || '?') + ')' }); } /* Runde 463 */
     farPaint().catch(e => post({ type: 'warn', msg: 'Fernfarben: ' + e.message })); /* Runde 464 */
+    const pass = ++UPDN; /* Runde 517 */
     // vector tiles
     const n = 1 << Z, rM = MVT_RADIUS / c;
     const t0x = Math.floor((Math.min(X, AX) - rM + HALF) / WORLD * n), t1x = Math.floor((Math.max(X, AX) + rM + HALF) / WORLD * n);
@@ -6121,7 +6139,7 @@ async function update() {
       const key = tx + '/' + ty; if (mvt.has(key)) continue; { const fl = mvtFail.get(key); if (fl && Date.now() < fl.until) continue; } // Runde 120: never give up for good - after an outage the map must come back
       const cx = (tx + .5) / n * WORLD - HALF, cy = HALF - (ty + .5) / n * WORLD, dC = Math.hypot(cx - X, cy - Y), dA = Math.hypot(cx - AX, cy - AY);
       if (Math.min(dC, dA) > rM + WORLD / n * .75) continue; // only tiles near the player or near where they will be
-      const rec = { state: 'loading', tx, ty }; mvt.set(key, rec);
+      const rec = { state: 'loading', tx, ty, pass }; mvt.set(key, rec);
       enqueue({ kind: 'Karte', rec, prio: jobDist({ at: [cx, cy], hs: WORLD / n / 2 }, X, Y, AX, AY) * c - 400, at: [cx, cy], hs: WORLD / n / 2, base: -400, dropDist: () => MVT_DROP * .8, cancel: () => { if (mvt.get(key) === rec) mvt.delete(key); }, run: () => loadMVT(rec, key).catch(e => { mvt.delete(key); const fl = mvtFail.get(key) || { n: 0 }; fl.n++; fl.until = Date.now() + Math.min(60000, 4000 * Math.pow(2, fl.n - 1)); mvtFail.set(key, fl); post({ type: 'quelle', q: 'karte', ok: false }); throw e; }) });
     }
     // LoD2 tiles (Germany only) - Runde 423: after the map tiles are queued (the LoD2 index may still have to come from the net)
@@ -6134,6 +6152,7 @@ async function update() {
       const rec = { state: 'loading', tile: t, data: null }; lod2.set(t.id, rec);
       enqueue({ kind: 'LoD2', prio: d + 250, at: [t.cx, t.cy], hs: 500, base: 250, dropDist: () => L2_DROP, cancel: () => { if (lod2.get(t.id) === rec) lod2.delete(t.id); }, run: () => loadLod2(rec) }); // after the ground tiles nearby (Runde 58: ground, streets, then houses)
     }
+    L2PASS = pass; if (POOLW.length) buildKick(); /* Runde 517: the LoD2 tiles of this pass are known (queued) */
     // drop far data
     for (const [key, rec] of mvt) {
       const cx = (rec.tx + .5) / n * WORLD - HALF, cy = HALF - (rec.ty + .5) / n * WORLD;
@@ -6453,7 +6472,7 @@ function l2Hits(line, w, tid) { let h = 0; for (let i = 0; i + 3 < line.length; 
    touches the map tile is still on its way, and is done once for all of them (at the latest after 20 s) */
 function l2Pending(k, tid) { const [tx, ty] = k.split('/').map(Number), n = 1 << Z, cx = (tx + .5) / n * WORLD - HALF, cy = HALF - (ty + .5) / n * WORLD, h = WORLD / n / 2 + 1100; /* LoD2 tiles reach ~800 m from their centre */
   for (const [id, l] of lod2) if (id !== tid && l.state === 'loading' && Math.abs(l.tile.cx - cx) < h && Math.abs(l.tile.cy - cy) < h) return true; return false; }
-function gassenRebuild(tid, flush) { for (const [k, C] of GASSC) { const r = mvt.get(k); if (!r || r.state !== 'ready') continue;
+function gassenRebuild(tid, flush, only) { for (const [k, C] of GASSC) { if (only && k !== only) continue; const r = mvt.get(k); if (!r || r.state !== 'ready') continue;
     if (!r.l2Wait) { if (tid == null || (r.l2Re || (r.l2Re = new Set())).has(tid) || r.l2Re.size >= 4) continue;
       /* Runde 481 (Ladezeit, Köln: the first tile was built a second time 5 s after the start - 4 s of work for nothing): only the houses of
          the LoD2 tile that just came count. A street that still touched houses known at its build (the fit could not avoid them) made every
@@ -6508,7 +6527,7 @@ function poolSize(m) { const q = m.pool; if (q !== null && q !== undefined && q 
   const hc = (self.navigator && navigator.hardwareConcurrency) || 2, mem = (self.navigator && navigator.deviceMemory) || 8; let k = hc >= 8 ? 3 : hc >= 6 ? 2 : hc >= 4 ? 1 : 0; if (mem <= 4) k = Math.min(k, 1); return k; }
 function poolStart(n) { if (HELFER || POOLW.length || !n || !INITMSG || !tilesUrl) return; MAINREC = { fp: [], cg: [], l2: [] };
   for (let i = 1; i <= n; i++) { let w; try { w = new Worker(helferUrl()); } catch (e) { break; } const W = { w, idx: i, busy: null, dead: false, fails: 0, wait: new Map() };
-    w.onmessage = e => { const m = e.data; if (m && m.pgat) { BWAIT.push({ tx: m.tx, ty: m.ty, W, pid: m.pgat }); buildKick(); return; } if (m && m.pid) { const f = W.wait.get(m.pid); if (f) { W.wait.delete(m.pid); f(m); } return; }
+    w.onmessage = e => { const m = e.data; if (m && m.pgat) { BWAIT.push({ tx: m.tx, ty: m.ty, W, pid: m.pgat, t0: performance.now() }); buildKick(); return; } if (m && m.pid) { const f = W.wait.get(m.pid); if (f) { W.wait.delete(m.pid); f(m); } return; }
       if (m && m.type === 'bau' && m.l) { for (const [k, , txt] of m.l) { BAUL.set(k, txt); const r = mvt.get(k); if (r) r.step = true; if (r && r.arm) r.arm(); } waitFeed(); } /* Runde 507: a step of the build feeds the watchdog */
       post(m); }; /* everything else (notes, warnings): on to the game */
     w.onerror = e => { post({ type: 'warn', msg: 'Pool-Worker ' + i + ': ' + (e.message || e) }); };
@@ -6549,9 +6568,18 @@ function buildKick() { /* tiles still gathering on a worker rank too: a nearer o
   poolRank(L); const held = [];
   for (const q of L) {
     if (q.gath) { if (!PAR) held.push(q); continue; }
+    if (l2Hold(q)) { held.push(q); continue; } /* Runde 517 */
     if (!PAR && (poolNear(q.tx, q.ty) || held.some(h => Math.abs(h.tx - q.tx) <= 1 && Math.abs(h.ty - q.ty) <= 1))) { held.push(q); continue; } /* no tile next to a waiting higher-ranked one may start first */
     { const key = q.tx + '/' + q.ty; for (const k of PBUSY.keys()) if (adjK(k, key)) { blindAdd(key, k); blindAdd(k, key); } } /* Runde 505 */
     PBUSY.set(q.tx + '/' + q.ty, q.W); BWAIT.splice(BWAIT.indexOf(q), 1); poolFlushMain(); q.W.w.postMessage({ type: 'pgo', pid: q.pid }); } }
+/* Runde 517 (Nutzer-Protokoll Handy v1199: every start tile built twice - its streets were laid before the LoD2 houses over it were known,
+   the houses came 1-2 s later and the tile was built again, 9-14 s on the phone with a stutter at the end): a gathered tile starts its build
+   only once the LoD2 tiles overlapping it are in, waiting at most 6 s (a slow or failing download must not hold the ground back) */
+let L2KT = 0, UPDN = 0, L2PASS = 0;
+function l2Hold(q) { if (self.GASSEN === false || WELT !== 'heute' || !q.t0) return false; const w = 6000 - (performance.now() - q.t0); if (w <= 0) return false;
+  const n = 1 << Z, h = WORLD / n / 2 + 1100, cx = (q.tx + .5) / n * WORLD - HALF, cy = HALF - (q.ty + .5) / n * WORLD; const mr = mvt.get(q.tx + '/' + q.ty); let wait = !!(mr && mr.pass > L2PASS);
+  if (!wait) for (const l of lod2.values()) if (!l.l2fertig && l.state !== 'failed' && Math.abs(l.tile.cx - cx) < h && Math.abs(l.tile.cy - cy) < h) { wait = true; break; }
+  if (wait && !L2KT) L2KT = setTimeout(() => { L2KT = 0; buildKick(); }, Math.min(w, 1000) + 5); return wait; }
 function poolRelease(W) { PBUSY.delete(W.busy); W.busy = null; for (let i = BWAIT.length - 1; i >= 0; i--) if (BWAIT[i].W === W) BWAIT.splice(i, 1); buildKick(); poolKick(); }
 async function poolMVT(rec, key) {
   const W = await new Promise(res => { PWAIT.push({ tx: rec.tx, ty: rec.ty, res }); poolKick(); }); if (!W) return 'local'; if (rec.arm) rec.arm();
@@ -6567,7 +6595,7 @@ async function poolMVT(rec, key) {
   const out = r.out; for (const G of out.buckets.values()) Object.setPrototypeOf(G, Geo.prototype);
   if (mvt.get(key) !== rec) return; /* dropped meanwhile (watchdog, far away): its stores are in, nothing to show */
   mvtFinish(rec, key, out, r.pn0);
-  if (self.GASSEN !== false) { const seen = new Set(r.l2seen || []); for (const tid of L2DONE.slice(r.l2at)) if (!seen.has(tid)) gassenRebuild(tid); } } /* Runde 481: not for LoD2 tiles the pool worker already had when it began (they came while it fetched the sources) */ /* LoD2 houses that came while the tile was built elsewhere (as if they had come after it) */
+  if (self.GASSEN !== false) { const seen = new Set(r.l2seen || []); for (const tid of L2DONE.slice(r.l2at)) if (!seen.has(tid)) gassenRebuild(tid, false, key); } } /* Runde 517 (gemessen: a tile coming back rebuilt every OTHER built tile those houses touched, though they had been built with them): only this tile */ /* Runde 481: not for LoD2 tiles the pool worker already had when it began (they came while it fetched the sources) */ /* LoD2 houses that came while the tile was built elsewhere (as if they had come after it) */
 function poolBufs(out) { const S = new Set(), add = o => { if (!o) return; for (const v of Object.values(o)) if (ArrayBuffer.isView(v) && v.buffer.byteLength) S.add(v.buffer); };
   add(out.ground); add(out.glow); add(out.bedg); add(out.poolw); add(out.parts); if (out.water) { add(out.water); add(out.water.field); } return [...S]; }
 async function poolTask(m) { /* (in a pool worker) one map tile, gathered and built here like loadMVT */
@@ -6670,7 +6698,7 @@ async function loadLod2(rec) {
     if (!buf) { buf = await (await fetchOk(url)).arrayBuffer(); cput(url, buf); }
     rec.data = parseB3dm(buf, t); rec.data.tid = t.id; /* Runde 245: arena meshes are keyed by the LoD2 tile */
   } catch (e) {
-    rec.state = 'failed'; post({ type: 'warn', msg: 'LoD2 ' + t.id + ': ' + e.message }); gassenRebuild(null); /* Runde 423: tiles waiting for it */
+    rec.state = 'failed'; post({ type: 'warn', msg: 'LoD2 ' + t.id + ': ' + e.message }); if (POOLW.length) buildKick(); gassenRebuild(null); /* Runde 423: tiles waiting for it */
     for (const [key, m] of mvt) if (m.state === 'ready') sendBucket(m, key, t.id);
     return;
   }
@@ -6768,7 +6796,7 @@ async function loadLod2(rec) {
   const py = new Float32Array(pos2.length / 3); for (let k = 0; k < py.length; k++) py[k] = pos2[k * 3 + 1]; rec.py = py; /* (pos2 goes to the app) */
   const collide = l2CollideOf(d, py, idx2); /* Runde 479: computed again when the shown buildings change (recheckBlock) */
   if (l2Houses(collide, t.id) && self.GASSEN !== false) gassenRebuild(t.id); /* Runde 359: streets of built tiles that run into these houses */
-  if (POOLW.length) { L2DONE.push(t.id); poolFlushMain(); } /* Runde 463: on to the pool workers at once; tiles they are building now are checked when they come back */
+  rec.l2fertig = true; if (POOLW.length) { L2DONE.push(t.id); poolFlushMain(); buildKick(); } /* Runde 463: on to the pool workers at once; tiles they are building now are checked when they come back */
   const rp = lod2Props(d, t.id, idx2, tid), spr = rp.spr; postRoofThings('l:' + t.id, rp.geo);
   post({ type: 'lod2', key: 'l:' + t.id, pos: pos2, nor: nor2, col, fac, wal, base, idx: idx2, spr, gid, collide: Float32Array.from(collide), collideG: Uint32Array.from(collide.g, g => tid * 8192 + (g % 8192)) }, [pos2.buffer, nor2.buffer, col.buffer, fac.buffer, wal.buffer, base.buffer, idx2.buffer, spr.buffer, gid.buffer]);
   rescueFor(rec); refreshFacs(); /* Runde 254 */
