@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1253'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1255'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1253'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1253'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1255'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1255'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1253')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1255')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -991,7 +991,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1253') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1255') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -4059,7 +4059,12 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     if (tram) obox2(ground, x, 0, z, 8, .22, 2.2, dx, dz, hex('#9a968c'));
     const sign = (sx, sz, h) => { ground.box(sx, y0, sz, .1, h, .1, POLE); obox2(ground, sx, y0 + h - .5, sz, .06, .55, .55, dx, dz, YE); obox2(ground, sx, y0 + h - .38, sz, .07, .3, .38, dx, dz, tram ? hex('#c8231e') : GR); };
     const cx = x + nx * .45, cz = z + nz * .45, L = 3.5, D = 1.5, H = 2.5, free = (qx, qz) => !fpAt(qx, qz) && !onRoad(qx, qz);
-    let shel = p.v === 1 && !!sd; if (shel) for (const [u, v] of [[-L / 2, -D / 2], [L / 2, -D / 2], [L / 2, D / 2], [-L / 2, D / 2], [0, 0]]) if (!free(cx + dx * u + nx * v, cz + dz * u + nz * v)) { shel = false; break; }
+    /* Runde 533 (Nutzer: so viele Haeuschen auf einem Haufen): OSM maps a stop once per direction, line or platform - a cluster of
+       shelters and steles. Only one shelter within 35 m, and no second stele or shelter within 15 m of a built one (the built one serves
+       the departures board for all of them) */
+    let near = 99, nearS = 99; for (let i = 0; i < stops.length; i += 6) { const d = Math.hypot(stops[i] - x, stops[i + 1] - z); if (d < near) near = d; if (stops[i + 5] === 1 && d < nearS) nearS = d; }
+    if (near < 15) return;
+    let shel = p.v === 1 && !!sd && nearS > 35; if (shel) for (const [u, v] of [[-L / 2, -D / 2], [L / 2, -D / 2], [L / 2, D / 2], [-L / 2, D / 2], [0, 0]]) if (!free(cx + dx * u + nx * v, cz + dz * u + nz * v)) { shel = false; break; }
     if (shel) {
       const at = (u, v) => [cx + dx * u + nx * v, cz + dz * u + nz * v];
       for (const u of [-L / 2 + .05, L / 2 - .05]) for (const v of [-D / 2 + .05, D / 2 - .05]) { const [qx, qz] = at(u, v); ground.box(qx, y0, qz, .08, H, .08, FR); }
