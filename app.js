@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1277' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1279' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1411,7 +1411,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1277" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1279" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3537,7 +3537,7 @@ function rideTap(o) {
   stopGoCar(); abfClose();
   Object.assign(RIDE, { on: true, key: o.key, pose: ps, out: false, cam: camMode, from: [P.x, P.z] }); O.riding = o.key;
   player.visible = false; P.speed = 0; P.vy = 0; if (camMode !== 'dio') setCam('dio');
-  for (const id of ['bJump', 'bUse', 'bWheel', 'bRun', 'bCall', 'bCar']) $(id).hidden = true;
+  for (const id of ['bJump', 'bUse', 'bWheel', 'bRun', 'bCall', 'bCar']) $(id).hidden = true; $('stick').style.visibility = 'hidden';
   rnxLoad(o.key, ps); window.HXSTAT && HXSTAT.add('fahrten'); toast('Eingestiegen: ' + what + (ps.name ? ' ' + ps.name : '') + ' · Aussteigen mit dem Knopf unten', 2600); }
 /* Runde 536 (Nutzer: "der gelbe Block gefällt mir, aber mehr wie das richtige Fahrzeug ... mit so vielen Wagen, wie dazugehören ... pinke,
    feine Kanten ... die Spline, auf der er fährt, auch grafisch darstellen"): under the ground every car of the ridden vehicle is drawn as
@@ -3596,12 +3596,15 @@ function rnxBtn() { if (RNX.bt) return RNX.bt; const b = document.createElement(
   b.style.cssText = 'position:absolute;right:calc(174px + env(safe-area-inset-right,0px));bottom:calc(40px + env(safe-area-inset-bottom,0px));width:40px;height:40px;padding:8px'; b.innerHTML = ACT_ICON.halt; b.hidden = true;
   b.addEventListener('click', e => { e.stopPropagation(); RNX.show = !RNX.show; store.set('hx.rnx', RNX.show); RNX.drawn = 0; if (!RNX.show) rnxHide(); else rnxDraw(); b.classList.toggle('on', RNX.show); });
   ($('bTalk').parentElement || document.body).appendChild(b); return RNX.bt = b; }
-function rnxPlace() { const el = RNX.el; if (!el || el.hidden) return; const W = innerWidth, sk = $('stick').getBoundingClientRect(), tk = $('bTalk').getBoundingClientRect();
-  let L = 10, R = W - 10; const B = Math.min(sk.height ? sk.top : innerHeight, tk.height ? tk.top : innerHeight) - 8, H = el.offsetHeight, T = B - H;
-  for (const o of document.querySelectorAll('button, #stick, canvas, .chip, [class*="pill"], [id*="mini"], [id*="where"], [id*="loc"]')) { if (o === el || el.contains(o) || o.closest('#sheet,#profile,#bigmap,#abf')) continue;
+/* Runde 543 (Nutzer: "der große Lenkknopf links unten muss beim Mitfahren nicht sein; Infos ganz unten, darüber Aussteigen und Info"):
+   while riding the joystick is hidden, the board sits at the very bottom and the exit and i buttons stand right above it */
+function rnxBtnsAt(bot) { for (const id of ['bTalk', 'bRnx']) { const b = $(id); if (!b) continue; if (bot == null) b.style.removeProperty('bottom'); else b.style.bottom = (bot + (id === 'bRnx' ? 6 : 0)) + 'px'; } }
+function rnxPlace() { const el = RNX.el; if (!el || el.hidden) { rnxBtnsAt(null); return; } const W = innerWidth, sab = (() => { let q = $('sabProbe'); if (!q) { q = document.createElement('div'); q.id = 'sabProbe'; q.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;height:0;padding-bottom:env(safe-area-inset-bottom,0px)'; document.body.appendChild(q); } return q.offsetHeight; })();
+  let L = 10, R = W - 10; const H = el.offsetHeight, B = innerHeight - 10 - sab, T = B - H;
+  for (const o of document.querySelectorAll('button, canvas, .chip, [id*="mini"], [id*="where"], [id*="loc"]')) { if (o === el || el.contains(o) || o.id === 'bTalk' || o.id === 'bRnx' || o.closest('#sheet,#profile,#bigmap,#abf')) continue;
     if (o.tagName === 'CANVAS' && o.getBoundingClientRect().width > W * .6) continue; const r = o.getBoundingClientRect(); if (!r.width || !r.height || r.bottom < T || r.top > B || r.right < L || r.left > R) continue;
     if (getComputedStyle(o).visibility === 'hidden') continue; if (r.left + r.width / 2 > (L + R) / 2) R = Math.min(R, r.left - 6); else L = Math.max(L, r.right + 6); }
-  el.style.left = L + 'px'; el.style.width = Math.max(160, R - L) + 'px'; el.style.top = Math.max(4, T) + 'px'; }
+  el.style.left = L + 'px'; el.style.width = Math.max(160, R - L) + 'px'; el.style.top = Math.max(4, T) + 'px'; rnxBtnsAt(innerHeight - T + 10); }
 async function rnxLoad(key, ps) { Object.assign(RNX, { key, stops: null, head: '', name: ps.name || '', drawn: 0 }); rnxHide();
   if (!key || (window.OEPNV && OEPNV.src === 'sim')) return;
   try { const r = await fetch(TRN + 'v5/trip?tripId=' + encodeURIComponent(key)); if (!r.ok) return; const d = await r.json();
@@ -3613,7 +3616,7 @@ async function rnxLoad(key, ps) { Object.assign(RNX, { key, stops: null, head: '
     const city = ((S[0] && S[0].n) || '').split(/[, ]/)[0], cut = n => city.length > 2 && n.startsWith(city) && /^[, ]/.test(n.slice(city.length)) && n.length > city.length + 3 ? n.slice(city.length).replace(/^[,\s]+/, '') : n; // the town name in front of every stop
     for (const x of S) x.n = cut(x.n);
     RNX.stops = S; RNX.head = cut(legs[0].headsign || (legs[legs.length - 1].to || {}).name || ''); RNX.name = legs[0].displayName || legs[0].routeShortName || RNX.name; RNX.drawn = 0; rnxDraw(); } catch (e) {} }
-function rnxHide() { if (RNX.el) RNX.el.hidden = true; if (RNX.bt && !RIDE.on) RNX.bt.hidden = true; }
+function rnxHide() { if (RNX.el) RNX.el.hidden = true; rnxBtnsAt(null); if (RNX.bt && !RIDE.on) RNX.bt.hidden = true; }
 function rnxDraw() { if (!RIDE.on || !RNX.stops || RNX.key !== RIDE.key) return; const bt = rnxBtn(); if (bt.hidden) { bt.hidden = false; bt.classList.toggle('on', RNX.show); } if (!RNX.show) return; const now = Date.now(); if (now - RNX.drawn < 1000) return; RNX.drawn = now;
   if (!RNX.el) { const st = document.createElement('style');
     st.textContent = '#rnx{position:fixed;left:10px;top:50%;max-width:380px;box-sizing:border-box;background:#14161acc;border:3px solid #2e3238;border-radius:6px;padding:7px 10px 5px;z-index:55;font-family:var(--f-body);color:#ffb020;pointer-events:none;image-rendering:pixelated}'
@@ -3659,7 +3662,7 @@ function rideExit(msg) {
   if (!RIDE.on) return; const O = window.OEPNV, ps = RIDE.pose || { x: P.x, z: P.z, dx: 0, dz: 1, tun: false, cat: 'bus' };
   const q = exitPoint(ps); RIDE.on = false; RIDE.key = null; rnxHide(); if (RNX.bt) RNX.bt.hidden = true; if (O) O.riding = null; rideGlow(null);
   P.x = q[0]; P.z = q[1]; P.y = terrainH(q[0], q[1]); P.vy = 0; P.speed = 0; P.ground = true; P.hop = null; player.visible = true;
-  for (const id of ['bJump', 'bUse', 'bWheel', 'bRun']) $(id).hidden = false;
+  for (const id of ['bJump', 'bUse', 'bWheel', 'bRun']) $(id).hidden = false; $('stick').style.removeProperty('visibility');
   if (RIDE.cam && RIDE.cam !== camMode) setCam(RIDE.cam); toast(msg || 'Ausgestiegen', 1400); }
 $('bCar').addEventListener('click', () => DRV.on ? leaveCar() : enterCar());
 $('bJump').addEventListener('pointerdown', () => { DRV.hb = true; });
