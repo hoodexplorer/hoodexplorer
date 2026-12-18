@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1235' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1237' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -415,14 +415,19 @@ function hxLamp(sh) { // two point lamps computed per pixel: 0 = the figure's la
 function withLamp(mat) { const f = mat.onBeforeCompile; mat.onBeforeCompile = sh => { if (f) f(sh); hxLamp(sh); }; }
 
 const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const hxCov = { value: new THREE.Vector4() }, hxCovD = { value: new THREE.Vector3(0, 1, 0) }; /* Runde 527: figure position + radius of the hole in whatever of the ground layer lies over it */
 const hxRH = { value: 258 }; /* Runde 286: render target height for the thin-piece fade (set in makeRT) */
 // squares and pedestrian zones: a paving pattern drawn in the shader (no extra geometry); recognised by their sand colour
 groundMat.onBeforeCompile = sh => {
   sh.uniforms.uFT = waterTime; sh.uniforms.uCausG = { value: causticTex }; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFT; uniform sampler2D uCausG;\nfloat hxH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }');
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; attribute float aThin; varying float vThin; uniform float uRH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     .replace('#include <project_vertex>', '#include <project_vertex>\nvThin = aThin * (projectionMatrix[2][3] != 0.0 ? -mvPosition.z : 1.0) * 2.0 / (projectionMatrix[1][1] * uRH);'); /* metres per render pixel at this corner (0: not thin) */
-  sh.uniforms.uRH = hxRH;
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vThin;').replace('#include <color_fragment>', `#include <color_fragment>
+  sh.uniforms.uRH = hxRH; sh.uniforms.uCov = hxCov; sh.uniforms.uCovD = hxCovD;
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vThin; uniform vec4 uCov; uniform vec3 uCovD;').replace('#include <color_fragment>', `#include <color_fragment>
+    /* Runde 527 (Nutzer: "die Dächer über den Haltestellen werden nicht durchsichtig, wenn man darunter läuft"): platform roofs, canopies,
+       bridge decks and everything else of the ground layer that lies right over the figure (2-9 m above its feet, within a few metres)
+       thins out like a house in front of the camera - the figure stays visible under any roof */
+    if (uCov.w > 0.0 && vGW.y > uCov.y + 2.0 && vGW.y < uCov.y + 9.0) { float cr = length(vGW.xz - uCov.xz - uCovD.xz * (vGW.y - uCov.y - 1.0) / max(uCovD.y, .25)); /* centred on the line of sight at that height */ if (cr < uCov.w) { float cb = (mod(floor(gl_FragCoord.x), 2.0) * 2.0 + mod(floor(gl_FragCoord.y), 2.0) + .5) / 4.0; if (cb < .75 * (1.0 - smoothstep(uCov.w * .6, uCov.w, cr))) discard; } }
     /* Runde 286 (smoother far view, no cost): thin pieces (rails, wires, posts, laths under 0.2 m, thinTri in worker.js) melt away once a
        render pixel covers more than 0.3 m - narrower than half a pixel they only flickered as broken dashes - with the same 2x2 dither */
     if (vThin > 0.0) { float tb = (mod(floor(gl_FragCoord.x), 2.0) * 2.0 + mod(floor(gl_FragCoord.y), 2.0) + .5) / 4.0; if (vThin > mix(.3, .6, tb)) discard; } /* across the view, not along the face: near rails seen flat stay */
@@ -1389,7 +1394,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1235" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1237" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2967,8 +2972,12 @@ function freeDistance(px, py, pz, dx, dy, dz, maxD) {
 }
 /* Runde 371 (Nutzer, Ornbau Altstadt 5: "durch eine Unterführung, das Gebäude müsste ausgeblendet sein"): while the figure walks through a
    building passage, the house over it is hidden like a house in front of the camera, and the camera arm does not collide with it */
-let COVER = null, COVERG = 0;
-function coverUpdate() { COVER = null; COVERG = 0; if (DRV.on || !PASS_APP.size || !inPassage(P.x, P.z)) return; const b = rawBuildingAt(P.x, P.z); if (b && b.h > P.y + 2) COVER = b;
+let COVER = null, COVERG = 0; const _covV = new THREE.Vector3();
+function coverUpdate() { COVER = null; COVERG = 0;
+  /* Runde 527 (Nutzer: roofs over stops stay solid): a mapped roof or shelter the figure stands under (outline at its feet, top above its head,
+     not on top of it) is hidden like a house in front of the camera - also low ones the cutaway otherwise leaves (under 3.1 m) */
+  if (!PASS_APP.size || DRV.on || !inPassage(P.x, P.z)) { const b = rawBuildingAt(P.x, P.z); if (b && b.h > P.y + 1.9 && (b.base > P.y + 1.2 || b.h - b.base <= CUT_Y + .5)) COVER = b; return; }
+  const b = rawBuildingAt(P.x, P.z); if (b && b.h > P.y + 2) COVER = b;
   const r = lod2At(Math.floor(P.x / 2) * 100003 + Math.floor(P.z / 2)); if (r && r[1] && r[0] > P.y + 2) COVERG = r[1]; }
 let armD = 16, armPitch = .42, armHold = .42, armLowT = 0, look = 0; // look: -1 (down onto the street) … 0 (normal) … 1 (up at the sky)
 function tilt(d) { // positive = look up
@@ -3147,11 +3156,11 @@ function step(now) {
       if (s !== isoSh) { isoSh = s; view.style.transform = s; } }
   }
   // buildings in front of the player dissolve (radius in metres; larger in the isometric view)
-  bldUniforms.uPlayer.value.set(P.x, P.y, P.z);
+  bldUniforms.uPlayer.value.set(P.x, P.y, P.z); hxCovD.value.copy(cam.isOrthographicCamera ? _covV.setFromMatrixColumn(cam.matrixWorld, 2) : _covV.set(cam.position.x - P.x, cam.position.y - P.y - 1, cam.position.z - P.z)).normalize(); hxCov.value.set(P.x, P.y, P.z, PRUEF === null && ISO === null && !window.HXNOCUT ? (DRV.on ? 6.5 : 4.5) : 0); /* Runde 527 */
   passFrame();
   { const tc = bldUniforms.uToCam.value.set(cam.position.x - P.x, cam.position.y - P.y - 1, cam.position.z - P.z); bldUniforms.uCamDist.value = tc.length(); tc.normalize(); }
   bldUniforms.uSeeR.value = 0; /* Runde 68: no hole any more ("no hole, whole buildings away") - LoD2 buildings go by their number, OSM ones by their footprint */ // a car needs a bigger hole than the figure (Runde 67) // isometric view too (phone test Koblenz: figure hidden behind LoD2 roofs, which have no footprint occluder)
-  updateOccluders(dt);
+  if (camMode !== 'chase' || DRV.on) coverUpdate(); updateOccluders(dt); /* Runde 527: the roof over the figure in every view */
   bldUniforms.uOccFull.value = post.uniforms.uMx.value > .5 ? 1 : 0;
   bldUniforms.uIsoDots.value = camMode === 'dio' ? 1 : 0;
   /* Runde 501 (Nutzer: beim Laufen bleiben die Fenster scharf, beim Drehen flimmern sie - walking moves in whole pixels, a turn cannot): while the view
