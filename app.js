@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1271' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1272' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1411,7 +1411,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1271" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1272" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1956,6 +1956,13 @@ function burgIcon(g, x, y, r) { g.fillStyle = '#c9bca2'; g.strokeStyle = '#1a120
 { const st = store.get('hx.grp') || {}; document.querySelectorAll('#sheet details.grp').forEach(d => { const k = d.dataset.g; if (k in st) d.open = !!st[k];
     d.addEventListener('toggle', () => { st[k] = d.open; store.set('hx.grp', st); }); }); }
 $('bProfile').addEventListener('click', openProfile);
+/* Runde 540 (Nutzer: alle Einstellungen vom Startfenster auch im Einstellungsmenü): the switches with data-mirror in the settings mirror
+   those of the start window - a change sets the original and fires its own change handler (one source of truth, one place that saves) */
+{ const M = [...document.querySelectorAll('#sheet [data-mirror]')];
+  const sync = () => { for (const m of M) { const o = $(m.dataset.mirror); if (o && m.checked !== o.checked) m.checked = o.checked; } const t = $('tOepnv'), b = $('oepnvOpts2'); if (t && b) b.classList.toggle('off', !t.checked); };
+  for (const m of M) m.addEventListener('change', () => { const o = $(m.dataset.mirror); if (!o) return; o.checked = m.checked; o.dispatchEvent(new Event('change', { bubbles: true })); sync(); });
+  for (const id of new Set(M.map(m => m.dataset.mirror))) { const o = $(id); if (o) o.addEventListener('change', sync); }
+  setTimeout(sync, 0); setInterval(() => { if (!$('sheet').hidden) sync(); }, 800); }
 /* Runde 151: the camera button shows the view the next tap goes to (as the fullscreen button) - a cube for the diorama from above,
    a figure (head and shoulders) for the camera behind the figure; the stack it showed looked like the map layers button */
 const CAMICO = { dio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>',
