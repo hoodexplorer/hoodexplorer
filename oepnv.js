@@ -221,11 +221,24 @@ O.simBuses = () => O.on && O.bus && (O.src === 'sim' || !O.live);
 O.sim = SIM;
 /* Runde 534 (Nutzer: in die Fahrzeuge ein- und aussteigen): where a vehicle is now - the middle of its first car, its direction, speed (m/s)
    and whether it runs in a tunnel. Works for hidden cars too (tunnel), so a ride goes on under the ground. null: the trip is over / gone */
+function resolve(key) { // path, head position now and in 0.5 s, mode, name, seed of a vehicle
+  const now = Date.now(), sim = SIM.list.find(t => t.id === key);
+  if (sim) return { p: sim.p, s: sim.s, s2: sim.s + sim.v * .5, mode: sim.mode, name: '', kseed: sim.id.length };
+  const tr = O.trips.get(key); if (!tr || !tr.segs.length) return null;
+  if (!tr.path || (RAILM.test(tr.mode) && tr.path.ver !== O.railVer)) path(tr); /* new data dropped the path: build it now, the ride goes on */
+  const p = tr.path, s = headS(p, now); if (s === null) return null; let s2 = headS(p, now + 500); if (s2 === null) s2 = s;
+  return { p, s, s2, mode: tr.mode, name: tr.name, kseed: tr.k }; }
+/* Runde 536: every car of the ridden vehicle (also in a tunnel) and its line ahead and behind - drawn as a ghost under the ground */
+O.cars = key => { const r = resolve(key); if (!r) return null; const I = idx(), rail = RAILM.test(r.mode), out = []; let off = 0;
+  for (const c of CARS[r.mode] || []) { let [vid, len, rev] = c; if (vid === 'stadtbus' && r.kseed % 3 === 0) { vid = 'gelenkbus'; len = 18; }
+    const q = at(r.p, r.s - off - len / 2); off += len + (rail ? .6 : 0); if (!rail) { q[0] -= q[3] * 1.7; q[1] += q[2] * 1.7; }
+    out.push({ type: I[vid], x: q[0], z: q[1], h: Math.atan2(q[2], q[3]) + (rev ? Math.PI : 0), len, tun: rail && !!q[4] }); }
+  return out; };
+O.track = (key, back, ahead, step) => { const r = resolve(key); if (!r) return null; const pts = [];
+  for (let d = -back; d <= ahead; d += step) { const sc = r.s + d; if (sc < 0 || sc > r.p.L) continue; const q = at(r.p, sc); pts.push(q[0], q[1], q[4] ? 1 : 0); }
+  return pts; };
 O.pose = key => {
-  const now = Date.now(); let p, s, s2, mode, name;
-  const sim = SIM.list.find(t => t.id === key);
-  if (sim) { p = sim.p; s = sim.s; s2 = s + sim.v * .5; mode = sim.mode; name = ''; }
-  else { const tr = O.trips.get(key); if (!tr || !tr.segs.length) return null; if (!tr.path || (RAILM.test(tr.mode) && tr.path.ver !== O.railVer)) path(tr); /* new data dropped the path: build it now, the ride goes on */ p = tr.path; s = headS(p, now); if (s === null) return null; s2 = headS(p, now + 500); if (s2 === null) s2 = s; mode = tr.mode; name = tr.name; }
+  const r = resolve(key); if (!r) return null; const { p, s, s2, mode, name } = r;
   const len = (CARS[mode] && CARS[mode][0][1]) || 12, q = at(p, s - len / 2), rail = RAILM.test(mode);
   let x = q[0], z = q[1]; if (!rail) { x -= q[3] * 1.7; z += q[2] * 1.7; }
   return { x, z, dx: q[2], dz: q[3], tun: rail && !!q[4], v: Math.abs(s2 - s) * 2, mode, name, cat: CAT(mode), end: p.L - s < 5 };

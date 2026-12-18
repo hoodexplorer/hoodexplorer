@@ -277,7 +277,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1260' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1265' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1411,7 +1411,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1260" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1265" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3529,12 +3529,38 @@ function rideTap(o) {
   player.visible = false; P.speed = 0; P.vy = 0; if (camMode !== 'dio') setCam('dio');
   for (const id of ['bJump', 'bUse', 'bWheel', 'bRun', 'bCall', 'bCar']) $(id).hidden = true;
   window.HXSTAT && HXSTAT.add('fahrten'); toast('Eingestiegen: ' + what + (ps.name ? ' ' + ps.name : '') + ' · Aussteigen mit dem Knopf unten', 2600); }
+/* Runde 536 (Nutzer: "der gelbe Block gefällt mir, aber mehr wie das richtige Fahrzeug ... mit so vielen Wagen, wie dazugehören ... pinke,
+   feine Kanten ... die Spline, auf der er fährt, auch grafisch darstellen"): under the ground every car of the ridden vehicle is drawn as
+   its own model in see-through yellow with thin pink edges (drawn over everything), and its line - 150 m back, 600 m ahead - as a pink
+   ribbon on the tunnel floor (on the ground where it runs on the surface) */
+const GHOST = { cars: [], fill: null, edge: null, track: null, tt: 0 };
+function ghostCar(k, type) {
+  if (!GHOST.fill) { GHOST.fill = new THREE.MeshBasicMaterial({ color: '#ffb020', transparent: true, opacity: .5, depthTest: false, depthWrite: false });
+    GHOST.edge = new THREE.LineBasicMaterial({ color: '#ff4fd8', transparent: true, opacity: .75, depthTest: false, depthWrite: false }); }
+  let g = GHOST.cars[k]; if (g && g.type === type) return g; if (g) { scene.remove(g.grp); g.grp.traverse(o => o.geometry && o.geometry.dispose()); }
+  const V = window.HXFZ && HXFZ.build()[type]; if (!V) return null; const geo = V.full || V.geo, grp = new THREE.Group();
+  if (!geo.boundingBox) geo.computeBoundingBox(); const bb = geo.boundingBox, bx = new THREE.BoxGeometry(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z); bx.translate((bb.max.x + bb.min.x) / 2, (bb.max.y + bb.min.y) / 2, (bb.max.z + bb.min.z) / 2);
+  const m = new THREE.Mesh(geo, GHOST.fill); m.renderOrder = 998; const e = new THREE.LineSegments(new THREE.EdgesGeometry(bx), GHOST.edge); e.renderOrder = 999; bx.dispose(); /* Runde 536b (Nutzer: zu viele pinke Kanten - nur die Außenkanten der Wagen): the 12 edges of each car's outer box */
+  m.frustumCulled = e.frustumCulled = false; grp.add(m, e); scene.add(grp); return GHOST.cars[k] = { grp, type }; }
+const underY = (x, z) => { const f = tunnelFloor(x, z); return f !== null ? f : null; };
 function rideGlow(ps) {
-  if (!RIDE.glow) { RIDE.glow = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#ffb020', transparent: true, opacity: .55, depthTest: false, depthWrite: false }));
-    RIDE.glow.renderOrder = 999; RIDE.glow.frustumCulled = false; scene.add(RIDE.glow); }
-  const g = RIDE.glow; g.visible = !!(ps && ps.tun); if (!g.visible) return;
-  const f = tunnelFloor(ps.x, ps.z), y = (f !== null ? f : terrainH(ps.x, ps.z) - 8) + 1.6, O = window.OEPNV, len = (O.items.find(o => o.key === RIDE.key) || {}).len || 18;
-  g.scale.set(2.8, 3, len); g.position.set(ps.x, y, ps.z); g.rotation.y = Math.atan2(ps.dx, ps.dz); g.material.opacity = .4 + .2 * Math.sin(time * 5); }
+  const O = window.OEPNV, cars = ps && O && RIDE.key ? O.cars(RIDE.key) || [] : [];
+  for (let k = 0; k < Math.max(cars.length, GHOST.cars.length); k++) { const c = cars[k], f = c ? underY(c.x, c.z) : null, show = !!c && (c.tun || f !== null);
+    const g = show ? ghostCar(k, c.type) : GHOST.cars[k]; if (!g) continue; g.grp.visible = show; if (!show) continue;
+    g.grp.position.set(c.x, f !== null ? f : terrainH(c.x, c.z) - 8, c.z); g.grp.rotation.y = c.h; }
+  GHOST.fill && (GHOST.fill.opacity = .4 + .15 * Math.sin(time * 4));
+  // the line: rebuilt twice a second
+  if (!ps) { if (GHOST.track) GHOST.track.visible = false; return; }
+  if (time - GHOST.tt < .5 && GHOST.track) return; GHOST.tt = time;
+  const pts = O.track(RIDE.key, 150, 600, 4); if (!pts || pts.length < 6) return;
+  const pos = [], idx = [], n = pts.length / 3;
+  for (let i = 0; i < n; i++) { const x = pts[3 * i], z = pts[3 * i + 1], j = Math.min(n - 1, i + 1), h = Math.max(0, i - 1);
+    let dx = pts[3 * j] - pts[3 * h], dz = pts[3 * j + 1] - pts[3 * h + 1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+    const f = underY(x, z), y = f !== null ? f + .05 : pts[3 * i + 2] ? terrainH(x, z) - 8 + .05 : terrainH(x, z) + .15; /* the same depth as the cars */
+    pos.push(x - dz * .28, y, z + dx * .28, x + dz * .28, y, z - dx * .28); if (i) { const b = 2 * i; idx.push(b - 2, b - 1, b, b - 1, b + 1, b); } }
+  if (!GHOST.track) { GHOST.track = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#ff4fd8', transparent: true, opacity: .6, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+    GHOST.track.renderOrder = 997; GHOST.track.frustumCulled = false; scene.add(GHOST.track); }
+  const geo = GHOST.track.geometry; geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeBoundingSphere(); GHOST.track.visible = true; }
 function rideStep(dt) {
   const O = window.OEPNV, ps = O && RIDE.key ? O.pose(RIDE.key) : null;
   if (!ps) { rideExit('Endstation – ausgestiegen'); return; }
