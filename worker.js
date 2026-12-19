@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1323'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1324'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1323'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1323'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1324'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1324'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1323')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1324')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1032,7 +1032,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1323') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1324') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -2650,6 +2650,15 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const arr = rdir.get((ix + a) * 100003 + iz + b); if (!arr) continue;
       for (const s of arr) { if (s[4] < 2.5) continue; /* paths */ const ex = x - s[0], ez = z - s[1], along = Math.abs(ex * s[2] + ez * s[3]), across = Math.abs(-ex * s[3] + ez * s[2]); if (along < 1.2 && across < s[4] / 2 + .25) return true; } }
     return false; };
+  const crossRoad = (x, z) => { let pd = null, pb = 1.5; /* Runde 576 */
+    for (const q of map.roads) { if (q.k !== 'p' || q.b) continue; const P = q.p; for (let i = 0; i + 3 < P.length; i += 2) { const ex = P[i + 2] - P[i], ez = P[i + 3] - P[i + 1], L2 = ex * ex + ez * ez; if (L2 < .01) continue;
+      if (Math.min(P[i], P[i + 2]) > x + 2 || Math.max(P[i], P[i + 2]) < x - 2 || Math.min(P[i + 1], P[i + 3]) > z + 2 || Math.max(P[i + 1], P[i + 3]) < z - 2) continue;
+      const u = Math.max(0, Math.min(1, ((x - P[i]) * ex + (z - P[i + 1]) * ez) / L2)), d = Math.hypot(P[i] + ex * u - x, P[i + 1] + ez * u - z); if (d < pb) { pb = d; const L = Math.sqrt(L2); pd = [ex / L, ez / L]; } } }
+    let best = null, bs = Infinity; const ix = Math.floor(x / 8), iz = Math.floor(z / 8);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const arr = rdir.get((ix + a) * 100003 + iz + b); if (!arr) continue;
+      for (const s of arr) { const ex = x - s[0], ez = z - s[1], along = Math.abs(ex * s[2] + ez * s[3]), across = Math.abs(-ex * s[3] + ez * s[2]); if (along > 1.6 || across > s[4] / 2 + 3) continue;
+        const sc = across + (pd ? 6 * Math.abs(s[2] * pd[0] + s[3] * pd[1]) : 0); if (sc < bs) { bs = sc; best = s; } } }
+    return best || roadAt(x, z); };
   const kerbFree = (x, z, nx, nz) => { if (self.KERBOFF) return [x, z]; for (let k = 0; k <= 16; k++) { const px = x + nx * k * .5, pz = z + nz * k * .5; if (!onRoad(px, pz)) return [px, pz]; } return null; };
   const mk = ext => (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; };
   const brRings = [] /* Runde 320 */, brOutG = new Geo(), OUTL = [] /* Runde 325: outlines of whole bridges and their main line */, ground = new Geo(), brAreaG = new Geo() /* Runde 299: walking areas on bridges, laid on the nearest deck */, pierG = new Geo() /* Runde 294: jetties and pontoons, laid on the water level, not the ground */, bridgeG = new Geo(), waterG = new Geo(), poolG = new Geo() /* Runde 263: see-through surface of outdoor pools */, bedG = new Geo() /* Runde 264: bed of rivers and lakes */, glow = new Geo(), buckets = new Map(), collide = [], names = [], nameIdx = new Map(), samples = [], spawn = [], start = [], sqNames = [], pedNames = new Set();
@@ -3912,10 +3921,15 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         glow.box(sx, 3.15, sz, .2, .2, .34, [1, .25, .2]); glow.box(sx, 2.85, sz, .2, .2, .34, [1, .8, .2]); glow.box(sx, 2.55, sz, .2, .2, .34, [.3, 1, .4]);
       }
     } else if (p.t === 3) { // pedestrian crossing across the nearest road
-      const r = roadAt(x, z); if (!r) continue;
+      /* Runde 576 (Nutzer: "Zebrastreifen teilweise in die falsche Richtung gedreht"): near a junction the nearest road sample (2 m apart) was
+         often one of the street meeting there - the stripes lay along the wrong street. The crossing lies ON the street it crosses: the
+         sample whose line passes closest (across its direction, not to the sample point); a footway through the node (mapped crossing way)
+         crosses that street at a right angle - a street along the footway is not the one */
+      const r = crossRoad(x, z); if (!r) continue;
       const [rx, rz, dx, dz, w, y] = r, nx = -dz, nz = dx, hw = w / 2;
-      if (p.v === 1) for (let k = -2; k <= 2; k++) { const cx = rx + dx * k * 1.0, cz = rz + dz * k * 1.0, sx = dx * .25, sz = dz * .25;
-        ground.quad([cx - sx - nx * hw, .115, cz - sz - nz * hw], [cx + sx - nx * hw, .115, cz + sz - nz * hw], [cx + sx + nx * hw, .115, cz + sz + nz * hw], [cx - sx + nx * hw, .115, cz - sz + nz * hw], MARK, 0, 1, 0); }
+      /* Runde 576: zebra bars run WITH the traffic (0.5 m wide, 4 m long, 1 m apart across the carriageway) - before they lay across it like stop lines */
+      if (p.v === 1) { const nb = Math.max(2, Math.floor(w)); for (let k = 0; k < nb; k++) { const t = -hw + (w - (nb - 1)) / 2 + k - .25, cx = rx + nx * t, cz = rz + nz * t, ax = dx * 2, az = dz * 2, bx = nx * .5, bz = nz * .5;
+        ground.quad([cx - ax, .115, cz - az], [cx + ax, .115, cz + az], [cx + ax + bx, .115, cz + az + bz], [cx - ax + bx, .115, cz - az + bz], MARK, 0, 1, 0); } }
       else for (const k of [-1.6, 1.6]) { const cx = rx + dx * k, cz = rz + dz * k, sx = dx * .1, sz = dz * .1;
         for (let t = -hw; t < hw; t += 1) ground.quad([cx - sx + nx * t, .115, cz - sz + nz * t], [cx + sx + nx * t, .115, cz + sz + nz * t], [cx + sx + nx * (t + .5), .115, cz + sz + nz * (t + .5)], [cx - sx + nx * (t + .5), .115, cz - sz + nz * (t + .5)], MARK, 0, 1, 0); }
     } else if (p.t === 4 || p.t === 5) { stopModel(p, x, z, sd); } else if (p.t === 6) { ground.box(x, 0, z, .16, 4.2, .16, POLE); glow.box(x, 4.1, z, .55, .32, .55, LAMP); }
