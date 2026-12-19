@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1318'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1319'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1318'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1318'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1319'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1319'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1318')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1319')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1032,7 +1032,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1318') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1319') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6150,9 +6150,13 @@ function blockGroups(d, prev) {
     const CC = [];
     if (RAILP.size || PLATP.size) for (const [g, t] of HT) { if (set.has(g)) continue; let a = Infinity, b = -Infinity, c = Infinity, e = -Infinity; for (let k = 0; k < t.length; k += 7) for (let m = 0; m < 6; m += 2) { a = Math.min(a, t[k + m]); b = Math.max(b, t[k + m]); c = Math.min(c, t[k + m + 1]); e = Math.max(e, t[k + m + 1]); }
       if (b - a < 15 && e - c < 15) continue; const V0 = []; for (let k = 0; k < t.length; k += 7) for (let m = 0; m < 6; m += 2) V0.push(t[k + m], t[k + m + 1]); const o = obb(Float32Array.from(V0));
-      if (!o || o.w < 40 || o.d > 22 || o.w < 3 * o.d) continue; const gl = TERRAIN_ON ? hAt(o.cx, o.cz) : 0; let hm = -1e9; for (let k = 0; k < t.length; k += 7) hm = Math.max(hm, t[k + 6]); const H = hm - gl; if (H < 3 || H > 30) continue;
+      /* Runde 571 (Nutzer, Bielefeld Stadtbahn August-Bebel-Strasse: "extra Gebaeude" on the high platforms - Earth: a glass shelter about 20 m
+         long on the platform): a short narrow block (12-40 m, at most 6 m wide, up to 10 m) with platform points under it and tracks beside it
+         is a stop shelter - a roof on posts at most 4.5 m up, like the long platform roofs */
+      const shortP = o && o.w >= 12 && o.w < 40 && o.d <= 6 && o.w >= 3 * o.d;
+      if (!o || (o.w < 40 && !shortP) || o.d > 22 || o.w < 3 * o.d) continue; const gl = TERRAIN_ON ? hAt(o.cx, o.cz) : 0; let hm = -1e9; for (let k = 0; k < t.length; k += 7) hm = Math.max(hm, t[k + 6]); const H0 = hm - gl; if (H0 < 2.5 || H0 > (shortP ? 10 : 30)) continue; const H = shortP ? Math.min(H0, 4.5) : H0;
       let l = 0, r = 0, pn = 0; const rr = o.w / 2 + o.d / 2 + 8; for (const [x, z, wt] of ptsIn(o.cx - rr, o.cx + rr, o.cz - rr, o.cz + rr)) { const u = (x - o.cx) * o.c + (z - o.cz) * o.s, v = -(x - o.cx) * o.s + (z - o.cz) * o.c; if (Math.abs(u) > o.w / 2 || Math.abs(v) > o.d / 2 + 7) continue; if (wt !== 1) { if (Math.abs(v) < o.d / 2) pn++; continue; } if (v < -o.d / 2 + 1) l++; else if (v > o.d / 2 - 1) r++; }
-      CC.push({ g, o, H, ok: (l >= 4 && r >= 4) || l >= 6 || r >= 6 || pn >= 2 }); }
+      CC.push({ g, o, H, ok: shortP ? pn >= 2 && l + r >= 3 : (l >= 4 && r >= 4) || l >= 6 || r >= 6 || pn >= 2 }); }
     for (let grow = true; grow;) { grow = false; for (const q of CC) { if (q.ok || q.o.d > 14 || q.o.w < 5 * q.o.d) continue;
       if (CC.some(A => { if (!A.ok || Math.abs(A.o.c * q.o.c + A.o.s * q.o.s) < .98) return false; const dx = q.o.cx - A.o.cx, dz = q.o.cz - A.o.cz, along = Math.abs(dx * A.o.c + dz * A.o.s), across = Math.abs(-dx * A.o.s + dz * A.o.c); return across < 40 && along < (A.o.w + q.o.w) / 2 - 10; })) { q.ok = true; grow = true; } } }
     const CANG = new Set();
