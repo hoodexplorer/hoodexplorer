@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1326'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1327'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1326'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1326'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1327'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1327'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1326')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1327')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -38,7 +38,7 @@ const PAKS = new Map();
 function pakOpen(dir, rk) {
   const key = dir + rk;
   if (!PAKS.has(key)) PAKS.set(key, (async () => {
-    const url = dir + 'pak/' + rk + '.pak?v=' + (/osm\/?$/.test(dir) ? 570 : /bauwerke\/?$/.test(dir) ? 3 : 1); /* Runde 567: bauwerke v2 (level crossings with barrier kind and lights) */ /* Runde 245/248/499/529: new OSM packs (499: record points inside their building; 529: shelter flag of stops) - never mix an old cached directory with new data */
+    const url = dir + 'pak/' + rk + '.pak?v=' + (/osm\/?$/.test(dir) ? 570 : /bauwerke\/?$/.test(dir) ? 4 : 1); /* Runde 567: bauwerke v2 (level crossings with barrier kind and lights) */ /* Runde 245/248/499/529: new OSM packs (499: record points inside their building; 529: shelter flag of stops) - never mix an old cached directory with new data */
     let r = await fetch(url, { headers: { Range: 'bytes=0-8191' } });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -577,7 +577,9 @@ async function osmFor(x0, z0, x1, z1) { // all own OSM records inside a local bo
   const M = 80, ax0 = x0 - M, az0 = z0 - M, ax1 = x1 + M, az1 = z1 + M;
   for (let i = 0; i <= 3; i++) for (let j = 0; j <= 3; j++) { const ll = toLatLon(ax0 + (ax1 - ax0) * i / 3, az0 + (az1 - az0) * j / 3), en = LAEA(ll[0], ll[1]); keys.add(Math.floor(en[0] / OSMT) + '_' + Math.floor(en[1] / OSMT)); }
   const res = await Promise.all([...keys].map(osmTile)), out = { blds: [], pts: [], parts: [], areas: [], near: [] };
-  for (const r of res) { for (const b of r.blds) if (b.x >= x0 && b.x < x1 && b.z >= z0 && b.z < z1) out.blds.push(b); for (const q of r.pts) if (q.x >= x0 && q.x < x1 && q.z >= z0 && q.z < z1) out.pts.push(q);
+  /* Runde 580 (Sparrenburg: the Scherpentiner bastion straddles a tile border - the half in the neighbour tile lost its record and became a white house
+     with windows): building records within 60 m round the box too; the record loop gives them only to this tile's own outlines */
+  for (const r of res) { for (const b of r.blds) if (b.x >= x0 - 60 && b.x < x1 + 60 && b.z >= z0 - 60 && b.z < z1 + 60) out.blds.push(b); for (const q of r.pts) if (q.x >= x0 && q.x < x1 && q.z >= z0 && q.z < z1) out.pts.push(q);
     for (const q of r.parts || []) if (q.x >= x0 && q.x < x1 && q.z >= z0 && q.z < z1) out.parts.push(q);
     for (const q of r.areas || []) { if (q.maxx >= x0 && q.minx < x1 && q.maxz >= z0 && q.minz < z1 && !out.areas.includes(q)) out.areas.push(q);
       if (q.maxx >= ax0 && q.minx < ax1 && q.maxz >= az0 && q.minz < az1 && !out.near.includes(q)) out.near.push(q); } }
@@ -808,7 +810,8 @@ function buildDZ(lines, halfW, bx0, bz0, bx1, bz1, ramps, emb, deckOver) { // ra
           /* Runde 570 (Nutzer, Hamburg Elbbrücken: a car stood on end where the loop road passes under the bridge approach, the road had a step):
              two lines at different levels (more than 1.5 m apart - the raised approach over the road under it) were averaged; the lower one wins,
              as in the drawn ground (Runde 447) */
-          if (Math.abs(t - mt) > 1.5) { if (t < mt) { TS[o] = t; TN[o] = 1; } } else { TS[o] += t; TN[o]++; } } any = true; } } });
+          if (!TN[o]) { TS[o] = t; TN[o] = 1; } /* Runde 580 (Nutzer: blaue Flecken im Boden): a first, weak claim (weight under 0.05) had no level yet - the test below compared with 0 and kept TN at 0: height 0/0 = NaN, the ground triangles vanished and the sky showed through */
+          else if (Math.abs(t - mt) > 1.5) { if (t < mt) { TS[o] = t; TN[o] = 1; } } else { TS[o] += t; TN[o]++; } } any = true; } } });
   /* Runde 325 (Nutzer, Köln Hohenzollernbrücke: "alles durcheinander" - the tracks mapped as bridge lay on their decks 53-56 m high, the
      tracks beside them followed the ground falling to the Rhine bank, 42-50 m): an embankment under a track on the ground that runs alongside
      a raised track deck, up to the deck, running out at 3 % - one level track field, as on the real viaduct */
@@ -842,7 +845,7 @@ function buildDZ(lines, halfW, bx0, bz0, bx1, bz1, ramps, emb, deckOver) { // ra
      end): a road on the ground keeps no weight of its own on flat land (nothing to level), so the raised approach crossing over it took its
      nodes alone. Where a line on the ground passes, a claim more than 1.5 m above it is dropped - ground never covers a road (as Runde 447) */
   for (let o = 0; o < W.length; o++) if (W[o] > .001 && LOW[o] < Infinity && TS[o] / TN[o] > LOW[o] + 1.5) { W[o] = 0; TS[o] = 0; TN[o] = 0; }
-  for (let o = 0; o < W.length; o++) if (W[o] > .001) { W[o] = Math.min(1, W[o]); T[o] = TS[o] / TN[o]; WT[o] = W[o] * T[o]; } else W[o] = 0;
+  for (let o = 0; o < W.length; o++) if (W[o] > .001 && TN[o]) { W[o] = Math.min(1, W[o]); T[o] = TS[o] / TN[o]; WT[o] = W[o] * T[o]; } else W[o] = 0; /* Runde 580: never a level without a claim (NaN) */
   for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const o = j * nx + i; if (W[o] || W[o + 1] || W[o + nx] || W[o + nx + 1]) mod[o] = 1; }
   return { gx0, gz0, nx, nz, W, WT, T, mod };
 }
@@ -893,6 +896,10 @@ function fpNear(x, z, onlyParts) { if (!onlyParts) { const hit = fpAt(x, z); if 
   return best; }
 /* Runde 498: the tile builder puts a record at the mean of its outline's nodes - for a U-shaped palace with a detailed front that is somewhere in the courtyard.
    When no outline holds the point or lies within 6 m: the smallest outline whose box holds it (only for records with a type or year) */
+/* Runde 580: the outline of tile tk that holds the point or lies within 6 m of it (a building cut by a tile border has one copy per tile) */
+function fpOwn(x, z, tk) { const a = fpgrid.get(gkey(Math.floor(x / CELL), Math.floor(z / CELL))); if (!a) return null; let best = null, bd = Infinity;
+  for (const it of a) { if (it.tile !== tk || it.part || x < it.minx - 6 || x > it.maxx + 6 || z < it.minz - 6 || z > it.maxz + 6) continue; const d = inPoly(x, z, it.p) ? 0 : edgeDist(x, z, it.p); if (d <= 6 && (d < bd || (d === bd && best && it.h > best.h))) { bd = d; best = it; } }
+  return best; }
 function fpBox(x, z, parts) { const a = fpgrid.get(gkey(Math.floor(x / CELL), Math.floor(z / CELL))); if (!a) return null; let best = null, ba = Infinity;
   for (const it of a) { if (!!it.part !== !!parts || x < it.minx || x > it.maxx || z < it.minz || z > it.maxz) continue; const ar = (it.maxx - it.minx) * (it.maxz - it.minz); if (ar < ba) { ba = ar; best = it; } }
   return best; }
@@ -1032,7 +1039,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1326') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1327') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1999,6 +2006,7 @@ function partBuilding(G, pt, fp) {
   // ridge roofs on the oriented box of the part: gabled/mansard (2, 7), hipped/half-hipped (3, 4), skillion (6)
   const o = obb(ring); if (!o) { G.flat([ring], top, roof, 0, 2); return; }
   const hw = o.w / 2, hd = o.d / 2, P = (u, y, v) => [o.cx + u * o.c - v * o.s, top + y, o.cz + u * o.s + v * o.c];
+  if (Math.abs(ringArea(ring)) < 0.93 * o.w * o.d && clipRoof(G, ring, o, top, rh, pt.shape === 3 || pt.shape === 4 ? Math.max(0, hw - hd) : hw, pt.shape, roof, wall, code)) return; // Runde 580
   const T = (a, b, c, col, f0) => G.tri(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], col, (a[0] + b[0] + c[0]) / 3 - o.cx, (a[1] + b[1] + c[1]) / 3 - top - rh * 0.3, (a[2] + b[2] + c[2]) / 3 - o.cz, f0 || 0, f0 ? top : 0, 0, 0);
   const A = P(-hw, 0, hd), B = P(hw, 0, hd), C = P(hw, 0, -hd), D = P(-hw, 0, -hd);
   if (pt.shape === 6) { const A2 = P(-hw, rh, hd), B2 = P(hw, rh, hd);
@@ -2006,6 +2014,30 @@ function partBuilding(G, pt, fp) {
   const r = pt.shape === 3 || pt.shape === 4 ? Math.max(0, hw - hd) : hw, R1 = P(-r, rh, 0), R2 = P(r, rh, 0);
   T(A, B, R2, roof); T(A, R2, R1, roof); T(C, D, R1, roof); T(C, R1, R2, roof);
   if (r === hw) { T(B, C, R2, wall, code); T(D, A, R1, wall, code); } else { T(B, C, R2, roof); T(D, A, R1, roof); }
+}
+/* Runde 580 (Nutzer, Bethel: "das Dach geht über das Gebäude hinweg"): ridge roofs were laid on the oriented box of the outline - on an L-, T- or
+   slanted plan the roof hung far over the walls. For plans that fill their box less than 93 %: the roof planes clipped to the real outline (each plane is
+   a convex region of the box, the outline is clipped half-plane by half-plane and triangulated), and where the outline runs inside the box the wall
+   goes up to the roof surface. Rectangles keep the old roof (same look, no extra work). shape 6 skillion, r = half ridge length (r >= hw: gabled) */
+function clipRoof(G, ring, o, top, rh, r, shape, roof, wall, code) {
+  const c = o.c, s = o.s, hw = o.w / 2, hd = o.d / 2, k = Math.max(1e-6, hw - r), m = k / hd, hip = shape !== 6 && r < hw - 1e-6, n = ring.length / 2; if (hd < 0.2 || n < 3) return false;
+  const U = new Float64Array(n), V = new Float64Array(n); for (let i = 0; i < n; i++) { const dx = ring[i * 2] - o.cx, dz = ring[i * 2 + 1] - o.cz; U[i] = dx * c + dz * s; V[i] = -dx * s + dz * c; }
+  const Hf = (u, v) => shape === 6 ? rh * Math.max(0, Math.min(1, (v + hd) / (2 * hd))) : rh * Math.max(0, Math.min(1 - Math.abs(v) / hd, hip ? (hw - Math.abs(u)) / k : 1));
+  const W = (u, v) => [o.cx + u * c - v * s, o.cz + u * s + v * c];
+  const regs = shape === 6 ? [[]] : !hip ? [[[0, 1, 0]], [[0, -1, 0]]] : [[[0, 1, 0], [-1, m, r], [1, m, r]], [[0, -1, 0], [-1, -m, r], [1, -m, r]], [[1, -m, -r], [1, m, -r]], [[-1, -m, -r], [-1, m, -r]]];
+  for (const hp of regs) { let P = []; for (let i = 0; i < n; i++) P.push([U[i], V[i]]);
+    for (const [a, b, cc] of hp) { const Q = []; for (let i = 0; i < P.length && P.length; i++) { const A = P[i], B = P[(i + 1) % P.length], da = a * A[0] + b * A[1] + cc, db = a * B[0] + b * B[1] + cc;
+        if (da >= 0) Q.push(A); if ((da >= 0) !== (db >= 0)) { const t = da / (da - db); Q.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]); } } P = Q; }
+    if (P.length < 3) continue; const fl = []; for (const q of P) fl.push(q[0], q[1]); const idx = earcut(fl, null, 2);
+    for (let i = 0; i < idx.length; i += 3) { const T3 = [idx[i], idx[i + 1], idx[i + 2]].map(j => { const w = W(P[j][0], P[j][1]); return [w[0], top + Hf(P[j][0], P[j][1]), w[1]]; });
+      G.tri(T3[0][0], T3[0][1], T3[0][2], T3[1][0], T3[1][1], T3[1][2], T3[2][0], T3[2][1], T3[2][2], roof, 0, 1, 0, 0, 0, 0, 0, 0); } }
+  const sgn = ringArea(ring) > 0 ? 1 : -1, lines = shape === 6 ? [] : hip ? [[0, 1, 0], [1, -m, -r], [1, m, -r], [-1, -m, -r], [-1, m, -r]] : [[0, 1, 0]];
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n, du = U[j] - U[i], dv = V[j] - V[i]; if (Math.abs(du) + Math.abs(dv) < 0.01) continue; const ts = [0, 1];
+    for (const [a, b, cc] of lines) { const d0 = a * U[i] + b * V[i] + cc, d1 = a * U[j] + b * V[j] + cc; if ((d0 > 0) !== (d1 > 0) && Math.abs(d0 - d1) > 1e-9) { const t = d0 / (d0 - d1); if (t > 1e-4 && t < 1 - 1e-4) ts.push(t); } }
+    ts.sort((x, y) => x - y); const dx = ring[j * 2] - ring[i * 2], dz = ring[j * 2 + 1] - ring[i * 2 + 1], L = Math.hypot(dx, dz), ox = dz / L * sgn, oz = -dx / L * sgn;
+    for (let q = 0; q + 1 < ts.length; q++) { const u0 = U[i] + du * ts[q], v0 = V[i] + dv * ts[q], u1 = U[i] + du * ts[q + 1], v1 = V[i] + dv * ts[q + 1], h0 = Hf(u0, v0), h1 = Hf(u1, v1); if (h0 + h1 < 0.03) continue;
+      const a = W(u0, v0), b = W(u1, v1); G.quad([a[0], top, a[1]], [b[0], top, b[1]], [b[0], top + h1, b[1]], [a[0], top + h0, a[1]], wall, ox, 0, oz, code, top, 0, 0, 0); } }
+  return true;
 }
 /* ------------------------------------------------------------ fallback building (no LoD2) */
 const HOUSEY = /^(house|detached|semidetached_house|terrace|bungalow|farm|villa|residential|yes|cabin|church|chapel)$/;
@@ -2137,9 +2169,10 @@ function fallbackBuilding(G, poly, H, minH, wall, roof, seed, type, code, own) {
       const P = (u, y, v) => [o.cx + u * o.c - v * o.s, H + y, o.cz + u * o.s + v * o.c];
       const r = bt === 1 ? hw : special ? Math.max(0, hw - hd) : seed < 0.7 ? hw : Math.max(0, hw - hd);
       const A = P(-hw, 0, hd), B = P(hw, 0, hd), C = P(hw, 0, -hd), D = P(-hw, 0, -hd), R1 = P(-r, rh, 0), R2 = P(r, rh, 0);
+      if (area < 0.93 * o.w * o.d && clipRoof(G, outer, o, H, rh, r === hw ? o.w / 2 : Math.max(0, o.w / 2 - o.d / 2), 3, roof, wall, code)) { /* Runde 580: roof on the real plan */ } else {
       const cy = H + rh * 0.3, T = (a, b, c, col, f0) => G.tri(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], col, (a[0] + b[0] + c[0]) / 3 - o.cx, (a[1] + b[1] + c[1]) / 3 - cy, (a[2] + b[2] + c[2]) / 3 - o.cz, f0 || 0, f0 ? H : 0, 0, 0);
       T(A, B, R2, roof); T(A, R2, R1, roof); T(C, D, R1, roof); T(C, R1, R2, roof);
-      if (r === hw) { T(B, C, R2, wall, code); T(D, A, R1, wall, code); } else { T(B, C, R2, roof); T(D, A, R1, roof); }
+      if (r === hw) { T(B, C, R2, wall, code); T(D, A, R1, wall, code); } else { T(B, C, R2, roof); T(D, A, R1, roof); } }
       if (bt === 1 && area >= 150 && o.w > o.d * 1.25) { // west tower with a helm, unless a mapped tower stands at that end
         const west = (o.c > 0 ? -1 : 1), ts = Math.min(9, Math.max(4, o.d * 0.5)), tu = west * (o.w / 2 - ts / 2), [tx, , tz] = P(tu, 0, 0), [ex, , ez] = P(west * (o.w / 2 + 2), 0, 0);
         const other = fpAt(ex, ez, own) || fpAt(tx, tz, own);
@@ -3772,7 +3805,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) sq.push(r.x + (u * c - v * sn) * s2, r.z + (u * sn + v * c) * s2);
       fallbackBuilding(ground, [sq], 2.5 + sd * 3, 0, stoneWall(sd, r.x, r.z), roofGuess(r.x, r.z, sd, 3), sd, 'yes', 8, { btype: 7 }); }
     for (const r of osm.blds) {
-      const fp = fpNear(r.x, r.z); /* Runde 498: courtyard buildings, points just beside the outline */
+      const own = fpOwn(r.x, r.z, tkey); if (!own && !inTB(r.x, r.z)) continue; const fp = own || fpNear(r.x, r.z); /* Runde 580: this tile's own copy of a building cut by the tile border first; records from beyond the border only for own copies */ /* Runde 498: courtyard buildings, points just beside the outline */
       const hid = fpNear(r.x, r.z, true); /* Runde 498: a building drawn from its parts has its own outline hidden in the map tile - the record belongs to every part inside it */
       let fpB = null, hidB = null; if (!fp && !hid && (r.btype || r.year)) { hidB = fpBox(r.x, r.z, true); if (!hidB) fpB = fpBox(r.x, r.z, false); }
       for (const h of [hid, hidB, fpB]) if (h) { if (r.year && !h.year) h.year = r.year; if (r.btype && !h.btype) h.btype = r.mat === 6 ? 5 : r.btype; if (r.landmark) h.landmark = true; } // Runde 498
@@ -4201,17 +4234,23 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
        walls from OSM (barrier=wall/city_wall/retaining_wall, wall=noise_barrier, height in dm) as a plain band per segment - two faces and a top,
        6 triangles per piece of at most 20 m whose foot follows the ground; height from the tag, else 1.8 m (wall), 7 m (city wall), 1.5 m
        (retaining wall), 4 m (noise barrier); none on the carriageway axis, inside houses or on bridges; walls from 1 m block the way (collide) */
-    { const WD = { 1: [1.8, .3], 2: [7, 1.6], 3: [1.5, .45], 4: [4, .25] }, WC = [hex('#9a5a44'), hex('#cfc7b6'), hex('#9d968a'), hex('#a4a29c')], CW = hex('#a39478'), RW = hex('#9b9890'), NB = hex('#7f8b7c'), NBT = hex('#6a7468');
+    { const WD = { 1: [1.8, .3], 2: [4, 1.4], 3: [1.5, .45], 4: [4, .25], 5: [3.5, 1.2] } /* Runde 579: a city wall without height 4 m (was 7: Street View Soest - a parapet on the rampart, ~3 m to the moat), 5 - remains (archaeological site, ruins: Bielefeld Nebelswall ~3.5 m) */, WC = [hex('#9a5a44'), hex('#cfc7b6'), hex('#9d968a'), hex('#a4a29c')], CW = hex('#a39478'), RW = hex('#9b9890'), NB = hex('#7f8b7c'), NBT = hex('#6a7468');
       const onBr = (x, z) => bridgeGrid.has(bk(Math.floor(x / 8), Math.floor(z / 8)));
       for (const it of osm.bauwerke) { if (it.art !== 6) continue; const [h0, th] = WD[it.a] || WD[1], h = it.b ? Math.min(30, Math.max(.6, it.b / 10)) : h0, p = it.pts, sd = hashStr('wl' + Math.round(p[0]) + ',' + Math.round(p[1]));
-        const col = it.a === 2 ? CW : it.a === 3 ? RW : it.a === 4 ? NB : WC[Math.floor(sd * 4)], top = it.a === 4 ? NBT : col;
+        const col = it.a === 2 || it.a === 5 ? CW : it.a === 3 ? RW : it.a === 4 ? NB : WC[Math.floor(sd * 4)], top = it.a === 4 ? NBT : col;
+        /* Runde 579 (Nutzer: "da sind Flächen offen"): the bands had no end faces, and at a bend the outer corner gaped - each segment now
+           reaches half the thickness past an inner vertex (the pieces overlap at the corner), and every piece gets its two end faces */
+        const nP = p.length / 2;
         for (let i = 0; i + 3 < p.length; i += 2) { const L0 = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (L0 < .3) continue; const m = Math.ceil(L0 / 20), ux = (p[i + 2] - p[i]) / L0, uz = (p[i + 3] - p[i + 1]) / L0, nx = -uz * th / 2, nz = ux * th / 2;
-          for (let k = 0; k < m; k++) { const ax = p[i] + (p[i + 2] - p[i]) * k / m, az = p[i + 1] + (p[i + 3] - p[i + 1]) * k / m, bx = p[i] + (p[i + 2] - p[i]) * (k + 1) / m, bz = p[i + 1] + (p[i + 3] - p[i + 1]) * (k + 1) / m, mx = (ax + bx) / 2, mz = (az + bz) / 2;
+          const e0 = i > 0 ? th / 2 : 0, e1 = i / 2 + 2 < nP ? th / 2 : 0, sx0 = p[i] - ux * e0, sz0 = p[i + 1] - uz * e0, dX = p[i + 2] + ux * e1 - sx0, dZ = p[i + 3] + uz * e1 - sz0;
+          for (let k = 0; k < m; k++) { const ax = sx0 + dX * k / m, az = sz0 + dZ * k / m, bx = sx0 + dX * (k + 1) / m, bz = sz0 + dZ * (k + 1) / m, mx = (ax + bx) / 2, mz = (az + bz) / 2;
             if (!own(mx, mz) || DRVG.has(rg4(mx, mz)) || fpAt(mx, mz) || onBr(mx, mz)) continue; /* only the carriageway axis (4 m cells) - walls stand right at the kerb */
             const ya = gH(ax, az), yb = gH(bx, bz);
             for (const sg of [1, -1]) { const ox = nx * sg, oz = nz * sg, A = [ax + ox, ya - .4, az + oz], B = [bx + ox, yb - .4, bz + oz], B2 = [bx + ox, yb + h, bz + oz], A2 = [ax + ox, ya + h, az + oz];
               if (sg > 0) wireG.quad(A, B, B2, A2, col, -uz, 0, ux); else wireG.quad(B, A, A2, B2, col, uz, 0, -ux); }
             wireG.quad([ax + nx, ya + h, az + nz], [bx + nx, yb + h, bz + nz], [bx - nx, yb + h, bz - nz], [ax - nx, ya + h, az - nz], top, 0, 1, 0);
+            wireG.quad([ax - nx, ya - .4, az - nz], [ax + nx, ya - .4, az + nz], [ax + nx, ya + h, az + nz], [ax - nx, ya + h, az - nz], col, -ux, 0, -uz); /* end faces */
+            wireG.quad([bx + nx, yb - .4, bz + nz], [bx - nx, yb - .4, bz - nz], [bx - nx, yb + h, bz - nz], [bx + nx, yb + h, bz + nz], col, ux, 0, uz);
             if (h >= 1) collide.push(4, Math.max(ya, yb) + h, Math.min(ya, yb) - 1, ax + nx, az + nz, bx + nx, bz + nz, bx - nx, bz - nz, ax - nx, az - nz); } } } }
     /* overhead wire of electrified tracks (not on bridges - the deck height is not known here): a mast every 60 m or less on the side of the track
        away from its neighbours (none where tracks lie on both sides within 6 m), a cantilever over the track, contact wire at 5.5 m and catenary at 6.8 m */
