@@ -73,13 +73,13 @@ TR.dispatch = (x, z, id, hint) => { // Runde 172: hint = {x, z} - start there (a
       P.set(G.xs[a], X.terrainH(G.xs[a], G.zs[a]) + 1, G.zs[a]).project(cam); if (tr < 120 && P.z < 1 && Math.abs(P.x) < 1.1 && Math.abs(P.y) < 1.1) continue; } // fallback: from out of the picture
     tries++; const path = A(G, a, t); if (!path || path.length < 2 || path.length > 120) continue;
     const V = TR_V[type], c = { fromHint: tr < starts.length, a: path[0], b: path[1], path, pi: 1, dest: 1, tx: x, tz: z, t: 0, seed: Math.random(), type, len: V.len, siren: true, v: 0, x: G.xs[a], z: G.zs[a], y: 0, h: 0, col: null };
-    trSetEdge(c); c.v = c.vmax * .6; c.h = Math.atan2(c.bx - c.ax, c.bz - c.az); c.x -= Math.cos(c.h) * c.off; c.z += Math.sin(c.h) * c.off; c.y = X.terrainH(c.x, c.z); c.n = path.length > 2 ? path[2] : -1;
+    trSetEdge(c); c.v = c.vmax * .6; c.h = Math.atan2(c.bx - c.ax, c.bz - c.az); c.x -= Math.cos(c.h) * c.off; c.z += Math.sin(c.h) * c.off; c.y = X.terrainH(c.x, c.z, undefined, c.h); c.n = path.length > 2 ? path[2] : -1;
     TR.cars.push(c); return c; }
   return null;
 };
 function trRun(type, path, x, z) { // an emergency car starting at path[0], on its way to (x, z)
   const G = TR.G, V = TR_V[type], c = { a: path[0], b: path[1], path, pi: 1, dest: 1, tx: x, tz: z, t: 0, seed: Math.random(), type, len: V.len, siren: true, v: 0, x: G.xs[path[0]], z: G.zs[path[0]], y: 0, h: 0, col: null };
-  trSetEdge(c); c.v = c.vmax * .6; c.h = Math.atan2(c.bx - c.ax, c.bz - c.az); c.x -= Math.cos(c.h) * c.off; c.z += Math.sin(c.h) * c.off; c.y = X.terrainH(c.x, c.z); c.n = path.length > 2 ? path[2] : -1;
+  trSetEdge(c); c.v = c.vmax * .6; c.h = Math.atan2(c.bx - c.ax, c.bz - c.az); c.x -= Math.cos(c.h) * c.off; c.z += Math.sin(c.h) * c.off; c.y = X.terrainH(c.x, c.z, undefined, c.h); c.n = path.length > 2 ? path[2] : -1;
   TR.cars.push(c); return c;
 }
 TR.release = c => { if (!c || TR.cars.indexOf(c) < 0) return; c.dest = 0; c.path = null; c.park = 0; c.siren = false; c.n = trNext(c); };
@@ -111,7 +111,7 @@ function trSpawn(px, pz) {
     let r = Math.random() * sum, type = 0; for (let i = 0; i < TR_V.length; i++) { const v = TR_V[i]; if ((v.road && !main) || (noBus && v.bus)) continue; r -= v.w; if (r <= 0) { type = i; break; } }
     const V = TR_V[type], c = { a, b, t: 0, seed: Math.random(), type, len: V.len, siren: V.em && Math.random() < .55, v: 0, x: G.xs[a], z: G.zs[a], y: 0, h: 0 };
     c.col = V.cls === 'car' ? CAR_COLOURS[(Math.random() * 12) | 0] : V.cls === 'sport' ? TR_SPORT[(Math.random() * TR_SPORT.length) | 0] : null;
-    trSetEdge(c); c.v = c.vmax * .6; c.h = Math.atan2(c.bx - c.ax, c.bz - c.az); c.x -= Math.cos(c.h) * c.off; c.z += Math.sin(c.h) * c.off; c.y = X.terrainH(c.x, c.z); c.n = trNext(c);
+    trSetEdge(c); c.v = c.vmax * .6; c.h = Math.atan2(c.bx - c.ax, c.bz - c.az); c.x -= Math.cos(c.h) * c.off; c.z += Math.sin(c.h) * c.off; c.y = X.terrainH(c.x, c.z, undefined, c.h); c.n = trNext(c);
     TR.cars.push(c); return; }
 }
 /* Runde 174: siren - the German two-tone horn (a1 440 Hz / d2 587 Hz, 0.65 s each) for the nearest emergency vehicle on a run within
@@ -172,8 +172,8 @@ function updateTraffic(dt) {
     const ox = c.x, oz = c.z; c.x += (tx - c.x) * ks; c.z += (tz - c.z) * ks;
     if (Math.hypot(c.x - ox, c.z - oz) > .002) { const hh = Math.atan2(c.x - ox, c.z - oz); let dh = hh - c.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); c.h += dh * Math.min(1, dt * 10); }
     if (c.hx === undefined || Math.abs(c.x - c.hx) + Math.abs(c.z - c.hz) > .8) { // Runde 88: terrainH costs ~0.035 ms (decks, troughs) - height and pitch only every 80 cm
-      c.hx = c.x; c.hz = c.z; c.y = X.terrainH(c.x, c.z, c.y + 1); const hl = Math.max(1.9, c.len / 2 - .8);
-      c.hF = X.terrainH(c.x + fx * hl, c.z + fz * hl, c.y + 1); c.hB = X.terrainH(c.x - fx * hl, c.z - fz * hl, c.y + 1); c.hl = hl; } }
+      c.hx = c.x; c.hz = c.z; c.y = X.terrainH(c.x, c.z, c.y + 1, c.h); const hl = Math.max(1.9, c.len / 2 - .8);
+      c.hF = X.terrainH(c.x + fx * hl, c.z + fz * hl, c.y + 1, c.h); c.hB = X.terrainH(c.x - fx * hl, c.z - fz * hl, c.y + 1, c.h); c.hl = hl; } }
   TR.cars = cs.filter(c => !c.dead);
   if (window.updateOepnv) try { window.updateOepnv(px, pz, TR.vx, TR.vz, dt); } catch (e) { console.warn('oepnv', e); }
   trDraw(); trSiren(px, pz);
@@ -218,7 +218,7 @@ function trDraw() {
       if (ng < TR_GLOW) { _lv.set(l.x, l.y, l.z + (l.head ? .12 : -.12)); _lv.applyMatrix4(_tm); gp.setXYZ(ng, _lv.x, _lv.y, _lv.z);
         const k = l.head ? night * .85 : night * (brk ? 1 : moving ? .55 : .3) + (brk ? .25 : 0); if (l.head) gc.setXYZ(ng, k, k * .94, k * .78); else gc.setXYZ(ng, k, k * .14, k * .08); ng++; } } };
   const parts = (V, st, slot, iv, col, moving, brk) => { if (!V.pm || !V.pm.length) return; // Runde 140: trailer parts follow the front (HXFZ.artic)
-    _tm3.copy(_tm); window.HXFZ.artic(V, st, _tm3, X.terrainH, (k, M) => { const q = V.pm[k]; q.setMatrixAt(slot, M); q.geometry.attributes.iVar.setX(slot, iv);
+    _tm3.copy(_tm); window.HXFZ.artic(V, st, _tm3, st.hd !== undefined ? (x, z, y) => X.terrainH(x, z, y, st.hd) : X.terrainH, (k, M) => { const q = V.pm[k]; q.setMatrixAt(slot, M); q.geometry.attributes.iVar.setX(slot, iv);
       if (col) q.geometry.attributes.iCol.setXYZ(slot, col.r, col.g, col.b); else q.geometry.attributes.iCol.setXYZ(slot, -1, 0, 0);
       if (night >= .05 && V.parts[k].lamps.length) { _tm.copy(M); lights(V.parts[k], moving, brk); } }); _tm.copy(_tm3); };
   if (window.OEPNV) for (const o of window.OEPNV.items) { const m = TR.meshes[o.type]; if (!m || cnt[o.type] >= TR_V[o.type].cap) continue; // real buses and trains (oepnv.js)
@@ -229,7 +229,7 @@ function trDraw() {
     _te.set(-Math.atan2(hF - hB, 2 * hl), c.h, 0, 'YXZ'); _tq.setFromEuler(_te); _tp.set(c.x, (hF + hB) / 2, c.z); _tm.compose(_tp, _tq, _ts); m.setMatrixAt(cnt[c.type], _tm);
     lights(TR_V[c.type], c.v > .3, c.brk); if (c.siren) pools(TR_V[c.type], Math.min(c.seed, .999), false);
     const iv = Math.min(c.seed, .999) + (c.siren ? 2 : 0) + (c.sig === 1 ? 4 : c.sig === 2 ? 8 : 0) + (c.brk ? 16 : 0); m.geometry.attributes.iVar.setX(cnt[c.type], iv); const col = c.col; if (col) m.geometry.attributes.iCol.setXYZ(cnt[c.type], col.r, col.g, col.b); else m.geometry.attributes.iCol.setXYZ(cnt[c.type], -1, 0, 0);
-    parts(TR_V[c.type], c.art || (c.art = {}), cnt[c.type], iv, col, c.v > .3, c.brk); cnt[c.type]++; }
+    (c.art || (c.art = {})).hd = c.h; parts(TR_V[c.type], c.art, cnt[c.type], iv, col, c.v > .3, c.brk); cnt[c.type]++; }
   { const D = X.DRV; if (D && D.on && D.mesh && D.car && D.car.fz !== undefined && TR_V[D.car.fz] && TR_V[D.car.fz].em) { D.mesh.getMatrixAt(0, _tm); pools(TR_V[D.car.fz], .5, true); } }
   TR.pool.count = np; TR.pool.visible = np > 0; TR.pool.instanceMatrix.needsUpdate = true; TR.pool.instanceColor.needsUpdate = true;
   if (X.HXL) { if (sirenAt) { X.HXL.uHxLP.value[1].copy(sirenAt); X.HXL.uHxLC.value[1].setRGB(.19, .38, 1).multiplyScalar(night * 1.2); } else X.HXL.uHxLC.value[1].setRGB(0, 0, 0); }

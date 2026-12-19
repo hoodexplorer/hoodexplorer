@@ -78,15 +78,19 @@ function dzH(x, z) { const h = terrainGrid(x, z); if (!DZ_APP.size) return h; le
    (cars, trains, figure, passers-by) goes through terrainH and so drives up the ramp instead of through it */
 const RAMP_APP = new Map();
 function rampSet(key, a) { if (!a || !a.length) { RAMP_APP.delete(key); return; } const cells = new Map();
-  for (let i = 0; i < a.length; i += 8) { const r = a[i + 6] + (a[i + 7] ? Math.max(Math.abs(a[i + 2]), Math.abs(a[i + 5])) * 1.5 + .5 : 0);
+  for (let i = 0; i < a.length; i += 8) { const r = a[i + 6] + (a[i + 7] < 0 ? (-1 - a[i + 7]) * 1.5 + .5 : a[i + 7] ? Math.max(Math.abs(a[i + 2]), Math.abs(a[i + 5])) * 1.5 + .5 : 0); /* Runde 581: flag < 0 - absolute heights, the rise in the flag */
     for (let cx = Math.floor((Math.min(a[i], a[i + 3]) - r) / 8); cx <= Math.floor((Math.max(a[i], a[i + 3]) + r) / 8); cx++) for (let cz = Math.floor((Math.min(a[i + 1], a[i + 4]) - r) / 8); cz <= Math.floor((Math.max(a[i + 1], a[i + 4]) + r) / 8); cz++) {
       const k = cx * 65536 + cz; let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(i); } }
-  RAMP_APP.set(key, { a, cells }); }
-function rampOff(x, z) { const k = Math.floor(x / 8) * 65536 + Math.floor(z / 8); let best = 0, bd = Infinity, up = 0; /* raised: the highest ramp or embankment (as drawn, the upper one covers); in a cut: the nearest */
+  /* Runde 581: per piece the first and last piece of its chain (pieces go on where one ends where the next starts) - a ramp ends square at its free ends */
+  const n = a.length / 8, cs = new Int32Array(n), ce = new Int32Array(n); for (let q = 0; q < n; q++) cs[q] = q > 0 && a[q * 8 - 5] === a[q * 8] && a[q * 8 - 4] === a[q * 8 + 1] ? cs[q - 1] : q;
+  for (let q = n - 1; q >= 0; q--) ce[q] = q < n - 1 && a[q * 8 + 8] === a[q * 8 + 3] && a[q * 8 + 9] === a[q * 8 + 4] ? ce[q + 1] : q;
+  RAMP_APP.set(key, { a, cells, cs, ce }); }
+function rampOff(x, z, hd, h0) { const k = Math.floor(x / 8) * 65536 + Math.floor(z / 8); let best = 0, bd = Infinity, up = 0; /* raised: the highest ramp or embankment (as drawn, the upper one covers); in a cut: the nearest */
   for (const R of RAMP_APP.values()) { const l = R.cells.get(k); if (!l) continue; const a = R.a;
-    for (const i of l) { const ex = a[i + 3] - a[i], ez = a[i + 4] - a[i + 1], L2 = ex * ex + ez * ez || 1, ru = ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2, u = Math.max(0, Math.min(1, ru)), d = Math.hypot(a[i] + ex * u - x, a[i + 1] + ez * u - z);
-      const o = a[i + 2] + (a[i + 5] - a[i + 2]) * u, hw = a[i + 6]; let v = null;
-      if (d <= hw) v = o; else if (a[i + 7] && o > 0 && ru >= -.02 && ru <= 1.02) { /* Runde 472: the slope beside the ramp, not round its ends (as the drawn ground) */ const t = Math.max(0, Math.min(1, (d - hw) / (o * 1.5 + .01))); if (t < 1) v = o * (1 - t); }
+    for (const i of l) { const ex = a[i + 3] - a[i], ez = a[i + 4] - a[i + 1], L2 = ex * ex + ez * ez || 1; if (hd !== undefined && Math.abs(ex * Math.sin(hd) + ez * Math.cos(hd)) < .7 * Math.sqrt(L2)) continue; /* Runde 581 (Nutzer, Hamburg Zweibrückenstraße: Autos fuhren oben quer über die Brücke statt darunter durch): a vehicle (heading hd) takes a ramp only along it - one crossing under it, or beside it on its slope, keeps its own street */ const ru = ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2, u = Math.max(0, Math.min(1, ru)), d = Math.hypot(a[i] + ex * u - x, a[i + 1] + ez * u - z);
+      const o = a[i + 2] + (a[i + 5] - a[i + 2]) * u - (a[i + 7] < 0 ? (h0 === undefined ? (DZ_APP.size ? dzH(x, z) : terrainGrid(x, z)) : h0) : 0), hw = a[i + 6]; let v = null; /* Runde 581: flag < 0 - absolute heights from the worker, the rise over the game's own ground here */
+      const rs = (q) => { const ax = a[q], az = a[q + 1], fx = a[q + 3] - ax, fz = a[q + 4] - az; return ((x - ax) * fx + (z - az) * fz) / (fx * fx + fz * fz || 1); };
+      if (d <= hw && rs(R.cs[i / 8] * 8) >= -.02 && rs(R.ce[i / 8] * 8) <= 1.02) v = o; /* Runde 581: square at the chain's free ends (the start at the deck), round only between its pieces */ else if (hd === undefined && a[i + 7] && o > 0 && ru >= -.02 && ru <= 1.02) { /* Runde 472: the slope beside the ramp, not round its ends (as the drawn ground) */ const t = Math.max(0, Math.min(1, (d - hw) / (o * 1.5 + .01))); if (t < 1) v = o * (1 - t); }
       if (v === null) continue; if (v > up) up = v; if (v < 0 && d < bd) { bd = d; best = v; } } }
   return up > 0 ? up : best; }
 const ELEV_APP = new Map(), SPAN_APP = new Map(); // SPAN_APP (Runde 83): bridge decks spanning straight between their ends [x0, z0, x1, z1, half width, h0, h1]
@@ -97,10 +101,10 @@ function bsIndex() { if (BSG.v === BRV) return; BSG.v = BRV; BSG.e.clear(); BSG.
   const put = (G, a, i, w) => { for (let ix = Math.floor((Math.min(a[i], a[i + 2]) - w) / 16); ix <= Math.floor((Math.max(a[i], a[i + 2]) + w) / 16); ix++) for (let iz = Math.floor((Math.min(a[i + 1], a[i + 3]) - w) / 16); iz <= Math.floor((Math.max(a[i + 1], a[i + 3]) + w) / 16); iz++) { const k = ix * 100003 + iz; let l = G.get(k); if (!l) G.set(k, l = []); l.push(a, i); } };
   for (const a of ELEV_APP.values()) for (let i = 0; i < a.length; i += 6) put(BSG.e, a, i, a[i + 4]);
   for (const a of SPAN_APP.values()) for (let i = 0; i < a.length; i += 7) put(BSG.s, a, i, Math.abs(a[i + 4])); }
-function spanDeck(x, z) { let best = null, bd = Infinity; bsIndex(); const l = BSG.s.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (!l) return null; for (let k = 0; k < l.length; k += 2) { const a = l[k], i = l[k + 1]; const ex = a[i + 2] - a[i], ez = a[i + 3] - a[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2));
-  const d = Math.hypot(x - a[i] - ex * q, z - a[i + 1] - ez * q), dd = d + (a[i + 4] < 0 ? 1000 : 0); if (d < Math.abs(a[i + 4]) && dd < bd) { bd = dd; best = a[i + 5] + (a[i + 6] - a[i + 5]) * q; } } return best; } // the nearest deck: parallel bridges (carriageway and slip road) overlap; Runde 87: a tile's own deck first, a neighbour's (half width < 0) only where none
-function bridgeElev(x, z) { bsIndex(); const l = BSG.e.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (!l) return 0; for (let k = 0; k < l.length; k += 2) { const a = l[k], i = l[k + 1]; const ex = a[i + 2] - a[i], ez = a[i + 3] - a[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2));
-  if (Math.hypot(x - a[i] - ex * q, z - a[i + 1] - ez * q) < a[i + 4]) return a[i + 5]; } return 0; }
+function spanDeck(x, z, hd) { let best = null, bd = Infinity; bsIndex(); const l = BSG.s.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (!l) return null; for (let k = 0; k < l.length; k += 2) { const a = l[k], i = l[k + 1]; const ex = a[i + 2] - a[i], ez = a[i + 3] - a[i + 1], L2 = ex * ex + ez * ez || 1, q = Math.max(0, Math.min(1, ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2));
+  if (hd !== undefined && L2 > 1 && Math.abs(ex * Math.sin(hd) + ez * Math.cos(hd)) < .7 * Math.sqrt(L2)) continue; /* Runde 581: a vehicle (heading hd) takes a deck only along it - crossing under its edge it stayed on the street below */ const d = Math.hypot(x - a[i] - ex * q, z - a[i + 1] - ez * q), dd = d + (a[i + 4] < 0 ? 1000 : 0); if (d < Math.abs(a[i + 4]) && dd < bd) { bd = dd; best = a[i + 5] + (a[i + 6] - a[i + 5]) * q; } } return best; } // the nearest deck: parallel bridges (carriageway and slip road) overlap; Runde 87: a tile's own deck first, a neighbour's (half width < 0) only where none
+function bridgeElev(x, z, hd) { bsIndex(); const l = BSG.e.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (!l) return 0; for (let k = 0; k < l.length; k += 2) { const a = l[k], i = l[k + 1]; const ex = a[i + 2] - a[i], ez = a[i + 3] - a[i + 1], L2 = ex * ex + ez * ez || 1, q0 = ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2, q = Math.max(0, Math.min(1, q0)); if (q0 < -.02 || q0 > 1.02) continue; /* Runde 581: end pieces square, as drawn */
+  if ((hd !== undefined && L2 > 1 && Math.abs(ex * Math.sin(hd) + ez * Math.cos(hd)) < .7 * Math.sqrt(L2))) continue; if (Math.hypot(x - a[i] - ex * q, z - a[i + 1] - ez * q) < a[i + 4]) return a[i + 5]; } return 0; }
 // bridge lines of the loaded tiles in 8 m cells (rebuilt when tiles change): the deck carries across a trough everywhere, not only over its flat middle
 const BRL = { n: -1, g: new Map() }; let TILEVER = 0;
 function onBridgeLine(x, z) {
@@ -127,10 +131,10 @@ function tunRebuild() { if (TUN.ver === TILEVER) return; TUN.ver = TILEVER; TUN.
   const endNear = (x, z) => { const cx = Math.floor(x / 8), cz = Math.floor(z / 8); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = ENDS.get((cx + a) * 100003 + cz + b); if (l) for (let i = 0; i < l.length; i += 2) if (Math.hypot(l[i] - x, l[i + 1] - z) < 8) return true; } return false; };
   for (const [key, t] of tiles) for (const r of t.roads || []) { if (r.k !== 't' || r.rail) continue; const p0 = r.p, n = p0.length / 2; if (n < 2) continue;
     // both ends 10 m longer: the tube reaches into the approach trough (also where the portal moved back behind a street, Runde 79 R5)
-    const p = Float32Array.from(p0), hasP = [false, false]; { const e = (i, j, w) => { const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l; let ext = 10;
+    const p = Float32Array.from(p0), hasP = [false, false], hasT = [false, false]; { const e = (i, j, w) => { const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l; let ext = 10;
         // the portal of this end (a one-sided trough lying on in line, possibly moved back behind a street): the tube starts right there
-        for (const a of DIPS_APP.values()) for (let q = 0; q < a.length; q += 8) { if (a[q + 5] >= 0) continue; const ox = a[q] - p[i], oz = a[q + 1] - p[i + 1], along = ox * ux + oz * uz, lat = Math.abs(-ox * uz + oz * ux);
-          if (along > -12 && along < 70 && lat < a[q + 4] + 3 && -(a[q + 2] * ux + a[q + 3] * uz) > .85) { ext = Math.max(ext, along + 2); hasP[w] = true; } }
+        for (const a of DIPS_APP.values()) for (let q = 0; q < a.length; q += 8) { if (a[q + 5] >= 0 || a[q + 7] < .5) continue; /* Runde 581: a trough of 1 cm (Köln Kennedy-Ufer north) is no portal - the tube went 25 m on under the open street */ const ox = a[q] - p[i], oz = a[q + 1] - p[i + 1], along = ox * ux + oz * uz, lat = Math.abs(-ox * uz + oz * ux);
+          if (along > -12 && along < 70 && lat < a[q + 4] + 3 && -(a[q + 2] * ux + a[q + 3] * uz) > .85) { ext = Math.max(ext, along + 2); hasP[w] = hasT[w] = true; } }
         if (!hasP[w]) { ext = 0; // no trough: an open end only where a surface street goes on - else a tile seam or the next tunnel piece (stays deep)
           const open = endNear(p[i], p[i + 1]);
           if (!open) hasP[w] = true; }
@@ -138,7 +142,10 @@ function tunRebuild() { if (TUN.ver === TILEVER) return; TUN.ver = TILEVER; TUN.
     let L = 0; const cum = [0]; for (let i = 0; i + 3 < p.length; i += 2) cum.push(L += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1])); if (L < 20) continue;
     if (r.ya === undefined) { r.ya = tunGround(p0[0], p0[1]) - TUN_D; r.yb = tunGround(p0[p0.length - 2], p0[p0.length - 1]) - TUN_D; }
     const hw = Math.min(r.w, 8) / 2 + 1.2, gA = terrainH(p[0], p[1]), gB = terrainH(p[p.length - 2], p[p.length - 1]); // the road height where the tube begins (also in a cutting)
-    const fl = c => Math.max(r.ya + (r.yb - r.ya) * c / L, hasP[0] ? -1e9 : gA - .06 * c, hasP[1] ? -1e9 : gB - .06 * (L - c)); // Runde 80: no trough at an end -> a ramp inside the tube from ground level
+    const fl = c => Math.max(r.ya + (r.yb - r.ya) * c / L, hasP[0] && !hasT[0] ? -1e9 : gA - .06 * c, hasP[1] && !hasT[1] ? -1e9 : gB - .06 * (L - c)); // Runde 80: no trough at an end -> a ramp inside the tube from ground level
+    /* Runde 581 (Köln Kennedy-Ufer, under the ramp of the Hohenzollernbrücke: cars dropped 3.5 m at the portal and came out 5 m deep): a trough end too -
+       the floor starts at the trough's bottom (gA/gB: the road height where the tube begins) and falls at most 6 % - ya (6 m under the ground at
+       the portal, here on the slope of the embankment) only where the trough is as deep. Tile seams and tunnel pieces (no trough, no street) stay deep */
     const sub = []; for (let i = 0; i + 3 < p.length; i += 2) { const sl = cum[i / 2 + 1] - cum[i / 2], m = Math.max(1, Math.ceil(sl / 10)); for (let k = 0; k < m; k++) { const t0 = k / m, t1 = (k + 1) / m;
         sub.push([p[i] + (p[i + 2] - p[i]) * t0, p[i + 1] + (p[i + 3] - p[i + 1]) * t0, p[i] + (p[i + 2] - p[i]) * t1, p[i + 1] + (p[i + 3] - p[i + 1]) * t1, fl(cum[i / 2] + sl * t0), fl(cum[i / 2] + sl * t1)]); } }
     for (const q of sub) { const s = [q[0], q[1], q[2], q[3], q[4], q[5], hw, key], i = 0;
@@ -181,16 +188,16 @@ function tunXray() { const yy = DRV.on ? DV.y : P.y, xx = DRV.on ? DV.x : P.x, z
   if (DRV.mesh && DRV.car && DRV.car.fz === undefined) { if (!carXrayMat) { carXrayMat = carMat.clone(); carXrayMat.onBeforeCompile = carMat.onBeforeCompile; carXrayMat.depthTest = false; } DRV.mesh.material = on ? carXrayMat : carMat; DRV.mesh.renderOrder = on ? 6 : 0; }
   player.traverse(o => { if (o.isMesh) { if (!o.userData.mat0) o.userData.mat0 = o.material; if (on) { o.material = o.userData.mat0.clone(); o.material.depthTest = false; } else o.material = o.userData.mat0; o.renderOrder = on ? 6 : 0; } }); }
 setInterval(() => { if (started) { tunRebuild(); tunXray(); } }, 250);
-function terrainH(x, z, yRef) {
+function terrainH(x, z, yRef, hd) {
   if (yRef !== undefined && TUN.segs.length) { const tf = tunnelFloor(x, z); if (tf !== null && yRef < tf + TUN_H - .5 && (yRef - tf < .8 || yRef < tunGround(x, z) - 1)) return tf; } /* Runde 388b (Kesselbrink, by car: the bus fell 3 m into the garage tube): a tube whose ramp starts at street level lies open under the surface - only who already drives in it (floor right below) or is underground follows it, a car crossing it on the surface stays up */ // in a tunnel tube: its floor (Runde 80)
-  const h0 = DZ_APP.size ? dzH(x, z) : terrainGrid(x, z), el = ELEV_APP.size && yRef !== undefined ? bridgeElev(x, z) : 0;
+  const h0 = DZ_APP.size ? dzH(x, z) : terrainGrid(x, z), el = ELEV_APP.size && yRef !== undefined ? bridgeElev(x, z, hd) : 0;
   { let best = null; if (el > 0) { const deck = terrainRaw(x, z) + el; if (yRef > deck - 2) best = deck; } // Runde 87: end deck and spanning deck both here (a bridge end inside a longer structure): the one nearest to the car
-    if (yRef !== undefined && SPAN_APP.size) { const sd = spanDeck(x, z); if (sd !== null && yRef > sd - 2 && (best === null || Math.abs(sd - yRef) < Math.abs(best - yRef))) best = sd; }
+    if (yRef !== undefined && SPAN_APP.size) { const sd = spanDeck(x, z, hd); if (sd !== null && yRef > sd - 2 && (best === null || Math.abs(sd - yRef) < Math.abs(best - yRef))) best = sd; }
     if (best !== null) return best; } // on a spanning deck (Runde 83) // on the raised deck when coming from above (the ramp), the street below otherwise; deck = natural terrain + 5.5 m (Runde 79)
   /* Runde 570 (Nutzer, Hamburg Elbbrücken: a car on the road under the bridge approach was lifted onto the approach's ramp and stood on end):
      who is well below a ramp (1.5 m) is on the road under it - the ramp lifts only who comes along it */
-  let ro = RAMP_APP.size ? rampOff(x, z) : 0; if (ro > 1.5 && yRef !== undefined && h0 + ro > yRef + 1.5) ro = 0;
-  const h = h0 + ro; if (!DIPS_APP.size) return h;
+  let ro = RAMP_APP.size ? rampOff(x, z, hd, h0) : 0; if (ro > 1.5 && yRef !== undefined && h0 + ro > yRef + 1.5) ro = 0;
+  const h = h0 + ro; if (!DIPS_APP.size || ro !== 0) return h; /* Runde 581: on a ramp its own height (absolute) - a trough under it is already in it */
   const di = dipInfo(x, z); if (!di) return h;
   if (yRef !== undefined && yRef > h - di.d * .5 && onBridgeLine(x, z)) return h; // Runde 79: on any bridge over a trough (also beside its flat middle)
   return di.flat && yRef !== undefined && yRef > h - di.d * .5 ? h : h - di.d;
@@ -280,7 +287,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1327' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1328' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -738,7 +745,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1327 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1328 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1519,7 +1526,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1327" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1328" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -4888,7 +4895,7 @@ window.HXZ_API = { scene, P, DRV, tiles, LAYERS, clearCars(x, z, r) { let n = 0;
   night: () => Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)) };
 /* Runde 141: what the weather module (wetter.js) needs */
 window.HXWX_API = { scene, groundMat, bldMat, P, DV, DRV, store, get cam() { return cam; }, get iso() { return cam === iso; }, get isoZoom() { return isoZoom; }, get started() { return started; },
-  terrainH: (x, z, y) => terrainH(x, z, y), underground: (x, z, y) => !!(TUN.segs.length && underground(x, z, y)), water: (x, z) => !!waterFloor(x, z), waterProbe, waterSurf: (x, z) => waterSurf(x, z), /* = the drawn water surface (measured: ray onto the water mesh) */ waterFloor: (x, z) => waterFloor(x, z), get camera() { return camera; }, remood: () => applyMood(cur), waterIce, get fogColor() { return scene.fog.color; } };
+  terrainH: (x, z, y, hd) => terrainH(x, z, y, hd), underground: (x, z, y) => !!(TUN.segs.length && underground(x, z, y)), water: (x, z) => !!waterFloor(x, z), waterProbe, waterSurf: (x, z) => waterSurf(x, z), /* = the drawn water surface (measured: ray onto the water mesh) */ waterFloor: (x, z) => waterFloor(x, z), get camera() { return camera; }, remood: () => applyMood(cur), waterIce, get fogColor() { return scene.fog.color; } };
 window.HXTR = { inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
 window.HXD = { get h0() { return TER.h0; }, hallAt: (x, z) => hallAt(x, z), get ARENA_R() { return ARENA_R; }, get COVER() { return COVER; }, rampOff: (x, z) => rampOff(x, z), get RAMP_APP() { return RAMP_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
 // route on the mini and big map
