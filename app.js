@@ -65,7 +65,10 @@ function dzA(F, A, x, z) { const fx = (x - F.x0) / F.c, fz = (z - F.z0) / F.c, i
   if (u + v <= 1) { const a = A[o]; return a + (A[o + 1] - a) * u + (A[o + F.nx] - a) * v; }
   const d = A[o + F.nx + 1]; return d + (A[o + F.nx] - d) * (1 - u) + (A[o + 1] - d) * (1 - v); }
 function dzH(x, z) { const h = terrainGrid(x, z); if (!DZ_APP.size) return h; let bw = 0, bf = null;
-  for (const F of DZ_APP.values()) { const w = dzA(F, F.W, x, z); if (w > bw) { bw = w; bf = F; } }
+  /* Runde 583 (Nutzer, Westhofen: Strasse unter der A1): the rasters of neighbouring tiles overlap by ~42 m; the ground there is drawn by the
+     tile that owns the point (the raster it lies deepest inside) - that raster counts, now that it carries the drawn street heights */
+  let bi = -1; for (const F of DZ_APP.values()) { const fx = (x - F.x0) / F.c, fz = (z - F.z0) / F.c, ins = Math.min(fx, fz, F.nx - 1 - fx, F.nz - 1 - fz); if (ins > bi) { bi = ins; bf = F; } }
+  if (bf) bw = dzA(bf, bf.W, x, z); if (!(bw > 0)) return h;
   if (!bf) return h; /* Runde 350: as the worker lays it - per 4 m node the lift W * (T - ground at the node), between the nodes on triangles */
   if (bf.dg !== TG_GEN) { bf.dg = TG_GEN; bf.dc = new Float32Array(bf.W.length).fill(NaN); }
   const dc = bf.dc, nd = o => { let v = dc[o]; if (v !== v) { const w = bf.W[o]; if (!w) v = 0; else { const i = o % bf.nx, j = (o - i) / bf.nx; v = bf.WT[o] - w * terrainGrid(bf.x0 + i * bf.c, bf.z0 + j * bf.c); if (Math.abs(v) < .01) v = 0; } dc[o] = v; } return v; };
@@ -287,7 +290,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1330' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1331' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -750,7 +753,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1330 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1331 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1540,7 +1543,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1330" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1331" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }

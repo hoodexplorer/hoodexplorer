@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1330'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1331'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1330'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1330'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1331'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1331'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1330')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1331')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1039,7 +1039,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1330') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1331') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1455,6 +1455,14 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
         if (rk < rank[o]) { rank[o] = rk; best[o] = h; } }); }
     for (let o = 0; o < nI * nJ; o++) if (best[o] === best[o]) HN[o] = best[o]; }
   if (deckOwn && g.bribs) for (const r of g.bribs) forEachNode(r[0], r[1] / 2 + RAS_G, (o, x, z, cx, cz) => { const d = deckOwn(cx, cz); if (d !== null && HN[o] > d - .12) HN[o] = d - .12; });
+  /* Runde 583 (Nutzer, Westhofen: Strasse unter der A1 - Figur und Autos 0,6 m in der Fahrbahn): the height lines of streets (Runde 447: under a
+     deck straight from abutment to abutment, ramps, smoothing) and the deck clamps shape only the drawn grid - the game's ground (dzH) never
+     knew them. Where they moved a node by more than 10 cm, the shared raster takes that height (weight 1) - outside troughs, which the game
+     subtracts itself. Same 4 m nodes, so the game stands on the drawn triangles; no cost worth measuring */
+  if (DZ) for (let j = 0; j < nJ; j++) for (let i = 0; i < nI; i++) { const o = j * nI + i, dv = HN[o] - HN0[o]; if (!(Math.abs(dv) > .1)) continue;
+    const x = (gi0 + i) * RAS_G, z = (gj0 + j) * RAS_G, di = Math.round(x / DZC) - DZ.gx0, dj = Math.round(z / DZC) - DZ.gz0; if (di < 0 || dj < 0 || di >= DZ.nx || dj >= DZ.nz) continue;
+    if (DL.length) { const l = DLB.get(Math.floor(x / DLC) * 100003 + Math.floor(z / DLC)); if (l && dipAtList(l, x, z) > 0) continue; } if (SK && SK(x, z)) continue;
+    (DZ.ovr || (DZ.ovr = [])).push(dj * DZ.nx + di, HN[o]); } /* only into the copy for the game (dzOut): the worker's own later steps stay as they were (writing into its raster cost 0.5 s load time) */
   RASP(0.79, 'Vereinfache das Bodennetz');
   /* Runde 430: the grid thinned where the ground is plane (RTIN, as map engines do: a right-triangle tree over a (2^k+1)^2 grid; a triangle
      is split only where the height in the middle of its long side differs from the straight line by more than RAS_ERR) - plains need few
@@ -5171,7 +5179,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         refl.push(rx, rz, S[i + 2], -(S[i + 3] + 100 * k), S[i + 4], Math.floor(((wfield ? hWT(rx, rz) : hAt(rx, rz)) - WL() + .65) * 4) + sd); /* Runde 460: level raster */ /* base rounded to 25 cm: always just above the water surface; one copy per direction with water, the shader shows the one facing the camera */ } } }
   bauP(0.95, 'Verbinde Wege');
   const dipsOut = []; for (const d of (ground.dips || [])) dipsOut.push(d.x, d.z, d.ux, d.uz, d.hw, d.F, d.R, d.D);
-  const dzOut = DZF ? { x0: DZF.gx0 * DZC, z0: DZF.gz0 * DZC, nx: DZF.nx, nz: DZF.nz, c: DZC, W: DZF.W, WT: DZF.WT } : null; DZF = null;
+  const dzOut = DZF ? { x0: DZF.gx0 * DZC, z0: DZF.gz0 * DZC, nx: DZF.nx, nz: DZF.nz, c: DZC, W: DZF.W, WT: DZF.WT } : null; if (dzOut && DZF.ovr) { const O = DZF.ovr; dzOut.W = DZF.W.slice(); dzOut.WT = DZF.WT.slice(); for (let k = 0; k < O.length; k += 2) { dzOut.W[O[k]] = 1; dzOut.WT[O[k]] = O[k + 1]; } } DZF = null;
   /* Runde 248 (Bielefeld Nikolaus-Duerkopp-Strasse: a building bridges the street, which is mapped as an ordinary street under it): where a
      street or path runs through a building outline for a short stretch (2-40 m) and goes on outside on both sides, the building has a
      passage there */
