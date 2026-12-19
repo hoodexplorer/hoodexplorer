@@ -287,7 +287,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1329' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1330' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -482,6 +482,11 @@ groundMat.onBeforeCompile = sh => {
         float joint = mix((f.x < w.x || f.y < w.y) ? 0.86 : 1.0, .93, smoothstep(.12, .3, max(w.x, w.y))) /* Runde 487: far joints (slab under ~6 pixels) melt into one tone instead of flickering */, tone = 0.95 + 0.08 * fract(sin(dot(floor(g), vec2(12.9, 78.2))) * 43758.5);
         diffuseColor.rgb *= joint * tone;
       } }
+    /* Runde 583 (Street View A2 Bielefeld-Ost: Laermschutzwand aus Betonplatten mit Fugen): noise barriers (worker NB colour) get a joint
+       every 4 m along the wall and a slight tone per panel - no geometry; melts away once a panel is under ~7 pixels (no flicker) */
+    { vec3 nk = floor(diffuseColor.rgb * 255.0 + .5); if (nk == vec3(127., 139., 124.)) { vec3 wn = normalize(cross(dFdx(vGW), dFdy(vGW)));
+      if (abs(wn.y) < .3) { vec2 wt = normalize(vec2(-wn.z, wn.x) + 1e-5); float wu = dot(vGW.xz, wt) / 4.0, ww = max(fwidth(wu), 1e-4), fa = 1.0 - smoothstep(.06, .15, ww);
+        float jd = abs(fract(wu + .5) - .5) / ww; diffuseColor.rgb *= 1.0 - fa * (.2 * (1.0 - smoothstep(.6, 1.3, jd)) + .07 * (hxH(vec2(floor(wu), 3.0)) - .5)); } } }
     float hxSide = abs(diffuseColor.b * 255.0 - 3.0) < 0.6 ? 1.0 : 0.0; /* Runde 220: slanted edge of a standing crop */
     if ((hxSide > 0.5 || abs(diffuseColor.b * 255.0 - 2.0) < 0.6) && diffuseColor.r < 0.99) { /* Runde 218: field - crop rows, tramlines, wind waves over cereals */
       float crop = floor(diffuseColor.r * 255.0 / 32.0), an = diffuseColor.g * 3.14159;
@@ -745,7 +750,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1329 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1330 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1535,7 +1540,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1329" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1330" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
