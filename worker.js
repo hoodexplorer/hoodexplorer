@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1324'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1325'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1324'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1324'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1325'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1325'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1324')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1325')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1032,7 +1032,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1324') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1325') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6185,7 +6185,9 @@ function blockGroups(d, prev) {
        roof of that shape lying parallel beside one already found (40 m across at most, overlapping along) is one too. Two LoD2 groups
        for the same roof (Frankfurt: pairs at the same place) give one roof. */
     const CC = [];
-    if (RAILP.size || PLATP.size) for (const [g, t] of HT) { if (set.has(g)) continue; let a = Infinity, b = -Infinity, c = Infinity, e = -Infinity; for (let k = 0; k < t.length; k += 7) for (let m = 0; m < 6; m += 2) { a = Math.min(a, t[k + m]); b = Math.max(b, t[k + m]); c = Math.min(c, t[k + m + 1]); e = Math.max(e, t[k + m + 1]); }
+    /* Runde 577 (Nutzer, Handy frisch gestartet an Krankenhaus Mitte: wieder ein Haus auf dem Hochbahnsteig): right after the start no map tile
+       was done, so no track points existed at all and this pass was skipped - the wait rule of Runde 574 never ran. Always look now */
+    for (const [g, t] of HT) { if (set.has(g)) continue; let a = Infinity, b = -Infinity, c = Infinity, e = -Infinity; for (let k = 0; k < t.length; k += 7) for (let m = 0; m < 6; m += 2) { a = Math.min(a, t[k + m]); b = Math.max(b, t[k + m]); c = Math.min(c, t[k + m + 1]); e = Math.max(e, t[k + m + 1]); }
       if (b - a < 15 && e - c < 15) continue; const V0 = []; for (let k = 0; k < t.length; k += 7) for (let m = 0; m < 6; m += 2) V0.push(t[k + m], t[k + m + 1]); const o = obb(Float32Array.from(V0));
       /* Runde 571 (Nutzer, Bielefeld Stadtbahn August-Bebel-Strasse: "extra Gebaeude" on the high platforms - Earth: a glass shelter about 20 m
          long on the platform): a short narrow block (12-40 m, at most 6 m wide, up to 10 m) with platform points under it and tracks beside it
