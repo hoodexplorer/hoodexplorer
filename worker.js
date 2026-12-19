@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1334'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1335'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1334'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1334'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1335'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1335'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1334')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1335')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1039,7 +1039,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1334') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1335') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -2791,7 +2791,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
   const cars = []; // parked cars as baked sprites: x, z, heading, type, colour, seed
   const rnd = mulberry(tx * 7919 + ty);
   let fpItems = [];
-  const PARC = [], BRB = [], passSegs = [], spanLines = [], pathBr = [], sideBr = [], hallPolys = [], lowLines = [], brLines = [], allLines = [], spirT = [] /* Runde 478 */, drvA = [], drvLines = [], bridgeDry = [], railSegs = [], dryLines = [], dryPolys = [], greenPolys = [], pierLines = [], playPolys = [], stadPolys = [], trackPolys = [], cemPolys = [], meadowPolys = [], fieldPolys = [], tallFields = new Set(), pitchPolys = [], plazaPolys = [], waterPolys = [], waterLines = [], parkRings = [], forestRings = [], waterRings = [], walkLines = [], indPolys = [], resPolys = [], hedgeCand = [], treeCand = [], roadCells = new Set(), rc = (x, z) => Math.floor(x / 3) * 100003 + Math.floor(z / 3); // trees are planted last, away from roads and houses
+  const PARC = [], PARDEF = [] /* Runde 588 */, BRB = [], passSegs = [], spanLines = [], pathBr = [], sideBr = [], hallPolys = [], lowLines = [], brLines = [], allLines = [], spirT = [] /* Runde 478 */, drvA = [], drvLines = [], bridgeDry = [], railSegs = [], dryLines = [], dryPolys = [], greenPolys = [], pierLines = [], playPolys = [], stadPolys = [], trackPolys = [], cemPolys = [], meadowPolys = [], fieldPolys = [], tallFields = new Set(), pitchPolys = [], plazaPolys = [], waterPolys = [], waterLines = [], parkRings = [], forestRings = [], waterRings = [], walkLines = [], indPolys = [], resPolys = [], hedgeCand = [], treeCand = [], roadCells = new Set(), rc = (x, z) => Math.floor(x / 3) * 100003 + Math.floor(z / 3); // trees are planted last, away from roads and houses
 
   /* Runde 248 (Freibad Gadderbaum, Naturbad Brackwede looked like ponds): water in an outdoor pool area (OSM leisure=water_park) or mapped as
      swimming pool is a pool - clear turquoise, tiled deck, no bank shrubs, no trees at the edge */
@@ -3142,8 +3142,9 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         /* Runde 320 (Nutzer, Hamburg Reesendamm: walls rose out of the square on the bridges): a walking area (square) going on beyond the edge - no railing there either */
         if (!inner) { const px = mx + nx * (o + 2), pz = mz + nz * (o + 2); inner = plazaPB.some(b => px >= b[0] && px <= b[1] && pz >= b[2] && pz <= b[3] && inPoly(px, pz, b[4])); }
         if (!inner) keep.push(sd); }
-      for (const sd of keep) obox(bridgeG, mx - dz * o * sd, 0, mz + dx * o * sd, L + .05, .95, .3, dx, dz, PAR);
-      if (keep.length === 2) railSegs.push(x0, z0, x1, z1, o); else if (keep.length === 1) { const sd = keep[0], ox = -dz * o * sd, oz = dx * o * sd; railSegs.push(x0 + ox, z0 + oz, x1 + ox, z1 + oz, .15); } }
+      PARDEF.push(() => { const k2 = keep.filter(sd => !flushAt(mx, mz, mx - dz * (o + 1.5) * sd, mz + dx * (o + 1.5) * sd)); /* Runde 588: built once the decks have their heights */
+        for (const sd of k2) obox(bridgeG, mx - dz * o * sd, 0, mz + dx * o * sd, L + .05, .95, .3, dx, dz, PAR);
+        if (k2.length === 2) railSegs.push(x0, z0, x1, z1, o); else if (k2.length === 1) { const sd = k2[0], ox = -dz * o * sd, oz = dx * o * sd; railSegs.push(x0 + ox, z0 + oz, x1 + ox, z1 + oz, .15); } }); }
     /* Runde 320: a bridge mapped as a walking area (Heidelberg Alte Bruecke, Hamburg Reesendamm) has its railings at the outer edges of that
        area - not along the lines inside it (left out above). An edge gets one where beyond it lies no other square, no bridge line and no street */
     if (brRings.length) { const PAR = hex('#9a958b'), streetNear = (x, z) => { for (const o of allLines) { const L = o.line, hw = (o.w || 4) / 2 + 1; for (let i = 0; i + 3 < L.length; i += 2) { const ex = L[i + 2] - L[i], ez = L[i + 3] - L[i + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - L[i]) * ex + (z - L[i + 1]) * ez) / L2)); if (Math.hypot(L[i] + ex * u - x, L[i + 1] + ez * u - z) < hw) return true; } } return false; };
@@ -3155,7 +3156,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
           if (lineIn.get(r)) { let bd = Infinity, bc = 1; for (let k = 0; k < BRB.length; k += 2) { const Lb = BRB[k]; for (let q = 0; q + 3 < Lb.length; q += 2) { const ex = Lb[q + 2] - Lb[q], ez = Lb[q + 3] - Lb[q + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((mx - Lb[q]) * ex + (mz - Lb[q + 1]) * ez) / L2)), dd = Math.hypot(Lb[q] + ex * u - mx, Lb[q + 1] + ez * u - mz) - BRB[k + 1]; if (dd < bd) { bd = dd; bc = Math.abs(dx * ex + dz * ez) / Math.sqrt(L2); } } }
             if (bd > 1.2 || bc < .64) continue; }
           if (inPoly(ox, oz, r) || plazaPB.some(b => b[4] !== r && ox >= b[0] && ox <= b[1] && oz >= b[2] && oz <= b[3] && inPoly(ox, oz, b[4])) || near(ox, oz, null) || streetNear(ox, oz)) continue;
-          obox(brAreaG, mx - nx * .15, 0, mz - nz * .15, L + .05, .95, .3, dx, dz, PAR); railSegs.push(x0 - nx * .15, z0 - nz * .15, x1 - nx * .15, z1 - nz * .15, .15); /* Runde 325: solid like the others */ } } } }
+          PARDEF.push(() => { if (flushAt(mx, mz, ox, oz)) return; obox(brAreaG, mx - nx * .15, 0, mz - nz * .15, L + .05, .95, .3, dx, dz, PAR); railSegs.push(x0 - nx * .15, z0 - nz * .15, x1 - nx * .15, z1 - nz * .15, .15); }); /* Runde 325: solid like the others */ } } } }
   /* Runde 51: raised bridges (phone test Bielefeld Stapenhorststrasse: the Ostwestfalendamm runs on a viaduct 6 m above the street and
      its junction; the game had both on one level). A bridge that crosses a street, path or railway where no trough was dug (junctions
      under it, long viaducts) is lifted 5.5 m; connected bridge pieces too; the roads leading on get an embankment ramp (6 %) through
@@ -5102,6 +5103,11 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
           if (lat > 0 && gap > .1 && gap < 6 && (!best || gap < best)) best = gap; }
         if (best) { const a = (hw - .05) * sd, b = (hw + best + .05) * sd; bridgeG.tagNow = 2; bridgeG.flat([[x0 + nx * a, z0 + nz * a, x1 + nx * a, z1 + nz * a, x1 + nx * b, z1 + nz * b, x0 + nx * b, z0 + nz * b]], -.02, SLAB); } } } }
   bridgeG.tagNow = 0;
+  /* Runde 588 (Nutzer, Bielefeld Ravensberger Straße: "weglassen" - railings on covers of the Lutter rill, flush with the paving): a railing
+     needs a drop - where the deck (the nearest within 60 m, like the walking areas) lies less than 0.5 m above the ground just beyond the edge (1.5 m out), there is none;
+     the railings are built here, once the decks have their heights (unknown deck: as before) */
+  { const deckAt = (x, z) => { let bd = 60, h = null; for (let i = 0; i < spanSegs.length; i += 7) { if (spanSegs[i + 4] <= 0) continue; const ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], q = Math.max(0, Math.min(1, ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / (ex * ex + ez * ez || 1))), d = Math.hypot(spanSegs[i] + ex * q - x, spanSegs[i + 1] + ez * q - z); if (d < bd) { bd = d; h = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * q; } } return h; };
+    var flushAt = (x, z, ox, oz) => { const h = deckAt(x, z); return h !== null && h - hAt(ox, oz) < .5; }; for (const f of PARDEF) f(); }
   if (elevSegs.length || spanSegs.length) bridgeG.elev = (x, z) => { const T = bridgeG._tHz ? bridgeG._tHz(x, z) : hAt(x, z);
     for (const i of gCell(EVG, x, z)) { const ex = elevSegs[i + 2] - elevSegs[i], ez = elevSegs[i + 3] - elevSegs[i + 1], L2 = ex * ex + ez * ez || 1, q0 = ((x - elevSegs[i]) * ex + (z - elevSegs[i + 1]) * ez) / L2, q = Math.max(0, Math.min(1, q0)); if (q0 < -.02 || q0 > 1.02) continue; /* Runde 581: square - the piece lies ahead of the deck's end, on the ramp; as a disc it reached 9 m back under the deck (Hamburg Neue Elbbrücke: 1.5 m under the deck, 3 m over the slip road) */ if (Math.hypot(x - elevSegs[i] - ex * q, z - elevSegs[i + 1] - ez * q) < elevSegs[i + 4]) return hAt(x, z) + elevSegs[i + 5] - T; } // Runde 79: the deck is natural terrain + 5.5 m - ramps, troughs and dams of the roads below no longer make it wavy
     /* Runde 426 (Nutzer, Bielefeld Arndtstrasse: grey wedges up to 12 m on the railway bridge): where the expressway deck crosses over the track
