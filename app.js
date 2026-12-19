@@ -85,17 +85,25 @@ function rampSet(key, a) { if (!a || !a.length) { RAMP_APP.delete(key); return; 
     for (let cx = Math.floor((Math.min(a[i], a[i + 3]) - r) / 8); cx <= Math.floor((Math.max(a[i], a[i + 3]) + r) / 8); cx++) for (let cz = Math.floor((Math.min(a[i + 1], a[i + 4]) - r) / 8); cz <= Math.floor((Math.max(a[i + 1], a[i + 4]) + r) / 8); cz++) {
       const k = cx * 65536 + cz; let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(i); } }
   /* Runde 581: per piece the first and last piece of its chain (pieces go on where one ends where the next starts) - a ramp ends square at its free ends */
-  const n = a.length / 8, cs = new Int32Array(n), ce = new Int32Array(n); for (let q = 0; q < n; q++) cs[q] = q > 0 && a[q * 8 - 5] === a[q * 8] && a[q * 8 - 4] === a[q * 8 + 1] ? cs[q - 1] : q;
-  for (let q = n - 1; q >= 0; q--) ce[q] = q < n - 1 && a[q * 8 + 8] === a[q * 8 + 3] && a[q * 8 + 9] === a[q * 8 + 4] ? ce[q + 1] : q;
+  /* Runde 585 (Bielefeld OWD: the ramp up to the bridge cut off, the figure 4 m under its road): two ramps of one line meeting at their foot were one chain
+     running back on itself - its "end" pointed back, and the square end cut the upper ramp. A piece turning back (directions opposed) starts a chain of its own */
+  const go = (q, r) => (a[q * 8 + 3] - a[q * 8]) * (a[r * 8 + 3] - a[r * 8]) + (a[q * 8 + 4] - a[q * 8 + 1]) * (a[r * 8 + 4] - a[r * 8 + 1]) > 0;
+  const n = a.length / 8, cs = new Int32Array(n), ce = new Int32Array(n); for (let q = 0; q < n; q++) cs[q] = q > 0 && a[q * 8 - 5] === a[q * 8] && a[q * 8 - 4] === a[q * 8 + 1] && go(q - 1, q) ? cs[q - 1] : q;
+  for (let q = n - 1; q >= 0; q--) ce[q] = q < n - 1 && a[q * 8 + 8] === a[q * 8 + 3] && a[q * 8 + 9] === a[q * 8 + 4] && go(q, q + 1) ? ce[q + 1] : q;
   RAMP_APP.set(key, { a, cells, cs, ce }); }
 function rampOff(x, z, hd, h0) { const k = Math.floor(x / 8) * 65536 + Math.floor(z / 8); let best = 0, bd = Infinity, up = 0; /* raised: the highest ramp or embankment (as drawn, the upper one covers); in a cut: the nearest */
+  /* Runde 585 (Bielefeld OWD/Stapenhorststrasse: cars on the street beside the ramp's foot 1.3 m in the air): the 4 m ground margin in hw now for everyone, and of it 0.3 m, not 1 m (a street passing beside and under the ramp 8.1 m from its line, half width 7.4 m)
+     (since Runde 584 the game's ground carries the drawn heights there - beside a ramp the ground stays as drawn, the street below or the slope). And a ramp is a chain of 2 m pieces, each
+     reaching hw (carriageway + 4 m margin) round its ends - an upper piece's disc reached over the lower part of the same ramp and, the highest
+     winning, lifted it. Within one chain only its nearest piece counts (as drawn: the line's height across from the point); between chains the highest */
+  let cR = null, cC = -1, cd = Infinity, cv = null; const fl = () => { if (cv !== null) { if (cv > up) up = cv; if (cv < 0 && cd < bd) { bd = cd; best = cv; } } cv = null; cd = Infinity; };
   for (const R of RAMP_APP.values()) { const l = R.cells.get(k); if (!l) continue; const a = R.a;
-    for (const i of l) { const ex = a[i + 3] - a[i], ez = a[i + 4] - a[i + 1], L2 = ex * ex + ez * ez || 1; if (hd !== undefined && Math.abs(ex * Math.sin(hd) + ez * Math.cos(hd)) < .7 * Math.sqrt(L2)) continue; /* Runde 581 (Nutzer, Hamburg Zweibrückenstraße: Autos fuhren oben quer über die Brücke statt darunter durch): a vehicle (heading hd) takes a ramp only along it - one crossing under it, or beside it on its slope, keeps its own street */ const ru = ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2, u = Math.max(0, Math.min(1, ru)), d = Math.hypot(a[i] + ex * u - x, a[i + 1] + ez * u - z);
+    for (const i of l) { const ch = R.cs[i / 8]; if (R !== cR || ch !== cC) { fl(); cR = R; cC = ch; } const ex = a[i + 3] - a[i], ez = a[i + 4] - a[i + 1], L2 = ex * ex + ez * ez || 1; if (hd !== undefined && Math.abs(ex * Math.sin(hd) + ez * Math.cos(hd)) < .7 * Math.sqrt(L2)) continue; /* Runde 581 (Nutzer, Hamburg Zweibrückenstraße: Autos fuhren oben quer über die Brücke statt darunter durch): a vehicle (heading hd) takes a ramp only along it - one crossing under it, or beside it on its slope, keeps its own street */ const ru = ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2, u = Math.max(0, Math.min(1, ru)), d = Math.hypot(a[i] + ex * u - x, a[i + 1] + ez * u - z);
       const o = a[i + 2] + (a[i + 5] - a[i + 2]) * u - (a[i + 7] < 0 ? (h0 === undefined ? (DZ_APP.size ? dzH(x, z) : terrainGrid(x, z)) : h0) : 0), hw = a[i + 6]; let v = null; /* Runde 581: flag < 0 - absolute heights from the worker, the rise over the game's own ground here */
       const rs = (q) => { const ax = a[q], az = a[q + 1], fx = a[q + 3] - ax, fz = a[q + 4] - az; return ((x - ax) * fx + (z - az) * fz) / (fx * fx + fz * fz || 1); };
-      if (d <= (hd !== undefined && a[i + 7] < 0 ? Math.max(2, hw - 3) : hw) && rs(R.cs[i / 8] * 8) >= -.02 && rs(R.ce[i / 8] * 8) <= 1.02) v = o; /* Runde 581: square at the chain's free ends (the start at the deck), round only between its pieces. Runde 582 (Bielefeld OWD/Stapenhorststrasse: cars on the junction beside the ramp drove 1.7 m in the air): hw holds the 4 m ground margin (RAS_G) - a vehicle is lifted only within the carriageway + 1 m */ else if (hd === undefined && a[i + 7] && o > 0 && ru >= -.02 && ru <= 1.02) { /* Runde 472: the slope beside the ramp, not round its ends (as the drawn ground) */ const t = Math.max(0, Math.min(1, (d - hw) / (o * 1.5 + .01))); if (t < 1) v = o * (1 - t); }
+      if (d <= (a[i + 7] < 0 ? Math.max(2, hw - 3.7) : hw) && rs(R.cs[i / 8] * 8) >= -.02 && rs(R.ce[i / 8] * 8) <= 1.02) { if (d < cd) { cd = d; cv = o; } continue; } /* Runde 581: square at the chain's free ends (the start at the deck), round only between its pieces. Runde 582 (Bielefeld OWD/Stapenhorststrasse: cars on the junction beside the ramp drove 1.7 m in the air): hw holds the 4 m ground margin (RAS_G) - a vehicle is lifted only within the carriageway + 1 m */ else if (hd === undefined && a[i + 7] > 0 && o > 0 && ru >= -.02 && ru <= 1.02) { /* Runde 585: not for lines with absolute heights - their slope is in the game's ground (Runde 584), where the drawn rules (a street beats a slope) already decided */ /* Runde 472: the slope beside the ramp, not round its ends (as the drawn ground) */ const t = Math.max(0, Math.min(1, (d - hw) / (o * 1.5 + .01))); if (t < 1) v = o * (1 - t); }
       if (v === null) continue; if (v > up) up = v; if (v < 0 && d < bd) { bd = d; best = v; } } }
-  return up > 0 ? up : best; }
+  fl(); return up > 0 ? up : best; }
 const ELEV_APP = new Map(), SPAN_APP = new Map(); // SPAN_APP (Runde 83): bridge decks spanning straight between their ends [x0, z0, x1, z1, half width, h0, h1]
 /* Runde 485 (phone, Berlin zoomed out: 18 fps standing still): spanDeck and bridgeElev went through every bridge piece of every loaded tile for each
    height asked with a reference height (cars every 80 cm, the figure, passers-by) - 0.14 ms a call in Berlin. Now in 16 m cells, rebuilt when the pieces change */
@@ -199,7 +207,7 @@ function terrainH(x, z, yRef, hd) {
     if (best !== null) return best; } // on a spanning deck (Runde 83) // on the raised deck when coming from above (the ramp), the street below otherwise; deck = natural terrain + 5.5 m (Runde 79)
   /* Runde 570 (Nutzer, Hamburg Elbbrücken: a car on the road under the bridge approach was lifted onto the approach's ramp and stood on end):
      who is well below a ramp (1.5 m) is on the road under it - the ramp lifts only who comes along it */
-  let ro = RAMP_APP.size ? rampOff(x, z, hd, h0) : 0; if (ro > 1.5 && yRef !== undefined && h0 + ro > yRef + 1.5) ro = 0;
+  let ro = RAMP_APP.size ? rampOff(x, z, hd, h0) : 0; if (ro > 1 && yRef !== undefined && h0 + ro > yRef + 1) ro = 0; /* Runde 585 (OWD: cars on the street under the ramp 1.3 m up): 1 m - a ramp's edge that high stands on a wall, no one steps onto it */
   const h = h0 + ro; if (!DIPS_APP.size || ro !== 0) return h; /* Runde 581: on a ramp its own height (absolute) - a trough under it is already in it */
   const di = dipInfo(x, z); if (!di) return h;
   if (yRef !== undefined && yRef > h - di.d * .5 && onBridgeLine(x, z)) return h; // Runde 79: on any bridge over a trough (also beside its flat middle)
@@ -290,7 +298,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1331' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1332' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -753,7 +761,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1331 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1332 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1543,7 +1551,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1331" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1332" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
