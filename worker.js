@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1322'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1323'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1322'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1322'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1323'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1323'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1322')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1323')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1032,7 +1032,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1322') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1323') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -4126,9 +4126,16 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     const absG = { quad: (a, b, c, d, ...r) => wireG.quad(a, b, c, d, ...r), tri: (...r) => wireG.tri(...r) }, own = (x, z) => x >= TB[0] && x < TB[2] && z >= TB[1] && z < TB[3];
     const wire = (ax, ay, az, bx, by, bz, sag, t) => { const n = sag > .2 ? Math.max(2, Math.min(4, Math.ceil(Math.hypot(bx - ax, bz - az) / 60))) : 1; let px = ax, py = ay, pz = az;
       for (let k = 1; k <= n; k++) { const u = k / n, x = ax + (bx - ax) * u, z = az + (bz - az) * u, y = ay + (by - ay) * u - sag * 4 * u * (1 - u); beam3(absG, px, py, pz, x, y, z, t, WIRE); px = x; py = y; pz = z; } };
+    /* Runde 575 (Nutzer: "teilweise Strommasten auf den Strassen und Gleisen"): a mast we place ourselves (added poles of medium voltage lines,
+       contact-line masts) needs free ground at its foot - no carriageway, no track within 2.3 m of its axis, no house */
+    let RIX = null; const railClose = (x, z, r) => { if (!RIX) { RIX = new Map(); for (const q of map.roads) { if (q.k !== 'r' || q.b) continue; const P = q.p; for (let i = 0; i + 3 < P.length; i += 2) { const a = Math.floor(Math.min(P[i], P[i + 2]) / 16) - 1, b = Math.floor(Math.max(P[i], P[i + 2]) / 16) + 1, c = Math.floor(Math.min(P[i + 1], P[i + 3]) / 16) - 1, d = Math.floor(Math.max(P[i + 1], P[i + 3]) / 16) + 1;
+          if ((b - a) * (d - c) > 400) continue; for (let u = a; u <= b; u++) for (let v = c; v <= d; v++) { const k = u * 100003 + v; let l = RIX.get(k); if (!l) RIX.set(k, l = []); l.push(P[i], P[i + 1], P[i + 2], P[i + 3]); } } } }
+        const l = RIX.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (!l) return false; for (let j = 0; j < l.length; j += 4) { const ex = l[j + 2] - l[j], ez = l[j + 3] - l[j + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - l[j]) * ex + (z - l[j + 1]) * ez) / L2)); if (Math.hypot(l[j] + ex * u - x, l[j + 1] + ez * u - z) < r) return true; } return false; };
+    const mastFree = (x, z) => !onRoad(x, z) && !railClose(x, z, 2.3) && !fpAt(x, z);
     for (const it of osm.bauwerke) { if (it.art !== 4) continue; /* Runde 557 (Handy, Nutzer: "Stromleitung fast auf dem Kopf der Spielfigur"): on medium
       voltage lines OSM often has only every third or fourth pole - poles are added so no span is longer than 70 m */
-      const p = it.a === 2 ? (q => { const o = [q[0], q[1]]; for (let k = 0; k + 3 < q.length; k += 2) { const L = Math.hypot(q[k + 2] - q[k], q[k + 3] - q[k + 1]), m = Math.ceil(L / 70); for (let i = 1; i <= m; i++) o.push(q[k] + (q[k + 2] - q[k]) * i / m, q[k + 1] + (q[k + 3] - q[k + 1]) * i / m); } return o; })(it.pts) : it.pts, kv = it.b, hw = it.a === 2 ? 5 : kv >= 300 ? 30 : kv >= 200 ? 25 : 18;
+      const p = it.a === 2 ? (q => { const o = [q[0], q[1]]; for (let k = 0; k + 3 < q.length; k += 2) { const L = Math.hypot(q[k + 2] - q[k], q[k + 3] - q[k + 1]), m = Math.ceil(L / 70); for (let i = 1; i <= m; i++) { if (i === m) { o.push(q[k + 2], q[k + 3]); continue; }
+        /* Runde 575: an added pole slides up to 15 m along the span to free ground, else it is left out (the span gets longer) */ let put = null; for (const sh of [0, 3, -3, 6, -6, 9, -9, 12, -12, 15, -15]) { const t = i / m + sh / L; if (t <= .05 || t >= .95) continue; const x = q[k] + (q[k + 2] - q[k]) * t, z = q[k + 1] + (q[k + 3] - q[k + 1]) * t; if (mastFree(x, z)) { put = [x, z]; break; } } if (put) o.push(put[0], put[1]); } } return o; })(it.pts) : it.pts, kv = it.b, hw = it.a === 2 ? 5 : kv >= 300 ? 30 : kv >= 200 ? 25 : 18;
       for (let i = 0; i + 3 < p.length; i += 2) { const k = PWS.length; PWS.push(p[i], p[i + 1], p[i + 2], p[i + 3], hw);
         for (let gx = Math.floor((Math.min(p[i], p[i + 2]) - hw) / 32); gx <= Math.floor((Math.max(p[i], p[i + 2]) + hw) / 32); gx++) for (let gz = Math.floor((Math.min(p[i + 1], p[i + 3]) - hw) / 32); gz <= Math.floor((Math.max(p[i + 1], p[i + 3]) + hw) / 32); gz++) { const ck = gx * 100003 + gz; let c = PWC.get(ck); if (!c) PWC.set(ck, c = []); c.push(k); } }
       /* towers at the vertices (OSM maps each tower as a node of the line): lattice towers with two cross-arms (380/220/110 kV), wooden poles on
@@ -4182,14 +4189,28 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     /* Runde 564 (Nutzer, Altenbeken am Hang: "Stromleitungen schweben. Die Masten, die stehen gar nicht auf dem Boden"): the track runs on its
        own graded profile (a terrace cut into the slope, 10 m under the blurred levelling the masts took) - the profile is laid only in the
        grid ground. The contact line is built after it, on the finished ground; a mast stands on the lower of track bed and ground at its foot */
-    CTLATER = gH => { const CT = osm.bauwerke.filter(i => i.art === 5), onBr = (x, z) => bridgeGrid.has(bk(Math.floor(x / 8), Math.floor(z / 8))), near = (x, z, self) => { for (const o of CT) { if (o === self) continue; const q = o.pts; for (let k = 0; k + 3 < q.length; k += 2) { const ex = q[k + 2] - q[k], ez = q[k + 3] - q[k + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - q[k]) * ex + (z - q[k + 1]) * ez) / L2)); if (Math.hypot(q[k] + ex * u - x, q[k + 1] + ez * u - z) < 2.2) return true; } } return false; };
+    CTLATER = gH => { const CT = osm.bauwerke.filter(i => i.art === 5), onBr = (x, z) => bridgeGrid.has(bk(Math.floor(x / 8), Math.floor(z / 8)));
+      /* Runde 575: the contact lines in 16 m cells; ctD - distance to the nearest other contact line */
+      const CTI = new Map(); for (const o of CT) { const q = o.pts; for (let k = 0; k + 3 < q.length; k += 2) { const a = Math.floor(Math.min(q[k], q[k + 2]) / 16) - 1, b = Math.floor(Math.max(q[k], q[k + 2]) / 16) + 1, c = Math.floor(Math.min(q[k + 1], q[k + 3]) / 16) - 1, d = Math.floor(Math.max(q[k + 1], q[k + 3]) / 16) + 1;
+        if ((b - a) * (d - c) > 400) continue; for (let u = a; u <= b; u++) for (let v = c; v <= d; v++) { const kk = u * 100003 + v; let l = CTI.get(kk); if (!l) CTI.set(kk, l = []); l.push(o, k); } } }
+      const ctD = (x, z, self) => { const l = CTI.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); let D = Infinity; if (l) for (let j = 0; j < l.length; j += 2) { const o = l[j]; if (o === self) continue; const q = o.pts, k = l[j + 1], ex = q[k + 2] - q[k], ez = q[k + 3] - q[k + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - q[k]) * ex + (z - q[k + 1]) * ez) / L2)); D = Math.min(D, Math.hypot(q[k] + ex * u - x, q[k + 1] + ez * u - z)); } return D; };
+      const near = (x, z, self) => ctD(x, z, self) < 2.2, MST = new Map(), mastNear = (x, z) => { const a = Math.floor(x / 8), b = Math.floor(z / 8); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const q of MST.get((a + u) * 100003 + b + v) || []) if (Math.hypot(q[0] - x, q[1] - z) < 7) return true; return false; };
     for (const it of CT) { const p = it.pts, tram = it.a === 2, MC = hex(tram ? '#5d6366' : '#8b9092');
       for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], L = Math.hypot(bx - ax, bz - az), key = 'c' + Math.round(ax) + ',' + Math.round(az) + ',' + Math.round(bx) + ',' + Math.round(bz);
         if (L < 1 || seen.has(key) || !own((ax + bx) / 2, (az + bz) / 2)) continue; seen.add(key); const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx, m = Math.max(1, Math.ceil(L / (tram ? 35 : 60)));
         let prev = null; for (let k = 0; k <= m; k++) { const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m, y0 = gH(x, z), br = onBr(x, z), cur = br ? null : [x, y0 + (tram ? 5.8 : 5.5), z];
           if (cur && prev) { wire(prev[0], prev[1], prev[2], cur[0], cur[1], cur[2], 0, .1); if (!tram) wire(prev[0], prev[1] + 1.3, prev[2], cur[0], cur[1] + 1.3, cur[2], .5, .1); }
-          if (cur && k < m) { let sd = 0; for (const s of [1, -1]) if (!near(x + nx * s * 3.4, z + nz * s * 3.4, it)) { sd = s; break; }
-            if (sd) { const mx = x + nx * sd * 3.2, mz = z + nz * sd * 3.2; beam3(absG, mx, Math.min(y0, gH(mx, mz), gH(mx + 1.5, mz), gH(mx - 1.5, mz), gH(mx, mz + 1.5), gH(mx, mz - 1.5)) - .3, mz, mx, y0 + (tram ? 6.5 : 7.6), mz, .35, MC); beam3(absG, mx, y0 + (tram ? 6.1 : 6.9), mz, x, y0 + (tram ? 5.9 : 6.8), z, .14, MC); beam3(absG, mx, y0 + 5.7, mz, x, y0 + 5.6, z, .1, MC); } }
+          if (cur && k < m) { let sd = 0, off = 3.2, mid = 0; /* Runde 575: the mast stands on free ground - a tram mast in the street steps out to the kerb (up to 12 m, a longer arm), a railway mast up to 5 m; none where neither side is free */
+            for (const s of [1, -1]) { if (near(x + nx * s * 3.4, z + nz * s * 3.4, it)) continue; for (let o2 = 3.2; o2 <= 5; o2 += .6) if (mastFree(x + nx * s * o2, z + nz * s * o2)) { sd = s; off = o2; break; } if (sd) break; }
+            /* else a middle mast between two tracks 3 to 9 m apart (one mast for both - the neighbour's own mast within 7 m is not doubled) */
+            if (!sd) for (const s of [1, -1]) { let d = 0; for (let o2 = 2.5; o2 <= 9; o2 += .25) if (ctD(x + nx * s * o2, z + nz * s * o2, it) < .4) { d = o2; break; } if (d < 3) continue;
+              const h = d / 2; if (!onRoad(x + nx * s * h, z + nz * s * h) && !railClose(x + nx * s * h, z + nz * s * h, 1.2)) { sd = s; off = h; mid = 1; break; } }
+            /* else a pole beyond the carriageway with a span wire (up to 12 m) */
+            if (!sd) for (const s of [1, -1]) { if (near(x + nx * s * 3.4, z + nz * s * 3.4, it)) continue; for (let o2 = 5.6; o2 <= 12; o2 += .6) if (mastFree(x + nx * s * o2, z + nz * s * o2)) { sd = s; off = o2; break; } if (sd) break; }
+            if (sd && mid && mastNear(x + nx * sd * off, z + nz * sd * off)) sd = 0; /* the middle mast of the other track stands there already: its arm reaches this track too */
+            if (sd) { const q = [x + nx * sd * off, z + nz * sd * off], kq = Math.floor(q[0] / 8) * 100003 + Math.floor(q[1] / 8); let l = MST.get(kq); if (!l) MST.set(kq, l = []); l.push(q); }
+            if (sd) { const mx = x + nx * sd * off, mz = z + nz * sd * off; beam3(absG, mx, Math.min(y0, gH(mx, mz), gH(mx + 1.5, mz), gH(mx - 1.5, mz), gH(mx, mz + 1.5), gH(mx, mz - 1.5)) - .3, mz, mx, y0 + (tram ? 6.5 : 7.6), mz, .35, MC); const tk = off > 5 ? .45 : 1; /* a span wire over the carriageway is thin */
+              for (const [ox, oz] of mid ? [[x, z], [x + nx * sd * off * 2, z + nz * sd * off * 2]] : [[x, z]]) { beam3(absG, mx, y0 + (tram ? 6.1 : 6.9), mz, ox, y0 + (tram ? 5.9 : 6.8), oz, .14 * tk, MC); beam3(absG, mx, y0 + 5.7, mz, ox, y0 + 5.6, oz, .1 * tk, MC); } } }
           prev = cur; } } } }; }
   /* Runde 567 (Bahnuebergaenge, OSM railway=level_crossing, Bauwerke Art 7): at every crossing of a track with a road, for each approach on
      the right of the road before the tracks: a St Andrew's cross (red-white, on a post) - with flashing lights under it where the crossing has
