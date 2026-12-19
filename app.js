@@ -90,7 +90,7 @@ function rampOff(x, z, hd, h0) { const k = Math.floor(x / 8) * 65536 + Math.floo
     for (const i of l) { const ex = a[i + 3] - a[i], ez = a[i + 4] - a[i + 1], L2 = ex * ex + ez * ez || 1; if (hd !== undefined && Math.abs(ex * Math.sin(hd) + ez * Math.cos(hd)) < .7 * Math.sqrt(L2)) continue; /* Runde 581 (Nutzer, Hamburg Zweibrückenstraße: Autos fuhren oben quer über die Brücke statt darunter durch): a vehicle (heading hd) takes a ramp only along it - one crossing under it, or beside it on its slope, keeps its own street */ const ru = ((x - a[i]) * ex + (z - a[i + 1]) * ez) / L2, u = Math.max(0, Math.min(1, ru)), d = Math.hypot(a[i] + ex * u - x, a[i + 1] + ez * u - z);
       const o = a[i + 2] + (a[i + 5] - a[i + 2]) * u - (a[i + 7] < 0 ? (h0 === undefined ? (DZ_APP.size ? dzH(x, z) : terrainGrid(x, z)) : h0) : 0), hw = a[i + 6]; let v = null; /* Runde 581: flag < 0 - absolute heights from the worker, the rise over the game's own ground here */
       const rs = (q) => { const ax = a[q], az = a[q + 1], fx = a[q + 3] - ax, fz = a[q + 4] - az; return ((x - ax) * fx + (z - az) * fz) / (fx * fx + fz * fz || 1); };
-      if (d <= hw && rs(R.cs[i / 8] * 8) >= -.02 && rs(R.ce[i / 8] * 8) <= 1.02) v = o; /* Runde 581: square at the chain's free ends (the start at the deck), round only between its pieces */ else if (hd === undefined && a[i + 7] && o > 0 && ru >= -.02 && ru <= 1.02) { /* Runde 472: the slope beside the ramp, not round its ends (as the drawn ground) */ const t = Math.max(0, Math.min(1, (d - hw) / (o * 1.5 + .01))); if (t < 1) v = o * (1 - t); }
+      if (d <= (hd !== undefined && a[i + 7] < 0 ? Math.max(2, hw - 3) : hw) && rs(R.cs[i / 8] * 8) >= -.02 && rs(R.ce[i / 8] * 8) <= 1.02) v = o; /* Runde 581: square at the chain's free ends (the start at the deck), round only between its pieces. Runde 582 (Bielefeld OWD/Stapenhorststrasse: cars on the junction beside the ramp drove 1.7 m in the air): hw holds the 4 m ground margin (RAS_G) - a vehicle is lifted only within the carriageway + 1 m */ else if (hd === undefined && a[i + 7] && o > 0 && ru >= -.02 && ru <= 1.02) { /* Runde 472: the slope beside the ramp, not round its ends (as the drawn ground) */ const t = Math.max(0, Math.min(1, (d - hw) / (o * 1.5 + .01))); if (t < 1) v = o * (1 - t); }
       if (v === null) continue; if (v > up) up = v; if (v < 0 && d < bd) { bd = d; best = v; } } }
   return up > 0 ? up : best; }
 const ELEV_APP = new Map(), SPAN_APP = new Map(); // SPAN_APP (Runde 83): bridge decks spanning straight between their ends [x0, z0, x1, z1, half width, h0, h1]
@@ -287,7 +287,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1328' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1329' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -745,7 +745,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1328 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1329 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1278,6 +1278,15 @@ bldMat.onBeforeCompile = sh => {
         vec4 tx = uSimple > 2.5 ? vec4(0.0, (rT < 0.5 || rT > 4.5) ? mix(mod(floor(uv.y * 3.0), 2.0) > 0.5 ? 0.5 : 0.46, 0.48, smoothstep(.3, .55, fwidth(uv.y * 3.0))) : 0.5, 0.0, 1.0) // calm tile rows (Runde 400: blend to their mean once a row is under ~2 px - they made moiré)
                                 : hxAtl(vec2(rT, 0.0), uv);
         vec3 rc = diffuseColor.rgb * (tx.g * 2.0);
+        if (nn.y > 0.985 && rT < 2.5 && uSimple < 2.5) { /* Runde 582 (Nutzer: Flachdaecher sind nur eine graue Flaeche; Google Earth Alexanderplatz: Kies, Bitumen,
+             Aufbauten): gravel mottling in 3 m cells and roof units (vents, stair heads) in 10 m cells - anchored in the world and faded to their mean once
+             a cell is under ~3 px (fwidth), so nothing swims or flickers; no geometry. The tone per building comes from the worker */
+          vec2 wp = vRel.xz + uPlayer.xz; float fw = max(fwidth(wp.x), fwidth(wp.y));
+          float mo = fract(sin(dot(floor(wp / 3.0), vec2(12.9898, 78.233))) * 43758.5); rc *= 1.0 + (mo - 0.5) * 0.09 * (1.0 - smoothstep(0.7, 1.2, fw));
+          vec2 c7 = floor(wp / 10.0), q = wp - c7 * 10.0; float h7 = fract(sin(dot(c7, vec2(27.1, 61.7))) * 43758.5);
+          if (h7 < 0.3) { vec2 sz = vec2(2.0 + 2.0 * fract(h7 * 7.0), 1.4 + 1.4 * fract(h7 * 13.0)); q -= vec2(1.0 + (7.0 - sz.x) * fract(h7 * 17.0), 1.0 + (7.0 - sz.y) * fract(h7 * 31.0));
+            float kb = 1.0 - smoothstep(0.6, 1.0, fw);
+            if (q.x > 0.0 && q.x < sz.x && q.y > 0.0 && q.y < sz.y) rc = mix(rc, (q.x > sz.x - 0.4 || q.y < 0.4) ? rc * 0.62 : min(rc * 1.22, vec3(0.9)), kb); } }
         rc = mix(rc, mix(diffuseColor.rgb, vec3(0.85), 0.5), tx.b);
         diffuseColor.rgb = mix(diffuseColor.rgb, rc, fd);
       }
@@ -1526,7 +1535,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1328" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1329" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2352,9 +2361,9 @@ function onData(e) {
     const t = { key: m.key, names: m.names, samples: m.samples, sqNames: m.sqNames, pedNames: new Set(m.pedNames || []), spawn: m.spawn, start: m.start || m.spawn, blds: [] };
     const c = m.collide;
     for (let i = 0; i < c.length;) {
-      const n = c[i], h = c[i + 1], base = c[i + 2], p = c.subarray(i + 3, i + 3 + n * 2); i += 3 + n * 2; // h: absolute roof height, base: ground level
+      const n0 = c[i], n = Math.abs(n0), h = c[i + 1], base = c[i + 2], p = c.subarray(i + 3, i + 3 + n * 2); i += 3 + n * 2; // h: absolute roof height, base: ground level
       let a = Infinity, b = -Infinity, cc = Infinity, d = -Infinity; for (let k = 0; k < p.length; k += 2) { if (p[k] < a) a = p[k]; if (p[k] > b) b = p[k]; if (p[k + 1] < cc) cc = p[k + 1]; if (p[k + 1] > d) d = p[k + 1]; }
-      const it = { p, h, base, minx: a, maxx: b, minz: cc, maxz: d, tile: m.key }; t.blds.push(it);
+      const it = { p, h, base, minx: a, maxx: b, minz: cc, maxz: d, tile: m.key }; t.blds.push(it); if (n0 < 0) it.drawn = true; /* Runde 582 (Mauerprobe Rothenburg: 122 von 170 Mauerproben ohne Kollision): n < 0 - drawn from the map (wall, hedge, monument, fence, tower foot, stilts), no house outline: never a ghost under LoD2 */
       for (let ix = Math.floor(a / CELL); ix <= Math.floor(b / CELL); ix++) for (let iz = Math.floor(cc / CELL); iz <= Math.floor(d / CELL); iz++) { const k = gk(ix, iz); let arr = bgrid.get(k); if (!arr) bgrid.set(k, arr = []); arr.push(it); }
     }
     if (m.map && m.map.scol) addCollide(m.key, Float32Array.from(m.map.scol), false, true); /* Runde 501: landmark models collide (keep: no ghost over the hidden LoD2) */
