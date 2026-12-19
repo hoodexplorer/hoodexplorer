@@ -140,6 +140,9 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #wheel .wseg.on{background:rgba(232,183,92,.92);color:#20160a;transform:scale(1.15)}
 #wheel .wseg.cur{box-shadow:inset 0 0 0 2px rgba(232,183,92,.9)}
 #wheel .wmid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;font:700 15px/1.2 sans-serif;text-align:center;pointer-events:none;max-width:110px}
+/* Runde 573: groups - a small count for groups with several things, the thing last used shown under the name in the middle; a group opened: lighter ring */
+#wheel .wseg{position:absolute} #wheel .wmore{position:absolute;right:6px;top:6px;min-width:15px;height:15px;border-radius:8px;background:rgba(232,183,92,.95);color:#20160a;font:700 10px/15px sans-serif;font-style:normal}
+#wheel .wmid small{display:block;font:600 11px/1.3 sans-serif;opacity:.75} #wheel.sub .wring{background:rgba(30,38,32,.86);box-shadow:0 0 0 2px rgba(232,183,92,.45)} #wheel .whand{font-size:24px;line-height:30px}
 .speedo{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(30px + env(safe-area-inset-bottom,0px));padding:6px 14px;border-radius:14px;display:flex;align-items:baseline;gap:6px;pointer-events:none}
 .speedo b{font-family:var(--f-display);font-size:30px;min-width:2.2em;text-align:right;color:#f3ead6}
 .speedo small{color:#c9c0aa;font-size:12px}

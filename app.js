@@ -280,7 +280,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1320' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1321' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -738,7 +738,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1320 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1321 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1325,7 +1325,7 @@ const USE_LBL = { nichts: 'Benutzen', lupe: 'Ansehen', brief: 'Lesen', karte: 'K
 const LAMP = { on: false, l: null };
 const ITEMS = { nichts: null, lupe: 'Lupe', brief: 'Brief', karte: 'Karte', lampe: 'Taschenlampe', gewehr: 'Gewehr', molotow: 'Molotow-Cocktail' };
 /* Runde 378: guns and things that get used up are entries in waffen.js (HXWAFFEN) - name, button label, size, picture, sound, supply */
-if (window.HXWAFFEN) for (const T of [HXWAFFEN.WAFFEN, HXWAFFEN.DINGE]) for (const id in T) { if (!(id in ITEMS)) ITEMS[id] = T[id].name; if (T[id].knopf) USE_LBL[id] = T[id].knopf; }
+if (window.HXWAFFEN) for (const T of [HXWAFFEN.WAFFEN, HXWAFFEN.DINGE, HXWAFFEN.NAHKAMPF || {}]) for (const id in T) { if (!(id in ITEMS)) ITEMS[id] = T[id].name; if (T[id].knopf) USE_LBL[id] = T[id].knopf; }
 const useLabel = id => { const Wf = window.HXWAFFEN && HXWAFFEN.WAFFEN[id], M = FIRE.mag || {};
   if (Wf && Wf.magazin && performance.now() < ((FIRE.rl || {})[id] || 0)) return 'Lädt nach …';
   const sub = (Wf && Wf.magazin ? (M[id] === undefined ? Wf.magazin : M[id]) + '/' + Wf.magazin : '') + (window.HXWAFFEN && HXWAFFEN.zahl(id) ? (Wf && Wf.magazin ? ' · ' : '') + HXWAFFEN.zahl(id) : '');
@@ -1371,12 +1371,13 @@ const _hu = new THREE.Vector3(), _hs = new THREE.Vector3(), _hn = new THREE.Vect
    (the old .72 m suited the slim figures; against a head of ~.32 m a magnifier was as big as the chest) */
 const ITEM_SZ = { lupe: .36, brief: .3, karte: .42, lampe: .4, gewehr: .95, molotow: .34 };
 const AXIS = { gewehr: { gu: .25, gv: .38, sz: ITEM_SZ.gewehr, up: .12 }, lampe: { gu: .4, gv: .42, sz: ITEM_SZ.lampe, up: -.06 } };
-if (window.HXWAFFEN) { for (const [id, w] of Object.entries(HXWAFFEN.WAFFEN)) { ITEM_SZ[id] = w.groesse; if (!AXIS[id]) AXIS[id] = Object.assign({ sz: w.groesse }, w.achse); } for (const [id, d] of Object.entries(HXWAFFEN.DINGE)) if (d.groesse) ITEM_SZ[id] = d.groesse; }
+if (window.HXWAFFEN) { for (const [id, w] of Object.entries(HXWAFFEN.WAFFEN)) { ITEM_SZ[id] = w.groesse; if (!AXIS[id]) AXIS[id] = Object.assign({ sz: w.groesse }, w.achse); } for (const [id, d] of Object.entries(HXWAFFEN.DINGE)) if (d.groesse) ITEM_SZ[id] = d.groesse; for (const [id, w] of Object.entries(HXWAFFEN.NAHKAMPF || {})) { ITEM_SZ[id] = w.groesse; AXIS[id] = Object.assign({ sz: w.groesse }, w.achse); } }
 function aimHand(cam) { if (LAMP.on && LAMP.l) LAMP.l.position.set(P.x + Math.sin(P.yaw) * 2, P.y + 1.4, P.z + Math.cos(P.yaw) * 2); const s = HAND.spr, A = AXIS[HAND.id]; if (!s || !A || !s.userData.anchor) return;
   s.visible = player.visible; if (!s.visible) return;
   s.userData.anchor.getWorldPosition(_ha); player.getWorldPosition(_hb); const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
   let ox = _ha.x - _hb.x, oz = _ha.z - _hb.z; const along = ox * fx + oz * fz; ox -= fx * along; oz -= fz * along; const ol = Math.hypot(ox, oz) || 1; // outwards: hand side
-  _hu.set(fx + ox / ol * .16, A.up, fz + oz / ol * .16).normalize();
+  if (HAND.swing) { const W = HAND.swing, y = P.yaw + W.yaw; _hu.set(Math.sin(y), W.up, Math.cos(y)).normalize(); } /* Runde 573: the blade follows the strike */
+  else _hu.set(fx + ox / ol * .16, A.up, fz + oz / ol * .16).normalize();
   if (cam.isOrthographicCamera) _hc.setFromMatrixColumn(cam.matrixWorld, 2); else _hc.copy(cam.position).sub(_ha); _hc.normalize(); // towards the camera
   _hs.crossVectors(_hc, _hu); if (_hs.lengthSq() < 1e-6) _hs.set(0, 1, 0); _hs.normalize(); if (_hs.y < 0) _hs.negate(); // across the rifle, in the picture, top up
   /* Runde 370 (Nutzer, Bild von oben: "die Proportionen vom Gewehr passen überhaupt nicht"): the flat picture always showed the full side view,
@@ -1443,9 +1444,72 @@ function shoot() { const now = performance.now(), Wf = window.HXWAFFEN && HXWAFF
   fxPart(false, { x: m.x, y: m.y, z: m.z, vx: fx0, vy: .6, vz: fz0, s0: .2 * B, s1: .9 * B, L: .7, t: 0, rot: Math.random() * 6.283, wr: .5, tex: 0, c: [.7, .7, .7], g: 0, drag: 1.5, a0: .35 });
   { const echo = []; for (const sd of [1, -1]) { const ex = Math.cos(ay) * sd, ez = -Math.sin(ay) * sd; for (let d = 1; d < 60; d += 1) if (buildingAt(P.x + ex * d, P.z + ez * d)) { echo.push(2 * d / 343); break; } }
     snd.shot(echo, null, Wf.klang); } } /* Runde 372: echo from the house fronts left and right */
+/* Runde 573 (Nutzer: Katana/Machete, "in der Nähe von einem Zombie auf Schlagen: dahin gezogen werden, der Zombie wird mit 1 oder 2 Schlägen
+   zerschnetzelt, wie bei Hack-and-Slay-Spielen; die Animationen müssen stimmen"). See waffen.js NAHKAMPF for the research. One strike:
+   wind-up 0.07 s (blade back, body twisted away; during a lunge it waits there), strike 0.07 s (the blade sweeps through, a crescent slash
+   shape for those frames, hit at 0.11 s), hitstop 55-85 ms on a hit (figure and zombie freeze, the blood flies), follow-through held, then
+   back. Lunge: the nearest zombie in a cone of +-46 deg up to 'reichweite' (any side when closer than 'nah', no house in between) - the figure
+   faces it and is pulled to 1.15 m in front of it in 0.07-0.26 s (ease-out), the zombie is held still meanwhile. Combo: right-left,
+   left-right, overhead; pressing again during the strike queues the next one; the third always kills. */
+const MEL = { s: -1, combo: 0, last: 0, q: false, dash: null, tgt: null, hit: false, freeze: 0, trail: null, N: null };
+const MW = .07, MSW = .14;
+function meleeTarget(N) { const ZL = zAll(); if (!ZL || !ZL.length) return null; let best = null, bs = 1e9;
+  for (const p of ZL) { const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz); if (d > N.reichweite || d < .05 || Math.abs(p.y - P.y) > 2.5) continue;
+    let da = Math.atan2(dx, dz) - P.yaw; da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da))); if (d > N.nah && da > .8) continue;
+    const sc = d + da * 2.5; if (sc >= bs) continue; let clear = true; for (let k = .8; k < d; k += .7) if (buildingAt(P.x + dx / d * k, P.z + dz / d * k)) { clear = false; break; }
+    if (clear) { bs = sc; best = p; } }
+  return best; }
+function slash() { const N = HXWAFFEN.NAHKAMPF[HAND.id]; if (!N) return; if (MEL.s >= 0) { if (MEL.s > MW * .5) MEL.q = true; return; } meleeStart(N); }
+function meleeStart(N) { const now = performance.now(); MEL.combo = now - MEL.last < 900 ? MEL.combo % 3 + 1 : 1; MEL.last = now; MEL.N = N; MEL.s = 0; MEL.hit = false; MEL.q = false; MEL.dash = null;
+  const t = meleeTarget(N); MEL.tgt = t; window.HXSTAT && HXSTAT.add('schlag');
+  if (t) { const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz); P.yaw = Math.atan2(dx, dz); t.stun = now + 650;
+    if (d > 1.5) { const go = d - 1.15; MEL.dash = { vx: dx / d * go, vz: dz / d * go, t: 0, dur: Math.max(.07, Math.min(.26, go / 26)) }; } }
+  P.speed = 0; P.hop = null; snd.swoosh(MEL.combo, MEL.dash ? MEL.dash.dur : 0); }
+function meleeMove(dt) { const D = MEL.dash, e = k => 1 - (1 - k) * (1 - k), k0 = e(D.t / D.dur); D.t = Math.min(D.dur, D.t + dt); const k1 = e(D.t / D.dur);
+  if (D.t >= D.dur) MEL.dash = null; return [D.vx * (k1 - k0), D.vz * (k1 - k0)]; }
+function meleeHit(N) { const ZL = zAll(), fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), c = MEL.combo, dir = c === 2 ? -1 : 1, rx = Math.cos(P.yaw) * dir, rz = -Math.sin(P.yaw) * dir; let n = 0, kill = false;
+  if (ZL) for (const p of ZL.slice()) { const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz); if (Math.abs(p.y - P.y) > 2.2) continue;
+    if (!(p === MEL.tgt && d < N.schnitt + 1)) { if (d > N.schnitt) continue; let da = Math.atan2(dx, dz) - P.yaw; da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da))); if (da > N.bogen / 2) continue; }
+    p.treffer = (p.treffer || 0) + 1; n++; const sx = (c === 3 ? 0 : -rx * 7) + fx * 3, sz = (c === 3 ? 0 : -rz * 7) + fz * 3; /* the pieces fly the way the blade goes */
+    if (c === 3 || p.treffer >= N.treffer || (p.treffer === 1 && Math.random() < N.erster)) { kill = true; (p.own || HXZOMBIES).shot(p, sx, sz); }
+    else { p.x += fx * .4; p.z += fz * .4; p.stun = performance.now() + 450; debris(p.x, p.y + 1.3, p.z, sx * .6, sz * .6, [.55, .05, .06], 10, false); } }
+  if (n) { MEL.freeze = time + (kill ? .085 : .055); snd.slice(kill); MEL.shake = kill ? .5 : .3; } }
+/* the slash shape: a crescent in the plane of the strike, brightest at the leading edge, shown for the strike and faded in ~80 ms */
+function meleeTrail(N) { const c = MEL.combo, dir = c === 2 ? -1 : 1, n = 14, R0 = .3, R1 = N.schnitt * .8, fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+  let ax, ay, az; if (c === 3) { ax = 0; ay = 1; az = 0; } else { const tl = .42 * dir; ax = rx * dir * Math.cos(tl); az = rz * dir * Math.cos(tl); ay = Math.sin(tl); } /* the second axis of the plane: across, tilted (diagonal cut) or up (overhead) */
+  const a0 = c === 3 ? 1.45 : 1.35, a1 = c === 3 ? -.9 : -1.35, pos = [], col = [], idx = [], cx = P.x + fx * .2, cy = P.y + (c === 3 ? 1.0 : 1.15), cz = P.z + fz * .2;
+  for (let i = 0; i <= n; i++) { const k = i / n, th = a0 + (a1 - a0) * k, co = Math.cos(th), si = Math.sin(th), w = R1 - (R1 - R0) * (.25 + .75 * (1 - k)) * .9;
+    for (const r of [w, R1]) pos.push(cx + (fx * co + ax * si) * r, cy + ay * si * r, cz + (fz * co + az * si) * r);
+    const al = Math.min(1, .15 + k * 1.1); col.push(.8, .9, 1, al * .7, 1, 1, 1, al); if (i) { const b = (i - 1) * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.frustumCulled = false; m.renderOrder = 5; scene.add(m); MEL.trail = { m, t: 0, n: idx.length }; g.setDrawRange(0, 0); }
+function meleeTrailTick(dt) { const T = MEL.trail; if (!T) return; T.t += dt; const k = Math.min(1, T.t / (MSW - MW)); T.m.geometry.setDrawRange(0, Math.ceil(k * T.n / 6) * 6);
+  const f = (T.t - (MSW - MW)) / .1; T.m.material.opacity = f > 0 ? Math.max(0, 1 - f) : 1; if (f >= 1) { scene.remove(T.m); T.m.geometry.dispose(); T.m.material.dispose(); MEL.trail = null; } }
+function meleeUpdate(dt) { meleeTrailTick(time < MEL.freeze ? 0 : dt); if (MEL.s < 0) { HAND.swing = null; return; } const N = MEL.N, ud = player.userData;
+  if (time < MEL.freeze) dt = 0; /* hitstop */
+  const s0 = MEL.s; MEL.s = MEL.dash ? Math.min(MW, MEL.s + dt) : MEL.s + dt; const s = MEL.s, E = N.takt / 1000;
+  if (s0 < MW && s >= MW) meleeTrail(N);
+  if (!MEL.hit && s >= .11) { MEL.hit = true; meleeHit(N); }
+  if (s >= E || (MEL.q && s >= MSW + .05)) { MEL.s = -1; HAND.swing = null; if (MEL.q && HXWAFFEN.nah(HAND.id)) meleeStart(HXWAFFEN.NAHKAMPF[HAND.id]); return; }
+  const ez = k => k * k * (3 - 2 * k), a = s < MW ? -ez(s / MW) : s < MSW ? -1 + 2 * ez((s - MW) / (MSW - MW)) : 1, w = s < MSW + .06 ? 1 : Math.max(0, 1 - (s - MSW - .06) / (E - MSW - .06)), c = MEL.combo, dir = c === 2 ? -1 : 1;
+  const L = (o, v) => o + (v - o) * w, two = HAND.id === 'katana';
+  if (c === 3) { /* overhead: both arms up behind the head, down through the front, the body bends into it */
+    const ux = -2.9 + (a + 1) * 1.05; ud.upper[0].rotation.x = L(ud.upper[0].rotation.x, ux); ud.upper[0].rotation.z = L(ud.upper[0].rotation.z, .15); ud.fore[0].rotation.x = L(ud.fore[0].rotation.x, a < 0 ? -.9 : -.15);
+    if (two) { ud.upper[1].rotation.x = L(ud.upper[1].rotation.x, ux); ud.upper[1].rotation.z = L(ud.upper[1].rotation.z, -.15); ud.fore[1].rotation.x = L(ud.fore[1].rotation.x, a < 0 ? -.9 : -.15); }
+    ud.chest.rotation.x = L(ud.chest.rotation.x, -.15 + (a + 1) * .25);
+    HAND.swing = { yaw: 0, up: L(AXIS[HAND.id].up, a < 0 ? 2.2 - (a + 1) * .6 : 1.6 - (a + 1) * 1.05) }; }
+  else { /* diagonal cut: blade from high on one side to low on the other, the chest twists through, the arm sweeps across */
+    ud.chest.rotation.y = L(ud.chest.rotation.y, a * dir * .75); ud.hips.rotation.y = L(ud.hips.rotation.y, a * dir * .3);
+    ud.upper[0].rotation.x = L(ud.upper[0].rotation.x, -1.55 + a * dir * .35); ud.upper[0].rotation.z = L(ud.upper[0].rotation.z, .25 - a * dir * .85); ud.fore[0].rotation.x = L(ud.fore[0].rotation.x, -.25 - (1 - Math.abs(a)) * .5);
+    if (two) { ud.upper[1].rotation.x = L(ud.upper[1].rotation.x, -1.45 + a * dir * .35); ud.upper[1].rotation.z = L(ud.upper[1].rotation.z, -.25 - a * dir * .85); ud.fore[1].rotation.x = L(ud.fore[1].rotation.x, -.5); }
+    else { ud.upper[1].rotation.x = L(ud.upper[1].rotation.x, .35); ud.upper[1].rotation.z = L(ud.upper[1].rotation.z, -.35); }
+    HAND.swing = { yaw: L(0, -a * dir * 1.5), up: L(AXIS[HAND.id].up, .55 - a * dir * .6) }; }
+  ud.thigh[0].rotation.x = L(ud.thigh[0].rotation.x, -.55); ud.thigh[1].rotation.x = L(ud.thigh[1].rotation.x, .4); ud.shin[1].rotation.x = L(ud.shin[1].rotation.x, .45); /* a lunge stance */
+  ud.hips.position.y = L(ud.hips.position.y, .84); }
 function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   if (window.HXZ && HXZ.near) { HXZ.enter(HXZ.near); return; } /* Runde 405 (Nutzer): in front of a phone booth the use button enters it */
   if (window.HXWAFFEN && HXWAFFEN.ist(id)) return shoot(); /* Runde 378: every gun */
+  if (window.HXWAFFEN && HXWAFFEN.nah && HXWAFFEN.nah(id)) return slash(); /* Runde 573: katana, machete */
   if ((id === 'tnt' || id === 'zuender') && window.HXTNT) return id === 'tnt' ? HXTNT.place() : HXTNT.fire();
   if (id === 'lampe') { lampSet(!LAMP.on); toast(LAMP.on ? 'Taschenlampe an' : 'Taschenlampe aus', 1200); return; }
   if (id === 'molotow') { /* Runde 374: thrown along the look direction (feuer.js) */ if (window.HXFIRE && (!window.HXWAFFEN || HXWAFFEN.hat('molotow') || HXWAFFEN.take('molotow')) && HXFIRE.throw(P.x, P.y, P.z, aimYaw()) && window.HXWAFFEN) HXWAFFEN.take('molotow'); return; }
@@ -1455,7 +1519,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1320" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1321" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2178,7 +2242,13 @@ function wallDodge() {
   P.kick = { vx: ox * 9, vz: oz * 9, t: 0 }; P.speed = 0; P.yaw = Math.atan2(ox, oz); P.hop = null;
   P.vy = 7.8; P.wd = (P.wd || 0) + 1; P.wall = null; P.flip = 0; FIGS.land = .12; // a short crouch: the push-off
   return true; }
+/* Runde 573: the direction away from a wall near (x, z): 12 probes at radius r, a wall counts where it reaches above y; null when none or when boxed in */
+function wallN(x, z, y, r) { let sx = 0, sz = 0, nb = 0; for (let k = 0; k < 12; k++) { const h = k * Math.PI / 6, cx = Math.sin(h), cz = Math.cos(h); if (wallTop(x + cx * r, z + cz * r) > y) { sx -= cx; sz -= cz; nb++; } }
+  const nl = Math.hypot(sx, sz); return nb && nb <= 6 && nl > .5 ? { nx: sx / nl, nz: sz / nl } : null; }
+function wallRunEnd(cd) { const R = P.wr; if (!R) return; P.wrLast = { nx: R.nx, nz: R.nz, y: R.y }; P.wrCd = time + cd; P.wr = null; }
 function jump() { if (DRV.on || P.hold) return; // P.hold: inside a telephone booth (zellen.js)
+  if (P.wr) { const R = P.wr; let ox = R.nx * .9 + R.tx, oz = R.nz * .9 + R.tz; const ol = Math.hypot(ox, oz); ox /= ol; oz /= ol; /* Runde 573: wall jump - away from the wall and onwards */
+    P.yaw = Math.atan2(ox, oz); P.speed = R.sp * .8; P.kick = { vx: R.nx * 5, vz: R.nz * 5, t: 0 }; P.vy = 8.4; P.dj = false; P.wd = 0; FIGS.land = .1; wallRunEnd(.28); return; }
   /* Runde 130: double jump - once more in the air (not from the water), with a front flip; reset on landing */
   if (!(P.ground || P.swim || P.wade)) { if (!worldReady || wallDodge()) return; if (P.dj) return; P.dj = true; P.vy = Math.max(P.vy, 0) * .25 + 7.2; P.flip = 0; return; }
   P.dj = false; P.flip = undefined; // a jump from the ground: the double jump is available again
@@ -2203,21 +2273,44 @@ function wheelIcon() { if (!WICON) return; const b = $('bWheel'); if (b) b.inner
 { const w = document.createElement('div'); w.id = 'wheel'; w.hidden = true; w.innerHTML = '<div class="wring"></div><div class="wmid"></div>'; document.body.appendChild(w); }
 /* Runde 368 (Nutzer: "damit es weniger Knöpfe werden, auch das Auto herbeirufen und das Sprinten mit ins Auswahlrad"): two actions in the ring */
 const WACT = { '@rennen': () => running ? 'Gehen' : 'Rennen', '@auto': () => 'Auto rufen' };
-const WH = { open: false, sel: null, t0: 0, ids: Object.keys(ITEMS).concat(Object.keys(WACT)) };
-const wName = id => WACT[id] ? WACT[id]() : (ITEMS[id] || 'Nichts');
-const wPic = id => id === '@rennen' ? $('bRun').innerHTML : id === '@auto' ? $('bCall').innerHTML : wIcon(id);
-function wheelOpen() { const w = $('wheel'), ring = w.querySelector('.wring'); ring.querySelectorAll('.wseg').forEach(e => e.remove());
-  WH.ids.forEach((id, k) => { const a = k / WH.ids.length * 6.2832, e = document.createElement('div'); e.className = 'wseg' + (id === HAND.id ? ' cur' : ''); e.dataset.id = id;
-    e.style.left = 150 + Math.sin(a) * 108 + 'px'; e.style.top = 150 - Math.cos(a) * 108 + 'px'; e.innerHTML = wPic(id) + '<span>' + wName(id) + '</span>'; ring.appendChild(e); });
-  w.hidden = false; WH.open = true; WH.sel = null; WH.t0 = performance.now(); wheelMark(null); }
-function wheelMark(id) { WH.sel = id; for (const e of $('wheel').querySelectorAll('.wseg')) e.classList.toggle('on', e.dataset.id === id); $('wheel').querySelector('.wmid').textContent = id ? wName(id) : 'Auswahl'; }
+/* Runde 573 (Nutzer: "das Radmenü wird zu voll - unterteilen in Waffen und andere Dinge"). Research (radial menu guides, Apex/GTA-style weapon
+   wheels, pie-menu studies): about 8 segments is the most a ring takes and stays fast to hit; more things go into groups - each segment one
+   group that carries the thing last chosen in it, sub-items one level deeper. So: the ring shows the groups (hand free, close combat, guns,
+   throwing and explosives, tools) and the two actions. Slide onto a group and let go = the thing last used from it (fast, like before);
+   stay on a group with several things for a moment (or tap it) = the ring opens that group, slide or tap the thing; the middle goes back. */
+const WGRP = [{ id: 'hand', name: 'Hand frei' }, { id: 'nah', name: 'Nahkampf' }, { id: 'schuss', name: 'Schusswaffen' }, { id: 'werfen', name: 'Werfen & Sprengen' }, { id: 'werkzeug', name: 'Werkzeug' }];
+const wGrpOf = id => id === 'nichts' ? 'hand' : !window.HXWAFFEN ? 'werkzeug' : HXWAFFEN.WAFFEN[id] ? 'schuss' : (HXWAFFEN.NAHKAMPF || {})[id] ? 'nah' : HXWAFFEN.DINGE[id] || id === 'molotow' ? 'werfen' : 'werkzeug';
+const wGrpItems = g => Object.keys(ITEMS).filter(id => wGrpOf(id) === g);
+const WLAST = Object.assign({}, store.get('hx.wgrp') || {});
+const wGrpCur = g => { const L = wGrpItems(g), l = g === wGrpOf(HAND.id) ? HAND.id : WLAST[g]; return L.includes(l) ? l : L[0]; };
+const WH = { open: false, sel: null, t0: 0, lvl: null, dwell: 0, ids: [] };
+const wName = id => WACT[id] ? WACT[id]() : id[0] === '#' ? (WGRP.find(g => g.id === id.slice(1)) || {}).name : (ITEMS[id] || 'Nichts');
+const wPic = id => id === '@rennen' ? $('bRun').innerHTML : id === '@auto' ? $('bCall').innerHTML : id[0] === '#' ? (id === '#hand' ? '<b class="whand">✋</b>' : wIcon(wGrpCur(id.slice(1)))) : wIcon(id);
+function wheelBuild() { const ring = $('wheel').querySelector('.wring'); ring.querySelectorAll('.wseg').forEach(e => e.remove());
+  WH.ids = WH.lvl ? wGrpItems(WH.lvl) : WGRP.map(g => '#' + g.id).concat(Object.keys(WACT));
+  WH.ids.forEach((id, k) => { const a = k / WH.ids.length * 6.2832, e = document.createElement('div'), g = id[0] === '#' ? id.slice(1) : null, n = g ? wGrpItems(g).length : 0;
+    e.className = 'wseg' + ((g ? g === wGrpOf(HAND.id) : id === HAND.id) ? ' cur' : ''); e.dataset.id = id;
+    e.style.left = 150 + Math.sin(a) * 108 + 'px'; e.style.top = 150 - Math.cos(a) * 108 + 'px';
+    e.innerHTML = wPic(id) + '<span>' + wName(id) + '</span>' + (n > 1 ? '<i class="wmore">' + n + '</i>' : ''); ring.appendChild(e); });
+  $('wheel').classList.toggle('sub', !!WH.lvl); }
+function wheelOpen() { WH.lvl = null; wheelBuild(); $('wheel').hidden = false; WH.open = true; WH.sel = null; WH.t0 = performance.now(); wheelMark(null); }
+function wheelSub(g) { WH.lvl = g; WH.sel = null; clearTimeout(WH.dwell); wheelBuild(); wheelMark(null); }
+function wheelMark(id) { if (id !== WH.sel) { clearTimeout(WH.dwell); if (id && id[0] === '#' && wGrpItems(id.slice(1)).length > 1) WH.dwell = setTimeout(() => { if (WH.open && WH.sel === id) wheelSub(id.slice(1)); }, 420); }
+  WH.sel = id; for (const e of $('wheel').querySelectorAll('.wseg')) e.classList.toggle('on', e.dataset.id === id);
+  $('wheel').querySelector('.wmid').innerHTML = id ? (id[0] === '#' && id !== '#hand' ? wName(id) + '<small>' + (ITEMS[wGrpCur(id.slice(1))] || '') + '</small>' : wName(id)) : WH.lvl ? '‹ zurück<small>' + wName('#' + WH.lvl) + '</small>' : 'Auswahl'; }
 function wheelAt(x, y) { const dx = x - innerWidth / 2, dy = y - innerHeight / 2; if (Math.hypot(dx, dy) < 40) return null; const a = (Math.atan2(dx, -dy) + 6.2832) % 6.2832, n = WH.ids.length; return WH.ids[Math.round(a / 6.2832 * n) % n]; }
-function wheelClose(pick) { if (pick && WH.sel) { if (WH.sel === '@rennen') { setRun(!running); toast(running ? 'Rennen' : 'Gehen', 900); } else if (WH.sel === '@auto') { if (!DRV.on) callCar(); } else { store.set('hx.itemSet', true); setItem(WH.sel); } } $('wheel').hidden = true; WH.open = false; }
+function wheelClose(pick) { clearTimeout(WH.dwell); const id = WH.sel;
+  if (pick && id) { if (id === '@rennen') { setRun(!running); toast(running ? 'Rennen' : 'Gehen', 900); } else if (id === '@auto') { if (!DRV.on) callCar(); }
+    else { const it = id[0] === '#' ? wGrpCur(id.slice(1)) : id; WLAST[wGrpOf(it)] = it; store.set('hx.wgrp', WLAST); store.set('hx.itemSet', true); setItem(it); } }
+  $('wheel').hidden = true; WH.open = false; WH.lvl = null; }
 $('bWheel').addEventListener('pointerdown', e => { e.preventDefault(); if (WH.open) return wheelClose(false); wheelOpen(); WH.sx = e.clientX; WH.sy = e.clientY; WH.slid = false; try { $('bWheel').setPointerCapture(e.pointerId); } catch (_) { } });
 $('bWheel').addEventListener('pointermove', e => { if (!WH.open || !e.buttons) return; if (Math.hypot(e.clientX - WH.sx, e.clientY - WH.sy) > 24) WH.slid = true; if (WH.slid) wheelMark(wheelAt(e.clientX, e.clientY)); });
 $('bWheel').addEventListener('pointerup', e => { if (!WH.open || !WH.slid) return; const id = wheelAt(e.clientX, e.clientY); if (id) { wheelMark(id); wheelClose(true); } }); /* a tap without sliding keeps the wheel open */
 $('wheel').addEventListener('pointermove', e => { if (WH.open) wheelMark(wheelAt(e.clientX, e.clientY)); });
-$('wheel').addEventListener('pointerup', e => { if (!WH.open || performance.now() - WH.t0 < 150) return; const id = wheelAt(e.clientX, e.clientY); if (id) wheelMark(id); wheelClose(!!id); });
+$('wheel').addEventListener('pointerup', e => { if (!WH.open || performance.now() - WH.t0 < 150) return; const id = wheelAt(e.clientX, e.clientY);
+  if (!id && WH.lvl) { WH.lvl = null; wheelBuild(); wheelMark(null); return; } /* the middle of a group: back to the groups */
+  if (id && id[0] === '#' && !WH.slid && wGrpItems(id.slice(1)).length > 1 && !WH.lvl) { wheelSub(id.slice(1)); return; } /* tapped: open the group */
+  if (id) wheelMark(id); wheelClose(!!id); });
 addEventListener('keydown', e => { if (e.key === 'Tab' && started && e.target.tagName !== 'INPUT') { e.preventDefault(); if (!e.repeat && !WH.open && !DRV.on) wheelOpen(); } });
 addEventListener('keyup', e => { if (e.key === 'Tab' && WH.open) wheelClose(true); });
 addEventListener('mousemove', e => { if (WH.open) wheelMark(wheelAt(e.clientX, e.clientY)); });
@@ -3196,11 +3289,28 @@ function step(now) {
     else if (camMode === 'chase') { P.yaw -= ix * 2.3 * dt; tgt = -iy * (iy < 0 ? vmax : 4); }
     else { const fx = Math.sin(dioYaw), fz = Math.cos(dioYaw), rx = -Math.cos(dioYaw), rz = Math.sin(dioYaw);
       const vx = rx * ix + fx * (-iy), vz = rz * ix + fz * (-iy), l = Math.hypot(vx, vz); tgt = Math.min(1, l) * vmax;
-      if (l > .08) P.yaw = lerpA(P.yaw, Math.atan2(vx, vz), Math.min(1, dt * 10)); }
+      P.want = l > .08 ? Math.atan2(vx, vz) : null; if (l > .08) P.yaw = lerpA(P.yaw, Math.atan2(vx, vz), Math.min(1, dt * 10)); }
     if (P.hold) tgt = 0;
     P.speed += (tgt - P.speed) * Math.min(1, dt * 6 * (window.WX ? WX.walkA : 1) * (P.ice ? HXBODEN.eis.rutsch : 1)); // Runde 141: on ice the figure slides on
     if (P.hop && (P.ground && P.hop.t > .05 || (P.hop.t += dt) > 3)) P.hop = null; // aimed jump: fixed flight until it lands
     let mx = P.hop ? P.hop.vx * dt : Math.sin(P.yaw) * P.speed * dt, mz = P.hop ? P.hop.vz * dt : Math.cos(P.yaw) * P.speed * dt;
+    /* Runde 573 (Nutzer: "Wallrunning: in einem bestimmten Winkel an eine Wand springen und weiterlaufen, ohne Doppelsprung, dann an der Wand
+       entlanglaufen und von der Wand wegspringen"). Research (Titanfall wiki: about double the sprint speed, a natural end, regrab only lower
+       than the last grab; Roblox/Unity/Wayline tutorials: ray probes to the side, wall = normal with y ~ 0, reduced gravity while running,
+       wall jump along the normal): in the air, before a double jump, still pushing forward at >= 3 m/s, a house wall at least 1.8 m above the
+       feet within 0.75 m whose direction is 0-55 deg off the motion (head-on stays the wall dodge) -> run along it at >= 7.5 m/s, a little
+       lift, gravity 20 % for 0.6 s then 55 %, at most 1.6 s; ends at the wall's end, on letting go or steering away, on landing. Jump while on
+       the wall: off it (away and onwards) with the double jump available again. The same wall again only lower than the last grab. */
+    if (!P.wr && !P.ground && !P.swim && !P.wade && !P.dj && !P.hop && !P.kick && MEL.s < 0 && P.speed > 3 && tgt > 2 && P.vy > -6 && time > (P.wrCd || 0) && worldReady) {
+      const WN = wallN(P.x, P.z, P.y + 1.8, .75); if (WN) { const nx = WN.nx, nz = WN.nz, hx = Math.sin(P.yaw), hz = Math.cos(P.yaw), dn = hx * nx + hz * nz, L = P.wrLast;
+        if (dn > -.82 && dn < .05 && !(L && L.nx * nx + L.nz * nz > .9 && P.y > L.y - .3)) { let tx = hx - dn * nx, tz = hz - dn * nz; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+          P.wr = { nx, nz, tx, tz, t: 0, y: P.y, sp: Math.max(P.speed, 7.5), off: 0 }; P.vy = Math.max(P.vy, 2.6); P.wall = null; } } }
+    if (P.wr) { const R = P.wr; R.t += dt; const steerOff = P.want != null && Math.sin(P.want) * R.nx + Math.cos(P.want) * R.nz > .55;
+      R.off = tgt < 1 ? R.off + dt : 0; const WN = wallN(P.x, P.z, P.y + 1.2, 1.05), wallOn = !!WN && WN.nx * R.nx + WN.nz * R.nz > .5;
+      if (wallOn) { R.nx = WN.nx; R.nz = WN.nz; const d = R.tx * R.nx + R.tz * R.nz; let tx = R.tx - d * R.nx, tz = R.tz - d * R.nz; const tl = Math.hypot(tx, tz) || 1; R.tx = tx / tl; R.tz = tz / tl; } /* follows a bending wall */
+      if (P.ground || R.t > 1.6 || R.off > .15 || steerOff || !wallOn) wallRunEnd(.2);
+      else { P.yaw = Math.atan2(R.tx, R.tz); P.speed = R.sp; mx = (R.tx * R.sp - R.nx * .6) * dt; mz = (R.tz * R.sp - R.nz * .6) * dt; P.vy += 22 * dt * (R.t < .6 ? .8 : .45); if (R.t < 1) P.vy = Math.max(P.vy, -2.5); } }
+    if (MEL.s >= 0) { mx = mz = 0; P.speed = 0; if (MEL.dash && time >= MEL.freeze) [mx, mz] = meleeMove(dt); } /* Runde 573: the lunge; standing while striking */
     if (P.kick) { const k = Math.max(0, 1 - P.kick.t / .9); mx += P.kick.vx * k * dt; mz += P.kick.vz * k * dt; if ((P.kick.t += dt) > .9) P.kick = null; } // wall dodge push, fading out
     const gAt = (x, z) => { const w = waterFloor(x, z); return w ? w.y : bankGround(x, z, terrainH(x, z, P.y)); }; /* Runde 471: the same ground as under the feet */
     const solid = (x, z) => { if (TUN.segs.length && underground(x, z, P.y)) return false; for (const [a, b] of [[0, 0], [.35, 0], [-.35, 0], [0, .35], [0, -.35]]) if (objTop(x + a, z + b) > P.y + .45) return true; return false; }; // house walls, car sides: blocked unless one is above the top
@@ -3217,7 +3327,7 @@ function step(now) {
     else { const yPrev = P.y, vyPrev = P.vy; P.vy -= 22 * dt; P.y += P.vy * dt;
       /* Runde 285 (Nutzer: like the koi pond): falling or jumping into the water makes a splash - drops, rings and a plunge, stronger from higher up */
       if (wf && !wf.ice && vyPrev < -3 && window.WX && WX.platsch) { const ws = waterSurf(P.x, P.z); if (ws !== null && yPrev > ws && P.y <= ws) WX.platsch(P.x, P.z, Math.min(1, (-vyPrev - 3) / 10)); }
-      if (P.y <= gy) { P.y = gy; P.vy = 0; P.ground = true; P.dj = false; P.flip = undefined; P.wd = 0; P.kick = null; P.wall = null; }
+      if (P.y <= gy) { P.y = gy; P.vy = 0; P.ground = true; P.dj = false; P.flip = undefined; P.wd = 0; P.kick = null; P.wall = null; P.wr = null; P.wrLast = null; }
       else if (P.ground && P.y > gy + 1) P.ground = false; } /* Runde 277 (Dauertest: walked off a roof, the figure fell 'standing'): more than 1 m of air below = falling (fall pose, landing) */
     }
   }
@@ -3225,7 +3335,7 @@ function step(now) {
   updateWake(dt); updateLoot(dt);
   const amt = Math.min(1, Math.abs(P.speed) / 5), run = Math.max(0, Math.min(1, (Math.abs(P.speed) - 6) / 4)); // 0 walking … 1 running
   P.phase += Math.min(Math.abs(P.speed), 7.5) * dt * (1.5 + run * .3); // stride rate capped: faster running means longer strides, not frantic legs
-  { const inAir = !P.ground && !P.swim && !DRV.on ? 1 : 0; FIGS.air += (inAir - FIGS.air) * Math.min(1, dt * 10); if (FIGS.wasAir && P.ground) FIGS.land = .22; FIGS.wasAir = !P.ground; FIGS.land = Math.max(0, FIGS.land - dt);
+  { const inAir = !P.ground && !P.swim && !DRV.on && !P.wr ? 1 : 0; FIGS.air += (inAir - FIGS.air) * Math.min(1, dt * 10); if (FIGS.wasAir && P.ground) FIGS.land = .22; FIGS.wasAir = !P.ground; FIGS.land = Math.max(0, FIGS.land - dt);
     FIGS.swim = (FIGS.swim || 0) + ((P.swim && !DRV.on ? 1 : 0) - (FIGS.swim || 0)) * Math.min(1, dt * 4); /* Runde 267: swimming pose */
     HXFIG.pose(player.userData, { swim: FIGS.swim, hold: HAND.id !== 'nichts', t: time, walk: amt * (1 - FIGS.air), run, phase: P.phase, air: FIGS.air, tuck: P.flip !== undefined ? 1 : FIGS.air * Math.max(0, Math.min(1, 1 - Math.abs(P.vy || 0) / 7)), crouch: FIGS.land / .22 * .8 }); HXFIG.glatt(player.userData, dt); /* Runde 277: soft joints */ }
   player.rotation.x = 0;
@@ -3233,7 +3343,8 @@ function step(now) {
     P.flip = Math.min(1, P.flip + dt / .5); const th = (1 - (1 - P.flip) ** 2) * Math.PI * 2, hc = .9;
     player.rotation.x = th; player.position.y += hc - hc * Math.cos(th); player.position.x -= Math.sin(P.yaw) * hc * Math.sin(th); player.position.z -= Math.cos(P.yaw) * hc * Math.sin(th);
     if (P.flip >= 1) P.flip = undefined; }
-  idleLife(dt, amt);
+  idleLife(dt, amt); meleeUpdate(dt);
+  if (P.wr) { const R = P.wr, side = R.tx * R.nz - R.tz * R.nx, k = Math.min(1, R.t / .12); player.rotation.z = side * .42 * k; } /* Runde 573: wall run - the body tilts away from the wall, the feet towards it */
 
   // houses can appear after the start (more tiles loaded): never leave the player stuck inside one
   if (frame % 20 === 0 && !DRV.on && !RIDE.on && P.placed && !P.hop && PRUEF === null && ISO === null && walkBlocked(P.x, P.z) && objTop(P.x, P.z) > P.y + .45 && !(TUN.segs.length && underground(P.x, P.z, P.y))) { const f = freeStreetPoint(P.x, P.z, 300); if (f) { P.x = f[0]; P.z = f[1]; P.speed = 0; } }
@@ -4348,6 +4459,19 @@ const snd = (() => {
     probeLoad() { for (const n of ['schrot1', 'schrot2', 'gewehr_aus', 'uzi_aus', 'pumpe', 'pumpe_voll', 'patrone1', 'patrone2', 'leer']) this.probeBuf(n); },
     probe(n, g0, t, A, to) { A = A || ac; const b = this.probeBuf(n); if (!A || !b) return; const s = A.createBufferSource(), g = A.createGain(); s.buffer = b; s.playbackRate.value = .97 + Math.random() * .06; g.gain.value = g0;
       s.connect(g); g.connect(to || (window.HXSND ? HXSND.node(A, 'effekte') : A.destination)); s.start(t || A.currentTime); },
+    /* Runde 573: sword sounds - a swoosh (band-passed noise, the band sweeping up and down, loudest at the strike) and on a hit a short
+       bright cut plus a dull thud (the gore burst adds its wet splat) */
+    swoosh(c, pre) { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { return; }
+      const t = ac.currentTime + (pre || 0) + .02, L = .24, b = ac.createBuffer(1, ac.sampleRate * L | 0, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), p = 1 + ((c || 1) - 2) * .08; s.buffer = b; f.type = 'bandpass'; f.Q.value = 1.4;
+      f.frequency.setValueAtTime(380 * p, t); f.frequency.exponentialRampToValueAtTime(1700 * p, t + .1); f.frequency.exponentialRampToValueAtTime(520 * p, t + L);
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.38, t + .09); g.gain.exponentialRampToValueAtTime(.0001, t + L);
+      s.connect(f); f.connect(g); g.connect(window.HXSND ? HXSND.node(ac, 'effekte') : ac.destination); s.start(t); s.stop(t + L); },
+    slice(kill) { if (!ac) return; const t = ac.currentTime, L = .07, b = ac.createBuffer(1, ac.sampleRate * L | 0, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / d.length * 5);
+      const out = window.HXSND ? HXSND.node(ac, 'effekte') : ac.destination, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = b; f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = .9; g.gain.value = kill ? .5 : .35;
+      s.connect(f); f.connect(g); g.connect(out); s.start(t);
+      const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(kill ? 140 : 170, t); o.frequency.exponentialRampToValueAtTime(48, t + .16);
+      og.gain.setValueAtTime(kill ? .5 : .32, t); og.gain.exponentialRampToValueAtTime(.0001, t + .18); o.connect(og); og.connect(out); o.start(t); o.stop(t + .2); },
     bump(v) {
       if (!ac) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
       o.type = 'triangle'; o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(35, t + .25);

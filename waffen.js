@@ -22,21 +22,41 @@ const DINGE = {
   molotow: { name: 'Molotow-Cocktail', knopf: 'Werfen' },
   tnt: { name: 'TNT', knopf: 'Ablegen', breite: 16, groesse: .38 },
   zuender: { name: 'Zünder', knopf: 'Zünden', breite: 16, groesse: .34, verbraucht: false } };
+/* Runde 573 (Nutzer: "ein Katana-Schwert oder eine Machete; in der Nähe eines Zombies auf Schlagen: dahin gezogen werden, der Zombie wird mit
+   1 oder 2 Schlägen zerschnetzelt, wie bei Hack-and-Slay-Spielen"): melee weapons. Research (Halo/Marathon melee magnetism, GDQuest "juicy attack",
+   Slynyrd Pixelblog 9 melee, hitstop guides): the attack locks on to the nearest zombie in a cone in front (any side when very close), the figure
+   lunges there in a fraction of a second, a short wind-up, the strike with a crescent slash shape for 1-2 frames, a hitstop of 3-6 frames that
+   freezes figure AND zombie, a held follow-through; the button can be pressed again during the follow-through (buffered), three strikes make a
+   combo (right-left, left-right, overhead), the third always kills.
+   reichweite: lunge range (m), nah: closer than this any direction counts, bogen: width of the strike (rad), treffer/erster as the guns,
+   takt: ms of one strike. Not used up, no supply. */
+const NAHKAMPF = {
+  katana: { name: 'Katana', knopf: 'Schlagen', reichweite: 9, nah: 2.6, bogen: 2.2, schnitt: 2.5, treffer: 2, erster: .55, takt: 330, breite: 32, groesse: 1.15, achse: { gu: .14, gv: .5, up: .45 } },
+  machete: { name: 'Machete', knopf: 'Schlagen', reichweite: 6.5, nah: 2.2, bogen: 1.9, schnitt: 2.1, treffer: 2, erster: .35, takt: 290, breite: 22, groesse: .75, achse: { gu: .2, gv: .5, up: .4 } } };
 const VORRAT = {}; for (const id in WAFFEN) VORRAT[id] = Infinity; for (const id in DINGE) if (DINGE[id].verbraucht !== false) VORRAT[id] = Infinity;
 const listeners = [];
 const W = {
-  WAFFEN, DINGE, VORRAT,
-  ist: id => !!WAFFEN[id],
+  WAFFEN, DINGE, NAHKAMPF, VORRAT,
+  ist: id => !!WAFFEN[id], nah: id => !!NAHKAMPF[id],
   hat: id => !(id in VORRAT) || VORRAT[id] > 0,
   take: (id, n = 1) => { if (!(id in VORRAT)) return true; if (VORRAT[id] < n) { W.leer(id); return false; } VORRAT[id] -= n; W.changed(id); return true; },
   add: (id, n) => { if (!(id in VORRAT)) return; VORRAT[id] = Math.max(0, (VORRAT[id] || 0) + n); W.changed(id); },
   set: (id, n) => { VORRAT[id] = n; W.changed(id); },
   zahl: id => !(id in VORRAT) ? '' : VORRAT[id] === Infinity ? '∞' : String(VORRAT[id]),
   onChange: f => listeners.push(f), changed: id => { for (const f of listeners) try { f(id); } catch (e) { } },
-  leer: id => { if (W.toast) W.toast('Kein ' + ((WAFFEN[id] || DINGE[id] || {}).name || id) + ' mehr – nachkaufen oder einsammeln.', 1800); },
-  breite: id => (WAFFEN[id] || DINGE[id] || {}).breite || 16,
+  leer: id => { if (W.toast) W.toast('Kein ' + ((WAFFEN[id] || DINGE[id] || NAHKAMPF[id] || {}).name || id) + ' mehr – nachkaufen oder einsammeln.', 1800); },
+  breite: id => (WAFFEN[id] || DINGE[id] || NAHKAMPF[id] || {}).breite || 16,
   /* pixel art, 16 px high (same style as the other hand items: drawn here, outlined and palette-mapped by itemTex in app.js) */
   draw: {
+    katana(g) { const R = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); }; /* pointing right, grip left: wrapped handle, round guard, long slightly curved blade */
+      R('#1c1d22', 0, 7, 9, 3); for (let k = 0; k < 4; k++) R('#7a2a2a', 1 + k * 2, 7 + (k % 2), 1, 2); R('#c9a24a', 0, 7, 1, 3);
+      R('#8a6a2a', 9, 5, 2, 7); R('#c9a24a', 9, 5, 1, 7); R('#b8bcc4', 11, 7, 2, 3);
+      for (let x = 13; x < 32; x++) { const y = 7 - Math.round(((x - 13) / 18) ** 2 * 3); R('#c8ccd4', x, y, 1, 2); R('#f4f6fa', x, y, 1, 1); R('#8c9096', x, y + 2, 1, 1); }
+      R('#f4f6fa', 31, 4, 1, 1); },
+    machete(g) { const R = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); }; /* black grip, broad blade widening to the tip */
+      R('#1c1d22', 0, 8, 7, 3); R('#3a3c44', 0, 8, 7, 1); R('#8c9096', 2, 9, 1, 1); R('#8c9096', 5, 9, 1, 1); R('#2b2d33', 7, 7, 1, 5);
+      for (let x = 8; x < 22; x++) { const h = 3 + Math.round((x - 8) / 13 * 2); R('#9aa0a8', x, 10 - h, 1, h); R('#d6dae0', x, 10 - h, 1, 1); R('#6a6e76', x, 9, 1, 1); }
+      R('#9aa0a8', 21, 5, 1, 3); },
     uzi(g) { const R = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
       R('#2b2d33', 2, 5, 13, 4); R('#4a4d55', 2, 5, 13, 1); R('#2b2d33', 15, 6, 4, 2); R('#1c1d22', 6, 9, 3, 6); R('#3a3c44', 6, 9, 1, 6); R('#2b2d33', 10, 9, 2, 3); R('#1c1d22', 0, 6, 3, 2); R('#8c9096', 3, 6, 1, 1); },
     schrot(g) { const R = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };

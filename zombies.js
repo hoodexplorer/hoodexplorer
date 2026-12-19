@@ -28,6 +28,7 @@
     return false;
   }
   function advance(p, dt, tx, tz) {
+    if (p.stun && p.stun > performance.now()) return; /* Runde 573: held by a sword lunge or a hit */
     const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz); let sp = p.v;
     if (d < 45 && d > 1.3) { let dh = Math.atan2(dx, dz) - p.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); p.h += dh * Math.min(1, dt * 2.5); sp = p.chase; } /* smells the player: shambles towards it */
     else if (d <= 1.3) sp = 0;

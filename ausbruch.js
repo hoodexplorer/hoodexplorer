@@ -48,6 +48,7 @@
     const PS = window.HXPASS; if (PS && PS.list) for (const q of PS.list) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < 22 && d < bd) { bd = d; best = { k: 'q', o: q }; } }
     p.tg = best; }
   function zStep(p, dt) {
+    if (p.stun && p.stun > performance.now()) return; /* Runde 573: sword */
     if ((p.tt -= dt) < 0) { p.tt = .45 + Math.random() * .2; retarget(p); }
     let sp = p.v, tg = p.tg;
     if (tg && tg.k === 'q' && window.HXPASS && HXPASS.list.indexOf(tg.o) < 0) tg = p.tg = null;
