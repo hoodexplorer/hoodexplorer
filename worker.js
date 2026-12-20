@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1339'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1340'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1339'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1339'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1340'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1340'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1339')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1340')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1039,7 +1039,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1339') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1340') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6737,7 +6737,13 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      j.prio = d + j.base + (keepDist(j, pos.X, pos.Y, AX, AY) * c > j.dropDist() ? 1e5 : 0); } } // far by now: to the back, but still built (ready when the player jumps back)
+      /* Runde 593 (Nutzer-Protokoll Handy v1340, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+         "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
+         every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
+         its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
+         the queue (its tile is asked for again when the player comes back) */
+      if (keepDist(j, pos.X, pos.Y, AX, AY) * c > j.dropDist()) { queue.splice(i, 1); try { if (j.cancel) j.cancel(); } catch (e) { } continue; }
+      j.prio = d + j.base; } }
   /* Runde 517 (Nutzer-Protokoll Handy v1199, Berlin: the LoD2 houses came only after the map tiles, 19-24 s, and every built tile whose
      streets ran into them was built again - 9-25 s each on the phone, the stutter while standing): all slots were held by map tiles waiting
      for a pool worker, while this worker idled. LoD2 tiles have 2 slots of their own now (with pool workers), so the houses are known before
@@ -6826,6 +6832,7 @@ async function update() {
     /* Runde 547: early LoD2 under map tiles not built yet (only moving fast: car, train); shown once near, like the others */
     if (WELT === 'heute' && L2_RADIUS > 0 && self.GASSEN !== false && (Math.hypot(AX - X, AY - Y) * c > 150 || pos.AH)) { const hsT = WORLD / n / 2;
       for (const [key, r] of mvt) { if (r.ever || r.state !== 'loading') continue; const cx = (r.tx + .5) / n * WORLD - HALF, cy = HALF - (r.ty + .5) / n * WORLD; let L = [];
+        if (Math.min(Math.hypot(cx - X, cy - Y), Math.hypot(cx - AX, cy - AY), aheadD(cx, cy, hsT)) * c > MVT_DROP) continue; /* Runde 593: not under a map tile far behind (still being built) - its LoD2 tiles were loaded and dropped every second */
         try { L = await lod2TilesNear(cx, cy, hsT + 100 / c); } catch (e) { } /* Runde 550: only those that meet the map tile (they are what rebuilds it) */
         for (const t of L) { if (lod2.has(t.id)) continue; const rec = { state: 'loading', tile: t, data: null, early: true }; lod2.set(t.id, rec); L2HOLD.set(t.id, []);
           enqueue({ kind: 'LoD2', prio: jobDist({ at: [cx, cy], hs: hsT }, X, Y, AX, AY) * c + 200, at: [t.cx, t.cy], hs: 500, base: 250, dropDist: () => MVT_DROP + 1400, cancel: () => { if (lod2.get(t.id) === rec) { lod2.delete(t.id); L2HOLD.delete(t.id); } }, run: () => loadLod2(rec) }); } } }
@@ -7498,7 +7505,12 @@ async function loadLod2(rec) {
   const rp = lod2Props(d, t.id, idx2, tid), spr = rp.spr; postRoofThings('l:' + t.id, rp.geo);
   post({ type: 'lod2', key: 'l:' + t.id, pos: pos2, nor: nor2, col, fac, wal, base, idx: idx2, spr, gid, collide: Float32Array.from(collide), collideG: Uint32Array.from(collide.g, g => tid * 8192 + (g % 8192)) }, [pos2.buffer, nor2.buffer, col.buffer, fac.buffer, wal.buffer, base.buffer, idx2.buffer, spr.buffer, gid.buffer]);
   rescueFor(rec); refreshFacs(); /* Runde 254 */
-  enqueue({ kind: 'Dächer', prio: 2000, run: async () => { try { if (await measureRoofs(rec) && lod2.get(t.id) === rec) recolour(rec); } catch (e) { post({ type: 'warn', msg: 'Luftbild ' + t.id + ': ' + e.message }); } } });
+  /* Runde 593 (Nutzer, RE78 Bielefeld - Herford am Handy: "irgendwann lädt nichts mehr richtig nach ... die Landschaft ist nicht fertig", Lade Daten (155)):
+     the roof measuring (aerial images from the net, per LoD2 tile) had a fixed rank and no place - it was never moved back or dropped, so
+     on a ride the images of tiles long passed (and already dropped) were still fetched, over the train's mobile network, while the ground
+     ahead waited for its data. Now it has the tile's place (ranked by distance like the others, far ones to the back) and a tile dropped
+     by then is skipped */
+  enqueue({ kind: 'Dächer', prio: 2000, at: [t.cx, t.cy], hs: 500, base: 2000, dropDist: () => L2_DROP, run: async () => { if (lod2.get(t.id) !== rec) return; try { if (await measureRoofs(rec) && lod2.get(t.id) === rec) recolour(rec); } catch (e) { post({ type: 'warn', msg: 'Luftbild ' + t.id + ': ' + e.message }); } } });
   // colours and trees now come from own OSM tiles (daten/osm); the public Overpass servers were blocked or overloaded.
   // Overpass stays available only as an opt-in fallback for places outside the prepared tiles.
   if (self.HX_OVERPASS) { opWait.push(rec); runOverpass(); }
