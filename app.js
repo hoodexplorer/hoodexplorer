@@ -298,7 +298,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1336' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1337' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -762,7 +762,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1336 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1337 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1552,7 +1552,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1336" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1337" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1969,7 +1969,7 @@ let moodId = store.get('hx.mood') || 'spielzeug';
 if (!MOODS.find(m => m.id === moodId)) moodId = 'original';
 let cur = flat(MOODS.find(m => m.id === moodId)), from = clone(cur), to = clone(cur), tMix = 1, camMode = 'chase';
 function applyMood(s) {
-  scene.background.setRGB(...s.sky); scene.fog.color.setRGB(...s.fog); scene.fog.density = s.fogD * VIEW_FOG * (camMode === 'dio' ? .02 : 1); // isometric camera sits ~200 m away
+  scene.background.setRGB(...s.sky); scene.fog.color.setRGB(...s.fog); scene.fog.density = s.fogD * VIEW_FOG * (camMode === 'dio' ? .02 : camMode === 'drohne' ? DRONE.fogK : 1); /* Runde 590: the drone high up sees through thinner haze */ // isometric camera sits ~200 m away
   // the mood values were tuned for the placeholder scene; real map colours are brighter, so light is scaled down to stay below white
   hemi.color.setRGB(...s.hs); hemi.groundColor.setRGB(...s.hg); hemi.intensity = s.hi * .95;
   sun.color.setRGB(...s.sun); sun.intensity = s.si * .62; pLight.intensity = s.lamp;
@@ -2112,14 +2112,60 @@ const CAMICO = { dio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
   chase: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>' };
 function camIcon() { const to = camMode === 'chase' ? 'dio' : 'chase', b = $('bCam'); b.innerHTML = CAMICO[to]; b.removeAttribute('aria-pressed'); b.setAttribute('aria-label', to === 'dio' ? 'Zur Diorama-Ansicht von oben' : 'Hinter die Figur'); }
 camIcon();
-function setCam(m) { camMode = m; camIcon();
+function setCam(m) { if (m !== 'drohne' && DRONE.on) droneOff(true); camMode = m; camIcon();
   cam = m === 'dio' ? iso : camera; fitIso();
   post.uniforms.uNear.value = cam.near; post.uniforms.uFar.value = cam.far; post.uniforms.uOrtho.value = m === 'dio' ? 1 : 0; applyMood(cur);
   $('rot').hidden = m !== 'dio';
   if (!zoomBtns) { zoomBtns = true; /* Runde 239: zoom buttons in the iso view (further out than before: up to 150) */
     $('bZoomOut').addEventListener('click', () => { isoZoom = Math.min(ZMAX, isoZoom * 1.35); store.set('hx.zoom', isoZoom); fitIso(); });
     $('bZoomIn').addEventListener('click', () => { isoZoom = Math.max(14, isoZoom / 1.35); store.set('hx.zoom', isoZoom); fitIso(); }); }
-  toast(m === 'dio' ? 'Isometrische Ansicht: wischen oder Pfeile zum Drehen' : 'Verfolger-Ansicht', 1800); }
+  if (m !== 'drohne') toast(m === 'dio' ? 'Isometrische Ansicht: wischen oder Pfeile zum Drehen' : 'Verfolger-Ansicht', 1800); }
+/* Runde 590 (Nutzer: "baue eine Drohne, die der Spieler sich fliegen kann ... fuer Landschaftsaufnahmen ... die Kamera freier positionieren ...
+   evtl. das Objektiv wechseln, damit auch Tele geht"): a camera drone. The figure stays where it stands (the pilot), the view is the drone's
+   camera. Joystick / WASD fly forward and sideways in the view direction, Q/E or swiping turn, buttons / Space-R / F-C climb and sink,
+   swiping up and down or T/G tilt the camera (gimbal, horizon stays level). Lens 14-400 mm (full-frame equivalent, vertical angle of
+   view 2 atan(12 mm / f)) - buttons, mouse wheel, two fingers. Like a camera drone: about 15 m/s (Sport with the run button 25 m/s),
+   5 m/s up and down, smooth braking; at most 120 m over the ground under it (EU open category) and 1500 m from the pilot; it never goes
+   into the ground or a roof. The world loads around the drone while it flies. "Foto" saves the picture without the buttons (PNG). */
+const DRONE = { fogK: 1, on: false, x: 0, y: 0, z: 0, yaw: 0, pitch: -.2, vx: 0, vz: 0, vy: 0, vw: 0, mm: 24, snap: false, infoT: 0, nocut: false };
+const DLENS = [14, 24, 35, 50, 85, 135, 200, 400], DMAXH = 120, DMAXD = 1500;
+const droneFov = mm => 2 * Math.atan(12 / mm) * 180 / Math.PI;
+function droneLens(mm) { DRONE.mm = Math.max(14, Math.min(400, mm)); store.set('hx.dlens', Math.round(DRONE.mm)); $('dLens').textContent = Math.round(DRONE.mm) + ' mm'; }
+function droneLensStep(s) { const m = DRONE.mm; let i = s > 0 ? DLENS.findIndex(v => v > m + .5) : DLENS.length - 1 - [...DLENS].reverse().findIndex(v => v < m - .5); if (i < 0 || i >= DLENS.length) i = s > 0 ? DLENS.length - 1 : 0; droneLens(DLENS[i]); }
+function droneFloor(x, z) { return Math.max(terrainH(x, z), objTop(x, z)) + 1.2; }
+function droneOn() { if (DRONE.on) return; if (DRV.on || RIDE.on) { toast('Erst aussteigen, dann die Drohne starten', 1800); return; } if (!started || !P.placed) return;
+  const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw); DRONE.x = P.x + fx * 1.5; DRONE.z = P.z + fz * 1.5; DRONE.y = Math.max(P.y + 1.8, droneFloor(DRONE.x, DRONE.z)); DRONE.yaw = P.yaw; DRONE.pitch = -.15;
+  DRONE.vx = DRONE.vz = DRONE.vy = DRONE.vw = 0; DRONE.fogK = 1; DRONE.mm = +store.get('hx.dlens') || 24; droneLens(DRONE.mm); P.speed = 0; P.vy = 0;
+  DRONE.on = true; DRONE.nocut = !!window.HXNOCUT; window.HXNOCUT = true; setCam('drohne'); document.querySelector('.hud').classList.add('drohne'); $('drone').hidden = false;
+  toast('Drohne gestartet: Joystick fliegt, wischen dreht, Knöpfe für Höhe und Objektiv', 2600); }
+function droneOff(fromCam) { if (!DRONE.on) return; DRONE.on = false; window.HXNOCUT = DRONE.nocut || undefined; document.querySelector('.hud').classList.remove('drohne'); $('drone').hidden = true;
+  if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); } if (!fromCam) setCam('chase'); }
+const DKEY = { up: false, down: false };
+function droneStep(dt, ix, iy) { const D = DRONE, sport = running || keys.shift, vmax = sport ? 25 : 15, zoomK = Math.sqrt(24 / D.mm);
+  const turn = (keys.e ? 1 : 0) - (keys.q ? 1 : 0); D.vw += (turn * 1.1 * zoomK - D.vw) * Math.min(1, dt * 5); D.yaw -= D.vw * dt;
+  if (keys.t) D.pitch = Math.min(.6, D.pitch + dt * .7 * zoomK); if (keys.g) D.pitch = Math.max(-1.5708, D.pitch - dt * .7 * zoomK);
+  const fx = Math.sin(D.yaw), fz = Math.cos(D.yaw), rx = -Math.cos(D.yaw), rz = Math.sin(D.yaw), tvx = (fx * -iy + rx * ix) * vmax, tvz = (fz * -iy + rz * ix) * vmax;
+  const up = (DKEY.up || keys[' '] || keys.r || keys.pageup ? 1 : 0) - (DKEY.down || keys.f || keys.c || keys.pagedown ? 1 : 0);
+  const a = Math.min(1, dt * 2.2); D.vx += (tvx - D.vx) * a; D.vz += (tvz - D.vz) * a; D.vy += (up * (sport ? 8 : 5) - D.vy) * Math.min(1, dt * 3);
+  let nx = D.x + D.vx * dt, nz = D.z + D.vz * dt; const dp = Math.hypot(nx - P.x, nz - P.z);
+  if (dp > DMAXD) { const k = DMAXD / dp; nx = P.x + (nx - P.x) * k; nz = P.z + (nz - P.z) * k; if (!D.warnD) { D.warnD = 1; toast('Drohne: 1500 m vom Piloten – weiter geht es nicht', 2000); } } else if (dp < DMAXD - 50) D.warnD = 0;
+  if (objTop(nx, nz) > D.y - 1) { D.vx *= -.2; D.vz *= -.2; } else { D.x = nx; D.z = nz; } /* a wall in the way: it stops (bounces back a little) */
+  const gr = terrainH(D.x, D.z), fl = droneFloor(D.x, D.z); let ny = D.y + D.vy * dt;
+  if (ny > gr + DMAXH) { ny = gr + DMAXH; D.vy = Math.min(0, D.vy); if (!D.warnH) { D.warnH = 1; toast('Drohne: 120 m über Grund – höher darf sie nicht', 2000); } } else if (ny < gr + DMAXH - 5) D.warnH = 0;
+  if (ny < fl) { ny = fl; D.vy = Math.max(0, D.vy); } D.y = ny;
+  { const fk = Math.max(.25, 1 - (D.y - gr) / 130); if (Math.abs(fk - D.fogK) > .03) { D.fogK = fk; applyMood(cur); } } /* haze: full near the ground, a quarter from about 100 m up */
+  if ((D.infoT -= dt) <= 0) { D.infoT = .25; $('dInfo').textContent = 'Höhe ' + Math.round(D.y - gr) + ' m · ' + Math.round(dp) + ' m entfernt · ' + Math.round(Math.hypot(D.vx, D.vz) * 3.6) + ' km/h'; } }
+function droneCam() { const D = DRONE, f = droneFov(D.mm); if (Math.abs(camera.fov - f) > .01) { camera.fov = f; camera.updateProjectionMatrix(); }
+  COVER = null; COVERG = 0; camera.position.set(D.x, D.y, D.z); const c = Math.cos(D.pitch); camera.lookAt(D.x + Math.sin(D.yaw) * c * 10, D.y + Math.sin(D.pitch) * 10, D.z + Math.cos(D.yaw) * c * 10);
+  if (isoSh) { isoSh = ''; view.style.transform = ''; } }
+$('bDrone').addEventListener('click', () => DRONE.on ? droneOff() : droneOn());
+$('dLand').addEventListener('click', () => droneOff());
+$('dLensM').addEventListener('click', () => droneLensStep(-1)); $('dLensP').addEventListener('click', () => droneLensStep(1));
+$('dFoto').addEventListener('click', () => { DRONE.snap = true; });
+for (const [id, k] of [['dUp', 'up'], ['dDown', 'down']]) { const b = $(id), on = e => { DKEY[k] = true; try { b.setPointerCapture(e.pointerId); } catch (er) { } e.preventDefault(); }, off = () => { DKEY[k] = false; };
+  b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off); b.addEventListener('contextmenu', e => e.preventDefault()); }
+function droneSnap() { DRONE.snap = false; try { renderer.domElement.toBlob(b => { if (!b) { toast('Foto ging nicht', 1500); return; } const a = document.createElement('a'), d = new Date(), z = n => String(n).padStart(2, '0');
+  a.href = URL.createObjectURL(b); a.download = 'hoodexplorer-drohne-' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()) + '.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Foto gespeichert', 1400); }, 'image/png'); } catch (e) { toast('Foto ging nicht', 1500); } }
 /* Runde 555 (Nutzer: "eine weitere Zoom-Stufe ... auf dem Handy" and "in der ISO-Perspektive die Kamera noch freier positionieren ... Wenn ich
    sie frei drehe, soll sie beliebig positionierbar sein. Und wenn ich dann diese Buttons druecke, dann springt sie wieder normal"): one more
    zoom step out (150 -> 200 m half height), swiping turns freely without snapping back; the arrow buttons step to the next 45 degree view */
@@ -2137,19 +2183,20 @@ $('bRotR').addEventListener('click', () => rotateIso(1));
   const PIN = new Map(); let pinD = 0, pinA = null;
   const pinDist = () => { const v = [...PIN.values()]; return Math.hypot(v[0][0] - v[1][0], v[0][1] - v[1][1]); };
   view.addEventListener('pointerdown', e => { PIN.set(e.pointerId, [e.clientX, e.clientY]); if (PIN.size === 2) { pinD = pinDist(); pinA = null; } });
-  view.addEventListener('pointermove', e => { if (!PIN.has(e.pointerId)) return; PIN.set(e.pointerId, [e.clientX, e.clientY]); if (PIN.size !== 2 || camMode !== 'dio') return;
+  view.addEventListener('pointermove', e => { if (!PIN.has(e.pointerId)) return; PIN.set(e.pointerId, [e.clientX, e.clientY]); if (PIN.size === 2 && camMode === 'drohne') { const d = pinDist(); if (pinD > 20 && d > 20) droneLens(DRONE.mm * d / pinD); pinD = d; return; } /* Runde 590: two fingers change the lens */ if (PIN.size !== 2 || camMode !== 'dio') return;
     const d = pinDist(); if (pinD > 20 && d > 20) { isoZoom = Math.max(14, Math.min(ZMAX, isoZoom * pinD / d)); fitIso(); } pinD = d;
     const v = [...PIN.values()], an = Math.atan2(v[1][1] - v[0][1], v[1][0] - v[0][0]); if (pinA !== null) { let da = an - pinA; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; dioTarget -= da; } pinA = an; }); /* Runde 361 (Nutzer): two fingers also turn the view */
   const pinUp = e => { PIN.delete(e.pointerId); if (PIN.size < 2) { pinA = null; if (camMode === 'dio') store.set('hx.zoom', isoZoom); } };
   view.addEventListener('pointerup', pinUp); view.addEventListener('pointercancel', pinUp);
   view.addEventListener('pointermove', e => { if (e.pointerId !== did || PIN.size >= 2) return;
     if (camMode === 'dio') dioTarget -= (e.clientX - x0) * 0.008;
+    else if (camMode === 'drohne') DRONE.yaw -= (e.clientX - x0) * 0.006 * Math.sqrt(24 / DRONE.mm); /* Runde 590 */
     else if (camMode === 'chase' && !DRV.on && started && P.placed) P.yaw -= (e.clientX - x0) * 0.007; /* Runde 245: swipe sideways in the third-person view turns the figure (and the camera behind it) */
     tilt(-(e.clientY - y0) * 0.004); x0 = e.clientX; y0 = e.clientY; });
   const up = e => { if (e.pointerId !== did) return; did = null;
     if (e.type === 'pointerup' && Math.hypot(e.clientX - tx0, e.clientY - ty0) < 12 && performance.now() - tt0 < 400 && worldReady) tapAt(e.clientX, e.clientY); }; // a tap, not a swipe
   view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
-  view.addEventListener('wheel', e => { if (camMode !== 'dio') return; isoZoom = Math.max(14, Math.min(ZMAX, isoZoom * (e.deltaY > 0 ? 1.1 : 0.9))); store.set('hx.zoom', isoZoom); fitIso(); e.preventDefault(); }, { passive: false });
+  view.addEventListener('wheel', e => { if (camMode === 'drohne') { droneLens(DRONE.mm * (e.deltaY > 0 ? 1 / 1.08 : 1.08)); e.preventDefault(); return; } if (camMode !== 'dio') return; isoZoom = Math.max(14, Math.min(ZMAX, isoZoom * (e.deltaY > 0 ? 1.1 : 0.9))); store.set('hx.zoom', isoZoom); fitIso(); e.preventDefault(); }, { passive: false });
 }
 $('bCam').addEventListener('click', () => setCam(camMode === 'chase' ? 'dio' : 'chase'));
 /* Runde 149 (phone test: the button only switched fullscreen on, never off): it toggles now; the icon and label follow the state,
@@ -2236,7 +2283,7 @@ const keys = {};
 /* Runde 125: while the world is still building in the Matrix style there is no steering - the controls are hidden (.hud.laden)
    and game keys are swallowed here (capture phase, before every other key handler); Tab/Escape and typing in fields still work */
 addEventListener('keydown', e => { if (!started || worldReady || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.key === 'Tab' || e.key === 'Escape') return; e.stopImmediatePropagation(); if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault(); }, true);
-addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase(); keys[k] = true; if (k === ' ') { jump(); e.preventDefault(); } if (k === 'k') setCam(camMode === 'chase' ? 'dio' : 'chase'); if (camMode === 'dio' && (k === 'q' || k === 'e')) rotateIso(k === 'q' ? -1 : 1); if (k.startsWith('arrow')) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase(); keys[k] = true; if (k === ' ') { jump(); e.preventDefault(); } if (k === 'v') DRONE.on ? droneOff() : droneOn(); if (DRONE.on && (k === '+' || k === '-')) droneLensStep(k === '+' ? 1 : -1); if (k === 'k') setCam(camMode === 'chase' ? 'dio' : 'chase'); if (camMode === 'dio' && (k === 'q' || k === 'e')) rotateIso(k === 'q' ? -1 : 1); if (k.startsWith('arrow')) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 const P = { x: 0, z: 0, y: 0, yaw: Math.PI, vy: 0, speed: 0, phase: 0, ground: true, placed: false };
 /* Runde 46: solid things one can stand on - house roofs and parked cars (phone test: "jump onto any object in front of you,
@@ -2280,7 +2327,7 @@ function wallDodge() {
 function wallN(x, z, y, r) { let sx = 0, sz = 0, nb = 0; for (let k = 0; k < 12; k++) { const h = k * Math.PI / 6, cx = Math.sin(h), cz = Math.cos(h); if (wallTop(x + cx * r, z + cz * r) > y) { sx -= cx; sz -= cz; nb++; } }
   const nl = Math.hypot(sx, sz); return nb && nb <= 6 && nl > .5 ? { nx: sx / nl, nz: sz / nl } : null; }
 function wallRunEnd(cd) { const R = P.wr; if (!R) return; P.wrLast = { nx: R.nx, nz: R.nz, y: R.y }; P.wrCd = time + cd; P.wr = null; }
-function jump() { if (DRV.on || P.hold) return; // P.hold: inside a telephone booth (zellen.js)
+function jump() { if (DRV.on || P.hold || DRONE.on) return; // P.hold: inside a telephone booth (zellen.js)
   if (P.wr) { const R = P.wr; let ox = R.nx * .9 + R.tx, oz = R.nz * .9 + R.tz; const ol = Math.hypot(ox, oz); ox /= ol; oz /= ol; /* Runde 573: wall jump - away from the wall and onwards */
     P.yaw = Math.atan2(ox, oz); P.speed = R.sp * .8; P.kick = { vx: R.nx * 5, vz: R.nz * 5, t: 0 }; P.vy = 8.4; P.dj = false; P.wd = 0; FIGS.land = .1; wallRunEnd(.28); return; }
   /* Runde 130: double jump - once more in the air (not from the water), with a front flip; reset on landing */
@@ -2625,7 +2672,7 @@ const HXLOG = { lines: [], seen: new Set(), pend: -1 };
 function hxLog(s, merge) { const L = HXLOG.lines, k = s.split(':')[0], now = performance.now(); // repeats of the same kind of note within 2 s: one line with a count
   if (merge && HXLOG.lk === k && now - HXLOG.lt < 2000 && L.length) { HXLOG.ln++; L[L.length - 1] = L[L.length - 1].replace(/( ×\d+)?$/, ' ×' + HXLOG.ln); HXLOG.lt = now; return; } HXLOG.lk = k; HXLOG.lt = now; HXLOG.ln = 1;
   HXLOG.lines.push((performance.now() / 1000).toFixed(1).padStart(6) + ' s  ' + s); if (HXLOG.lines.length > 500) HXLOG.lines.splice(0, 100); }
-/* Runde 586: Handy-Protokoll v1336 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
+/* Runde 586: Handy-Protokoll v1337 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
 { let hT = 0, hD = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { hT = performance.now(); hD = Date.now(); hxLog('Seite im Hintergrund'); }
   else if (hT) { const a = (performance.now() - hT) / 1000, b = (Date.now() - hD) / 1000; hxLog('Seite wieder vorne nach ' + b.toFixed(0) + ' s' + (b - a > 5 ? ' (Gerät schlief ' + (b - a).toFixed(0) + ' s, Bauzeiten bis hier ungültig)' : ' (Bauzeiten bis hier gedrosselt)')); hT = 0; } }); }
 const LOGT = { ground: 'Boden', bld: 'Häuser', lod2: 'LoD2-Häuser', water: 'Wasser', trees: 'Bäume', sights: 'Sehenswürdigkeiten' };
@@ -3207,7 +3254,7 @@ function start() {
   $('whoami').textContent = (profile.name || 'Ohne Name') + ' · ' + (profile.label || '');
   $('loader').hidden = true; mxAtlas(); readyTimer = Date.now(); checkReady();
   setInterval(checkReady, 1000);
-  setInterval(() => { if (worker) worker.postMessage({ type: 'pos', x: P.x, z: P.z, vx: DRV.on ? DV.vx : RIDE.on && RIDE.pose ? RIDE.pose.dx * RIDE.pose.v : Math.sin(P.yaw) * P.speed, vz: DRV.on ? DV.vz : RIDE.on && RIDE.pose ? RIDE.pose.dz * RIDE.pose.v : Math.cos(P.yaw) * P.speed, ah: RIDE.on && RIDE.key && window.OEPNV && OEPNV.ahead ? OEPNV.ahead(RIDE.key, [15, 30, 45, 60, 75, 90]) : null }); /* Runde 551: riding - where the vehicle will be in 15-90 s, along its line */ /* Runde 546: riding sent speed 0 - no loading ahead; now the vehicle's speed along its line */ }, 1200);
+  setInterval(() => { if (worker) worker.postMessage({ type: 'pos', x: DRONE.on ? DRONE.x : P.x, z: DRONE.on ? DRONE.z : P.z, vx: DRONE.on ? DRONE.vx : DRV.on ? DV.vx : RIDE.on && RIDE.pose ? RIDE.pose.dx * RIDE.pose.v : Math.sin(P.yaw) * P.speed, vz: DRONE.on ? DRONE.vz : DRV.on ? DV.vz : RIDE.on && RIDE.pose ? RIDE.pose.dz * RIDE.pose.v : Math.cos(P.yaw) * P.speed, ah: RIDE.on && RIDE.key && window.OEPNV && OEPNV.ahead ? OEPNV.ahead(RIDE.key, [15, 30, 45, 60, 75, 90]) : null }); /* Runde 551: riding - where the vehicle will be in 15-90 s, along its line */ /* Runde 546: riding sent speed 0 - no loading ahead; now the vehicle's speed along its line */ }, 1200);
   /* Runde 553 (Nutzer nach der Fahrt Bielefeld - Herford: "wo genau etwas gefehlt hat, weiß ich nicht mehr"): while riding or driving, the
      load log notes where the map tile under the figure had no ground yet, and for how long - so a log after the ride shows every gap */
   { let gap = null; setInterval(() => { if (!O || !(RIDE.on || DRV.on)) { gap = null; return; } const ll = toLatLon(P.x, P.z), n = 16384, lr = ll[0] * Math.PI / 180;
@@ -3248,6 +3295,7 @@ function coverUpdate() { COVER = null; COVERG = 0;
   const r = lod2At(Math.floor(P.x / 2) * 100003 + Math.floor(P.z / 2)); if (r && r[1] && r[0] > P.y + 2) COVERG = r[1]; }
 let armD = 16, armPitch = .42, armHold = .42, armLowT = 0, look = 0; // look: -1 (down onto the street) … 0 (normal) … 1 (up at the sky)
 function tilt(d) { // positive = look up
+  if (camMode === 'drohne') { DRONE.pitch = Math.max(-1.5708, Math.min(.6, DRONE.pitch + d * .6 * Math.sqrt(24 / DRONE.mm))); return; } /* Runde 590: drone gimbal, finer with a long lens */
   if (camMode === 'dio') isoPitch = Math.max(0.3, Math.min(1.45, isoPitch - d * 0.9));
   else look = Math.max(-1, Math.min(1, look + d));
 }
@@ -3316,7 +3364,7 @@ function step(now) {
   if (started && P.placed && $('profile').hidden) {
     let ix = jx, iy = jy;
     if (sid === null) { ix = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0); iy = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0); }
-    if (DRV.on) driveStep(dt, ix, iy); else if (RIDE.on) rideStep(dt); else {
+    if (DRV.on) driveStep(dt, ix, iy); else if (RIDE.on) rideStep(dt); else if (DRONE.on) droneStep(dt, ix, iy); else {
     let tgt;
     const wf0 = waterFloor(P.x, P.z); P.swim = !!(wf0 && wf0.swim); P.wade = !!(wf0 && !wf0.swim && !wf0.ice); P.ice = !!(wf0 && wf0.ice);
     const BW = P.swim ? HXBODEN.schwimmen : P.wade ? HXBODEN.waten : null; /* Runde 276/277: speeds in the water from the ground table (boden.js) */
@@ -3425,6 +3473,7 @@ function step(now) {
     if (window.HXZ && HXZ.inside) { const bz = HXZ.inside, dx = Math.sin(bz.yaw), dz = Math.cos(bz.yaw);
       camera.position.set(bz.x + dx * 14, bz.y + 2.5, bz.z + dz * 14); camera.lookAt(bz.x, bz.y + .2, bz.z); camYaw = bz.yaw + Math.PI; armD = 14; } // 46° view: the booth fills ~24-52 % of the height
     if (isoSh) { isoSh = ''; view.style.transform = ''; } /* Runde 286: the picture shift belongs to the isometric camera only */
+  } else if (camMode === 'drohne') { vyaw = DRONE.yaw; camYaw = DRONE.yaw; droneCam(); /* Runde 590 */
   } else {
     dioYaw = lerpA(dioYaw, dioTarget, Math.min(1, dt * 8));
     if (keys.r || keys.pageup) tilt(dt * 1.2); if (keys.f || keys.pagedown) tilt(-dt * 1.2);
@@ -3494,7 +3543,7 @@ function step(now) {
     const eu = edgeMat.uniforms; eu.uNear.value = cam.near; eu.uFar.value = cam.far; eu.uOrtho.value = cam.isPerspectiveCamera ? 0 : 1;
     eu.uPx.value = cam.isPerspectiveCamera ? 0 : (cam.top - cam.bottom) / cam.zoom / Math.max(1, rt.height);
     renderer.setRenderTarget(rtE); renderer.render(edgeScene, postCam); renderer.setRenderTarget(rtE2); renderer.render(thinScene, postCam); }
-  renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+  renderer.setRenderTarget(null); renderer.render(postScene, postCam); if (DRONE.snap) droneSnap(); /* Runde 590: right after drawing - the canvas is still filled */
 
   // HUD
   if (frame % 2 === 0) drawMini(vyaw);
@@ -3905,7 +3954,7 @@ const POPS2 = [];
 setInterval(() => { for (let i = POPS2.length - 1; i >= 0; i--) { const p = POPS2[i]; p.t += .03; const k = p.t / .35; p.m.scale.setScalar(1 + k * 2.2); p.m.material.opacity = Math.max(0, .8 * (1 - k)); if (k >= 1) { scene.remove(p.m); p.m.geometry.dispose(); p.m.material.dispose(); POPS2.splice(i, 1); } } }, 30);
 $('bCall').addEventListener('click', callCar);
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase();
-  if (k === 'c' && !RIDE.on) { DRV.on ? leaveCar() : (DRV.near || DRV.jack) && enterCar(); }
+  if (k === 'c' && !RIDE.on && !DRONE.on) { DRV.on ? leaveCar() : (DRV.near || DRV.jack) && enterCar(); }
   if (k === 'g' && DRV.on) openBig(true); });
 // button visibility: next to a parked car, or always while driving
 setInterval(() => {

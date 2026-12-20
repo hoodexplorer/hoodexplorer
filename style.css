@@ -358,3 +358,14 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 *{-webkit-tap-highlight-color:transparent}
 .hud,.hud *,button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .hud input,.hud textarea{-webkit-user-select:text;user-select:text}
+/* Runde 590: Drohne */
+.hud.drohne .act,.hud.drohne .act2,.hud.drohne .act3,.hud.drohne .act4,.hud.drohne .act5,.hud.drohne .act6,.hud.drohne .bmodel,.hud.drohne .speedo{display:none!important}
+.drone{position:absolute;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(30px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:64px 64px;gap:8px;justify-items:center;align-items:center}
+.drone[hidden]{display:none}
+.drone .dinfo{grid-column:1/3;font-size:12px;padding:5px 10px;border-radius:12px;white-space:nowrap;justify-self:end}
+.drone .dlens{grid-column:1/3;display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:24px}
+.drone .dlens b{min-width:58px;text-align:center;font-size:14px}
+.drone .dlens .ib{width:34px;height:34px;font-size:20px;background:none;border:0;color:inherit}
+.drone .dbig{width:60px;height:60px;touch-action:none;user-select:none;-webkit-user-select:none}
+.drone .dbig svg{width:28px;height:28px}
+.drone .pl{width:64px;height:36px;font-size:13px;padding:0}
