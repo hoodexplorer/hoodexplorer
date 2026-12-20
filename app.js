@@ -298,7 +298,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1335' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1336' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -460,13 +460,14 @@ function roofUpdate() { let id = 0; hxRoofN.value = 0; if (hxCov.value.w <= 0) r
   if (M.length > 24) { const dB = q => { const ux = P.x - q[0], uz = P.z - q[1]; return Math.max(0, Math.abs(ux * q[2] + uz * q[3]) - q[4]) + Math.max(0, Math.abs(-ux * q[3] + uz * q[2]) - q[5]); }; M.sort((a, b) => dB(a) - dB(b)); }
   let n = 0; for (const q of M) { if (n >= 24) break; hxRoofA.value[n].set(q[0], q[1], q[2], q[3]); hxRoofB.value[n].set(q[4], q[5]); n++; }
   hxRoofN.value = n; } /* Runde 527: figure position + radius of the hole in whatever of the ground layer lies over it */
+const hxPwOff = { value: (() => { try { return localStorage.getItem('hx.strom') === '0' ? 1 : 0; } catch (e) { return 0; } })() }; /* Runde 589 (Nutzer: Stromleitungen per Menue an und aus): 1 - power lines, towers and contact lines hidden in the ground shader (worker marks them in aThin) */
 const hxRH = { value: 258 }; /* Runde 286: render target height for the thin-piece fade (set in makeRT) */
 // squares and pedestrian zones: a paving pattern drawn in the shader (no extra geometry); recognised by their sand colour
 groundMat.onBeforeCompile = sh => {
   sh.uniforms.uFT = waterTime; sh.uniforms.uCausG = { value: causticTex }; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFT; uniform sampler2D uCausG;\nfloat hxH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }');
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; attribute float aThin; varying float vThin; varying float vLat; uniform float uRH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
-    .replace('#include <project_vertex>', '#include <project_vertex>\nvLat = aThin > .3 && aThin < .7 ? 1.0 : 0.0; vThin = vLat > .5 ? 0.0 : aThin * (projectionMatrix[2][3] != 0.0 ? -mvPosition.z : 1.0) * 2.0 / (projectionMatrix[1][1] * uRH);'); /* metres per render pixel at this corner (0: not thin) */
-  sh.uniforms.uRH = hxRH; sh.uniforms.uCov = hxCov; sh.uniforms.uCovD = hxCovD; sh.uniforms.uRoofA = hxRoofA; sh.uniforms.uRoofB = hxRoofB; sh.uniforms.uRoofN = hxRoofN;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; attribute float aThin; varying float vThin; varying float vLat; uniform float uRH; uniform float uPwOff;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nfloat aT = aThin, aPw = 0.0; if (aT > .1 && aT < .2) { aPw = 1.0; aT = 0.0; } else if (aT > .78 && aT < .92) { aPw = 1.0; aT = 1.0; } else if (aT > .3 && aT < .7) aPw = 1.0; if (aPw * uPwOff > .5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);\nvLat = aT > .3 && aT < .7 ? 1.0 : 0.0; vThin = vLat > .5 ? 0.0 : aT * (projectionMatrix[2][3] != 0.0 ? -mvPosition.z : 1.0) * 2.0 / (projectionMatrix[1][1] * uRH);'); /* metres per render pixel at this corner (0: not thin) */
+  sh.uniforms.uRH = hxRH; sh.uniforms.uPwOff = hxPwOff; sh.uniforms.uCov = hxCov; sh.uniforms.uCovD = hxCovD; sh.uniforms.uRoofA = hxRoofA; sh.uniforms.uRoofB = hxRoofB; sh.uniforms.uRoofN = hxRoofN;
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vThin; varying float vLat; uniform vec4 uCov; uniform vec3 uCovD; uniform vec4 uRoofA[24]; uniform vec2 uRoofB[24]; uniform int uRoofN;').replace('#include <color_fragment>', `#include <color_fragment>
     /* Runde 527 (Nutzer: "die Dächer über den Haltestellen werden nicht durchsichtig, wenn man darunter läuft"): platform roofs, canopies,
        bridge decks and everything else of the ground layer that lies right over the figure (2-9 m above its feet, within a few metres)
@@ -761,7 +762,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1335 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1336 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1551,7 +1552,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1335" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1336" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2025,6 +2026,7 @@ function setAuto(on) { $('tTime').checked = on; store.set('hx.auto', on); clearI
   if (on) { setMood(moodForHour(new Date().getHours()), true); autoTimer = setInterval(() => { const id = moodForHour(new Date().getHours()); if (id !== moodId) setMood(id); }, 60000); } }
 $('tTime').addEventListener('change', e => setAuto(e.target.checked));
 $('tTerrain').checked = TERRAIN;
+$('tStrom').checked = !hxPwOff.value; $('tStrom').addEventListener('change', e => { hxPwOff.value = e.target.checked ? 0 : 1; try { localStorage.setItem('hx.strom', e.target.checked ? '1' : '0'); } catch (er) { } }); /* Runde 589 */
 $('tOutline').checked = store.get('hx.outline') !== false; $('tOutline').addEventListener('change', e => setOutline(e.target.checked)); // Runde 74
 $('tLastPos').checked = !!store.get('hx.useLastPos'); $('tLastPos').addEventListener('change', e => store.set('hx.useLastPos', e.target.checked));
 $('rView').value = VIEW; $('rViewL').textContent = ['Normal', 'Weit', 'Sehr weit'][VIEW - 1];
@@ -2623,7 +2625,7 @@ const HXLOG = { lines: [], seen: new Set(), pend: -1 };
 function hxLog(s, merge) { const L = HXLOG.lines, k = s.split(':')[0], now = performance.now(); // repeats of the same kind of note within 2 s: one line with a count
   if (merge && HXLOG.lk === k && now - HXLOG.lt < 2000 && L.length) { HXLOG.ln++; L[L.length - 1] = L[L.length - 1].replace(/( ×\d+)?$/, ' ×' + HXLOG.ln); HXLOG.lt = now; return; } HXLOG.lk = k; HXLOG.lt = now; HXLOG.ln = 1;
   HXLOG.lines.push((performance.now() / 1000).toFixed(1).padStart(6) + ' s  ' + s); if (HXLOG.lines.length > 500) HXLOG.lines.splice(0, 100); }
-/* Runde 586: Handy-Protokoll v1335 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
+/* Runde 586: Handy-Protokoll v1336 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
 { let hT = 0, hD = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { hT = performance.now(); hD = Date.now(); hxLog('Seite im Hintergrund'); }
   else if (hT) { const a = (performance.now() - hT) / 1000, b = (Date.now() - hD) / 1000; hxLog('Seite wieder vorne nach ' + b.toFixed(0) + ' s' + (b - a > 5 ? ' (Gerät schlief ' + (b - a).toFixed(0) + ' s, Bauzeiten bis hier ungültig)' : ' (Bauzeiten bis hier gedrosselt)')); hT = 0; } }); }
 const LOGT = { ground: 'Boden', bld: 'Häuser', lod2: 'LoD2-Häuser', water: 'Wasser', trees: 'Bäume', sights: 'Sehenswürdigkeiten' };
