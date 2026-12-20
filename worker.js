@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1341'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1342'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1341'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1341'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1342'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1342'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1341')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1342')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -963,10 +963,16 @@ function sthPump() { for (const W of STH) { if (W.busy || !STQ.length) continue;
    worked out again by the current rules (behind everything else); is it different (the rules changed), it is kept and every tile built
    with it is built again - so Runde 426 (old pieces, a hole in the tracks) cannot stay */
 const BRV = [], BRVS = new Set(), KUSE = new Map(), STALEB = new Set(); let BRVrun = false;
+/* Runde 595 (Nutzer-Protokoll Handy v1340, Herford - Bielefeld: "Nachbau ...: Brückenstücke veraltet" for nearly every tile, gaps up to 64 s):
+   a rebuild of a built tile (bridge pieces newer, Runde 514) went first (rank -300) and had no place - it was never moved back or dropped,
+   so tiles the train had passed were built a second time before the ground ahead. Now it has its tile's place like a first build; dropped
+   from the queue, the tile keeps what it has (it goes when far anyway, and a new visit builds it with the new pieces) */
+const reJob = (R, t) => { const n = 1 << Z, cx = (R.tx + .5) / n * WORLD - HALF, cy = HALF - (R.ty + .5) / n * WORLD;
+  return { kind: 'Karte', rec: R, prio: -300, at: [cx, cy], hs: WORLD / n / 2, base: -300, dropDist: () => MVT_DROP * .8, cancel: () => { if (mvt.get(t) === R && R.state === 'loading') R.state = 'ready'; }, run: () => loadMVT(R, t) }; };
 function brVerifyKick() { if (PAR || BRVrun || !BRV.length) return; BRVrun = true; const k = BRV.shift();
   brRechne(k, 2).then(r => { BRVS.delete(k); const same = brSame(BRP.get(k), r); BRP.set(k, r);
     if (!same) { post({ type: 'info', msg: 'Brückenstücke nach neuen Regeln: ' + k }); for (const t of KUSE.get(k) || []) { const R = mvt.get(t); if (!R) continue;
-      if (R.state === 'ready') { R.state = 'loading'; enqueue({ kind: 'Karte', rec: R, prio: -300, run: () => loadMVT(R, t) }); } else STALEB.add(t); } } })
+      if (R.state === 'ready') { R.state = 'loading'; enqueue(reJob(R, t)); } else STALEB.add(t); } } })
     .catch(() => { }).finally(() => { BRVrun = false; brVerifyKick(); }); }
 function brRechne(k, p) { const ck = 'brp:' + BRP_VER + ':' + k;
   return new Promise((res, rej) => { const j = { p, n: ++STN, go: W => { STJ.delete(k); const id = ++sthSeq, [x, y] = k.split('/').map(Number), done = () => { W.busy = false; sthPump(); },
@@ -1039,7 +1045,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1341') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1342') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6738,7 +6744,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      /* Runde 593 (Nutzer-Protokoll Handy v1341, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+      /* Runde 593 (Nutzer-Protokoll Handy v1342, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
          "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
          every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
          its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
@@ -7174,14 +7180,14 @@ function gassenRebuild(tid, flush, only) { for (const [k, C] of GASSC) { if (onl
     if (!flush && l2Pending(k, tid)) { if (!r.l2Wait) { r.l2Wait = true; setTimeout(() => gassenRebuild(null, true), 20000); } continue; }
     r.l2Wait = false; r.state = 'loading'; post({ type: 'info', msg: 'Nachbau ' + k + ': 3D-Häuser ' + (tid != null ? 'l:' + tid : 'nach Wartezeit') }); /* Runde 518: every rebuild names its reason in the log */ const [tx, ty] = k.split('/').map(Number), n = 1 << Z, hs = WORLD / n / 2, at = [(tx + .5) / n * WORLD - HALF, HALF - (ty + .5) / n * WORLD];
     /* Runde 423: ranked like a first build, but behind missing ground nearby (a hole is worse than a street running into a house) */
-    enqueue({ kind: 'Karte', prio: (pos ? jobDist({ at, hs }, pos.X, pos.Y, pos.AX || pos.X, pos.AY || pos.Y) * O.c : 0) - 100, at, hs, base: -100, dropDist: () => 1e9, rec: r, run: () => loadMVT(r, k) }); } }
-function brRebuild(from, k) { const r = mvt.get(k); if (!r || r.state !== 'ready') return; const m = r.brFrom || (r.brFrom = new Map()), n = m.get(from) || 0; if (n >= 3) return; /* at most 3 times per pair: no ping-pong */ m.set(from, n + 1); r.state = 'loading'; post({ type: 'info', msg: 'Nachbau ' + k + ': Brückenhöhen von ' + from }); enqueue({ kind: 'Karte', rec: r, prio: -300, run: () => loadMVT(r, k) }); }
+    enqueue({ kind: 'Karte', prio: (pos ? jobDist({ at, hs }, pos.X, pos.Y, pos.AX || pos.X, pos.AY || pos.Y) * O.c : 0) - 100, at, hs, base: -100, dropDist: () => MVT_DROP * .8, cancel: () => { if (mvt.get(k) === r && r.state === 'loading') r.state = 'ready'; }, rec: r, run: () => loadMVT(r, k) }); /* Runde 595: dropped when far, like the other rebuilds */ } }
+function brRebuild(from, k) { const r = mvt.get(k); if (!r || r.state !== 'ready') return; const m = r.brFrom || (r.brFrom = new Map()), n = m.get(from) || 0; if (n >= 3) return; /* at most 3 times per pair: no ping-pong */ m.set(from, n + 1); r.state = 'loading'; post({ type: 'info', msg: 'Nachbau ' + k + ': Brückenhöhen von ' + from }); enqueue(reJob(r, k)); }
 function pendRebuild(from, n0) { // a neighbour that is already built gets rebuilt once, so it carries the ramp on
   const n = 1 << Z, done = new Set();
   for (let i = n0; i < PENDR.length; i++) { const e = PENDR[i]; if (e.from !== from) continue; const l = Math.hypot(e.dx, e.dz) || 1, x = e.p[0] + e.dx / l * 20, z = e.p[1] + e.dz / l * 20;
     const X = x / O.c + O.X0, Y = -z / O.c + O.Y0, tx = Math.floor((X + HALF) / WORLD * n), ty = Math.floor((HALF - Y) / WORLD * n), k = tx + '/' + ty;
     if (k === from || done.has(k)) continue; done.add(k); const r = mvt.get(k);
-    if (r && r.state === 'ready' && !(r.rampFrom || (r.rampFrom = new Set())).has(from)) { r.rampFrom.add(from); r.state = 'loading'; post({ type: 'info', msg: 'Nachbau ' + k + ': Rampe von ' + from }); enqueue({ kind: 'Karte', rec: r, prio: -300, run: () => loadMVT(r, k) }); } } }
+    if (r && r.state === 'ready' && !(r.rampFrom || (r.rampFrom = new Set())).has(from)) { r.rampFrom.add(from); r.state = 'loading'; post({ type: 'info', msg: 'Nachbau ' + k + ': Rampe von ' + from }); enqueue(reJob(r, k)); } } }
 let BAU = Promise.resolve(); function bauSperre() { let rel; const p = new Promise(r => { rel = r; }), prev = BAU; BAU = prev.then(() => p); return prev.then(() => rel); }
 /* ================================================================ Runde 463: worker pool (Nutzer: "in sinnvoller Reihenfolge beides umsetzen")
    Map tiles are built by pool workers (copies of this worker) at the same time. A tile build adds to stores that later builds (and the LoD2
@@ -7242,7 +7248,7 @@ const adjK = (a, b) => { const [ax, ay] = a.split('/').map(Number), [bx, by] = b
 function blindAdd(a, b) { let s = BLIND.get(a); if (!s) BLIND.set(a, s = new Set()); s.add(b); }
 function parDone(key) { FINO.set(key, ++FINN); const b = BLIND.get(key); BLIND.delete(key); if (b) { let need = false; for (const k of b) if (FINO.get(k) < FINO.get(key)) need = true; if (need) PARRE.add(key); } if (!PAR && PARRE.size) parFlush(); }
 const firstDue = key => { const [x, y] = key.split('/').map(Number); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { if (!a && !b) continue; const k = (x + a) + '/' + (y + b), r = mvt.get(k); if (r && r.state === 'loading' && !FINO.has(k)) return true; } return false; };
-function parFlush() { const go = []; for (const key of PARRE) { const r = mvt.get(key); if (!r || r.state !== 'ready') { PARRE.delete(key); continue; } if (firstDue(key)) continue; PARRE.delete(key); go.push(key); r.state = 'loading'; enqueue({ kind: 'Karte', rec: r, prio: -300, run: () => loadMVT(r, key) }); }
+function parFlush() { const go = []; for (const key of PARRE) { const r = mvt.get(key); if (!r || r.state !== 'ready') { PARRE.delete(key); continue; } if (firstDue(key)) continue; PARRE.delete(key); go.push(key); r.state = 'loading'; enqueue(reJob(r, key)); }
   if (go.length) post({ type: 'info', msg: 'Nachbau gleichzeitig gebauter Kacheln: ' + go.join(' ') }); }
 function parSet(on) { PAR = !!on; if (!PAR) { parFlush(); buildKick(); brVerifyKick(); } }
 function poolRank(L) { if (pos && L.length > 1) { const n = 1 << Z, d = q => { const cx = (q.tx + .5) / n * WORLD - HALF, cy = HALF - (q.ty + .5) / n * WORLD; return jobDist({ at: [cx, cy], hs: WORLD / n / 2 }, pos.X, pos.Y, pos.AX || pos.X, pos.AY || pos.Y); };
@@ -7368,7 +7374,7 @@ const MROOF = new Map();
 const underMRoof = (x, z) => { for (const [k, R] of MROOF) { if (!mvt.has(k)) { MROOF.delete(k); continue; } for (let j = 0; j < R.length; j += 7) { const ux = x - R[j], uz = z - R[j + 1]; if (Math.abs(ux * R[j + 2] + uz * R[j + 3]) < R[j + 4] && Math.abs(-ux * R[j + 3] + uz * R[j + 2]) < R[j + 5]) return true; } } return false; };
 const DACHT = new Set();
 function mvtFinish(rec, key, out, pn0) {
-  rec.state = 'ready'; rec.ever = 1; /* Runde 547 */ if (STALEB.delete(key)) setTimeout(() => { if (rec.state !== 'ready' || mvt.get(key) !== rec) return; rec.state = 'loading'; post({ type: 'info', msg: 'Nachbau ' + key + ': Brückenstücke veraltet' }); enqueue({ kind: 'Karte', rec, prio: -300, run: () => loadMVT(rec, key) }); }, 0); /* Runde 514: built with pieces found outdated meanwhile */ if (PENDR.length > pn0) pendRebuild(key, pn0); rec.buckets = out.buckets; rec.items = out.items;
+  rec.state = 'ready'; rec.ever = 1; /* Runde 547 */ if (STALEB.delete(key)) setTimeout(() => { if (rec.state !== 'ready' || mvt.get(key) !== rec) return; rec.state = 'loading'; post({ type: 'info', msg: 'Nachbau ' + key + ': Brückenstücke veraltet' }); enqueue(reJob(rec, key)); }, 0); /* Runde 514: built with pieces found outdated meanwhile */ if (PENDR.length > pn0) pendRebuild(key, pn0); rec.buckets = out.buckets; rec.items = out.items;
   const g = out.ground, gl = out.glow;
   post({ type: 'ground', key: 'm:' + key, pos: g.pos, nor: g.nor, col: g.col, idx: g.idx || null, det: g.det, thin: g.thin || null, cidx: g.cidx, cinfo: g.cinfo, glow: gl, bea: out.bea, bue: out.bue, rot: out.rot, collide: out.collide, names: out.names, samples: out.samples, sqNames: out.sqNames, pedNames: out.pedNames, spawn: out.spawn, start: out.start, welt: out.welt, map: out.map, spr: out.spr, refl: out.refl, cars: out.cars, dips: out.dips, pass: out.pass, einr: out.einr, pools: out.pools, poolF: out.poolF, rails: out.rails, dz: out.dz, span: out.span, ramp: out.ramp, elev: out.elev, gtex: out.gtex }, [...(out.gtex ? [out.gtex.img.buffer] : []), ...(g.idx ? [g.idx.buffer] : []), g.pos.buffer, g.nor.buffer, g.col.buffer, g.cidx.buffer, g.cinfo.buffer, gl.pos.buffer, gl.nor.buffer, gl.col.buffer, gl.cidx.buffer, gl.cinfo.buffer, out.spr.buffer, out.refl.buffer, out.cars.buffer]);
   if (out.water) { const w = out.water, f = w.field; if (f) f.S = out.waterS;
