@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1338'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1339'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1338'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1338'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1339'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1339'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1338')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1339')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1039,7 +1039,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1338') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1339') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6189,6 +6189,14 @@ function blockGroups(d, prev) {
     t.push(P[a * 3], P[a * 3 + 2], P[b * 3], P[b * 3 + 2], P[c * 3], P[c * 3 + 2], (P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1]) / 3);
     if (ym > top[g]) top[g] = ym;
   }
+  /* Runde 592 (Nutzer, Bielefeld Hbf nach Start in Sende: "weisse Bloecke, wo man nicht durchgehen kann" - the LoD2 platform roofs stood as
+     solid houses): the LoD2 heights here count from the building's own ground (the data's zero), the terrain height hAt from the start
+     point. The rules below took "roof minus hAt" as the height over the ground - right only where the ground lies as high as at the start
+     (Bielefeld Hbf lies 37 m below Sende: an 8 m roof came out at -29 m and was no roof). Now against the ground under the building:
+     hAt minus its lowest terrain point (where the building is set down later) - station halls, platform roofs, stops and stadiums alike */
+  const gB = new Map(), gRel = (g, x, z) => { if (!TERRAIN_ON) return 0; let b = gB.get(g); if (b === undefined) { b = Infinity; const t = all.get(g) || [];
+    for (let k = 0, st = 7 * Math.max(1, Math.ceil(t.length / 7 / 40)); k < t.length; k += st) for (let m = 0; m < 6; m += 2) b = Math.min(b, hAt(t[k + m], t[k + m + 1]));
+    if (!isFinite(b)) b = hAt(x, z); gB.set(g, b); } return hAt(x, z) - b; };
   // bridge decks: LoD2 sometimes holds a bridge as floating flat surfaces, even inside the same building as the gate house
   // (Sparrenburg gate bridge: 1-3 m above ground, drawn as a white house over the path). Surfaces that never touch the ground,
   // are at most 4 m thick and lie over a bridge road or path of the map are no house.
@@ -6199,10 +6207,10 @@ function blockGroups(d, prev) {
   const hallM = new Map();
   const isHall = g => { if (!PLATP.size) return false; let r = hallM.get(g); if (r !== undefined) return r; r = false; const t = all.get(g);
     if (t) { let a = Infinity, b = -Infinity, c = Infinity, e = -Infinity; for (let k = 0; k < t.length; k += 7) for (let m = 0; m < 6; m += 2) { a = Math.min(a, t[k + m]); b = Math.max(b, t[k + m]); c = Math.min(c, t[k + m + 1]); e = Math.max(e, t[k + m + 1]); }
-      let n = 0; for (const [x, z, wt] of ptsIn(a, b, c, e)) { if (wt !== 2 || x < a || x > b || z < c || z > e) continue; const gl = TERRAIN_ON ? hAt(x, z) : 0; for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gl > 4) { n++; break; } if (n >= 4) break; }
+      let n = 0; for (const [x, z, wt] of ptsIn(a, b, c, e)) { if (wt !== 2 || x < a || x > b || z < c || z > e) continue; const gl = gRel(g, x, z); for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gl > 4) { n++; break; } if (n >= 4) break; }
       /* Runde 570 (Koeln: a LoD2 structure 40 m up along the tracks to the Hohenzollernbruecke has platforms under one end and was kept
          as a "hall"): half or more of its roof (8 m samples) lies within 10 m of a platform - a hall stands over the platforms, not beside them */
-      if (n >= 4) { let tot = 0, cnt = 0; for (let x = a + 4; x < b; x += 8) for (let z = c + 4; z < e; z += 8) { const gl = TERRAIN_ON ? hAt(x, z) : 0; let up = false; for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gl > 4) { up = true; break; } if (!up) continue; tot++;
+      if (n >= 4) { let tot = 0, cnt = 0; for (let x = a + 4; x < b; x += 8) for (let z = c + 4; z < e; z += 8) { const gl = gRel(g, x, z); let up = false; for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gl > 4) { up = true; break; } if (!up) continue; tot++;
           for (const [px, pz, wt] of ptsIn(x - 10, x + 10, z - 10, z + 10)) if (wt === 2 && (px - x) ** 2 + (pz - z) ** 2 < 100) { cnt++; break; } }
         r = tot > 0 && cnt >= tot * .5; } }
     hallM.set(g, r); return r; };
@@ -6282,7 +6290,7 @@ function blockGroups(d, prev) {
       const cov = []; /* Runde 245b (Schwalmstadion: a pitch in a hollow - ordinary roofs up the slope counted as stands): heights against the ground under each sample, half of the strip built on three sides */
       for (const [su, sv] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { let n = 0, hit = 0;
         for (let tt = -1; tt <= 1.001; tt += .1) for (let dd = 3; dd <= 25; dd += 4) { const [x, z] = W(su ? su * (iu + dd) : tt * iu, sv ? sv * (iv + dd) : tt * iv), gl = TERRAIN_ON ? hAt(x, z) : 0; n++;
-          for (const [g, t] of cand) { let on = false; for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gl > 5) { on = true; H = Math.max(H, t[k + 6] - gl); break; } if (on) { hit++; hitG.add(g); break; } } }
+          for (const [g, t] of cand) { const gr = gRel(g, x, z); let on = false; for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gr > 5) { on = true; H = Math.max(H, t[k + 6] - gr); break; } if (on) { hit++; hitG.add(g); break; } } }
         cov.push(+(hit / n).toFixed(2)); if (hit / n >= .5) full++; }
       if (full < 3) continue;
       let ou = iu + 8, ov = iv + 8; for (const [g, t] of cand) if (hitG.has(g)) for (let k = 0; k < t.length; k += 7) for (let m = 0; m < 6; m += 2) { const [pu, pv] = U(t[k + m], t[k + m + 1]); if (Math.abs(pu) < iu + 50 && Math.abs(pv) < iv + 50) { ou = Math.max(ou, Math.abs(pu)); ov = Math.max(ov, Math.abs(pv)); } }
@@ -6316,7 +6324,7 @@ function blockGroups(d, prev) {
          long on the platform): a short narrow block (12-40 m, at most 6 m wide, up to 10 m) with platform points under it and tracks beside it
          is a stop shelter - a roof on posts at most 4.5 m up, like the long platform roofs */
       const shortP = o && o.w >= 12 && o.w < 40 && o.d <= 6 && o.w >= 3 * o.d;
-      if (!o || (o.w < 40 && !shortP) || o.d > 22 || o.w < 3 * o.d) continue; const gl = TERRAIN_ON ? hAt(o.cx, o.cz) : 0; let hm = -1e9; for (let k = 0; k < t.length; k += 7) hm = Math.max(hm, t[k + 6]); const H0 = hm - gl; if (H0 < 2.5 || H0 > (shortP ? 10 : 30)) continue; const H = shortP ? Math.min(H0, 4.5) : H0;
+      if (!o || (o.w < 40 && !shortP) || o.d > 22 || o.w < 3 * o.d) continue; const gl = gRel(g, o.cx, o.cz); let hm = -1e9; for (let k = 0; k < t.length; k += 7) hm = Math.max(hm, t[k + 6]); const H0 = hm - gl; if (H0 < 2.5 || H0 > (shortP ? 10 : 30)) continue; const H = shortP ? Math.min(H0, 4.5) : H0;
       let l = 0, r = 0, pn = 0; const rr = o.w / 2 + o.d / 2 + 8; for (const [x, z, wt] of ptsIn(o.cx - rr, o.cx + rr, o.cz - rr, o.cz + rr)) { const u = (x - o.cx) * o.c + (z - o.cz) * o.s, v = -(x - o.cx) * o.s + (z - o.cz) * o.c; if (Math.abs(u) > o.w / 2 || Math.abs(v) > o.d / 2 + 7) continue; if (wt !== 1) { if (Math.abs(v) < o.d / 2) pn++; continue; } if (v < -o.d / 2 + 1) l++; else if (v > o.d / 2 - 1) r++; }
       /* Runde 574 (Nutzer, Bielefeld Stadtbahn Krankenhaus Mitte, Handy beim Laden: Bahnsteigdächer als Häuser): the track and platform points come
          with the map tile; a LoD2 tile that is ready first drew the roof as a house until the map tile was done. A block of roof shape (low,
@@ -6332,7 +6340,7 @@ function blockGroups(d, prev) {
       if (!dup && [-.3, 0, .3].filter(f => fpAt(o.cx + o.c * o.w * f, o.cz + o.s * o.w * f, null, true)).length < 2) CAN.push(o.cx, o.cz, o.c, o.s, o.w, o.d, H > 12 ? 5 : H); /* Runde 570 (Nutzer, Bielefeld Hbf: "die sind doppelt vorhanden" - a second roof on posts 3 m above the platform roofs): where the map already draws the roof (an OSM outline along it), the LoD2 roof is left out, not drawn a second time */ /* above 12 m: the roof of an upper level whose tracks lie on the ground in the game (Koeln Messe/Deutz) - at 5 m */ }
     for (const [g, t] of HT) { if (CANG.has(g)) continue; let a = Infinity, b = -Infinity, c = Infinity, e = -Infinity; for (let k = 0; k < t.length; k += 7) for (let m = 0; m < 6; m += 2) { a = Math.min(a, t[k + m]); b = Math.max(b, t[k + m]); c = Math.min(c, t[k + m + 1]); e = Math.max(e, t[k + m + 1]); }
       if (b - a < 15 && e - c < 15) continue; let n = 0;
-      let np = 0; for (const [x, z, wt] of ptsIn(a, b, c, e)) { if (x < a || x > b || z < c || z > e) continue; const gl = TERRAIN_ON ? hAt(x, z) : 0; for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gl > 2.5) { n += wt; if (wt === 2) np++; break; } if (n >= 8 && np) break; }
+      let np = 0; for (const [x, z, wt] of ptsIn(a, b, c, e)) { if (x < a || x > b || z < c || z > e) continue; const gl = gRel(g, x, z); for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gl > 2.5) { n += wt; if (wt === 2) np++; break; } if (n >= 8 && np) break; }
       if (n < 8 || !np) continue; /* Runde 570: every track has points now - a hall covers a platform too (a road bridge or a house over the tracks does not) */ const V = []; for (let k = 0; k < t.length; k += 7) for (let m = 0; m < 6; m += 2) V.push(t[k + m], t[k + m + 1]); const o = obb(Float32Array.from(V));
       if (o) hr.push(o.cx, o.cz, o.c, o.s, o.w / 2 + 1, o.d / 2 + 1); }
     if (hr.length) post({ type: 'arena', key: 'l:' + d.tid + ':halle', rects: hr, collide: new Float32Array(0) });
