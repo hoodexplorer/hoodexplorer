@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1342'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1343'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1342'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1342'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1343'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1343'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1342')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1343')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1045,7 +1045,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1342') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1343') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -3968,6 +3968,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       for (let x = x0 + M0; x < x1 - M0 * .66; x += G) for (let z = z0 + M0; z < z1 - M0 * .66; z += G) { if (np > 14 || !inPoly(x, z, q) || fpAt(x, z) || fpAt(x + R0, z) || fpAt(x - R0, z) || fpAt(x, z + R0) || fpAt(x, z - R0) || rnd() < .4) continue;
         cars.push(x, z, Math.floor(rnd() * 8) * Math.PI / 4, bigAP ? 11 : 12, bigAP || rnd() < .6 ? 3 : Math.floor(rnd() * 6), rnd()); np++; } } } }
   const stops = []; /* Runde 529: x, z, away from the road x, z, type, shelter per 6 */
+  const roofPosts = []; /* Runde 596: x, z, roof number per 3 */
   const roofs = []; /* Runde 528: platform roofs as volumes for the app (centre x, z, direction x, z, half length, half width, roof number per 7) - the whole roof goes when the figure stands under it */
   // street furniture from own OSM tiles
   for (const p of osm.pts) {
@@ -4424,8 +4425,11 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
          lies under a roof piece already built is left out (and its posts) */
       const underRoof = (x, z) => { for (let j = 0; j < roofs.length; j += 7) { if (roofs[j + 6] === rid) continue; const ux = x - roofs[j], uz = z - roofs[j + 1]; if (Math.abs(ux * roofs[j + 2] + uz * roofs[j + 3]) < roofs[j + 4] && Math.abs(-ux * roofs[j + 3] + uz * roofs[j + 2]) < roofs[j + 5]) return true; } return false; };
       for (let t = t0; t < t1 - .5; t += 6) { const e = Math.min(t1, t + 6), [x0, z0, dx, dz] = at(t), [x1, z1] = at(e), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, sl = Math.hypot(x1 - x0, z1 - z0); if (sl < .5 || underRoof(mx, mz)) continue;
-        obox2(ground, mx, 3.7, mz, sl + .05, .28, rw, dx, dz, PROOF, true); roofs.push(+mx.toFixed(2), +mz.toFixed(2), +dx.toFixed(4), +dz.toFixed(4), +((sl + .05) / 2 + .3).toFixed(2), +(rw / 2 + .3).toFixed(2), rid); }
-      for (let t = t0 + 2; t <= t1 - 2; t += 9) { const [x0, z0] = at(t); if (!roofs.some((v, j) => j % 7 === 6 && v === rid && Math.hypot(roofs[j - 6] - x0, roofs[j - 5] - z0) < roofs[j - 2] + .5)) continue; ground.box(x0, .55, z0, .22, 3.2, .22, POST); } } }
+        roofs.push(+mx.toFixed(2), +mz.toFixed(2), +dx.toFixed(4), +dz.toFixed(4), +((sl + .05) / 2 + .3).toFixed(2), +(rw / 2 + .3).toFixed(2), rid); }
+      /* Runde 596 (Nutzer: "Das ist eine Sonderregel für Herford und Bielefeld" - one rule instead: one roof per platform, the best source wins:
+         an OSM outline, then the measured LoD2 roof, then this guess): the guessed roof pieces and their posts are no longer drawn into the
+         ground - they go to the main worker as data (roofs, roofPosts), which draws them where nothing better covers the place (drawPD) */
+      for (let t = t0 + 2; t <= t1 - 2; t += 9) { const [x0, z0] = at(t); if (!roofs.some((v, j) => j % 7 === 6 && v === rid && Math.hypot(roofs[j - 6] - x0, roofs[j - 5] - z0) < roofs[j - 2] + .5)) continue; roofPosts.push(+x0.toFixed(2), +z0.toFixed(2), rid); } } }
   /* Runde 570 (Hamburg Hbf, Frankfurt Hbf against Google Earth: their halls come from OSM building parts or map outlines, not from LoD2 -
      the figure under them stayed hidden in the view from above): a map building or building part 6 m or higher with 400 m2 or more whose
      outline holds 4 or more railway platform points (Runde 248) is a station hall like a LoD2 one - the figure walks through it and,
@@ -5214,7 +5218,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     if (LHS) for (const Lh of LHS) add('L', lx(Lh.X), lz(Lh.Y), ''); /* Runde 253: lighthouses (own list; names from the map where it has one) */
     for (const a of (osm && osm.areas) || []) { if (a.kind !== 7 && a.kind !== 8) continue; let x = 0, z = 0; const n = a.ring.length / 2; for (let i = 0; i < a.ring.length; i += 2) { x += a.ring[i]; z += a.ring[i + 1]; } add(a.kind === 7 ? 'S' : 'W', x / n, z / n, ''); } }
   const finG = () => { deckClamp(); for (const f of gTail) f(); const r = Object.assign(ground.out(), { det: detOut(ground, ground.p.length / 9), lat: ground.lt || null, pw: ground.pw || null }); return RAS ? RAS.merge(r) : r; }; /* Runde 338: the laid ground, then the bridge pieces; Runde 429: + the grid */
-  return { halls: HALLS.length ? HALLS : null, bue: BUE.length ? new Float32Array(BUE) : null, bea: BEA.length ? new Float32Array(BEA) : null, rot: ROT.length ? new Float32Array(ROT) : null, pools: [...poolRings].map(r => Array.from(r, v => Math.round(v * 10) / 10)), poolF: [...poolRings].map(r => freiRings.has(r) ? 1 : 0), facs, einr, roofs, stops, pass: new Float32Array(passSegs), span: new Float32Array(spanSegs), ramp: RAS && RAS.RS ? RAS.RS : null, elev: new Float32Array(elevSegs), dz: dzOut, waterS: waterG.S || 16, rails: new Float32Array(railSegs), dips: new Float32Array(dipsOut), refl: new Float32Array(refl), water: waterG.p.length ? Object.assign(waterG.out(), { field: wfield }) : null, poolw: poolG.p.length ? poolG.out() : null, bedg: bedG.p.length ? bedG.out() : null, welt: WOUT, items: fpItems, parts: partsGeo.p.length ? partsGeo.out() : null, sights, lights, cars: new Float32Array(WELT === 'west' || WELT === 'mittel' ? [] : cars), spr: new Float32Array(ground.spr), gtex: RAS ? { img: RAS.img, pal: RAS.pal, W: RAS.W, H: RAS.H, px: RAS.px, x0: RAS.x0, z0: RAS.z0 } : null, ground: gJob ? null : finG(), groundJob: gJob ? gJob.then(finG) : null, glow: Object.assign(glow.out(), { det: detOut(glow, glow.p.length / 9) }), buckets, collide: new Float32Array(collide), names, samples: new Float32Array(samples), sqNames: new Float32Array(sqNames), pedNames: [...pedNames], spawn: new Float32Array(spawn), start: new Float32Array(start), map };
+  return { halls: HALLS.length ? HALLS : null, bue: BUE.length ? new Float32Array(BUE) : null, bea: BEA.length ? new Float32Array(BEA) : null, rot: ROT.length ? new Float32Array(ROT) : null, pools: [...poolRings].map(r => Array.from(r, v => Math.round(v * 10) / 10)), poolF: [...poolRings].map(r => freiRings.has(r) ? 1 : 0), facs, einr, roofs, roofPosts, stops, pass: new Float32Array(passSegs), span: new Float32Array(spanSegs), ramp: RAS && RAS.RS ? RAS.RS : null, elev: new Float32Array(elevSegs), dz: dzOut, waterS: waterG.S || 16, rails: new Float32Array(railSegs), dips: new Float32Array(dipsOut), refl: new Float32Array(refl), water: waterG.p.length ? Object.assign(waterG.out(), { field: wfield }) : null, poolw: poolG.p.length ? poolG.out() : null, bedg: bedG.p.length ? bedG.out() : null, welt: WOUT, items: fpItems, parts: partsGeo.p.length ? partsGeo.out() : null, sights, lights, cars: new Float32Array(WELT === 'west' || WELT === 'mittel' ? [] : cars), spr: new Float32Array(ground.spr), gtex: RAS ? { img: RAS.img, pal: RAS.pal, W: RAS.W, H: RAS.H, px: RAS.px, x0: RAS.x0, z0: RAS.z0 } : null, ground: gJob ? null : finG(), groundJob: gJob ? gJob.then(finG) : null, glow: Object.assign(glow.out(), { det: detOut(glow, glow.p.length / 9) }), buckets, collide: new Float32Array(collide), names, samples: new Float32Array(samples), sqNames: new Float32Array(sqNames), pedNames: [...pedNames], spawn: new Float32Array(spawn), start: new Float32Array(start), map };
 }
 /* Runde 204: an oriented box whose sides face outwards (obox below winds them inwards - seen from outside they were culled) and with a lid */
 /* Runde 286 (smoother far view): a thin face - one side of a long box under 0.2 m thick (rail, wire, post, lath, kerb side). Its short
@@ -6343,7 +6347,9 @@ function blockGroups(d, prev) {
     for (const q of CC) if (!q.ok && q.wait) { set.add(q.g); tris.set(q.g, []); CANG.add(q.g); }
     for (const q of CC) { if (!q.ok) continue; const { g, o, H } = q; set.add(g); tris.set(g, []); CANG.add(g);
       let dup = false; for (let i = 0; i < CAN.length; i += 7) if (Math.hypot(CAN[i] - o.cx, CAN[i + 1] - o.cz) < 3 && Math.abs(CAN[i + 2] * o.c + CAN[i + 3] * o.s) > .98) { dup = true; break; }
-      if (!dup && [-.3, 0, .3].filter(f => { const x = o.cx + o.c * o.w * f, z = o.cz + o.s * o.w * f; return fpAt(x, z, null, true) || underMRoof(x, z); }).length < 2) CAN.push(o.cx, o.cz, o.c, o.s, o.w, o.d, H > 12 ? 5 : H); /* Runde 570 (Nutzer, Bielefeld Hbf: "die sind doppelt vorhanden" - a second roof on posts 3 m above the platform roofs): where the map already draws the roof (an OSM outline along it), the LoD2 roof is left out, not drawn a second time */ /* above 12 m: the roof of an upper level whose tracks lie on the ground in the game (Koeln Messe/Deutz) - at 5 m */ }
+      const osmR = [-.3, 0, .3].filter(f => { const x = o.cx + o.c * o.w * f, z = o.cz + o.s * o.w * f; return fpAt(x, z, null, true); }).length >= 2;
+      if (osmR) tris.set(g, all.get(g) || []); /* Runde 596 (Herford: OSM roof outlines along the platforms, neither they nor the LoD2 roof drawn - a platform without roof): the LoD2 roof gives way to the mapped outline, so that outline is drawn here as a replaced block (like the other blocks the map replaces) */
+      else if (!dup) CAN.push(o.cx, o.cz, o.c, o.s, o.w, o.d, H > 12 ? 5 : H); /* Runde 570 (Nutzer, Bielefeld Hbf: "die sind doppelt vorhanden" - a second roof on posts 3 m above the platform roofs): where the map already draws the roof (an OSM outline along it), the LoD2 roof is left out, not drawn a second time */ /* above 12 m: the roof of an upper level whose tracks lie on the ground in the game (Koeln Messe/Deutz) - at 5 m */ }
     for (const [g, t] of HT) { if (CANG.has(g)) continue; let a = Infinity, b = -Infinity, c = Infinity, e = -Infinity; for (let k = 0; k < t.length; k += 7) for (let m = 0; m < 6; m += 2) { a = Math.min(a, t[k + m]); b = Math.max(b, t[k + m]); c = Math.min(c, t[k + m + 1]); e = Math.max(e, t[k + m + 1]); }
       if (b - a < 15 && e - c < 15) continue; let n = 0;
       let np = 0; for (const [x, z, wt] of ptsIn(a, b, c, e)) { if (x < a || x > b || z < c || z > e) continue; const gl = gRel(g, x, z); for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gl > 2.5) { n += wt; if (wt === 2) np++; break; } if (n >= 8 && np) break; }
@@ -6356,8 +6362,8 @@ function blockGroups(d, prev) {
         obox2(G, cx, H - .35, cz, w, .35, dd, c, s2, RO, true);
         for (let u = -w / 2 + 4; u <= w / 2 - 4; u += 12) { obox2(G, cx + c * u, 0, cz + s2 * u, .35, H - .35, .35, c, s2, PO, false); }
         G.lift(from, base); }
-      DACHT.add(d.tid); const o = G.out(); post({ type: 'bld', key: 'l:' + d.tid + ':dach', pos: o.pos, nor: o.nor, col: o.col, fac: o.fac, wal: o.wal, base: o.base }, [o.pos.buffer, o.nor.buffer, o.col.buffer, o.fac.buffer, o.wal.buffer, o.base.buffer]); }
-    else if (DACHT.delete(d.tid)) { const e = () => new Float32Array(0); post({ type: 'bld', key: 'l:' + d.tid + ':dach', pos: e(), nor: e(), col: e(), fac: e(), wal: e(), base: e() }); } } /* Runde 594: its roofs gave way to the map's - the drawn ones go */
+      DACHT.add(d.tid); L2ROOFV.set(+d.tid, CAN.slice()); pdNear(CAN); /* Runde 596: the guessed map roofs under it give way */ const o = G.out(); post({ type: 'bld', key: 'l:' + d.tid + ':dach', pos: o.pos, nor: o.nor, col: o.col, fac: o.fac, wal: o.wal, base: o.base }, [o.pos.buffer, o.nor.buffer, o.col.buffer, o.fac.buffer, o.wal.buffer, o.base.buffer]); }
+    else if (DACHT.delete(d.tid)) { const C0 = L2ROOFV.get(+d.tid); L2ROOFV.delete(+d.tid); if (C0) pdNear(C0); const e = () => new Float32Array(0); post({ type: 'bld', key: 'l:' + d.tid + ':dach', pos: e(), nor: e(), col: e(), fac: e(), wal: e(), base: e() }); } } /* Runde 594: its roofs gave way to the map's - the drawn ones go */
   const PM = ptModels(); /* Runde 245: lighthouses and windmills; arenas below */
   if (PM.length || ARENAS.size) { const ng = d.ng, x0 = new Float32Array(ng).fill(1e9), x1 = new Float32Array(ng).fill(-1e9), z0 = new Float32Array(ng).fill(1e9), z1 = new Float32Array(ng).fill(-1e9);
     for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]], x = P[k * 3], z = P[k * 3 + 2]; if (x < x0[g]) x0[g] = x; if (x > x1[g]) x1[g] = x; if (z < z0[g]) z0[g] = z; if (z > z1[g]) z1[g] = z; }
@@ -6744,7 +6750,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      /* Runde 593 (Nutzer-Protokoll Handy v1342, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+      /* Runde 593 (Nutzer-Protokoll Handy v1343, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
          "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
          every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
          its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
@@ -6849,7 +6855,7 @@ async function update() {
     for (const [key, rec] of mvt) {
       const cx = (rec.tx + .5) / n * WORLD - HALF, cy = HALF - (rec.ty + .5) / n * WORLD;
       if (rec.state === 'loading') continue; // still in the queue or being built: dropped later when ready (else its result had nowhere to go)
-      if (Math.hypot(cx - X, cy - Y) * c > MVT_DROP && aheadD(cx, cy, WORLD / n / 2) * c > 300) { mvt.delete(key); gridRemove(i => i.tile === key); gRemove(fpgrid, i => i.tile === key); poolUnit({ drop: key }); post({ type: 'drop', prefix: 'm:' + key }); }
+      if (Math.hypot(cx - X, cy - Y) * c > MVT_DROP && aheadD(cx, cy, WORLD / n / 2) * c > 300) { mvt.delete(key); gridRemove(i => i.tile === key); gRemove(fpgrid, i => i.tile === key); poolUnit({ drop: key }); post({ type: 'drop', prefix: 'm:' + key }); { const D = PDACH.get(key); PDACH.delete(key); if (D && D.shown) post({ type: 'roofthings', key: 'pd:' + key, pos: null }); } }
     }
     for (const [id, rec] of lod2) {
       if (rec.state === 'loading') continue;
@@ -6858,7 +6864,7 @@ async function update() {
          now only when far from both. And the early ones (Runde 547) were taken from up to 2.7 km for map tiles at the edge, past their own
          drop distance (2.6 km): loaded, dropped, loaded... (held back, so unseen, but work). Now only LoD2 tiles that meet the map tile,
          kept until 1.4 km past the map tiles' drop distance - a map tile at the edge and its LoD2 tiles go together */
-      if (Math.min(Math.hypot(rec.tile.cx - X, rec.tile.cy - Y), Math.hypot(rec.tile.cx - AX, rec.tile.cy - AY), rec.early ? aheadD(rec.tile.cx, rec.tile.cy) + 1400 / c : Infinity) * c > (rec.early ? MVT_DROP + 1400 : L2_DROP)) { lod2.delete(id); gridRemove(i => i.tile === 'op' + id); poolUnit({ drop: 'op' + id }); post({ type: 'drop', prefix: 'l:' + id }); }
+      if (Math.min(Math.hypot(rec.tile.cx - X, rec.tile.cy - Y), Math.hypot(rec.tile.cx - AX, rec.tile.cy - AY), rec.early ? aheadD(rec.tile.cx, rec.tile.cy) + 1400 / c : Infinity) * c > (rec.early ? MVT_DROP + 1400 : L2_DROP)) { lod2.delete(id); gridRemove(i => i.tile === 'op' + id); poolUnit({ drop: 'op' + id }); post({ type: 'drop', prefix: 'l:' + id }); DACHT.delete(+id); { const C0 = L2ROOFV.get(+id); L2ROOFV.delete(+id); if (C0) pdNear(C0); } }
     }
   } catch (e) { post({ type: 'warn', msg: 'Update: ' + e.message }); }
   busy = false; if (updAgain) { updAgain = false; setTimeout(update, 0); } /* Runde 423: a new position (jump) that came while busy is not left for the next 1.2 s tick */
@@ -7370,8 +7376,33 @@ function mvtPrep(out) { if (out.prepped) return; out.prepped = true;
    tile puts its own roof on each platform (Runde 245, white) and LoD2 brings the real one (grey) above it. The platform roofs the map
    tiles built (per tile, local, [cx, cz, dx, dz, half length, half width, id]) are kept here, so the LoD2 roof gives way to them too -
    whichever came first (a map tile coming later checks the LoD2 tiles again) */
-const MROOF = new Map();
-const underMRoof = (x, z) => { for (const [k, R] of MROOF) { if (!mvt.has(k)) { MROOF.delete(k); continue; } for (let j = 0; j < R.length; j += 7) { const ux = x - R[j], uz = z - R[j + 1]; if (Math.abs(ux * R[j + 2] + uz * R[j + 3]) < R[j + 4] && Math.abs(-ux * R[j + 3] + uz * R[j + 2]) < R[j + 5]) return true; } } return false; };
+/* Runde 596 (replaces the map-roof check of Runde 594): one roof per platform, the best source wins - an OSM outline (drawn as a house),
+   then the measured LoD2 roof (CAN, drawn per LoD2 tile), then the guessed roof of the map tile (Runde 245). The guessed pieces come as data
+   (PDACH) and are drawn here into their own small mesh ('pd:' + map tile), each piece only where no outline and no drawn LoD2 roof covers its
+   middle; a LoD2 roof drawn or dropped later only redraws that small mesh - no map tile is built again */
+const PDACH = new Map(), L2ROOFV = new Map();
+const underL2Roof = (x, z) => { for (const C of L2ROOFV.values()) for (let i = 0; i < C.length; i += 7) { const ux = x - C[i], uz = z - C[i + 1];
+  if (Math.abs(ux * C[i + 2] + uz * C[i + 3]) < C[i + 4] / 2 + 1 && Math.abs(-ux * C[i + 3] + uz * C[i + 2]) < C[i + 5] / 2 + 1) return true; } return false; };
+function drawPD(key) { const D = PDACH.get(key); if (!D) return; const R = D.roofs, keep = [], G = new Geo(false), RO = hex('#8d9398'), PO = hex('#5d6266');
+  const n = 1 << Z, [tx, ty] = key.split('/').map(Number), own = (x, z) => Math.floor((x / O.c + O.X0 + HALF) / WORLD * n) === tx && Math.floor((HALF - (-z / O.c + O.Y0)) / WORLD * n) === ty; /* a platform reaching over the tile edge comes with both tiles: each draws the pieces on its own ground */
+  /* a platform whose roof is known somewhere (an outline or a measured roof over one of its pieces - middle, ends or sides) gets no guessed
+     roof at all: the data says where its roof is (Herford: roofs at the station building, the south ends open - the guess had roofed them) */
+  const known = new Set(), hitN = []; for (let j = 0; j < R.length; j += 7) { const x = R[j], z = R[j + 1], a = (R[j + 4] - .3) * .9, b = (R[j + 5] - .3) * .9;
+    const n = [[0, 0], [a, 0], [-a, 0], [0, b], [0, -b]].filter(([u, v]) => { const px = x + R[j + 2] * u - R[j + 3] * v, pz = z + R[j + 3] * u + R[j + 2] * v; return fpAt(px, pz, null, true) || underL2Roof(px, pz); }).length;
+    hitN.push(n); if (n >= 3) known.add(R[j + 6]); } /* 3 of 5: a piece really under a roof - a kiosk or a lift on the platform touches one or two points */
+  const P = D.posts || [], cand = []; for (let j = 0; j < R.length; j += 7) if (!known.has(R[j + 6]) && !hitN[j / 7]) cand.push(j); /* any point under a better roof: this piece would reach under it */
+  const inPc = (j, x, z) => Math.hypot(R[j] - x, R[j + 1] - z) < R[j + 4] + .5, run = new Map(cand.map(j => [j, j])), top = j => { while (run.get(j) !== j) j = run.get(j); return j; };
+  for (const a of cand) for (const b of cand) if (a < b && R[a + 6] === R[b + 6] && Math.hypot(R[a] - R[b], R[a + 1] - R[b + 1]) < R[a + 4] + R[b + 4] + .5) run.set(top(b), top(a));
+  const carried = new Set(); for (let k = 0; k < P.length; k += 3) for (const j of cand) if (R[j + 6] === P[k + 2] && inPc(j, P[k], P[k + 1])) { carried.add(top(j)); break; } /* a roof left without any post (the rest gave way) is left out */
+  const drawn = cand.filter(j => carried.has(top(j)));
+  for (const j of drawn) { const x = R[j], z = R[j + 1]; if (!own(x, z)) continue; for (let k = 0; k < 7; k++) keep.push(R[j + k]);
+    const from = G.p.length; obox2(G, x, 3.7, z, (R[j + 4] - .3) * 2, .28, (R[j + 5] - .3) * 2, R[j + 2], R[j + 3], RO, true); G.lift(from, TERRAIN_ON ? dzLift(x, z, hAt(x, z)) : 0); }
+  for (let k = 0; k < P.length; k += 3) { const x = P[k], z = P[k + 1]; if (!own(x, z) || !drawn.some(j => R[j + 6] === P[k + 2] && inPc(j, x, z))) continue;
+    const from = G.p.length; obox2(G, x, .55, z, .22, 3.2, .22, 1, 0, PO, false); G.lift(from, TERRAIN_ON ? dzLift(x, z, hAt(x, z)) : 0); }
+  post({ type: 'roofs', key: 'm:' + key, roofs: keep }); /* Runde 528: the see-through boxes - only the drawn pieces */
+  if (!G.p.length) { if (D.shown) { D.shown = false; post({ type: 'roofthings', key: 'pd:' + key, pos: null }); } return; }
+  const o = G.out(); D.shown = true; post({ type: 'roofthings', key: 'pd:' + key, pos: o.pos, nor: o.nor, col: o.col }, [o.pos.buffer, o.nor.buffer, o.col.buffer]); }
+function pdNear(C) { for (const [k, D] of PDACH) { const R = D.roofs; let hit = false; for (let j = 0; j < R.length && !hit; j += 7) for (let i = 0; i < C.length; i += 7) if (Math.hypot(R[j] - C[i], R[j + 1] - C[i + 1]) < C[i + 4] / 2 + 10) { hit = true; break; } if (hit) drawPD(k); } }
 const DACHT = new Set();
 function mvtFinish(rec, key, out, pn0) {
   rec.state = 'ready'; rec.ever = 1; /* Runde 547 */ if (STALEB.delete(key)) setTimeout(() => { if (rec.state !== 'ready' || mvt.get(key) !== rec) return; rec.state = 'loading'; post({ type: 'info', msg: 'Nachbau ' + key + ': Brückenstücke veraltet' }); enqueue(reJob(rec, key)); }, 0); /* Runde 514: built with pieces found outdated meanwhile */ if (PENDR.length > pn0) pendRebuild(key, pn0); rec.buckets = out.buckets; rec.items = out.items;
@@ -7386,8 +7417,8 @@ function mvtFinish(rec, key, out, pn0) {
   if (out.sights.length) post({ type: 'sights', key: 'm:' + key, sights: out.sights });
   if (out.facs && out.facs.length) { FACS.set(key, out.facs); postFac(key); } else FACS.delete(key); /* Runde 254 */
   if (out.lights && out.lights.length) post({ type: 'lights', key: 'm:' + key, lights: out.lights }); /* Runde 244 */
-  if (out.roofs && out.roofs.length) post({ type: 'roofs', key: 'm:' + key, roofs: out.roofs }); /* Runde 528 */
-  if (out.roofs && out.roofs.length) MROOF.set(key, out.roofs); else MROOF.delete(key); /* Runde 594 */
+  { const had = PDACH.get(key); if (out.roofs && out.roofs.length) { PDACH.set(key, { roofs: out.roofs, posts: out.roofPosts, shown: had ? had.shown : false }); drawPD(key); }
+    else if (had) { PDACH.delete(key); if (had.shown) post({ type: 'roofthings', key: 'pd:' + key, pos: null }); post({ type: 'roofs', key: 'm:' + key, roofs: [] }); } } /* Runde 596 */
   if (out.halls) post({ type: 'arena', key: 'm:' + key + ':halle', rects: out.halls, collide: new Float32Array(0) }); /* Runde 570 */
   if (out.stops && out.stops.length) post({ type: 'stops', key: 'm:' + key, stops: out.stops }); /* Runde 529 */
   for (const [owner] of out.buckets) sendBucket(rec, key, owner);
