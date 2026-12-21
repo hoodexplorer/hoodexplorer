@@ -298,7 +298,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1351' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1352' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -603,7 +603,7 @@ function rasMat(key, t) {
    halo; the ground shader reads that picture once per pixel. Made again only when tiles come or go (at most every 2 s) or the figure has
    moved 350 m - nothing per frame but one texture read. Strength: a value per mood times the slider "Bodenschatten" */
 const AOD = { trees: true, N: 768, px: 2, TN: 192, cx: 1e9, cz: 1e9, base: 0, dirty: true, last: -1e9, rt: null, n: 0, ms: 0 };
-const hxAOT = { value: null }, hxAOH = { value: null }, hxAOB = { value: new THREE.Vector4(0, 0, 1, 1) }, hxAOY = { value: 0 }, hxAOS = { value: 0 };
+const hxAOG = { value: null }, hxAOW = { value: (() => { try { const v = localStorage.getItem('hx.aow'); return v === null ? 1 : Math.max(0, Math.min(2, +v)); } catch (e) { return 1; } })() }, hxAOT = { value: null }, hxAOH = { value: null }, hxAOB = { value: new THREE.Vector4(0, 0, 1, 1) }, hxAOY = { value: 0 }, hxAOS = { value: 0 };
 const hxAOU = { v: (() => { try { const v = localStorage.getItem('hx.ao'); return v === null ? 1 : Math.max(0, Math.min(2, +v)); } catch (e) { return 1; } })() };
 const AO_GLSL_DEC = 'uniform sampler2D uAOT, uAOH; uniform vec4 uAOB; uniform float uAOY, uAOS;';
 const AO_GLSL = `if (uAOS > 0.001) { vec2 auv = vec2((vGW.x - uAOB.x) / uAOB.z, 1.0 - (vGW.z - uAOB.y) / uAOB.z);
@@ -668,7 +668,7 @@ function aoUpdate(now) {
   AOD.bh.m.uniforms.uA.value = AOD.rtA.texture; r.setRenderTarget(AOD.rtB); r.render(AOD.bh.s, AOD.qcam);
   AOD.bv.m.uniforms.uA.value = AOD.rtB.texture; r.setRenderTarget(AOD.rtC); r.render(AOD.bv.s, AOD.qcam);
   r.setRenderTarget(oldRT); r.setClearColor(oldCol, oldA);
-  hxAOT.value = AOD.rtC.texture; hxAOH.value = AOD.rtA.texture; hxAOB.value.set(AOD.cx - W / 2, AOD.cz - W / 2, W, W); hxAOY.value = AOD.base; AOD.n++; AOD.ms = performance.now() - t0; }
+  hxAOT.value = AOD.rtC.texture; hxAOG.value = AOD.tTex; hxAOH.value = AOD.rtA.texture; hxAOB.value.set(AOD.cx - W / 2, AOD.cz - W / 2, W, W); hxAOY.value = AOD.base; AOD.n++; AOD.ms = performance.now() - t0; }
 /* Water: one material per map tile with the tile's shore field (distance to the shore, hard or natural shore; 2 m raster).
    Pixel-art water from it: depth bands with dithered edges, waves rolling towards natural banks, foam at the waterline,
    the dark shadow strip of quay walls, short glints on open water, a slow swell. All in this one shader pass. */
@@ -835,7 +835,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1351 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1352 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1389,6 +1389,20 @@ bldMat.onBeforeCompile = sh => {
         totalEmissiveRadiance *= 0.3;
       }`);
 };
+/* Runde 606 (Nutzer: der Schatten soll leicht an den Häusern hochgehen): the ground shade carries on up the wall - each wall pixel takes the
+   shade of the ground 1.5 m in front of it (x 1.8, the corner is darker than the open ground; at most 60 %) and fades it out over the lowest 2.5 m. One lookup in the existing shade picture, no extra pass */
+{ const bOBC = bldMat.onBeforeCompile; bldMat.onBeforeCompile = sh => { bOBC(sh);
+  /* Runde 607 (Nutzer: Bleistift - Überstand nur an Gebäuden): buildings mark themselves in the alpha of the picture (0.875; flat ground 0.5, all else 1) */
+  sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = .875;');
+  sh.uniforms.uAOT = hxAOT; sh.uniforms.uAOB = hxAOB; sh.uniforms.uAOS = hxAOS; sh.uniforms.uAOW = hxAOW; sh.uniforms.uAOG = hxAOG; sh.uniforms.uAOY = hxAOY;
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uAOT, uAOG; uniform vec4 uAOB; uniform float uAOS, uAOW, uAOY;\nfloat hxAODec(vec2 p) { vec4 h = texture2D(uAOG, p); return (h.r * 65280. + h.g * 255.) / 50. - 200. + uAOY; }').replace('#include <emissivemap_fragment>', `if (uAOS * uAOW > 0.001 && abs(vWNor.y) < 0.5) { float hy = vRel.y + uPlayer.y - vBase + vDrop;
+      if (hy < 40.0) { vec2 wxz = vRel.xz + uPlayer.xz + normalize(vWNor.xz + 1e-5) * 1.5, auv = vec2((wxz.x - uAOB.x) / uAOB.z, 1.0 - (wxz.y - uAOB.y) / uAOB.z);
+        /* on a slope the house's own ground (its lowest point) is metres below the ground in front of an uphill wall: the height counts from
+           the drawn ground in front of the wall (8 m grid of the shade picture, read bilinear) */
+        vec2 tq = auv * 192. - .5, tf = fract(tq), tb = (floor(tq) + .5) / 192.; float td = 1.0 / 192.;
+        hy = vRel.y + uPlayer.y + vDrop - mix(mix(hxAODec(tb), hxAODec(tb + vec2(td, 0.)), tf.x), mix(hxAODec(tb + vec2(0., td)), hxAODec(tb + vec2(td)), tf.x), tf.y);
+        if (hy < 3.0 && auv.x > 0. && auv.y > 0. && auv.x < 1. && auv.y < 1.) diffuseColor.rgb *= 1.0 - min(.6, (1.0 - texture2D(uAOT, auv).r) * 1.8 * min(uAOS * uAOW, 2.0)) * (1.0 - smoothstep(0.0, 2.5, max(hy, 0.0))); } }
+    #include <emissivemap_fragment>`); }; }
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshLambertMaterial({ color: '#8fa067' }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.06; scene.add(ground); if (TERRAIN) ground.visible = false;
 
@@ -1625,7 +1639,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1351" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1352" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1693,7 +1707,7 @@ const post = new THREE.ShaderMaterial({
     uMx: { value: 0 }, tGlyph: { value: mxTex }, uTime: waterTime, uMxA: { value: new THREE.Color('#c8ffd0') }, uMxB: { value: new THREE.Color('#00c853') }, uMxRb: { value: 0 }, uVeil: { value: 0 },
     uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uFlow: { value: new THREE.Vector2(0, 1) }, uPxW: { value: .002 }, uPxO: { value: .1 }, uFine: { value: 1 },
     /* Runde 519: drawing styles (Zeichenstile) */ uSketch: { value: 0 }, uJit: { value: 1 }, uFill: { value: 0 },
-    uPen: { value: new THREE.Vector3(.24, .24, .27) }, uPaper: { value: new THREE.Vector3(.955, .93, .87) }, uThick: { value: .6 }, uOver: { value: 1 }, tEdge: { value: dummy }, tDepthH: { value: dummy } },
+    uPen: { value: new THREE.Vector3(.24, .24, .27) }, uPaper: { value: new THREE.Vector3(.955, .93, .87) }, uThick: { value: .6 }, uOver: { value: 1 }, tEdge: { value: dummy }, tDepthH: { value: dummy }, uOvB: { value: .8 }, uOvO: { value: .1 } },
   vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader: `
   uniform sampler2D tColor;uniform highp sampler2D tDepth;const float hxDq=1.0/65536.0;uniform vec2 uRes;uniform vec3 uPal[12];
@@ -1701,7 +1715,7 @@ const post = new THREE.ShaderMaterial({
   float lin(float d){if(uOrtho>0.5)return uNear+d*(uFar-uNear);float z=d*2.0-1.0;return (2.0*uNear*uFar)/(uFar+uNear-z*(uFar-uNear));}
   uniform float uVeil;uniform mat4 uInvProj,uCamWorld;uniform vec3 uCamPos;uniform vec2 uFlow;uniform float uPxW,uPxO,uFine;
   vec3 wpos(vec2 p,float d){vec4 v=uInvProj*vec4(p*2.0-1.0,d*2.0-1.0,1.0);v/=v.w;return (uCamWorld*vec4(v.xyz,1.0)).xyz;}
-  uniform float uSketch,uThick,uOver,uJit,uFill;uniform vec3 uPen,uPaper;uniform sampler2D tEdge;uniform highp sampler2D tDepthH;
+  uniform float uSketch,uThick,uOver,uJit,uFill,uOvB,uOvO;uniform vec3 uPen,uPaper;uniform sampler2D tEdge;uniform highp sampler2D tDepthH;
   float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
   float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
     return mix(mix(hsh(i),hsh(i+vec2(1.,0.)),f.x),mix(hsh(i+vec2(0.,1.)),hsh(i+vec2(1.,1.)),f.x),f.y);}
@@ -1854,7 +1868,10 @@ const post = new THREE.ShaderMaterial({
           vec2 g=S.gb*2.0-1.0;
           float match=smoothstep(0.9,0.985,abs(dot(vec2(-g.y,g.x),dir)));
           float lenT=1.0+4.5*hsh(floor(su*uRes)+3.1);
-          ov=max(ov,S.r*match*step(dist,lenT)*(1.0-dist/7.5)*thin*step(S.a,0.5)); // only real lines run on past corners
+          /* Runde 607 (Nutzer: Überstand vor allem an Gebäuden, bei Bäumen nur ganz selten): share of strokes that run on - uOvB on a building
+             (alpha 0.875, see bldMat), uOvO elsewhere; chosen per 12-pixel patch so a line keeps it whole */
+          float ca=texture2D(tColor,su).a; float ok=hsh(floor(su*uRes/12.0)+7.7)<((ca>0.8&&ca<0.95)?uOvB:uOvO)?1.0:0.0;
+          ov=max(ov,S.r*match*step(dist,lenT)*(1.0-dist/7.5)*thin*step(S.a,0.5)*ok); // only real lines run on past corners
         }
       }
       float line=clamp(max(lineW,ov*uOver*mix(0.5,1.0,near)),0.0,1.0);
@@ -2034,7 +2051,7 @@ function flat(m) { const o = { mx: 0 }; for (const k in m) { const v = m[k];
   else if (typeof v === 'string' && v[0] === '#') o[k] = rgb(v);
   else if (typeof v === 'number') o[k] = v;
   else if (k === 'dir') o.dir = v.slice(); }
-  if (o.ao === undefined) o.ao = ({ nacht: .75, nebel: 1.15, bleistift: .6, matrix: 0, handheld: .8 })[m.id] ?? 1; /* Runde 604: ground shadow strength per mood (blends like the rest) */
+  if (o.ao === undefined) o.ao = ({ nacht: .75, nebel: 1.15, bleistift: 0, matrix: 0, handheld: .8 })[m.id] ?? 1; /* Runde 604: ground shadow strength per mood (blends like the rest); Runde 606 (Nutzer): the drawing style without (outlines on paper - the shade hardly showed and looked smudgy), and nothing is computed then */
   for (const k of ['sketch', 'fill']) if (o[k] === undefined) o[k] = 0; // Runde 519: drawing fields, so every mood blends into them
   if (o.thick === undefined) o.thick = .6; if (o.over === undefined) o.over = 1; if (o.jit === undefined) o.jit = 1;
   if (!o.pen) o.pen = rgb('#3d3d45'); if (!o.paper) o.paper = rgb('#f3eddf'); delete o.px; return o; }
@@ -2104,7 +2121,9 @@ $('tTerrain').checked = TERRAIN;
 $('tStrom').checked = !hxPwOff.value; $('tStrom').addEventListener('change', e => { hxPwOff.value = e.target.checked ? 0 : 1; try { localStorage.setItem('hx.strom', e.target.checked ? '1' : '0'); } catch (er) { } }); /* Runde 589 */
 $('tOutline').checked = store.get('hx.outline') !== false; $('tOutline').addEventListener('change', e => setOutline(e.target.checked)); // Runde 74
 $('tLastPos').checked = !!store.get('hx.useLastPos'); $('tLastPos').addEventListener('change', e => store.set('hx.useLastPos', e.target.checked));
-{ const lab = v => v <= .001 ? 'Aus' : v < .75 ? 'Schwach' : v < 1.3 ? 'Normal' : 'Kräftig'; $('rAO').value = hxAOU.v; $('rAOL').textContent = lab(hxAOU.v); /* Runde 604: slider "Bodenschatten" */
+{ const lab = v => v <= .001 ? 'Aus' : Math.round(v * 100) + ' %'; $('rAO').value = hxAOU.v; $('rAOL').textContent = lab(hxAOU.v); /* Runde 604: slider "Bodenschatten"; Runde 606 (Nutzer): in per cent */
+  $('rAOW').value = hxAOW.value; $('rAOWL').textContent = lab(hxAOW.value); /* Runde 606: "Wandschatten" - how far the ground shade climbs the walls (times the ground slider) */
+  $('rAOW').addEventListener('input', e => { hxAOW.value = +e.target.value; $('rAOWL').textContent = lab(hxAOW.value); store.set('hx.aow', hxAOW.value); });
   $('rAO').addEventListener('input', e => { hxAOU.v = +e.target.value; $('rAOL').textContent = lab(hxAOU.v); hxAOS.value = (cur.ao ?? 1) * hxAOU.v; AOD.dirty = true; store.set('hx.ao', hxAOU.v); }); }
 $('rView').value = VIEW; $('rViewL').textContent = ['Normal', 'Weit', 'Sehr weit'][VIEW - 1];
 $('rView').addEventListener('input', e => { $('rViewL').textContent = ['Normal', 'Weit', 'Sehr weit'][e.target.value - 1]; });
@@ -2762,7 +2781,7 @@ const HXLOG = { lines: [], seen: new Set(), pend: -1 };
 function hxLog(s, merge) { const L = HXLOG.lines, k = s.split(':')[0], now = performance.now(); // repeats of the same kind of note within 2 s: one line with a count
   if (merge && HXLOG.lk === k && now - HXLOG.lt < 2000 && L.length) { HXLOG.ln++; L[L.length - 1] = L[L.length - 1].replace(/( ×\d+)?$/, ' ×' + HXLOG.ln); HXLOG.lt = now; return; } HXLOG.lk = k; HXLOG.lt = now; HXLOG.ln = 1;
   HXLOG.lines.push((performance.now() / 1000).toFixed(1).padStart(6) + ' s  ' + s); if (HXLOG.lines.length > 500) HXLOG.lines.splice(0, 100); }
-/* Runde 586: Handy-Protokoll v1351 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
+/* Runde 586: Handy-Protokoll v1352 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
 { let hT = 0, hD = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { hT = performance.now(); hD = Date.now(); hxLog('Seite im Hintergrund'); }
   else if (hT) { const a = (performance.now() - hT) / 1000, b = (Date.now() - hD) / 1000; hxLog('Seite wieder vorne nach ' + b.toFixed(0) + ' s' + (b - a > 5 ? ' (Gerät schlief ' + (b - a).toFixed(0) + ' s, Bauzeiten bis hier ungültig)' : ' (Bauzeiten bis hier gedrosselt)')); hT = 0; } }); }
 const LOGT = { ground: 'Boden', bld: 'Häuser', lod2: 'LoD2-Häuser', water: 'Wasser', trees: 'Bäume', sights: 'Sehenswürdigkeiten' };
@@ -5067,7 +5086,7 @@ window.HXZ_API = { scene, P, DRV, tiles, LAYERS, clearCars(x, z, r) { let n = 0;
 window.HXWX_API = { scene, groundMat, bldMat, P, DV, DRV, store, get cam() { return cam; }, get iso() { return cam === iso; }, get isoZoom() { return isoZoom; }, get started() { return started; },
   terrainH: (x, z, y, hd) => terrainH(x, z, y, hd), underground: (x, z, y) => !!(TUN.segs.length && underground(x, z, y)), water: (x, z) => !!waterFloor(x, z), waterProbe, waterSurf: (x, z) => waterSurf(x, z), /* = the drawn water surface (measured: ray onto the water mesh) */ waterFloor: (x, z) => waterFloor(x, z), get camera() { return camera; }, remood: () => applyMood(cur), waterIce, get fogColor() { return scene.fog.color; } };
 window.HXTR = { inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
-window.HXD = { AOD, hxAOS, platTop: (x, z) => platTop(x, z), terrainHP: (x, z, y) => terrainH(x, z, y), get h0() { return TER.h0; }, hallAt: (x, z) => hallAt(x, z), get ARENA_R() { return ARENA_R; }, get COVER() { return COVER; }, rampOff: (x, z) => rampOff(x, z), get RAMP_APP() { return RAMP_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
+window.HXD = { AOD, hxAOS, hxAOW, post, platTop: (x, z) => platTop(x, z), terrainHP: (x, z, y) => terrainH(x, z, y), get h0() { return TER.h0; }, hallAt: (x, z) => hallAt(x, z), get ARENA_R() { return ARENA_R; }, get COVER() { return COVER; }, rampOff: (x, z) => rampOff(x, z), get RAMP_APP() { return RAMP_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
 // route on the mini and big map
 function drawRouteMini(ctx, ms) {
   const R = DRV.route; if (!R || R.length < 4) return;
