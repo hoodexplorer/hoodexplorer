@@ -298,7 +298,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1350' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1351' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -602,7 +602,7 @@ function rasMat(key, t) {
    into a height picture (1.5 km round the figure, 2 m a pixel), takes the drawn ground away, and blurs what stands above it into a dark
    halo; the ground shader reads that picture once per pixel. Made again only when tiles come or go (at most every 2 s) or the figure has
    moved 350 m - nothing per frame but one texture read. Strength: a value per mood times the slider "Bodenschatten" */
-const AOD = { N: 768, px: 2, TN: 192, cx: 1e9, cz: 1e9, base: 0, dirty: true, last: -1e9, rt: null, n: 0, ms: 0 };
+const AOD = { trees: true, N: 768, px: 2, TN: 192, cx: 1e9, cz: 1e9, base: 0, dirty: true, last: -1e9, rt: null, n: 0, ms: 0 };
 const hxAOT = { value: null }, hxAOH = { value: null }, hxAOB = { value: new THREE.Vector4(0, 0, 1, 1) }, hxAOY = { value: 0 }, hxAOS = { value: 0 };
 const hxAOU = { v: (() => { try { const v = localStorage.getItem('hx.ao'); return v === null ? 1 : Math.max(0, Math.min(2, +v)); } catch (e) { return 1; } })() };
 const AO_GLSL_DEC = 'uniform sampler2D uAOT, uAOH; uniform vec4 uAOB; uniform float uAOY, uAOS;';
@@ -616,6 +616,13 @@ function aoSetup() {
   AOD.hMat = new THREE.ShaderMaterial({ uniforms: { uBase: { value: 0 } }, side: THREE.DoubleSide,
     vertexShader: 'varying float vY; void main() { vec4 wp = vec4(position, 1.0);\n#ifdef USE_INSTANCING\nwp = instanceMatrix * wp;\n#endif\nwp = modelMatrix * wp; vY = wp.y; gl_Position = projectionMatrix * viewMatrix * wp; }',
     fragmentShader: 'uniform float uBase; varying float vY; void main() { float e = clamp(floor((vY - uBase + 200.) * 50. + .5), 0., 65535.); float hi = floor(e / 256.); gl_FragColor = vec4(hi / 255., (e - hi * 256.) / 255., 0., 1.); }' });
+  /* Runde 605 (Nutzer: Bäume auch ins Schattenbild): every tree from the crown-shadow lists (':sprs', iA = x, z, width, height; iB = kind,
+     ground*4) is drawn into the height picture as a round disc at crown height - the soft shade then gathers under groups and woods.
+     Only trees and bushes (kind < 16); bushes stay under the 2 m step and so cast nothing. No extra work while playing */
+  AOD.trMat = new THREE.ShaderMaterial({ uniforms: AOD.hMat.uniforms, side: THREE.DoubleSide,
+    vertexShader: 'attribute vec4 iA; attribute vec2 iB; varying float vY; varying vec2 vP; void main() { vP = position.xz * 2.0; float r = iA.z * .4, y = floor(iB.y) * .25 + iA.w * .62;\n' +
+      'if (iB.x > 15.5) { gl_Position = vec4(2., 2., 2., 1.); return; } vec4 wp = vec4(iA.x + position.x * 2.0 * r, y, iA.y + position.z * 2.0 * r, 1.0); vY = y; gl_Position = projectionMatrix * viewMatrix * wp; }',
+    fragmentShader: 'uniform float uBase; varying float vY; varying vec2 vP; void main() { if (dot(vP, vP) > 1.0) discard; float e = clamp(floor((vY - uBase + 200.) * 50. + .5), 0., 65535.); float hi = floor(e / 256.); gl_FragColor = vec4(hi / 255., (e - hi * 256.) / 255., 0., 1.); }' });
   AOD.tData = new Uint8Array(AOD.TN * AOD.TN * 4); AOD.tTex = new THREE.DataTexture(AOD.tData, AOD.TN, AOD.TN, THREE.RGBAFormat); AOD.tTex.magFilter = AOD.tTex.minFilter = THREE.NearestFilter; AOD.tTex.generateMipmaps = false;
   const quad = (fs, u) => { const m = new THREE.ShaderMaterial({ uniforms: u, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: fs }); const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m)); return { m, s }; };
   const DEC = 'float dec(vec4 h) { return (h.r * 65280. + h.g * 255.) / 50. - 200.; }\n';
@@ -653,6 +660,9 @@ function aoUpdate(now) {
   scene.background = null; scene.fog = null; scene.overrideMaterial = AOD.hMat; AOD.hMat.uniforms.uBase.value = AOD.base;
   AOD.cam.position.set(AOD.cx, AOD.base + 2000, AOD.cz); AOD.cam.lookAt(AOD.cx, AOD.base, AOD.cz); AOD.cam.updateMatrixWorld();
   r.setClearColor(0x000000, 0); r.setRenderTarget(AOD.rtH); r.clear(); r.render(scene, AOD.cam);
+  if (AOD.trees) { const st = []; for (const [k, o] of meshes) { if (!o || !o.isMesh || !/:sprs(#\d+)?$/.test(k) || !o.geometry.attributes.iA) continue; const g = o.geometry; o.layers.enable(6); st.push([o, o.visible, g.instanceCount]); o.visible = true; g.instanceCount = g.attributes.iA.data.count; }
+    const ac = r.autoClear; r.autoClear = false; scene.overrideMaterial = AOD.trMat; AOD.cam.layers.set(6); r.render(scene, AOD.cam); AOD.cam.layers.set(7); r.autoClear = ac;
+    for (const [o, v, c] of st) { o.visible = v; o.geometry.instanceCount = c; } }
   scene.overrideMaterial = null; scene.background = oldBg; scene.fog = oldFog; for (const [o, v, c] of sv) { o.visible = v; o.geometry.drawRange.count = c; }
   AOD.occ.m.uniforms.uH.value = AOD.rtH.texture; r.setRenderTarget(AOD.rtA); r.render(AOD.occ.s, AOD.qcam);
   AOD.bh.m.uniforms.uA.value = AOD.rtA.texture; r.setRenderTarget(AOD.rtB); r.render(AOD.bh.s, AOD.qcam);
@@ -825,7 +835,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1350 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1351 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1615,7 +1625,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1350" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1351" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2614,7 +2624,7 @@ function addSprites(key, arr, now) { // trees, bushes and props of one tile: one
       for (let i = 0; i < list.length; i += 6) { const k = Math.floor(list[i] / CHUNK) * 100003 + Math.floor(list[i + 1] / CHUNK); let a = g.get(k); if (!a) g.set(k, a = []); for (let q = 0; q < 6; q++) a.push(list[i + q]); }
       for (const a of g.values()) todo.push([a, shadow, suf]); }
     const made = [], swap = () => { dropChunks(key + ':sprites'); for (const suf of [':spr', ':sprs', ':sprb']) { const old = meshes.get(key + suf); if (old) { scene.remove(old); old.geometry.dispose(); meshes.delete(key + suf); } }
-      const keys = []; for (const [sm, suf] of made) { const ck = key + suf + keys.length; scene.add(sm); meshes.set(ck, sm); keys.push(ck); } CHUNKS.set(key + ':sprites', keys); };
+      const keys = []; for (const [sm, suf] of made) { const ck = key + suf + keys.length; scene.add(sm); meshes.set(ck, sm); keys.push(ck); } CHUNKS.set(key + ':sprites', keys); AOD.dirty = true; /* Runde 605: trees go into the ground shade */ };
     const build = n => { for (let e = Math.min(todo.length, made.length + n); made.length < e;) { const [a, shadow, suf] = todo[made.length], sm = makeSpriteMesh(new Float32Array(a), shadow); sm.geometry.boundingSphere.radius += 25; /* birds circle up to 26 m */ made.push([sm, suf]); } };
     if (typeof now !== 'number') { build(todo.length); swap(); return; }
     const tok = now, step = () => { if (!tiles.has(key) || SPR_TOK.get(key) !== tok) { for (const [sm] of made) sm.geometry.dispose(); return; } build(40); if (made.length < todo.length) JOBQ[2].push(step); else swap(); };
@@ -2752,7 +2762,7 @@ const HXLOG = { lines: [], seen: new Set(), pend: -1 };
 function hxLog(s, merge) { const L = HXLOG.lines, k = s.split(':')[0], now = performance.now(); // repeats of the same kind of note within 2 s: one line with a count
   if (merge && HXLOG.lk === k && now - HXLOG.lt < 2000 && L.length) { HXLOG.ln++; L[L.length - 1] = L[L.length - 1].replace(/( ×\d+)?$/, ' ×' + HXLOG.ln); HXLOG.lt = now; return; } HXLOG.lk = k; HXLOG.lt = now; HXLOG.ln = 1;
   HXLOG.lines.push((performance.now() / 1000).toFixed(1).padStart(6) + ' s  ' + s); if (HXLOG.lines.length > 500) HXLOG.lines.splice(0, 100); }
-/* Runde 586: Handy-Protokoll v1350 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
+/* Runde 586: Handy-Protokoll v1351 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
 { let hT = 0, hD = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { hT = performance.now(); hD = Date.now(); hxLog('Seite im Hintergrund'); }
   else if (hT) { const a = (performance.now() - hT) / 1000, b = (Date.now() - hD) / 1000; hxLog('Seite wieder vorne nach ' + b.toFixed(0) + ' s' + (b - a > 5 ? ' (Gerät schlief ' + (b - a).toFixed(0) + ' s, Bauzeiten bis hier ungültig)' : ' (Bauzeiten bis hier gedrosselt)')); hT = 0; } }); }
 const LOGT = { ground: 'Boden', bld: 'Häuser', lod2: 'LoD2-Häuser', water: 'Wasser', trees: 'Bäume', sights: 'Sehenswürdigkeiten' };
