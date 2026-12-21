@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1346'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1347'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1346'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1346'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1347'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1347'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1346')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1347')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1045,7 +1045,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1346') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1347') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1384,7 +1384,10 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
      slip road beside a raised carriageway): nothing pinned. Across, every line lies level (its height at the centre). */
   const PROF = new Map(), parentOf = new Map();
   for (const r of GR) if (r[8]) parentOf.set(r[0], r[8]);
-  for (const [L, P] of parentOf) wMax.set(P, Math.max(wMax.get(P) || 0, (wMax.get(P) || 0) + 4.1));
+  /* Runde 600 (Nutzer, Bielefeld Bethel: "Buergersteige und Wege ganz dick", Gleisbetten 0.6 m ueber dem Boden): the zebra bars of Runde 599 are
+     children of their street too - each one widened the street's fit by 4.1 m (20 bars: 80 m), the slope beside was levelled 0.6 m down.
+     Only sidewalks widen it, as before */
+  { const SW = new Map(); for (const r of GR) if (r[8] && r[4] !== 2) SW.set(r[0], r[8]); for (const [, P] of SW) wMax.set(P, (wMax.get(P) || 0) + 4.1); }
   for (const [L] of lines) { if (parentOf.has(L)) continue; const A = lineOf(L); if (A.T < .5) continue; const N = Math.max(1, Math.ceil(A.T / 2)), ds = A.T / N, R = new Float64Array(N + 1), ramp = rampOf.has(L), und = new Uint8Array(N + 1);
     for (let k = 0; k <= N; k++) { const sv = k * ds, [x, z] = ptAt(L, A, sv); R[k] = ramp ? profAt(A, sv, x, z) : g0(x, z); if (!ramp && deckAt) { const dk = deckAt(x, z); if (dk !== null && dk - R[k] > 2) und[k] = 1; } }
     /* Runde 581 (Nutzer, Hamburg Zweibrückenstraße: the slip road stepped 1.5 m where it entered the underpass, the figure sank into it): a line that
@@ -2746,7 +2749,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     return best || roadAt(x, z); };
   const kerbFree = (x, z, nx, nz) => { if (self.KERBOFF) return [x, z]; for (let k = 0; k <= 16; k++) { const px = x + nx * k * .5, pz = z + nz * k * .5; if (!onRoad(px, pz)) return [px, pz]; } return null; };
   const mk = ext => (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; };
-  const brRings = [] /* Runde 320 */, brOutG = new Geo(), OUTL = [] /* Runde 325: outlines of whole bridges and their main line */, ground = new Geo(), brAreaG = new Geo() /* Runde 299: walking areas on bridges, laid on the nearest deck */, platG = new Geo() /* Runde 599: railway platforms */, pierG = new Geo() /* Runde 294: jetties and pontoons, laid on the water level, not the ground */, bridgeG = new Geo(), waterG = new Geo(), poolG = new Geo() /* Runde 263: see-through surface of outdoor pools */, bedG = new Geo() /* Runde 264: bed of rivers and lakes */, glow = new Geo(), buckets = new Map(), collide = [], names = [], nameIdx = new Map(), samples = [], spawn = [], start = [], sqNames = [], pedNames = new Set();
+  const brRings = [] /* Runde 320 */, brOutG = new Geo(), OUTL = [] /* Runde 325: outlines of whole bridges and their main line */, ground = new Geo(), brAreaG = new Geo() /* Runde 299: walking areas on bridges, laid on the nearest deck */, platG = new Geo() /* Runde 599: railway platforms */, STOPQ = [], pierG = new Geo() /* Runde 294: jetties and pontoons, laid on the water level, not the ground */, bridgeG = new Geo(), waterG = new Geo(), poolG = new Geo() /* Runde 263: see-through surface of outdoor pools */, bedG = new Geo() /* Runde 264: bed of rivers and lakes */, glow = new Geo(), buckets = new Map(), collide = [], names = [], nameIdx = new Map(), samples = [], spawn = [], start = [], sqNames = [], pedNames = new Set();
   /* Runde 430 (street ribbons): with the ground grid the street ribbons are not cut and laid like areas - they are kept as lines and built
      later along the grid (rasterGround: cross sections every 4 m, heights straight from the grid). Without the grid: drawn as before */
   const ribG = TERRAIN_ON ? (ground.ribs = []) : null, RIB = (G, l, w, y, c, inner, lift) => { if (G === ground && ribG) ribG.push([l, w, y, c, 0, inner || 0]); else if (G === bridgeG && ribG) (ground.bribs = ground.bribs || []).push([l, w, y, c, 0, inner || 0, lift || 0, bridgeG.tagNow]); else ribbon(G, l, w, y, c); };
@@ -4030,7 +4033,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         if (ribG && Lp) ribG.push([[cx - ax + bx / 2, cz - az + bz / 2, cx + ax + bx / 2, cz + az + bz / 2], .5, y + .012, MARK, 2, 0, 0, undefined, Lp]); else ground.quad([cx - ax, .115, cz - az], [cx + ax, .115, cz + az], [cx + ax + bx, .115, cz + az + bz], [cx - ax + bx, .115, cz - az + bz], MARK, 0, 1, 0); } }
       else for (const k of [-1.6, 1.6]) { const cx = rx + dx * k, cz = rz + dz * k, sx = dx * .1, sz = dz * .1;
         for (let t = -hw; t < hw; t += 1) { if (ribG && Lp) ribG.push([[cx + nx * (t + .25) - sx, cz + nz * (t + .25) - sz, cx + nx * (t + .25) + sx, cz + nz * (t + .25) + sz], .5, y + .012, MARK, 2, 0, 0, undefined, Lp]); else ground.quad([cx - sx + nx * t, .115, cz - sz + nz * t], [cx + sx + nx * t, .115, cz + sz + nz * t], [cx + sx + nx * (t + .5), .115, cz + sz + nz * (t + .5)], [cx - sx + nx * (t + .5), .115, cz - sz + nz * (t + .5)], MARK, 0, 1, 0); } }
-    } else if (p.t === 4 || p.t === 5) { stopModel(p, x, z, sd); } else if (p.t === 6) { ground.box(x, 0, z, .16, 4.2, .16, POLE); glow.box(x, 4.1, z, .55, .32, .55, LAMP); }
+    } else if (p.t === 4 || p.t === 5) { STOPQ.push([p, x, z, sd]); /* Runde 600: built after the platforms (a tram stop beside one has no kerb slab) */ } else if (p.t === 6) { ground.box(x, 0, z, .16, 4.2, .16, POLE); glow.box(x, 4.1, z, .55, .32, .55, LAMP); }
     else if (p.t === 7) { if (!fpAt(x, z)) { ground.box(x, .38, z, 1.6, .1, .5, hex('#7a5a3a')); ground.box(x, 0, z, 1.4, .38, .3, hex('#3a3c40')); } }
     else if (p.t === 8) { ground.box(x, 0, z, 2.4, .5, 2.4, hex('#a9a59a')); ground.box(x, .5, z, 2.0, .02, 2.0, WATER); ground.box(x, .5, z, .3, 1.2, .3, hex('#a9a59a')); }
   }
@@ -4426,10 +4429,17 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       for (let i = 0; i + 3 < line.length; i += 2) { const l = Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]); for (let t = 0; t <= l; t += 8) { const x = line[i] + (line[i + 2] - line[i]) * (l ? t / l : 0), z = line[i + 1] + (line[i + 3] - line[i + 1]) * (l ? t / l : 0); n++;
         for (let j = 0; j < RS.length; j += 4) { const ex = RS[j + 2] - RS[j], ez = RS[j + 3] - RS[j + 1], l2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - RS[j]) * ex + (z - RS[j + 1]) * ez) / l2)); if ((RS[j] + ex * u - x) ** 2 + (RS[j + 1] + ez * u - z) ** 2 < lim) { ok++; tbK[RK[j / 4] || 3]++; if (RBR[j / 4]) tbB++; break; } } } }
       tbOK = ok; return n > 0 && ok * 2 >= n && tbB * 2 < ok; };
+    /* Runde 600 (Nutzer, Bielefeld Bethel: "nur eine weisse Ebene ... da ist nichts drunter, an allen Seiten offen - in der Realitaet nicht so"):
+       a platform is a solid block - its outline gets walls from 0.3 m under the ground up to the top, in pieces of at most 4 m (each
+       corner is set on the finished ground, so the wall follows the slope). The figure still steps up from every side (step 1.2 m) */
+    const PWALL = hex('#9d998f'), platWalls = (R, h) => { const n = R.length / 2; if (n < 3) return; let mx = 0, mz = 0; for (let k = 0; k < n; k++) { mx += R[k * 2]; mz += R[k * 2 + 1]; } mx /= n; mz /= n;
+      for (let k = 0; k < n; k++) { const ax = R[k * 2], az = R[k * 2 + 1], k2 = (k + 1) % n, ex = R[k2 * 2] - ax, ez = R[k2 * 2 + 1] - az, l = Math.hypot(ex, ez); if (l < .05) continue;
+        let nx = ez / l, nz = -ex / l; if (nx * (ax + ex / 2 - mx) + nz * (az + ez / 2 - mz) < 0) { nx = -nx; nz = -nz; } const m = Math.ceil(l / 4);
+        for (let s = 0; s < m; s++) { const x0 = ax + ex * s / m, z0 = az + ez * s / m, x1 = ax + ex * (s + 1) / m, z1 = az + ez * (s + 1) / m; platG.quad([x0, -.3, z0], [x1, -.3, z1], [x1, h, z1], [x0, h, z0], PWALL, nx, 0, nz); } } };
     const platH = () => tbK[2] >= Math.max(tbK[3] + tbK[4], tbK[1]) && tbK[2] ? .9 : tbK[1] > tbK[3] + tbK[4] ? .3 : .76; map.plats = [];
     for (const a of osm.areas || []) { if (a.kind < 3 || a.kind > 6) continue; let line, w;
-      if (a.kind === 3 || a.kind === 5) { const o = obb(a.ring); if (!o || o.w < 15) continue; w = Math.min(12, Math.max(2.5, o.d)); line = [o.cx - o.c * o.w / 2, o.cz - o.s * o.w / 2, o.cx + o.c * o.w / 2, o.cz + o.s * o.w / 2]; if (!trackBeside(line, w)) continue; platG.flat([a.ring], platH(), PLAT); map.plats.push(a.ring.length / 2, platH(), ...a.ring); }
-      else { line = Array.from(a.ring); w = 4; if (!trackBeside(line, w)) continue; ribbon(platG, line, w, platH(), PLAT); for (let i = 0; i + 3 < line.length; i += 2) { const dx = line[i + 2] - line[i], dz = line[i + 3] - line[i + 1], l = Math.hypot(dx, dz); if (l < .01) continue; const nx = -dz / l * 2, nz = dx / l * 2; map.plats.push(4, platH(), line[i] + nx, line[i + 1] + nz, line[i + 2] + nx, line[i + 3] + nz, line[i + 2] - nx, line[i + 3] - nz, line[i] - nx, line[i + 1] - nz); } }
+      if (a.kind === 3 || a.kind === 5) { const o = obb(a.ring); if (!o || o.w < 15) continue; w = Math.min(12, Math.max(2.5, o.d)); line = [o.cx - o.c * o.w / 2, o.cz - o.s * o.w / 2, o.cx + o.c * o.w / 2, o.cz + o.s * o.w / 2]; if (!trackBeside(line, w)) continue; platG.flat([a.ring], platH(), PLAT); platWalls(a.ring, platH()); map.plats.push(a.ring.length / 2, platH(), ...a.ring); }
+      else { line = Array.from(a.ring); w = 4; if (!trackBeside(line, w)) continue; ribbon(platG, line, w, platH(), PLAT); for (let i = 0; i + 3 < line.length; i += 2) { const dx = line[i + 2] - line[i], dz = line[i + 3] - line[i + 1], l = Math.hypot(dx, dz); if (l < .01) continue; const nx = -dz / l * 2, nz = dx / l * 2; map.plats.push(4, platH(), line[i] + nx, line[i + 1] + nz, line[i + 2] + nx, line[i + 3] + nz, line[i + 2] - nx, line[i + 3] - nz, line[i] - nx, line[i + 1] - nz); platWalls([line[i] + nx, line[i + 1] + nz, line[i + 2] + nx, line[i + 3] + nz, line[i + 2] - nx, line[i + 3] - nz, line[i] - nx, line[i + 1] - nz], platH()); } }
       let L = 0; const segL = []; for (let i = 0; i + 3 < line.length; i += 2) { const l = Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]); segL.push(l); L += l; } if (L < 20) continue;
       for (let i = 0; i + 3 < line.length; i += 2) { const l = segL[i / 2]; for (let t = 0; t < l; t += 6) { const x = line[i] + (line[i + 2] - line[i]) * t / l, z = line[i + 1] + (line[i + 3] - line[i + 1]) * t / l, k = Math.round(mX(x) / 3) + ',' + Math.round(mY(z) / 3); if (!PLATP.has(k)) PLATP.set(k, { X: mX(x), Y: mY(z) }); } }
       /* Runde 247: a platform beside a railway in a trough sinks with it (lower level of a Kreuzbahnhof) - same depth, its own flat trough */
@@ -4504,6 +4514,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
               const zz = []; for (let u = -Lm / 2 + .5, k = 0; u <= -Lm / 2 + 5.5; u += 1.25, k++) zz.push(P(u, k % 2 ? v0 - .3 : v1 + .3)); line(zz, .15, WHITE);
               const [tx, tz] = P(2.2, (v0 + v1) / 2); pxFlat(ground, word, tx, tz, Y + .002, -pz, px, px, pz, Math.min(.16, (Lm - 7) / pxRuns(word).W), WHITE); }
             for (let i = cars.length - 6; i >= 0; i -= 6) { const u = (cars[i] - cx0) * dx + (cars[i + 1] - cz0) * dz, v = (cars[i] - cx0) * px + (cars[i + 1] - cz0) * pz; if (Math.abs(u) < Lm / 2 + 4 && v > -1 && v < lane + 3) cars.splice(i, 6); } } } } } } } }
+  for (const q of STOPQ) stopModel(...q); /* Runde 600 */
   /* Runde 244: lighthouses - a tower (colours from OSM, otherwise red/white bands, white with a red top or brick on old ones) and a light
      record for the app (rotating beam, sector fans, real character). A small footprint at the spot is wrapped by the tower. */
   const lights = [];
@@ -4512,8 +4523,11 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
      otherwise a stele (post, H sign on top, small LED display at eye height towards the pavement). The shelter only where it fits (no
      building, no road under it), else the stele. The app gets each stop (position, direction) for the departures board */
   function stopModel(p, x, z, sd) {
-    const tram = p.t === 5, y0 = tram ? .22 : 0, [dx, dz, nx, nz] = sd || [1, 0, 0, 1], FR = hex('#3a3f46'), GL = hex('#a9c4cf'), DK = hex('#15171b'), YE = hex('#f1c400'), GR = hex('#2f8a3a'), LED = [1, .62, .12];
-    if (tram) obox2(ground, x, 0, z, 8, .22, 2.2, dx, dz, hex('#9a968c'));
+    /* Runde 600 (Nutzer, Bielefeld Bethel: "2 graue Flaechen auf den Schienen"): OSM puts the tram stop on the track - its 8 m kerb slab lay
+       on the rails beside the high platform. Where a drawn platform lies within 25 m the stop has its platform: no slab */
+    const nearPlat = (() => { const P = map.plats || []; for (let i = 0; i < P.length; i += 2 + P[i] * 2) { const n = P[i]; for (let k = 0; k < n; k++) { const ax = P[i + 2 + k * 2], az = P[i + 3 + k * 2], k2 = (k + 1) % n, ex = P[i + 2 + k2 * 2] - ax, ez = P[i + 3 + k2 * 2] - az, l2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2)); if (Math.hypot(ax + ex * u - x, az + ez * u - z) < 25) return true; } } return false; })();
+    const tram = p.t === 5, slab = tram && !nearPlat, y0 = slab ? .22 : 0, [dx, dz, nx, nz] = sd || [1, 0, 0, 1], FR = hex('#3a3f46'), GL = hex('#a9c4cf'), DK = hex('#15171b'), YE = hex('#f1c400'), GR = hex('#2f8a3a'), LED = [1, .62, .12];
+    if (slab) obox2(ground, x, 0, z, 8, .22, 2.2, dx, dz, hex('#9a968c'));
     const sign = (sx, sz, h) => { ground.box(sx, y0, sz, .1, h, .1, POLE); obox2(ground, sx, y0 + h - .5, sz, .06, .55, .55, dx, dz, YE); obox2(ground, sx, y0 + h - .38, sz, .07, .3, .38, dx, dz, tram ? hex('#c8231e') : GR); };
     const cx = x + nx * .45, cz = z + nz * .45, L = 3.5, D = 1.5, H = 2.5, free = (qx, qz) => !fpAt(qx, qz) && !onRoad(qx, qz);
     /* Runde 533 (Nutzer: so viele Haeuschen auf einem Haufen): OSM maps a stop once per direction, line or platform - a cluster of
@@ -6780,7 +6794,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      /* Runde 593 (Nutzer-Protokoll Handy v1346, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+      /* Runde 593 (Nutzer-Protokoll Handy v1347, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
          "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
          every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
          its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
