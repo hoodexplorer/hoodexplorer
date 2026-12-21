@@ -298,7 +298,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1349' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1350' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -467,6 +467,7 @@ groundMat.onBeforeCompile = sh => {
   sh.uniforms.uFT = waterTime; sh.uniforms.uCausG = { value: causticTex }; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFT; uniform sampler2D uCausG;\nfloat hxH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }');
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; attribute float aThin; varying float vThin; varying float vLat; uniform float uRH; uniform float uPwOff;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     .replace('#include <project_vertex>', '#include <project_vertex>\nfloat aT = aThin, aPw = 0.0; if (aT > .1 && aT < .2) { aPw = 1.0; aT = 0.0; } else if (aT > .78 && aT < .92) { aPw = 1.0; aT = 1.0; } else if (aT > .3 && aT < .7) aPw = 1.0; if (aPw * uPwOff > .5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);\nvLat = aT > .3 && aT < .7 ? 1.0 : 0.0; vThin = vLat > .5 ? 0.0 : aT * (projectionMatrix[2][3] != 0.0 ? -mvPosition.z : 1.0) * 2.0 / (projectionMatrix[1][1] * uRH);'); /* metres per render pixel at this corner (0: not thin) */
+  sh.uniforms.uAOT = hxAOT; sh.uniforms.uAOH = hxAOH; sh.uniforms.uAOB = hxAOB; sh.uniforms.uAOY = hxAOY; sh.uniforms.uAOS = hxAOS; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + AO_GLSL_DEC).replace('#include <emissivemap_fragment>', AO_GLSL + '\n#include <emissivemap_fragment>'); /* Runde 604 */
   sh.uniforms.uRH = hxRH; sh.uniforms.uPwOff = hxPwOff; sh.uniforms.uCov = hxCov; sh.uniforms.uCovD = hxCovD; sh.uniforms.uRoofA = hxRoofA; sh.uniforms.uRoofB = hxRoofB; sh.uniforms.uRoofN = hxRoofN;
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vThin; varying float vLat; uniform vec4 uCov; uniform vec3 uCovD; uniform vec4 uRoofA[24]; uniform vec2 uRoofB[24]; uniform int uRoofN;').replace('#include <color_fragment>', `#include <color_fragment>
     /* Runde 527 (Nutzer: "die Dächer über den Haltestellen werden nicht durchsichtig, wenn man darunter läuft"): platform roofs, canopies,
@@ -596,6 +597,68 @@ function rasMat(key, t) {
       diffuseColor.rgb = gc; }`); };
   mat.customProgramCacheKey = () => (groundMat.customProgramCacheKey ? groundMat.customProgramCacheKey() : '') + 'ras';
   RASM.set(key, mat); return mat; }
+/* Runde 604 (Nutzer: "Bodenschatten ... Global-Illumination-maessig, ohne dass die Rechenzeit erhoeht wird"): soft ground shadow at the foot
+   of everything that stands - houses, walls, bridges, viaducts, platforms, roofs. The graphics card draws all fixed pieces once from above
+   into a height picture (1.5 km round the figure, 2 m a pixel), takes the drawn ground away, and blurs what stands above it into a dark
+   halo; the ground shader reads that picture once per pixel. Made again only when tiles come or go (at most every 2 s) or the figure has
+   moved 350 m - nothing per frame but one texture read. Strength: a value per mood times the slider "Bodenschatten" */
+const AOD = { N: 768, px: 2, TN: 192, cx: 1e9, cz: 1e9, base: 0, dirty: true, last: -1e9, rt: null, n: 0, ms: 0 };
+const hxAOT = { value: null }, hxAOH = { value: null }, hxAOB = { value: new THREE.Vector4(0, 0, 1, 1) }, hxAOY = { value: 0 }, hxAOS = { value: 0 };
+const hxAOU = { v: (() => { try { const v = localStorage.getItem('hx.ao'); return v === null ? 1 : Math.max(0, Math.min(2, +v)); } catch (e) { return 1; } })() };
+const AO_GLSL_DEC = 'uniform sampler2D uAOT, uAOH; uniform vec4 uAOB; uniform float uAOY, uAOS;';
+const AO_GLSL = `if (uAOS > 0.001) { vec2 auv = vec2((vGW.x - uAOB.x) / uAOB.z, 1.0 - (vGW.z - uAOB.y) / uAOB.z);
+      if (auv.x > 0. && auv.y > 0. && auv.x < 1. && auv.y < 1.) { vec4 aq = texture2D(uAOH, auv); float atop = (aq.g * 65280. + aq.b * 255.) / 50. - 200. + uAOY;
+        if (aq.a < .5 ? vGW.y < atop + 2.0 : vGW.y < atop - 1.5) diffuseColor.rgb *= mix(1.0, texture2D(uAOT, auv).r, min(uAOS, 2.0)); } } /* Runde 604: not on the top of the thing itself (deck, roof, platform), nor on thin raised pieces the 2 m picture missed (gantries) */`;
+function aoSetup() {
+  const N = AOD.N, mk = (d, lin) => { const r = new THREE.WebGLRenderTarget(N, N, { minFilter: lin ? THREE.LinearFilter : THREE.NearestFilter, magFilter: lin ? THREE.LinearFilter : THREE.NearestFilter, depthBuffer: d, stencilBuffer: false, generateMipmaps: false }); return r; };
+  AOD.rtH = mk(true); AOD.rtA = mk(false); AOD.rtB = mk(false); AOD.rtC = mk(false, true);
+  AOD.cam = new THREE.OrthographicCamera(-N * AOD.px / 2, N * AOD.px / 2, N * AOD.px / 2, -N * AOD.px / 2, 1, 4000); AOD.cam.up.set(0, 0, -1); AOD.cam.layers.set(7);
+  AOD.hMat = new THREE.ShaderMaterial({ uniforms: { uBase: { value: 0 } }, side: THREE.DoubleSide,
+    vertexShader: 'varying float vY; void main() { vec4 wp = vec4(position, 1.0);\n#ifdef USE_INSTANCING\nwp = instanceMatrix * wp;\n#endif\nwp = modelMatrix * wp; vY = wp.y; gl_Position = projectionMatrix * viewMatrix * wp; }',
+    fragmentShader: 'uniform float uBase; varying float vY; void main() { float e = clamp(floor((vY - uBase + 200.) * 50. + .5), 0., 65535.); float hi = floor(e / 256.); gl_FragColor = vec4(hi / 255., (e - hi * 256.) / 255., 0., 1.); }' });
+  AOD.tData = new Uint8Array(AOD.TN * AOD.TN * 4); AOD.tTex = new THREE.DataTexture(AOD.tData, AOD.TN, AOD.TN, THREE.RGBAFormat); AOD.tTex.magFilter = AOD.tTex.minFilter = THREE.NearestFilter; AOD.tTex.generateMipmaps = false;
+  const quad = (fs, u) => { const m = new THREE.ShaderMaterial({ uniforms: u, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: fs }); const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m)); return { m, s }; };
+  const DEC = 'float dec(vec4 h) { return (h.r * 65280. + h.g * 255.) / 50. - 200.; }\n';
+  AOD.occ = quad('uniform sampler2D uH, uT; uniform float uTN; varying vec2 vUv;\n' + DEC + `void main() { vec4 h = texture2D(uH, vUv); if (h.a < .5) { gl_FragColor = vec4(0.); return; }
+    vec2 q = vUv * uTN - .5, f = fract(q), b = (floor(q) + .5) / uTN; float d = 1.0 / uTN;
+    float ter = mix(mix(dec(texture2D(uT, b)), dec(texture2D(uT, b + vec2(d, 0.))), f.x), mix(dec(texture2D(uT, b + vec2(0., d))), dec(texture2D(uT, b + vec2(d))), f.x), f.y);
+    float dh = dec(h) - ter; vec4 o = vec4(smoothstep(2.0, 8.0, dh), h.r, h.g, dh > 2.0 ? 1. : 0.); float bt = dh > 2.0 ? dec(h) : -1e9;
+    /* Runde 604 (Nutzer, Altenbekener Viadukt: Dreiecke an der Kante des Gleisbetts): the top/flag of a 2 m cell on the edge of a deck was
+       the ground's - half of the cell is deck, and the deck there got the shadow in steps. A cell with no standing top of its own takes the highest of the 3 x 3 round
+       (one with its own keeps it - Wuppertal: a girder 2 m under the next one got shade): the deck keeps no shadow up to its edge, the ground below the edge still gets it (it lies far below that top) */
+    if (dh <= 2.0) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec4 n = texture2D(uH, vUv + vec2(float(i), float(j)) / ${AOD.N}.); if (n.a < .5) continue; float nt = dec(n);
+      vec2 nq = (vUv + vec2(float(i), float(j)) / ${AOD.N}.) * uTN - .5, nf = fract(nq), nb = (floor(nq) + .5) / uTN;
+      float nter = mix(mix(dec(texture2D(uT, nb)), dec(texture2D(uT, nb + vec2(d, 0.))), nf.x), mix(dec(texture2D(uT, nb + vec2(0., d))), dec(texture2D(uT, nb + vec2(d))), nf.x), nf.y);
+      if (nt - nter > 2.0 && nt > bt) { bt = nt; o.g = n.r; o.b = n.g; o.a = 1.; } }
+    gl_FragColor = o; }`, { uH: { value: null }, uT: { value: AOD.tTex }, uTN: { value: AOD.TN } });
+  const BL = 'uniform sampler2D uA; uniform vec2 uD; uniform float uK; varying vec2 vUv; void main() { vec4 c = texture2D(uA, vUv); float s = c.r * .2;\n' +
+    'for (int i = 1; i <= 4; i++) { float w = i == 1 ? .17 : i == 2 ? .12 : i == 3 ? .07 : .03; s += w * (texture2D(uA, vUv + uD * float(i)).r + texture2D(uA, vUv - uD * float(i)).r); }\n' +
+    'gl_FragColor = vec4(uK > 0. ? 1.0 - uK * s : s, c.gba); }';
+  AOD.bh = quad(BL, { uA: { value: null }, uD: { value: new THREE.Vector2(2 / N, 0) }, uK: { value: 0 } });
+  AOD.bv = quad(BL, { uA: { value: null }, uD: { value: new THREE.Vector2(0, 2 / N) }, uK: { value: .85 } });
+  AOD.qcam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); AOD.rt = AOD.rtC; }
+function aoUpdate(now) {
+  if (hxAOS.value <= .001 || !started) return;
+  const moved = Math.hypot(P.x - AOD.cx, P.z - AOD.cz) > 350; if (!moved && AOD.tRow === undefined && (!AOD.dirty || now - AOD.last < 2000)) return;
+  if (!AOD.rtH) aoSetup(); const N = AOD.N, W = N * AOD.px;
+  /* the drawn ground under the window (8 m grid) is read again before each new picture - spread over frames, 16 rows (~1 ms) a frame */
+  if (AOD.tRow === undefined) { if (moved) { AOD.ncx = Math.round(P.x / 8) * 8; AOD.ncz = Math.round(P.z / 8) * 8; AOD.nbase = Math.round(terrainH(P.x, P.z)); } else { AOD.ncx = AOD.cx; AOD.ncz = AOD.cz; AOD.nbase = AOD.base; } AOD.tRow = 0; AOD.tms = 0; }
+  { const t1 = performance.now(), T = AOD.TN, x0 = AOD.ncx - W / 2, z0 = AOD.ncz - W / 2, j1 = Math.min(T, AOD.tRow + 16);
+    for (let j = AOD.tRow; j < j1; j++) for (let i = 0; i < T; i++) { const x = x0 + (i + .5) / T * W, z = z0 + (1 - (j + .5) / T) * W; const e = Math.max(0, Math.min(65535, Math.round((terrainH(x, z) - AOD.nbase + 200) * 50))), o = (j * T + i) * 4; AOD.tData[o] = e >> 8; AOD.tData[o + 1] = e & 255; AOD.tData[o + 3] = 255; }
+    AOD.tRow = j1; AOD.tms += performance.now() - t1; if (j1 < T) return; }
+  AOD.tRow = undefined; AOD.cx = AOD.ncx; AOD.cz = AOD.ncz; AOD.base = AOD.nbase; AOD.tTex.needsUpdate = true; const t0 = performance.now();
+  AOD.dirty = false; AOD.last = now;
+  const sv = []; for (const [k, o] of meshes) { if (!o || !(o.isMesh) || !/^(m:\d+\/\d+(#\d+)?|l:\d+(:dach)?(#\d+)?|pd:.*)$/.test(k)) continue; o.layers.enable(7); sv.push([o, o.visible, o.geometry.drawRange.count]); o.visible = true; o.geometry.drawRange.count = Infinity; }
+  const r = renderer, oldRT = r.getRenderTarget(), oldBg = scene.background, oldFog = scene.fog, oldCol = r.getClearColor(new THREE.Color()), oldA = r.getClearAlpha();
+  scene.background = null; scene.fog = null; scene.overrideMaterial = AOD.hMat; AOD.hMat.uniforms.uBase.value = AOD.base;
+  AOD.cam.position.set(AOD.cx, AOD.base + 2000, AOD.cz); AOD.cam.lookAt(AOD.cx, AOD.base, AOD.cz); AOD.cam.updateMatrixWorld();
+  r.setClearColor(0x000000, 0); r.setRenderTarget(AOD.rtH); r.clear(); r.render(scene, AOD.cam);
+  scene.overrideMaterial = null; scene.background = oldBg; scene.fog = oldFog; for (const [o, v, c] of sv) { o.visible = v; o.geometry.drawRange.count = c; }
+  AOD.occ.m.uniforms.uH.value = AOD.rtH.texture; r.setRenderTarget(AOD.rtA); r.render(AOD.occ.s, AOD.qcam);
+  AOD.bh.m.uniforms.uA.value = AOD.rtA.texture; r.setRenderTarget(AOD.rtB); r.render(AOD.bh.s, AOD.qcam);
+  AOD.bv.m.uniforms.uA.value = AOD.rtB.texture; r.setRenderTarget(AOD.rtC); r.render(AOD.bv.s, AOD.qcam);
+  r.setRenderTarget(oldRT); r.setClearColor(oldCol, oldA);
+  hxAOT.value = AOD.rtC.texture; hxAOH.value = AOD.rtA.texture; hxAOB.value.set(AOD.cx - W / 2, AOD.cz - W / 2, W, W); hxAOY.value = AOD.base; AOD.n++; AOD.ms = performance.now() - t0; }
 /* Water: one material per map tile with the tile's shore field (distance to the shore, hard or natural shore; 2 m raster).
    Pixel-art water from it: depth bands with dithered edges, waves rolling towards natural banks, foam at the waterline,
    the dark shadow strip of quay walls, short glints on open water, a slow swell. All in this one shader pass. */
@@ -762,7 +825,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1349 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1350 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1552,7 +1615,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1349" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1350" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1961,6 +2024,7 @@ function flat(m) { const o = { mx: 0 }; for (const k in m) { const v = m[k];
   else if (typeof v === 'string' && v[0] === '#') o[k] = rgb(v);
   else if (typeof v === 'number') o[k] = v;
   else if (k === 'dir') o.dir = v.slice(); }
+  if (o.ao === undefined) o.ao = ({ nacht: .75, nebel: 1.15, bleistift: .6, matrix: 0, handheld: .8 })[m.id] ?? 1; /* Runde 604: ground shadow strength per mood (blends like the rest) */
   for (const k of ['sketch', 'fill']) if (o[k] === undefined) o[k] = 0; // Runde 519: drawing fields, so every mood blends into them
   if (o.thick === undefined) o.thick = .6; if (o.over === undefined) o.over = 1; if (o.jit === undefined) o.jit = 1;
   if (!o.pen) o.pen = rgb('#3d3d45'); if (!o.paper) o.paper = rgb('#f3eddf'); delete o.px; return o; }
@@ -1971,6 +2035,7 @@ let cur = flat(MOODS.find(m => m.id === moodId)), from = clone(cur), to = clone(
 function applyMood(s) {
   scene.background.setRGB(...s.sky); scene.fog.color.setRGB(...s.fog); scene.fog.density = s.fogD * VIEW_FOG * (camMode === 'dio' ? .02 : camMode === 'drohne' ? DRONE.fogK : 1); /* Runde 590: the drone high up sees through thinner haze */ // isometric camera sits ~200 m away
   // the mood values were tuned for the placeholder scene; real map colours are brighter, so light is scaled down to stay below white
+  hxAOS.value = (s.ao ?? 1) * hxAOU.v; /* Runde 604 */
   hemi.color.setRGB(...s.hs); hemi.groundColor.setRGB(...s.hg); hemi.intensity = s.hi * .95;
   sun.color.setRGB(...s.sun); sun.intensity = s.si * .62; pLight.intensity = s.lamp;
   bldUniforms.uGlass.value.setRGB(...s.glass); bldUniforms.uGlow.value.setRGB(...s.glow);
@@ -2029,6 +2094,8 @@ $('tTerrain').checked = TERRAIN;
 $('tStrom').checked = !hxPwOff.value; $('tStrom').addEventListener('change', e => { hxPwOff.value = e.target.checked ? 0 : 1; try { localStorage.setItem('hx.strom', e.target.checked ? '1' : '0'); } catch (er) { } }); /* Runde 589 */
 $('tOutline').checked = store.get('hx.outline') !== false; $('tOutline').addEventListener('change', e => setOutline(e.target.checked)); // Runde 74
 $('tLastPos').checked = !!store.get('hx.useLastPos'); $('tLastPos').addEventListener('change', e => store.set('hx.useLastPos', e.target.checked));
+{ const lab = v => v <= .001 ? 'Aus' : v < .75 ? 'Schwach' : v < 1.3 ? 'Normal' : 'Kräftig'; $('rAO').value = hxAOU.v; $('rAOL').textContent = lab(hxAOU.v); /* Runde 604: slider "Bodenschatten" */
+  $('rAO').addEventListener('input', e => { hxAOU.v = +e.target.value; $('rAOL').textContent = lab(hxAOU.v); hxAOS.value = (cur.ao ?? 1) * hxAOU.v; AOD.dirty = true; store.set('hx.ao', hxAOU.v); }); }
 $('rView').value = VIEW; $('rViewL').textContent = ['Normal', 'Weit', 'Sehr weit'][VIEW - 1];
 $('rView').addEventListener('input', e => { $('rViewL').textContent = ['Normal', 'Weit', 'Sehr weit'][e.target.value - 1]; });
 $('rView').addEventListener('change', e => { store.set('hx.view', +e.target.value); location.reload(); });
@@ -2467,7 +2534,7 @@ function onData(e) {
   else if (m.type === 'lod2') { addL2H(m.key, m.pos, m.gid, m.idx); if (m.collide) addCollide(m.key, m.collide, true, false, m.collideG); addMesh(m.key, m, bldMat); addSprites(m.key, m.spr); loaded.bld = true; checkReady(); }
   else if (m.type === 'recolour') { const o = meshes.get(m.key); if (o) { const a = o.geometry.attributes; a.color.array.set(m.col); a.color.needsUpdate = true; if (m.fac && a.aFac) { a.aFac.array.set(m.fac); a.aFac.needsUpdate = true; } if (m.wal && a.aWall) { a.aWall.array.set(m.wal); a.aWall.needsUpdate = true; } } }
   else if (m.type === 'signs') setSigns(m.key, m.list); /* Runde 255 */
-  else if (m.type === 'drop') { for (const k of [...SIGNG.keys()]) if (k.startsWith(m.prefix)) setSigns(k, null); dropRotors(m.prefix); if (window.HXBUE) HXBUE.drop(m.prefix);
+  else if (m.type === 'drop') { AOD.dirty = true; for (const k of [...SIGNG.keys()]) if (k.startsWith(m.prefix)) setSigns(k, null); dropRotors(m.prefix); if (window.HXBUE) HXBUE.drop(m.prefix);
     for (const [k, mt] of RASM) if (k.startsWith(m.prefix)) { mt.userData.pal.dispose(); mt.userData.tex.dispose(); mt.dispose(); RASM.delete(k); } /* Runde 429 */
     if (m.prefix.startsWith('l:') || [...bgrid.values()].some(a => a.some(i => i.l2 && i.tile.startsWith(m.prefix)))) for (const [gkey, arr] of bgrid) { const b = arr.filter(i => !(i.l2 && i.tile.startsWith(m.prefix))); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } }
     for (const k of [...L2B.keys()]) if (k.startsWith(m.prefix)) { L2B.delete(k); L2VER++; }
@@ -2557,6 +2624,7 @@ function addSprites(key, arr, now) { // trees, bushes and props of one tile: one
   for (const [suf, sm] of parts) { const k = key + suf, old = meshes.get(k); if (old) { scene.remove(old); old.geometry.dispose(); meshes.delete(k); } if (sm) { scene.add(sm); meshes.set(k, sm); } }
 }
 function addMesh(key, m, mat) {
+  if (/^(m:\d+\/\d+$|l:\d+|pd:)/.test(key)) AOD.dirty = true; /* Runde 604 */
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 3, m.nor instanceof Int8Array));
@@ -2684,7 +2752,7 @@ const HXLOG = { lines: [], seen: new Set(), pend: -1 };
 function hxLog(s, merge) { const L = HXLOG.lines, k = s.split(':')[0], now = performance.now(); // repeats of the same kind of note within 2 s: one line with a count
   if (merge && HXLOG.lk === k && now - HXLOG.lt < 2000 && L.length) { HXLOG.ln++; L[L.length - 1] = L[L.length - 1].replace(/( ×\d+)?$/, ' ×' + HXLOG.ln); HXLOG.lt = now; return; } HXLOG.lk = k; HXLOG.lt = now; HXLOG.ln = 1;
   HXLOG.lines.push((performance.now() / 1000).toFixed(1).padStart(6) + ' s  ' + s); if (HXLOG.lines.length > 500) HXLOG.lines.splice(0, 100); }
-/* Runde 586: Handy-Protokoll v1349 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
+/* Runde 586: Handy-Protokoll v1350 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
 { let hT = 0, hD = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { hT = performance.now(); hD = Date.now(); hxLog('Seite im Hintergrund'); }
   else if (hT) { const a = (performance.now() - hT) / 1000, b = (Date.now() - hD) / 1000; hxLog('Seite wieder vorne nach ' + b.toFixed(0) + ' s' + (b - a > 5 ? ' (Gerät schlief ' + (b - a).toFixed(0) + ' s, Bauzeiten bis hier ungültig)' : ' (Bauzeiten bis hier gedrosselt)')); hT = 0; } }); }
 const LOGT = { ground: 'Boden', bld: 'Häuser', lod2: 'LoD2-Häuser', water: 'Wasser', trees: 'Bäume', sights: 'Sehenswürdigkeiten' };
@@ -3546,6 +3614,7 @@ function step(now) {
   if (window.updateTraffic) try { window.updateTraffic(dt); } catch (e) { if (!window.TRERR) { window.TRERR = 1; console.error('Verkehr', e); } } /* a traffic bug never stops the game loop (Runde 81). Runde 464: this was a // comment - the far terrain and the sights card after it never ran */ if (frame % 30 === 0) updateFar(); if (frame % 20 === 0 && P.placed && PRUEF === null && ISO === null) checkSights();
   if (window.WX) try { WX.update(dt, time); } catch (e) { if (!window.WXERR) { window.WXERR = 1; console.error('Wetter', e); } } // Runde 141
   runJobs(); chunkCull(cam); updateLighthouses(cam); /* Runde 244 */
+  aoUpdate(performance.now()); /* Runde 604 */
   if (post.uniforms.uMx.value > 0.001) { const pu = post.uniforms; cam.updateMatrixWorld(); pu.uInvProj.value.copy(cam.projectionMatrixInverse); pu.uCamWorld.value.copy(cam.matrixWorld); pu.uCamPos.value.setFromMatrixPosition(cam.matrixWorld);
     const fw = new THREE.Vector3(); cam.getWorldDirection(fw); const ax = Math.abs(fw.x) > Math.abs(fw.z); pu.uFlow.value.set(ax ? Math.sign(fw.x) : 0, ax ? 0 : Math.sign(fw.z)); // floor streams: along the main axis nearest to the view (stable while turning)
     if (cam.isPerspectiveCamera) pu.uPxW.value = 2 * Math.tan(cam.fov * Math.PI / 360) / rt.height; else pu.uPxO.value = (cam.top - cam.bottom) / cam.zoom / rt.height; }
@@ -4988,7 +5057,7 @@ window.HXZ_API = { scene, P, DRV, tiles, LAYERS, clearCars(x, z, r) { let n = 0;
 window.HXWX_API = { scene, groundMat, bldMat, P, DV, DRV, store, get cam() { return cam; }, get iso() { return cam === iso; }, get isoZoom() { return isoZoom; }, get started() { return started; },
   terrainH: (x, z, y, hd) => terrainH(x, z, y, hd), underground: (x, z, y) => !!(TUN.segs.length && underground(x, z, y)), water: (x, z) => !!waterFloor(x, z), waterProbe, waterSurf: (x, z) => waterSurf(x, z), /* = the drawn water surface (measured: ray onto the water mesh) */ waterFloor: (x, z) => waterFloor(x, z), get camera() { return camera; }, remood: () => applyMood(cur), waterIce, get fogColor() { return scene.fog.color; } };
 window.HXTR = { inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
-window.HXD = { platTop: (x, z) => platTop(x, z), terrainHP: (x, z, y) => terrainH(x, z, y), get h0() { return TER.h0; }, hallAt: (x, z) => hallAt(x, z), get ARENA_R() { return ARENA_R; }, get COVER() { return COVER; }, rampOff: (x, z) => rampOff(x, z), get RAMP_APP() { return RAMP_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
+window.HXD = { AOD, hxAOS, platTop: (x, z) => platTop(x, z), terrainHP: (x, z, y) => terrainH(x, z, y), get h0() { return TER.h0; }, hallAt: (x, z) => hallAt(x, z), get ARENA_R() { return ARENA_R; }, get COVER() { return COVER; }, rampOff: (x, z) => rampOff(x, z), get RAMP_APP() { return RAMP_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
 // route on the mini and big map
 function drawRouteMini(ctx, ms) {
   const R = DRV.route; if (!R || R.length < 4) return;
