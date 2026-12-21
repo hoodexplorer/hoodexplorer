@@ -182,7 +182,7 @@
     h.lx += (gx - h.lx) * Math.min(1, dt * 1.5); h.lz += (gz - h.lz) * Math.min(1, dt * 1.5); const ly = X.terrainH(h.lx, h.lz);
     _d.set(h.lx - L.x, (isFinite(ly) ? ly : L.y - 30) - L.y, h.lz - L.z); const len = _d.length(), rad = len * .13; h.cone.visible = h.spot.visible = coneMat.uniforms.uA.value > .02 && len > 3 && h.mode !== 'ground';
     h.cone.position.copy(L); h.cone.quaternion.setFromUnitVectors(DOWN, _d.normalize()); h.cone.scale.set(rad, len, rad);
-    h.spot.position.set(h.lx, (isFinite(ly) ? ly : 0) + .3, h.lz); h.spot.scale.setScalar(rad * 1.2); h.spot.material.opacity = coneMat.uniforms.uA.value; }
+    h.spot.position.set(h.lx, (isFinite(ly) ? ly : 0) + .3, h.lz); h.spot.scale.setScalar(rad * 1.2); h.spot.material.opacity = coneMat.uniforms.uA.value / FLK.cone * FLK.spot; }
   function leaveHeli(h) { h.mode = 'leave'; h.alt = 60; const a = Math.atan2(h.x - A.cx, h.z - A.cz); h.tx = A.cx + Math.sin(a) * 700; h.tz = A.cz + Math.cos(a) * 700; }
   function goalOfAll() { for (const u of A.units) goalOf(u); }
   function lz() { /* a landing place: open ground (no house within 12 m) on or just outside the ring */
@@ -244,8 +244,8 @@
   /* Runde 407 (Nutzer: nachts sollen Militär und Feuerwehr die Szene mit Scheinwerfern ausleuchten, oben auf den Wagen montiert): every
      parked army vehicle and fire engine at a scene points a roof floodlight - a light cone (the helicopter's material) and a lit spot on the
      ground - at the nearest zombie within 45 m (else the middle of the horde) or at the burning house; it pans slowly. At most 6, only at night */
-  const FL = []; const FMAT = coneMat.clone(); FMAT.uniforms = { uA: { value: 0 } };
-  function floods(t) { const night = X.night || 0, a = Math.max(0, Math.min(1, (night - .2) / .6)); FMAT.uniforms.uA.value = a * 2.2; const src = [];
+  const FL = [], FLK = A.FLK = { cone: .7, spot: .4 }; const FMAT = coneMat.clone(); FMAT.uniforms = { uA: { value: 0 } };
+  function floods(t) { const night = X.night || 0, a = Math.max(0, Math.min(1, (night - .2) / .6)); FMAT.uniforms.uA.value = a * FLK.cone; const src = []; /* Runde 608 (Nutzer: Ausleuchten nachts überstrahlt zu sehr): cone 2.2 -> .7, ground spot 1 -> .4 (both add up, the cone counts front and back) */
     if (a > .02) { if (A.on) for (const e of A.cars) { const c = e.c; if (!c || !c.park || e.kind !== 'mil' || e.id === 'milPanzer') continue; let tx = A.cx, tz = A.cz, bd = 45;
         for (const p of A.list) { const d = Math.hypot(p.x - c.x, p.z - c.z); if (d < bd) { bd = d; tx = p.x; tz = p.z; } } src.push([c, tx, tz, e.id === 'milLkw' ? 3.4 : 2.3]); }
       const F = window.HXFIRE; if (F && F.crews) for (const S of F.crews) { const o = S.h && S.h.obb; if (o) for (const c of S.cars) if (c.park) src.push([c, o.cx, o.cz, 3.3]); } }
@@ -255,7 +255,7 @@
         dx0 = tx0 - c.x, dz0 = tz0 - c.z, d0 = Math.hypot(dx0, dz0) || 1, tx = tx0 + dz0 / d0 * sw, tz = tz0 - dx0 / d0 * sw, gy = X.terrainH(tx, tz), oy = X.terrainH(c.x, c.z) + hh;
       _p.set(c.x, oy, c.z); _d.set(tx - c.x, gy - oy, tz - c.z); const len = Math.min(60, _d.length()), rad = Math.max(1.6, len * .2); _d.normalize();
       f.cone.position.copy(_p); f.cone.quaternion.setFromUnitVectors(DOWN, _d); f.cone.scale.set(rad, len, rad);
-      f.spot.position.set(c.x + _d.x * len, gy + .3, c.z + _d.z * len); f.spot.scale.setScalar(rad * 2.2); f.spot.material.opacity = a; f.lamp.position.copy(_p); f.lamp.visible = true; f.lamp.material.opacity = a; }); }
+      f.spot.position.set(c.x + _d.x * len, gy + .3, c.z + _d.z * len); f.spot.scale.setScalar(rad * 2.2); f.spot.material.opacity = a * FLK.spot; f.lamp.position.copy(_p); f.lamp.visible = true; f.lamp.material.opacity = a; }); }
   function loop(now) { requestAnimationFrame(loop); const dt = Math.min(.1, (now - last) / 1000); last = now; try { floods(now / 1000); } catch (e) { } if (!A.on) return;
     if (X.ISO !== null || X.PRUEF !== null) return; const P = X.P, D = X.DRV, px = D.on ? X.DV.x : P.x, pz = D.on ? X.DV.z : P.z;
     if (Math.hypot(px - A.cx, pz - A.cz) > 750) { stop(); return; } /* left the area: the run is over */
@@ -280,7 +280,7 @@
     if (hv) { const v = hv.v.door, c = Math.cos(hv.h), sn = Math.sin(hv.h), x = hv.x + v.x * c + v.z * sn, z = hv.z - v.x * sn + v.z * c, a = ropeGeo.attributes.position.array, gy = X.terrainH(x, z);
       a.set([x, hv.y + v.y + 1.4, z, x, gy, z, x + .3, hv.y + v.y + 1.4, z, x + .3, gy + 2, z]); ropeGeo.attributes.position.needsUpdate = true; }
     if ((sec += dt) > 1) { sec = 0; scene(); }
-    const night = X.night || 0; coneMat.uniforms.uA.value = Math.max(0, Math.min(1, (night - .2) / .6)); if (HMAT) HMAT.emissive.setRGB(.16 * night, .2 * night, .26 * night);
+    const night = X.night || 0; coneMat.uniforms.uA.value = Math.max(0, Math.min(1, (night - .2) / .6)) * FLK.cone; /* Runde 608: the helicopter's searchlight as dimmed as the floodlights */ if (HMAT) HMAT.emissive.setRGB(.16 * night, .2 * night, .26 * night);
     if (ZC) ZC.draw(A.list, X.camera.position, 1.9); if (UC) UC.draw(A.units, X.camera.position, 1.6); drawSperren(); rotorSound(); }
   function scene() { /* once a second: horde radius, ring, end */
     const n = A.list.length; if (n) { const ds = A.list.map(p => Math.hypot(p.x - A.cx, p.z - A.cz)).sort((a, b) => a - b); A.hr = ds[Math.min(n - 1, (n * .8) | 0)] + 3;
