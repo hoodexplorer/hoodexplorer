@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1347'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1348'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1347'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1347'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1348'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1348'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1347')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1348')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1045,7 +1045,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1347') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1348') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1503,7 +1503,12 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
   const BR = (g.bribs || []).map(r => { const lift = r[6] || 0; return [r[0], r[1], r[2], r[3], r[4], r[5], lift, (x, z, cx, cz) => { const d = deckOwn ? deckOwn(cx, cz) : null; return d !== null ? d : gridH(x, z) - lift; }, 0, 1]; }); /* [9] = 1: a deck (Runde 578) */
   /* Runde 441: ramped lines lie on their own height line (see above); the ground under them was fitted to it */
   /* Runde 447: every profiled line (and a sidewalk beside its parent line) lies on its own height line, level across */
-  for (let k = 0; k < GR.length; k++) { const r = GR[k], L = r[0]; if (!PROF.has(parentOf.get(L) || L)) continue; GR[k] = [r[0], r[1], r[2], r[3], r[4], r[5], 0, (x, z, cx, cz) => profH(L, cx, cz), rampOf.has(parentOf.get(L) || L) ? 0 : 1]; }
+  /* Runde 601 (Nutzer, Bielefeld Bethel: "teilweise versinke ich noch im Boden, wenn ich in die Nebenstrassen reinlaufe"): a footpath (up to
+     3 m, path height) on its own smoothed line lay up to 0.35 m over the ground where a lower street beside had pulled the ground down
+     (Runde 447: under two bands the lower wins) - a raised strip with walls, the figure stood in it (Bethel: 86 of 438 path points more than
+     10 cm). A footpath has no traffic to keep level: it lies on the ground, never above it (its line where that is lower: a path in a cut) */
+  for (let k = 0; k < GR.length; k++) { const r = GR[k], L = r[0]; if (!PROF.has(parentOf.get(L) || L)) continue; const foot = !parentOf.has(L) && !r[4] && r[1] < 3 && r[2] <= .0455 && !rampOf.has(L);
+    GR[k] = [r[0], r[1], r[2], r[3], r[4], r[5], 0, foot ? (x, z, cx, cz) => Math.min(profH(L, cx, cz), gridH(x, z)) : (x, z, cx, cz) => profH(L, cx, cz), rampOf.has(parentOf.get(L) || L) || foot ? 0 : 1]; }
   /* Runde 437 (vehicles on the line net): the ramps go to the game as segments [x0, z0, o0, x1, z1, o1, half width, embankment] - o is the
      rise over the ground along the centre line; cars, trains and the figure add it (and the embankment beside) to their ground height */
   const RS = []; for (const [L, A] of rampOf) { const hw = (wMax.get(L) || 3) / 2 + RAS_G;
@@ -6794,7 +6799,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      /* Runde 593 (Nutzer-Protokoll Handy v1347, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+      /* Runde 593 (Nutzer-Protokoll Handy v1348, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
          "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
          every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
          its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
