@@ -55,7 +55,7 @@ atlasTex.magFilter = atlasTex.minFilter = THREE.NearestFilter; atlasTex.generate
 const DECAL = new THREE.MeshLambertMaterial({ map: atlasTex, transparent: true, alphaTest: .5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
 /* ---------------- Bausteine ---------------- */
-const C = { glass: '#4f7199', tint: '#16181c', tyre: '#1b1c20', rim: '#a3a9b0', dark: '#2b2c31', head: '#fff3c4', tail: '#c4262a', grey: '#8d939a', chrome: '#c9cdd2' };
+const C = { glass: '#4f7199', tint: '#16181c', tyre: '#1b1c20', rim: '#a3a9b0', dark: '#2b2c31', head: '#fff3c4', kopf: '#fff3c5', tail: '#c4262a', grey: '#8d939a', chrome: '#c9cdd2' };
 const MATS = {}; const mat = c => MATS[c] || (MATS[c] = c === C.glass ? glassMat() : new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
 /* Scheiben: nicht schwarz. Helles Blaugrau, oben heller (Himmel spiegelt), unten dunkler (Innenraum), zwei schräge Lichtstreifen
    im Weltraum - sie wandern beim Fahren und Drehen über die Scheiben. Nur getönte Scheiben (C.tint) bleiben fast schwarz. */
@@ -261,8 +261,15 @@ function railcar(g, len, zc, o) {
   if (nf) { prism(g, W, lowH, nf, 0, y0, zc + len / 2 - nf / 2, c, nf * .25, 0, .97); prism(g, W * .97, H - y0 - lowH, nf, 0, y0 + lowH, zc + len / 2 - nf / 2, C.glass, nf * .85, 0, .88); }
   if (nr) { prism(g, W, lowH, nr, 0, y0, zc - len / 2 + nr / 2, c, 0, nr * .25, .97); prism(g, W * .97, H - y0 - lowH, nr, 0, y0 + lowH, zc - len / 2 + nr / 2, C.glass, 0, nr * .85, .88); }
   if (o.win !== false) for (const sd of [-1, 1]) box(g, .03, o.winH || .9, len - nf - nr - 1.2, sd * (W / 2 + .005), y0 + (o.winY || 1.0), zc + (nr - nf) / 2, C.glass);
+  if (nf) railLamps(g, W, H, y0, lowH, nf, zc + len / 2, 1); if (nr) railLamps(g, W, H, y0, lowH, nr, zc - len / 2, -1);
   const bl = o.bogie || 2.6; for (const e of [-1, 1]) box(g, W * .72, Math.max(.3, y0 - .25), bl, 0, .1, zc + e * (len / 2 - nf * .3 - nr * .3 - bl / 2 - .6), C.dark);
 }
+/* Runde 616 (Nutzer: Züge sollen auch Scheinwerfer haben): lamps lie flush in the sloped nose - two below, the third one of the triangle
+   signal high up (kind 9, C.kopf). e: 1 front end (white), -1 rear end of a train built in one piece (two red lamps, no third) */
+function railLamps(g, W, H, y0, lowH, n, ze, e) {
+  const lampe = (w, h, x, y, back, slope, c, vor = .03) => { const f = back + slope * (y - y0) - vor, d = slope * h + .1; prism(g, w, h, d, x, y, ze - e * (f + d / 2), c, e > 0 ? slope * h : 0, e > 0 ? 0 : slope * h); };
+  const s1 = n * .25 / lowH, ly = y0 + lowH * .45; for (const sd of [-1, 1]) { lampe(.64, .46, sd * W * .33, ly - .1, 0, s1, C.dark, .015); lampe(.42, .26, sd * W * .33, ly, 0, s1, e > 0 ? C.head : C.tail); } /* dark housing: the lamps read on a white nose by day too */
+  if (e > 0) { const hh = H - y0 - lowH, s2 = n * .85 / hh; lampe(.4, .2, 0, y0 + lowH + hh * .82, -s2 * lowH, s2, C.kopf); } }
 function railbed(g, len, zc, tram) {
   if (tram) { box(g, 3.4, .03, len, 0, -.03, zc, '#8f9298'); for (const s of [-1, 1]) box(g, .1, .015, len, s * .72, 0, zc, '#55585e'); return; }
   box(g, 3.6, .3, len, 0, -.42, zc, '#9b9385'); for (const s of [-1, 1]) box(g, .09, .12, len, s * .72, -.12, zc, '#6b6e74');
@@ -387,7 +394,7 @@ const B = {
     band(g, ['#2349a8', '#2349a8'], 14.5, 1.55, 1.45, 14, { h: .5 }); band(g, ['#2349a8', '#2349a8'], -10.6, 1.55, 1.45, 24.4, { h: .5 }); return g; },
   gueter: () => { const g = V('Güterzug', 'Schienen-Wagenteil'); railbed(g, 66, -10.8);
     const lz = 11; railcar(g, 18, lz, { body: '#c43b2c', W: 3.0, H: 4.2, y0: 1.2, win: false }); for (const e of [-1, 1]) { box(g, 2.6, 1.0, .04, 0, 2.9, lz + e * 9.02, C.glass); for (const sd of [-1, 1]) box(g, .03, .8, 1.0, sd * 1.505, 3.0, lz + e * 8.2, C.glass); }
-    box(g, 2.0, .35, 8, 0, 4.2, lz, '#8e9298'); band(g, ['#f2f2f2'], lz, 1.9, 1.5, 17.6, { h: .25 });
+    railLamps(g, 3.0, 4.2, 1.2, 1.15, .01, lz + 9.04, 1); box(g, 2.0, .35, 8, 0, 4.2, lz, '#8e9298'); band(g, ['#f2f2f2'], lz, 1.9, 1.5, 17.6, { h: .25 });
     let z = 0.3; const flat = (len) => { box(g, 2.8, .35, len, 0, 1.0, z - len / 2, '#3a3c42'); for (const e of [-1, 1]) box(g, 2.1, .6, 2.4, 0, .12, z - len / 2 + e * (len / 2 - 2), C.dark); };
     flat(14); [['#2f7d4f', 6.1], ['#b8452a', 6.1]].forEach(([c, l], i) => { const cz = z - 3.6 - i * 6.6; box(g, 2.44, 2.6, l, 0, 1.35, cz, c); stk(g, P('sicke', Math.round(l * PX) - 1, 10), cz, 2.65, 1.22); }); z -= 15;
     flat(13); cylZ(g, 1.45, 1.45, 11.6, 0, 2.85, z - 6.5, '#d9dadc', 8); stk(g, P('adr', 3, 2), z - 6.5, 1.9, 1.3, { off: .04 }); z -= 14;
@@ -409,7 +416,7 @@ function bake(g, bodyHex, part) {
     let k = 0, col = [1, 1, 1];
     if (mt === DECAL) k = 5;
     else if (mt.isMeshBasicMaterial) { const L = LIGHTS.find(l => l.m === mt); k = L && L.on.r > L.on.b ? 3 : 2; col = L ? [L.off.r, L.off.g, L.off.b] : [.2, .3, .7]; }
-    else { const hex = '#' + mt.color.getHexString(); col = [mt.color.r, mt.color.g, mt.color.b]; if (hex === C.glass) k = 4; else if (hex === C.head) k = 6; else if (hex === C.tail) k = 7; else if (bodyHex && hex === bodyHex.toLowerCase()) k = 1; else if (g.userData.tarn && TARN_BASIS.has(hex)) k = 8; }
+    else { const hex = '#' + mt.color.getHexString(); col = [mt.color.r, mt.color.g, mt.color.b]; if (hex === C.glass) k = 4; else if (hex === C.head) k = 6; else if (hex === C.kopf) k = 9; else if (hex === C.tail) k = 7; else if (bodyHex && hex === bodyHex.toLowerCase()) k = 1; else if (g.userData.tarn && TARN_BASIS.has(hex)) k = 8; }
     for (let i = 0; i < p.count; i++) {
       P.push(p.getX(i), p.getY(i), p.getZ(i)); N.push(n.getX(i), n.getY(i), n.getZ(i)); Co.push(...col); K.push(k);
       if (k === 5) U.push(uv.getX(i), uv.getY(i)); else U.push(wu, wv);
@@ -444,7 +451,10 @@ material.onBeforeCompile = sh => {
       if (vK > 1.5 && vK < 3.5 && hxSir > 0.5) { float on = step(0.5, fract(uTime * 2.4 + fract(vVar) + step(0.0, vLX) * 0.5)); // blue lights flash left/right in turn
         gl_FragColor.rgb = mix(gl_FragColor.rgb, vK < 2.5 ? vec3(0.62, 0.8, 1.0) : vec3(1.0, 0.86, 0.45), on);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, vK < 2.5 ? vec3(0.35, 0.55, 1.0) : vec3(1.0, 0.7, 0.3), uNight * (1.0 - on) * 0.45); } // at night the dark half still glows a little
-      if (vK > 5.5 && vK < 7.5) { // headlights and tail lights: lit at night, tail lights bright when braking; indicators blink amber on their side
+      float hxZ = floor(hxB / 32.0); // Runde 616: 1 leading car of a train (lamps lit by day too), 2 last car (the same car turned round: lower lamps red, third one off)
+      if (vK > 5.5 && hxZ > 0.5 && (vK < 6.5 || vK > 8.5)) gl_FragColor.rgb = hxZ < 1.5 ? mix(gl_FragColor.rgb, vec3(1.0, 0.97, 0.84), 1.0) : vK < 6.5 ? vec3(1.0, 0.1, 0.06) * max(uNight, 0.8) : vec3(0.3, 0.32, 0.36);
+      else if (vK > 8.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.97, 0.84), uNight);
+      else if (vK > 5.5 && vK < 7.5) { // headlights and tail lights: lit at night, tail lights bright when braking; indicators blink amber on their side
         bool hxHead = vK < 6.5; float lit = hxHead ? uNight : max(uNight * 0.75, hxBrk);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, hxHead ? vec3(1.0, 0.97, 0.84) : vec3(1.0, 0.1, 0.06), lit);
         if ((vLX > 0.0 ? hxL : hxR) > 0.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.62, 0.1), step(0.5, fract(uTime * 1.5))); }`);

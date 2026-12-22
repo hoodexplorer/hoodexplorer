@@ -179,7 +179,7 @@ function updateTraffic(dt) {
   trDraw(); trSiren(px, pz);
   TR.ms += performance.now() - t0; if (++TR.msN >= 60) { TR.msAvg = TR.ms / TR.msN; TR.ms = 0; TR.msN = 0; }
 }
-const _tq0 = new THREE.Quaternion(), _tsP = new THREE.Vector3(), _tc = new THREE.Color(), TR_GLOW = 600, _lv = new THREE.Vector3(), _tm2 = new THREE.Matrix4(), _tp2 = new THREE.Vector3(), _tq2 = new THREE.Quaternion(), _ts2 = new THREE.Vector3();
+const _tq0 = new THREE.Quaternion(), _tsP = new THREE.Vector3(), _tc = new THREE.Color(), _tsZ = new THREE.Vector3(1.15, 1, 2), TR_GLOW = 600, _lv = new THREE.Vector3(), _tm2 = new THREE.Matrix4(), _tp2 = new THREE.Vector3(), _tq2 = new THREE.Quaternion(), _ts2 = new THREE.Vector3();
 const _tm3 = new THREE.Matrix4(), _te = new THREE.Euler(), _tm = new THREE.Matrix4(), _tq = new THREE.Quaternion(), _tp = new THREE.Vector3(), _ts = new THREE.Vector3(1, 1, 1);
 function trDraw() {
   const cnt = new Array(TR.meshes.length).fill(0);
@@ -193,8 +193,8 @@ function trDraw() {
     TR.glow.frustumCulled = false; X.scene.add(TR.glow);
     for (const v of TR_V) { // lamp centres per side from the kit geometry (aK 6 head, 7 tail); trailer parts have their own (Runde 140)
       for (const o of [v].concat(v.parts || [])) { const P = o.geo.attributes.position, K = o.geo.attributes.aK, acc = {}; o.lamps = [];
-      for (let i = 0; i < P.count; i++) { const k = K.getX(i); if (k !== 6 && k !== 7) continue; const key = k + (P.getX(i) < 0 ? 'R' : 'L'), a = acc[key] || (acc[key] = [0, 0, 0, 0, -1e9, k]); a[0] += P.getX(i); a[1] += P.getY(i); a[2] += P.getZ(i); a[3]++; a[4] = Math.max(a[4], k === 6 ? P.getZ(i) : -P.getZ(i)); }
-      for (const key in acc) { const a = acc[key]; o.lamps.push({ x: a[0] / a[3], y: a[1] / a[3], z: a[2] / a[3], head: a[5] === 6, edge: a[5] === 6 ? a[4] : -a[4] }); } }
+      for (let i = 0; i < P.count; i++) { const k = K.getX(i); if (k !== 6 && k !== 7 && k !== 9) continue; const key = k === 9 ? 'T' : k + (P.getX(i) < 0 ? 'R' : 'L'), a = acc[key] || (acc[key] = [0, 0, 0, 0, -1e9, k]); a[0] += P.getX(i); a[1] += P.getY(i); a[2] += P.getZ(i); a[3]++; a[4] = Math.max(a[4], k !== 7 ? P.getZ(i) : -P.getZ(i)); }
+      for (const key in acc) { const a = acc[key]; o.lamps.push({ x: a[0] / a[3], y: a[1] / a[3], z: a[2] / a[3], head: a[5] !== 7, top: a[5] === 9, edge: a[5] !== 7 ? a[4] : -a[4] }); } }
       const P = v.geo.attributes.position, K = v.geo.attributes.aK;
       const bc = {}; v.beacons = []; for (let i = 0; i < P.count; i++) { const k = K.getX(i); if (k !== 2 && k !== 3) continue; const key = k + (P.getX(i) >= 0 ? 'L' : 'R'), a = bc[key] || (bc[key] = [0, 0, 0, 0, k, P.getX(i) >= 0 ? .5 : 0]); a[0] += P.getX(i); a[1] += P.getY(i); a[2] += P.getZ(i); a[3]++; }
       for (const key in bc) { const a = bc[key]; v.beacons.push({ x: a[0] / a[3], y: a[1] / a[3], z: a[2] / a[3], blue: a[4] === 2, ph: a[5] }); } }
@@ -212,18 +212,21 @@ function trDraw() {
       const k = on * night * (own ? .55 : .5); if (b.blue) TR.pool.setColorAt(np, _tc.setRGB(.15 * k, .35 * k, 1 * k)); else TR.pool.setColorAt(np, _tc.setRGB(k, .6 * k, .15 * k)); np++;
       if (own && on && b.blue) { _lv.set(b.x * 2.5, b.y + .6, b.z); _lv.applyMatrix4(_tm); sirenAt = _lv.clone(); } } };
   TR.beamMat.opacity = night * .9; let nb = 0, ng = 0; const gp = TR.glow.geometry.attributes.position, gc = TR.glow.geometry.attributes.color;
-  const lights = (v, moving, brk) => { if (night < .05) return; // _tm: the vehicle's world matrix (v: the variant or one of its parts)
+  const lights = (v, moving, brk, zug) => { if (night < .05) return; const rot = zug === 2; // _tm: the vehicle's world matrix (v: the variant or one of its parts)
     for (const l of v.lamps) {
-      if (l.head && nb < 240) { _lv.set(l.x, .12 - 0, l.edge); _lv.applyMatrix4(_tm); _tm.decompose(_tp2, _tq2, _ts2); _tm2.compose(_lv, _tq2, _ts); TR.beam.setMatrixAt(nb++, _tm2); }
+      if (l.top && rot) continue;
+      if (l.head && !l.top && !rot && nb < 240) { _lv.set(l.x, .12 - 0, l.edge); _lv.applyMatrix4(_tm); _tm.decompose(_tp2, _tq2, _ts2);
+        if (zug) { const e = _tm.elements, y1 = X.terrainH(_lv.x + e[8] * 20, _lv.z + e[10] * 20, _lv.y + 1); _te.set(-Math.max(-.12, Math.min(.12, Math.atan2(y1 + .12 - _lv.y, 20))), Math.atan2(e[8], e[10]), 0, 'YXZ'); _tq2.setFromEuler(_te); _tm2.compose(_lv, _tq2, _tsZ); } /* Runde 616: a train lights twice as far, the cone follows the slope of the track */
+        else _tm2.compose(_lv, _tq2, _ts); TR.beam.setMatrixAt(nb++, _tm2); }
       if (ng < TR_GLOW) { _lv.set(l.x, l.y, l.z + (l.head ? .12 : -.12)); _lv.applyMatrix4(_tm); gp.setXYZ(ng, _lv.x, _lv.y, _lv.z);
-        const k = l.head ? night * .85 : night * (brk ? 1 : moving ? .55 : .3) + (brk ? .25 : 0); if (l.head) gc.setXYZ(ng, k, k * .94, k * .78); else gc.setXYZ(ng, k, k * .14, k * .08); ng++; } } };
+        const k = l.head && !rot ? night * .85 : night * (brk ? 1 : moving ? .55 : .3) + (brk ? .25 : 0); if (l.head && !rot) gc.setXYZ(ng, k, k * .94, k * .78); else gc.setXYZ(ng, k, k * .14, k * .08); ng++; } } };
   const parts = (V, st, slot, iv, col, moving, brk) => { if (!V.pm || !V.pm.length) return; // Runde 140: trailer parts follow the front (HXFZ.artic)
     _tm3.copy(_tm); window.HXFZ.artic(V, st, _tm3, st.hd !== undefined ? (x, z, y) => X.terrainH(x, z, y, st.hd) : X.terrainH, (k, M) => { const q = V.pm[k]; q.setMatrixAt(slot, M); q.geometry.attributes.iVar.setX(slot, iv);
       if (col) q.geometry.attributes.iCol.setXYZ(slot, col.r, col.g, col.b); else q.geometry.attributes.iCol.setXYZ(slot, -1, 0, 0);
       if (night >= .05 && V.parts[k].lamps.length) { _tm.copy(M); lights(V.parts[k], moving, brk); } }); _tm.copy(_tm3); };
   if (window.OEPNV) for (const o of window.OEPNV.items) { const m = TR.meshes[o.type]; if (!m || cnt[o.type] >= TR_V[o.type].cap) continue; // real buses and trains (oepnv.js)
     _te.set(0, o.h, 0, 'YXZ'); _tq.setFromEuler(_te); _tp.set(o.x, o.y, o.z); _tm.compose(_tp, _tq, _ts); m.setMatrixAt(cnt[o.type], _tm);
-    lights(TR_V[o.type], true, false); m.geometry.attributes.iVar.setX(cnt[o.type], 0); m.geometry.attributes.iCol.setXYZ(cnt[o.type], -1, 0, 0); if (o.st) parts(TR_V[o.type], o.st, cnt[o.type], 0, null, true, false); cnt[o.type]++; }
+    lights(TR_V[o.type], true, false, o.zl); m.geometry.attributes.iVar.setX(cnt[o.type], (o.zl || 0) * 32); m.geometry.attributes.iCol.setXYZ(cnt[o.type], -1, 0, 0); if (o.st) parts(TR_V[o.type], o.st, cnt[o.type], 0, null, true, false); cnt[o.type]++; }
   for (const c of TR.cars) { const m = TR.meshes[c.type]; if (!m || cnt[c.type] >= TR_V[c.type].cap) continue; const fx = Math.sin(c.h), fz = Math.cos(c.h), hl = Math.max(1.9, c.len / 2 - .8);
     const hF = c.hF !== undefined ? c.hF : c.y, hB = c.hB !== undefined ? c.hB : c.y;
     _te.set(-Math.atan2(hF - hB, 2 * hl), c.h, 0, 'YXZ'); _tq.setFromEuler(_te); _tp.set(c.x, (hF + hB) / 2, c.z); _tm.compose(_tp, _tq, _ts); m.setMatrixAt(cnt[c.type], _tm);
