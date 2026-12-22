@@ -46,7 +46,7 @@
   document.body.appendChild(badge);
   const showCount = () => { badge.style.display = 'none'; }; /* Runde 411: the counter is the small pill of statistik.js now */
   /* Runde 367 (Nutzer: "die Zombies abschießen können, die dann zerplatzen"): a hit from the rifle bursts the zombie like a car does */
-  Z.shot = (p, vx, vz) => { const i = Z.list.indexOf(p); if (i < 0) return; Z.list.splice(i, 1); Z.count++; showCount(); window.HXSTAT && HXSTAT.add('zombies');
+  Z.shot = (p, vx, vz) => { const i = Z.list.indexOf(p); if (i < 0) return; Z.list.splice(i, 1); Z.count++; showCount(); window.HXSTAT && HXSTAT.add('zombies'); if (p.tod) return window.HXZAUBER.zerfall(p); /* Runde 617: ice or ash instead of gore */
     if (window.HXGORE && HXGORE.burst) HXGORE.burst({ x: p.x, y: p.y, z: p.z, var: 0, cols: Z.cols[p.var], blut: .55 }, vx, vz, 9); };
 
   function hits() {

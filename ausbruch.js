@@ -40,7 +40,7 @@
   function addZombie(x, z, fast) { if (A.list.length >= S().z) return null; const y = X.terrainH(x, z); if (!isFinite(y)) return null;
     const p = { x, z, y, h: Math.random() * 6.283, v: rr(.35, .7), chase: fast ? rr(2.4, 3.1) : rr(.95, 1.7), var: (Math.random() * NZV) | 0, step: Math.random() * 4, turn: rr(1, 4), hy: 1, hx: x, hz: z, wob: Math.random() * 6, own: A, tt: Math.random() * .5, tg: null, far: 0 };
     A.list.push(p); A.peak = Math.max(A.peak, A.list.length); return p; }
-  function burst(p, vx, vz) { if (window.HXGORE && HXGORE.burst && ZC) HXGORE.burst({ x: p.x, y: p.y, z: p.z, var: 0, cols: ZC.cols[p.var % ZC.cols.length], blut: .55 }, vx, vz, 9); }
+  function burst(p, vx, vz) { if (p.tod) return window.HXZAUBER.zerfall(p); /* Runde 617 */ if (window.HXGORE && HXGORE.burst && ZC) HXGORE.burst({ x: p.x, y: p.y, z: p.z, var: 0, cols: ZC.cols[p.var % ZC.cols.length], blut: .55 }, vx, vz, 9); }
   A.shot = (p, vx, vz) => { const i = A.list.indexOf(p); if (i < 0) return; A.list.splice(i, 1); A.killed++; window.HXSTAT && HXSTAT.add('zombies'); burst(p, vx, vz); };
   function retarget(p) { const P = X.P, D = X.DRV; let best = null, bd = 1e9;
     if (!D.on && P.placed) { const d = Math.hypot(P.x - p.x, P.z - p.z); if (d < 35) { bd = d; best = { k: 'p', o: P }; } }

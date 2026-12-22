@@ -265,12 +265,12 @@
     const SU = typeof spriteUniforms !== 'undefined' ? spriteUniforms : null;
     const U = { uRS: HXRS, uTSz: { value: new T.Vector2(W, H) }, uTex: { value: tex }, uGrid: { value: new T.Vector2(NC, NV) }, uLight: SU ? SU.uLight : { value: new T.Color(1, 1, 1) }, uFogColor: SU ? SU.uFogColor : { value: new T.Color() }, uFogDensity: SU ? SU.uFogDensity : { value: 0 } };
     const mat = new T.ShaderMaterial({ uniforms: U, side: T.DoubleSide, extensions: { derivatives: true },
-      vertexShader: HXSNAP + `attribute vec4 iP; uniform vec2 uGrid; varying vec2 vUv; varying float vFog;
-        void main() { vec4 mv = viewMatrix * vec4(iP.xyz, 1.0); mv.xy += vec2(position.x * ${(FW / PPM).toFixed(3)}, position.y * ${(FH / PPM).toFixed(3)} - .25); mv.z += .6; /* screen-facing, feet on the spot, a little towards the camera so slopes don't cut the feet */
-          gl_Position = projectionMatrix * mv; /* Runde 490: no pixel snap (figures danced against each other) */ float c = mod(iP.w, uGrid.x), r = floor(iP.w / uGrid.x + .001);
+      vertexShader: HXSNAP + `attribute vec4 iP; uniform vec2 uGrid; varying vec2 vUv; varying float vFog, vZu;
+        void main() { float w = iP.w; vZu = floor(w / 8192.0); w -= vZu * 8192.0; /* Runde 617: 1 frozen, 2 burnt to ash */ vec4 mv = viewMatrix * vec4(iP.xyz, 1.0); mv.xy += vec2(position.x * ${(FW / PPM).toFixed(3)}, position.y * ${(FH / PPM).toFixed(3)} - .25); mv.z += .6; /* screen-facing, feet on the spot, a little towards the camera so slopes don't cut the feet */
+          gl_Position = projectionMatrix * mv; /* Runde 490: no pixel snap (figures danced against each other) */ float c = mod(w, uGrid.x), r = floor(w / uGrid.x + .001);
           vUv = vec2((c + position.x + .5) / uGrid.x, 1.0 - (r + 1.0 - position.y) / uGrid.y); vFog = -mv.z; }`,
-      fragmentShader: HXSHARP + HXDUNST.glsl + `uniform sampler2D uTex; uniform vec2 uTSz; uniform vec3 uLight, uFogColor; uniform float uFogDensity; varying vec2 vUv; varying float vFog;
-        void main() { vec4 c = hxSharp(uTex, vUv, uTSz, fwidth(vUv) * uTSz); if (c.a < .5) discard; vec3 col = c.rgb * min(uLight * 1.05, vec3(1.15)); float f = hxDunst(uFogDensity, vFog);
+      fragmentShader: HXSHARP + HXDUNST.glsl + `uniform sampler2D uTex; uniform vec2 uTSz; uniform vec3 uLight, uFogColor; uniform float uFogDensity; varying vec2 vUv; varying float vFog, vZu;
+        void main() { vec4 c = hxSharp(uTex, vUv, uTSz, fwidth(vUv) * uTSz); if (c.a < .5) discard; if (vZu > .5) { float l = dot(c.rgb, vec3(.3, .59, .11)); c.rgb = vZu > 1.5 ? vec3(.13, .11, .10) * (.5 + l) : l > .5 ? vec3(.85, .97, 1.) : l > .26 ? vec3(.45, .74, 1.) : l > .12 ? vec3(.22, .47, .95) : vec3(.10, .23, .62); } vec3 col = c.rgb * min(vZu > .5 && vZu < 1.5 ? max(uLight * 1.05, vec3(.72)) : uLight * 1.05, vec3(1.15)); float f = hxDunst(uFogDensity, vFog);
           gl_FragColor = vec4(mix(col, uFogColor, clamp(f, 0.0, 1.0)), 1.0); }` });
     const geo = new T.InstancedBufferGeometry(); geo.setIndex(QUAD.index); geo.setAttribute('position', QUAD.getAttribute('position'));
     const arr = new Float32Array(max * 4), att = new T.InstancedBufferAttribute(arr, 4); att.setUsage(T.DynamicDrawUsage); geo.setAttribute('iP', att); geo.instanceCount = 0;
@@ -285,7 +285,7 @@
     /* figures: { x, y, z, h, var, step, stand } - cam: the camera position */
     C.draw = (figs, cam, fk) => { if (!C.ready) return; let n = 0; fk = fk || 1;
       for (const p of figs) { if (n >= max) break; const rel = Math.atan2(cam.x - p.x, cam.z - p.z) - p.h, d = ((Math.round(rel / SEC) % ND) + ND) % ND, f = p.stand ? NF : (((p.step * fk) | 0) % NF + NF) % NF;
-        arr[n * 4] = p.x; arr[n * 4 + 1] = p.y; arr[n * 4 + 2] = p.z; arr[n * 4 + 3] = (p.var % NV) * NC + d * (NF + 1) + f; n++; }
+        arr[n * 4] = p.x; arr[n * 4 + 1] = p.y; arr[n * 4 + 2] = p.z; arr[n * 4 + 3] = (p.var % NV) * NC + d * (NF + 1) + f + (p.tod ? p.tod === 'eis' ? 8192 : 16384 : 0); n++; }
       geo.instanceCount = n; att.needsUpdate = true; mesh.visible = n > 0; };
     return C; }
 

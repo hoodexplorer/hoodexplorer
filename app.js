@@ -298,7 +298,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1359' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1360' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -836,7 +836,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1359 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1360 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1450,9 +1450,9 @@ const USE_LBL = { nichts: 'Benutzen', lupe: 'Ansehen', brief: 'Lesen', karte: 'K
 const LAMP = { on: false, l: null };
 const ITEMS = { nichts: null, lupe: 'Lupe', brief: 'Brief', karte: 'Karte', lampe: 'Taschenlampe', gewehr: 'Gewehr', molotow: 'Molotow-Cocktail' };
 /* Runde 378: guns and things that get used up are entries in waffen.js (HXWAFFEN) - name, button label, size, picture, sound, supply */
-if (window.HXWAFFEN) for (const T of [HXWAFFEN.WAFFEN, HXWAFFEN.DINGE, HXWAFFEN.NAHKAMPF || {}]) for (const id in T) { if (!(id in ITEMS)) ITEMS[id] = T[id].name; if (T[id].knopf) USE_LBL[id] = T[id].knopf; }
+if (window.HXWAFFEN) for (const T of [HXWAFFEN.WAFFEN, HXWAFFEN.DINGE, HXWAFFEN.NAHKAMPF || {}, HXWAFFEN.ZAUBER || {}]) for (const id in T) { if (!(id in ITEMS)) ITEMS[id] = T[id].name; if (T[id].knopf) USE_LBL[id] = T[id].knopf; }
 const useLabel = id => { const Wf = window.HXWAFFEN && HXWAFFEN.WAFFEN[id], M = FIRE.mag || {};
-  if (Wf && Wf.magazin && performance.now() < ((FIRE.rl || {})[id] || 0)) return 'Lädt nach …';
+  if (Wf && Wf.magazin && performance.now() < ((FIRE.rl || {})[id] || 0)) return 'Lädt nach …'; if (window.HXZAUBER && HXZAUBER.rest(id) > 0) return 'Lädt …';
   const sub = (Wf && Wf.magazin ? (M[id] === undefined ? Wf.magazin : M[id]) + '/' + Wf.magazin : '') + (window.HXWAFFEN && HXWAFFEN.zahl(id) ? (Wf && Wf.magazin ? ' · ' : '') + HXWAFFEN.zahl(id) : '');
   return (USE_LBL[id] || 'Benutzen') + (sub ? '<small>' + sub + '</small>' : ''); }; /* Runde 381: the count on its own small line */
 /* Runde 380 (Nutzer: "Nachladesound bei der Shotgun"): guns with a magazine (waffen.js magazin, lade) reload by themselves when it is empty -
@@ -1496,7 +1496,7 @@ const _hu = new THREE.Vector3(), _hs = new THREE.Vector3(), _hn = new THREE.Vect
    (the old .72 m suited the slim figures; against a head of ~.32 m a magnifier was as big as the chest) */
 const ITEM_SZ = { lupe: .36, brief: .3, karte: .42, lampe: .4, gewehr: .95, molotow: .34 };
 const AXIS = { gewehr: { gu: .25, gv: .38, sz: ITEM_SZ.gewehr, up: .12 }, lampe: { gu: .4, gv: .42, sz: ITEM_SZ.lampe, up: -.06 } };
-if (window.HXWAFFEN) { for (const [id, w] of Object.entries(HXWAFFEN.WAFFEN)) { ITEM_SZ[id] = w.groesse; if (!AXIS[id]) AXIS[id] = Object.assign({ sz: w.groesse }, w.achse); } for (const [id, d] of Object.entries(HXWAFFEN.DINGE)) if (d.groesse) ITEM_SZ[id] = d.groesse; for (const [id, w] of Object.entries(HXWAFFEN.NAHKAMPF || {})) { ITEM_SZ[id] = w.groesse; AXIS[id] = Object.assign({ sz: w.groesse }, w.achse); } }
+if (window.HXWAFFEN) { for (const [id, w] of Object.entries(HXWAFFEN.WAFFEN)) { ITEM_SZ[id] = w.groesse; if (!AXIS[id]) AXIS[id] = Object.assign({ sz: w.groesse }, w.achse); } for (const [id, d] of Object.entries(HXWAFFEN.DINGE)) if (d.groesse) ITEM_SZ[id] = d.groesse; for (const [id, w] of Object.entries(Object.assign({}, HXWAFFEN.NAHKAMPF, HXWAFFEN.ZAUBER))) { ITEM_SZ[id] = w.groesse; AXIS[id] = Object.assign({ sz: w.groesse }, w.achse); } }
 function aimHand(cam) { if (LAMP.on && LAMP.l) LAMP.l.position.set(P.x + Math.sin(P.yaw) * 2, P.y + 1.4, P.z + Math.cos(P.yaw) * 2); const s = HAND.spr, A = AXIS[HAND.id]; if (!s || !A || !s.userData.anchor) return;
   s.visible = player.visible; if (!s.visible) return;
   s.userData.anchor.getWorldPosition(_ha); player.getWorldPosition(_hb); const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
@@ -1513,7 +1513,7 @@ function aimHand(cam) { if (LAMP.on && LAMP.l) LAMP.l.position.set(P.x + Math.si
   const gu = .5 - A.gu, gv = .5 - A.gv; _hm.setPosition(_ha.x + _hu.x * L * gu + _hs.x * H * gv, _ha.y + _hu.y * L * gu + _hs.y * H * gv, _ha.z + _hu.z * L * gu + _hs.z * H * gv);
   s.matrix.copy(_hm); s.matrixWorldNeedsUpdate = true; }
 function setItem(id) {
-  if (!(id in ITEMS)) id = 'nichts'; HAND.id = id; store.set('hx.item', id); if (window.HXWAFFEN && HXWAFFEN.ist(id)) try { snd.probeLoad(); } catch (e) { } /* Runde 406: load the recorded gun sounds */
+  if (!(id in ITEMS)) id = 'nichts'; HAND.id = id; store.set('hx.item', id); if (window.HXWAFFEN && HXWAFFEN.ist(id)) try { snd.probeLoad(); } catch (e) { } /* Runde 406: load the recorded gun sounds */ if (window.HXZAUBER && HXWAFFEN.zauber(id)) HXZAUBER.vorbereiten(); /* Runde 617 */
   if (HAND.spr) { const an = HAND.spr.userData.anchor; if (an) an.parent.remove(an); HAND.spr.parent.remove(HAND.spr); HAND.spr.material.map.dispose(); HAND.spr.material.dispose(); if (HAND.spr.isMesh) HAND.spr.geometry.dispose(); HAND.spr = null; }
   if (AXIS[id]) { const { t, w } = itemTex(id), m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide })); // Runde 201: axis billboard, see aimHand
     m.matrixAutoUpdate = false; m.frustumCulled = false; m.userData.len = AXIS[id].sz * w; m.userData.h = AXIS[id].sz; const an = new THREE.Object3D(); an.position.set(0, -.04, .08); player.userData.hand[0].add(an); m.userData.anchor = an; scene.add(m); HAND.spr = m; }
@@ -1635,6 +1635,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   if (window.HXZ && HXZ.near) { HXZ.enter(HXZ.near); return; } /* Runde 405 (Nutzer): in front of a phone booth the use button enters it */
   if (window.HXWAFFEN && HXWAFFEN.ist(id)) return shoot(); /* Runde 378: every gun */
   if (window.HXWAFFEN && HXWAFFEN.nah && HXWAFFEN.nah(id)) return slash(); /* Runde 573: katana, machete */
+  if (window.HXZAUBER && HXWAFFEN.zauber(id)) { /* Runde 617: frost and fire nova */ const lab = () => { if (HAND.id === id) $('bUse').innerHTML = useLabel(id); }; if (HXZAUBER.wirke(id)) { lab(); setTimeout(lab, HXZAUBER.rest(id) * 1000 + 30); } return; }
   if ((id === 'tnt' || id === 'zuender') && window.HXTNT) return id === 'tnt' ? HXTNT.place() : HXTNT.fire();
   if (id === 'lampe') { lampSet(!LAMP.on); toast(LAMP.on ? 'Taschenlampe an' : 'Taschenlampe aus', 1200); return; }
   if (id === 'molotow') { /* Runde 374: thrown along the look direction (feuer.js) */ if (window.HXFIRE && (!window.HXWAFFEN || HXWAFFEN.hat('molotow') || HXWAFFEN.take('molotow')) && HXFIRE.throw(P.x, P.y, P.z, aimYaw()) && window.HXWAFFEN) HXWAFFEN.take('molotow'); return; }
@@ -1644,7 +1645,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1359" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1360" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2461,8 +2462,8 @@ const WACT = { '@rennen': () => running ? 'Gehen' : 'Rennen', '@auto': () => 'Au
    group that carries the thing last chosen in it, sub-items one level deeper. So: the ring shows the groups (hand free, close combat, guns,
    throwing and explosives, tools) and the two actions. Slide onto a group and let go = the thing last used from it (fast, like before);
    stay on a group with several things for a moment (or tap it) = the ring opens that group, slide or tap the thing; the middle goes back. */
-const WGRP = [{ id: 'hand', name: 'Hand frei' }, { id: 'nah', name: 'Nahkampf' }, { id: 'schuss', name: 'Schusswaffen' }, { id: 'werfen', name: 'Werfen & Sprengen' }, { id: 'werkzeug', name: 'Werkzeug' }];
-const wGrpOf = id => id === 'nichts' ? 'hand' : !window.HXWAFFEN ? 'werkzeug' : HXWAFFEN.WAFFEN[id] ? 'schuss' : (HXWAFFEN.NAHKAMPF || {})[id] ? 'nah' : HXWAFFEN.DINGE[id] || id === 'molotow' ? 'werfen' : 'werkzeug';
+const WGRP = [{ id: 'hand', name: 'Hand frei' }, { id: 'nah', name: 'Nahkampf' }, { id: 'schuss', name: 'Schusswaffen' }, { id: 'werfen', name: 'Werfen & Sprengen' }, { id: 'magie', name: 'Zauber' }, { id: 'werkzeug', name: 'Werkzeug' }];
+const wGrpOf = id => id === 'nichts' ? 'hand' : !window.HXWAFFEN ? 'werkzeug' : HXWAFFEN.WAFFEN[id] ? 'schuss' : (HXWAFFEN.ZAUBER || {})[id] ? 'magie' : (HXWAFFEN.NAHKAMPF || {})[id] ? 'nah' : HXWAFFEN.DINGE[id] || id === 'molotow' ? 'werfen' : 'werkzeug';
 const wGrpItems = g => Object.keys(ITEMS).filter(id => wGrpOf(id) === g);
 const WLAST = Object.assign({}, store.get('hx.wgrp') || {});
 const wGrpCur = g => { const L = wGrpItems(g), l = g === wGrpOf(HAND.id) ? HAND.id : WLAST[g]; return L.includes(l) ? l : L[0]; };
@@ -2787,7 +2788,7 @@ const HXLOG = { lines: [], seen: new Set(), pend: -1 };
 function hxLog(s, merge) { const L = HXLOG.lines, k = s.split(':')[0], now = performance.now(); // repeats of the same kind of note within 2 s: one line with a count
   if (merge && HXLOG.lk === k && now - HXLOG.lt < 2000 && L.length) { HXLOG.ln++; L[L.length - 1] = L[L.length - 1].replace(/( ×\d+)?$/, ' ×' + HXLOG.ln); HXLOG.lt = now; return; } HXLOG.lk = k; HXLOG.lt = now; HXLOG.ln = 1;
   HXLOG.lines.push((performance.now() / 1000).toFixed(1).padStart(6) + ' s  ' + s); if (HXLOG.lines.length > 500) HXLOG.lines.splice(0, 100); }
-/* Runde 586: Handy-Protokoll v1359 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
+/* Runde 586: Handy-Protokoll v1360 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
 { let hT = 0, hD = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { hT = performance.now(); hD = Date.now(); hxLog('Seite im Hintergrund'); }
   else if (hT) { const a = (performance.now() - hT) / 1000, b = (Date.now() - hD) / 1000; hxLog('Seite wieder vorne nach ' + b.toFixed(0) + ' s' + (b - a > 5 ? ' (Gerät schlief ' + (b - a).toFixed(0) + ' s, Bauzeiten bis hier ungültig)' : ' (Bauzeiten bis hier gedrosselt)')); hT = 0; } }); }
 const LOGT = { ground: 'Boden', bld: 'Häuser', lod2: 'LoD2-Häuser', water: 'Wasser', trees: 'Bäume', sights: 'Sehenswürdigkeiten' };
@@ -3545,7 +3546,7 @@ function step(now) {
     P.flip = Math.min(1, P.flip + dt / .5); const th = (1 - (1 - P.flip) ** 2) * Math.PI * 2, hc = .9;
     player.rotation.x = th; player.position.y += hc - hc * Math.cos(th); player.position.x -= Math.sin(P.yaw) * hc * Math.sin(th); player.position.z -= Math.cos(P.yaw) * hc * Math.sin(th);
     if (P.flip >= 1) P.flip = undefined; }
-  idleLife(dt, amt); meleeUpdate(dt);
+  idleLife(dt, amt); meleeUpdate(dt); if (window.HXZAUBER) { const w = HXZAUBER.pose(player.userData); if (w) HAND.swing = w; }
   if (P.wr) { const R = P.wr, side = R.tx * R.nz - R.tz * R.nx, k = Math.min(1, R.t / .12); player.rotation.z = side * .42 * k; } /* Runde 573: wall run - the body tilts away from the wall, the feet towards it */
 
   // houses can appear after the start (more tiles loaded): never leave the player stuck inside one
@@ -4336,6 +4337,10 @@ window.HXBOOM = {
     for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) { const l = RAMG.g.get((ix + a) * 100003 + iz + b); if (!l) continue;
       for (let q = 0; q < l.length; q += 2) { const arr = l[q], i = l[q + 1]; if (arr[i + 3] < 0) continue; const d = Math.hypot(arr[i] - x, arr[i + 1] - z); if (d > r) continue; const dd = d || .1;
         knock(arr, i, (14 + (r - d) * 3) * (pw || 1), { x, z, vx: (arr[i] - x) / dd * 9, vz: (arr[i + 1] - z) / dd * 9 }); const w = WRECKS[WRECKS.length - 1]; if (w && d < r * .6) { w.boom = true; wreckHit(w, 9, 'tnt'); } k++; } } return k; },
+  /* Runde 617: the ring of the fire nova - up to max parked cars within r1 catch fire where they stand (the nearest first) */
+  zuendeRing(x, z, r1, max) { if (max <= 0) return 0; ramGrid(); const ix = Math.floor(x / 8), iz = Math.floor(z / 8), n = Math.ceil(r1 / 8), L = [];
+    for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) { const l = RAMG.g.get((ix + a) * 100003 + iz + b); if (l) for (let q = 0; q < l.length; q += 2) { const arr = l[q], i = l[q + 1]; if (arr[i + 3] < 0) continue; const d = Math.hypot(arr[i] - x, arr[i + 1] - z); if (d < r1) L.push([d, arr, i]); } }
+    L.sort((a, b) => a[0] - b[0]); let k = 0; for (const [d, arr, i] of L) { if (k >= max) break; knock(arr, i, 3, { x, z, vx: (arr[i] - x) / (d || 1) * 2, vz: (arr[i + 1] - z) / (d || 1) * 2 }); const w = WRECKS[WRECKS.length - 1]; if (w) { w.boom = true; wreckHit(w, 9, 'zauber'); } k++; } return k; },
   carAt(x, z, r) { ramGrid(); const l = RAMG.g.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)); let best = null, bd = r; for (const L of [l]) if (L) for (let q = 0; q < L.length; q += 2) { const arr = L[q], i = L[q + 1]; if (arr[i + 3] < 0) continue; const d = Math.hypot(arr[i] - x, arr[i + 1] - z); if (d < bd) { bd = d; best = { arr, i, x: arr[i], z: arr[i + 1] }; } } return best; } };
 if (window.HXWAFFEN) HXWAFFEN.toast = toast;
 BOOMCFG.ram = (x, z, dx, dz, sp) => { ramGrid(); let best = null, bd = 1e9; for (const l of RAMG.g.values()) for (let q = 0; q < l.length; q += 2) { const arr = l[q], i = l[q + 1]; if (arr[i + 3] < 0) continue; const d = Math.hypot(arr[i] - x, arr[i + 1] - z); if (d < bd) { bd = d; best = [arr, i]; } }

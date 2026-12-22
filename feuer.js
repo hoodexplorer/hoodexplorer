@@ -142,6 +142,13 @@ function ignite(x, y, z, r, amt, only) { let any = false, its = [];
     if (!hit && nc && nd < Math.max(r, (nc.bw || 4) * .75 + nc.fh)) { nc.heat += amt * .8; any = true; } }
   return any; }
 F.ignite = ignite;
+/* Runde 617: the ring of the fire nova (zauber.js) has come to r1 - every house, tree and wall cell within catches. Called every
+   frame while the ring runs; only one new house a call (their cells take a few ms on the phone) */
+F.zuendeRing = (x, z, r1) => { let neu = 0; for (const it0 of itemsNear(x, z, r1)) { const d = distPoly(x, z, it0.p); if (d >= r1) continue; const it = whole(it0), h = houseOf(it) || (neu++ ? null : makeHouse(it)); if (!h) continue; let nc = null, nd = 1e9;
+    for (const c of h.cells) { if (c.gone || c.st === 1 || c.st === 2) continue; const e = Math.hypot(c.x - x, c.z - z); if (e < nd && !c.roof) { nd = e; nc = c; } if (e < r1) c.heat = Math.max(c.heat, 1.5); }
+    if (nc && nd >= r1 && !h.burn) nc.heat = Math.max(nc.heat, 1.3); } /* a big house whose cells are all farther away: the nearest one */
+  treeHeat(x, z, r1, 3); };
+F.teil = o => { if (PT.length < (PHONE ? 600 : 1400)) PT.push(o); }; /* sparks and pieces from outside */
 
 // ------------------------------------------------------------------ sound: crackle and roar near fire, glass + whoosh, the bang
 let AC = null, NB = null, roar = null;
@@ -321,12 +328,12 @@ F.active = () => F.pools.length > 0 || F.houses.some(h => h.burn) || F.trees.som
 let TH = null, THn = -1; const TMAX = 48;
 function treeHash() { const M = window.HX_TREES; if (!M) return null; let n = 0; for (const a of M.values()) n += a.length; if (TH && n === THn) return TH;
   THn = n; TH = new Map(); for (const a of M.values()) for (let i = 0; i < a.length; i += 2) { const k = Math.floor(a[i] / 8) * 100003 + Math.floor(a[i + 1] / 8); let b = TH.get(k); if (!b) TH.set(k, b = []); b.push(a[i], a[i + 1]); } return TH; }
-function treeHeat(x, z, r, amt) { const H = treeHash(); if (!H) return; const nB = F.trees.filter(t => t.st === 1).length;
+function treeHeat(x, z, r, amt) { const H = treeHash(); if (!H) return; let nB = F.trees.filter(t => t.st === 1).length;
   for (let ix = Math.floor((x - r) / 8); ix <= Math.floor((x + r) / 8); ix++) for (let iz = Math.floor((z - r) / 8); iz <= Math.floor((z + r) / 8); iz++) { const b = H.get(ix * 100003 + iz); if (!b) continue;
     for (let i = 0; i < b.length; i += 2) { const tx = b[i], tz = b[i + 1]; if (Math.hypot(tx - x, tz - z) > r) continue; let t = F.trees.find(q => q.x === tx && q.z === tz);
       if (!t) { if (F.trees.length >= TMAX) { let k = -1, fd = 0; for (let j = 0; j < F.trees.length; j++) { const q = F.trees[j]; if (q.st === 1) continue; const d = Math.hypot(q.x - X.P.x, q.z - X.P.z) + (q.st === 0 ? 1e4 : 0); if (d > fd) { fd = d; k = j; } } if (k < 0) return; F.trees.splice(k, 1); }
         t = { x: tx, z: tz, y: X.terrainH(tx, tz), heat: 0, st: 0, fuel: rr(14, 24), f0: 1, ch: 0, s: R() }; t.f0 = t.fuel; F.trees.push(t); }
-      if (t.st === 0) { t.heat += amt * (1 - .6 * Math.hypot(tx - x, tz - z) / r); if (t.heat >= 1 && nB < (PHONE ? 24 : 40)) t.st = 1; } } } }
+      if (t.st === 0) { t.heat += amt * (1 - .6 * Math.hypot(tx - x, tz - z) / r); if (t.heat >= 1 && nB < (PHONE ? 24 : 40)) { t.st = 1; nB++; } } } } }
 function treeStep(dt) { for (let i = F.trees.length - 1; i >= 0; i--) { const t = F.trees[i];
     if (t.st === 0) { t.heat -= dt * .04; if (t.heat <= 0) F.trees.splice(i, 1); continue; }
     if (t.st === 1) { t.fuel -= dt; t.ch = Math.min(1, 1 - t.fuel / t.f0); treeHeat(t.x, t.z, 10, dt * .15); /* park trees stand 7-10 m apart: the next one catches after ~7-12 s, in a dense wood much faster */
@@ -405,6 +412,8 @@ function loop(now) {
     else if (s.k === 'db') put(s.x, s.y, s.z, s.s, s.s * .8, s.rot, UV_CHUNK, s.r * day, s.g * day, s.b * day, Math.min(1, (s.max - s.life) / 3));
     else if (s.k === 'mo') { put(s.x, s.y, s.z, .16, .3, s.rot, UV_DISC, .25 * day, .45 * day, .25 * day, 1); put(s.x, s.y + .22, s.z, .2, .32, 0, UV_FL(0, Math.floor(t * 12) % 4), 1, 1, 1, 1); }
     else if (s.k === 'wa') put(s.x, s.y, s.z, s.s, s.s, 0, UV_DISC, .75 * day, .88 * day, 1 * day, .9);
+    else if (s.k === 'fr') put(s.x, s.y, s.z, s.s, s.s, 0, UV_DISC, .72, .92, 1, fd); /* Runde 617: frost */
+    else if (s.k === 'gi') put(s.x, s.y, s.z, s.s * 1.3, s.s * 1.3, 0, UV_DISC, .6, .95, .22, fd);
     else if (s.k === 'gl') put(s.x, s.y, s.z, s.s, s.s, 0, UV_DISC, .7, .9, .75, 1);
     else put(s.x, s.y, s.z, s.s, s.s, 0, UV_DISC, 1, rr(.55, .85), .25, fd); } // sparks
   geo.instanceCount = nI; aPos.needsUpdate = aSz.needsUpdate = aUV.needsUpdate = aCol.needsUpdate = true;

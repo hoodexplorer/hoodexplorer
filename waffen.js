@@ -33,21 +33,31 @@ const DINGE = {
 const NAHKAMPF = {
   katana: { name: 'Katana', knopf: 'Schlagen', reichweite: 9, nah: 2.6, bogen: 2.2, schnitt: 2.5, treffer: 2, erster: .55, takt: 330, breite: 32, groesse: 1.15, achse: { gu: .14, gv: .5, up: .45 } },
   machete: { name: 'Machete', knopf: 'Schlagen', reichweite: 6.5, nah: 2.2, bogen: 1.9, schnitt: 2.1, treffer: 2, erster: .35, takt: 290, breite: 22, groesse: .75, achse: { gu: .2, gv: .5, up: .4 } } };
-const VORRAT = {}; for (const id in WAFFEN) VORRAT[id] = Infinity; for (const id in DINGE) if (DINGE[id].verbraucht !== false) VORRAT[id] = Infinity;
+/* Runde 617 (Nutzer: ein Zauber, der im Umkreis alle Zombies tötet, und ein stärkerer, der zusätzlich alles im Kreis anzündet): staffs, cast
+   in zauber.js. radius (m), zeit: s until the ring is out, breite/hoehe: of the ring (m), rest: s the rime or scorched ground stays, pause: s between two casts */
+const ZAUBER = {
+  frost: { name: 'Froststab', knopf: 'Frostnova', radius: 12, zeit: .62, breite: 2.4, hoehe: 1, rest: 4, pause: 1.6, feuer: false, breitePx: 26, groesse: .85, achse: { gu: .3, gv: .5, up: 1.6 } },
+  gift: { name: 'Giftstab', knopf: 'Giftnova', radius: 14, zeit: .8, breite: 3, hoehe: 1.3, rest: 5, pause: 2.5, feuer: false, gift: true, breitePx: 26, groesse: .85, achse: { gu: .3, gv: .5, up: 1.6 } }, /* Nutzer: "noch einen grünen Zauber, der die Zombies zerplatzen lässt ... einfach wie beim Erschießen" */
+  feuerstab: { name: 'Feuerstab', knopf: 'Feuernova', radius: 18, zeit: .85, breite: 3.2, hoehe: 2.2, rest: 14, pause: 5, feuer: true, breitePx: 26, groesse: .85, achse: { gu: .3, gv: .5, up: 1.6 } } };
+const VORRAT = {}; for (const id in ZAUBER) VORRAT[id] = Infinity; for (const id in WAFFEN) VORRAT[id] = Infinity; for (const id in DINGE) if (DINGE[id].verbraucht !== false) VORRAT[id] = Infinity;
 const listeners = [];
+function stab(g, k, h1, h2) { const R = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); }; /* pointing right: a long shaft, a claw, a glowing crystal at the tip */
+  R(h1, 0, 7, 18, 2); R(h2, 0, 7, 18, 1); R('#c9a24a', 5, 7, 1, 2); R('#c9a24a', 9, 7, 1, 2); R('#c9a24a', 16, 6, 2, 4); R('#c9a24a', 18, 4, 3, 1); R('#c9a24a', 18, 11, 3, 1);
+  for (let x = 0; x < 8; x++) { const h = x < 4 ? x + 1 : 8 - x; R(k[0], 18 + x, 8 - h, 1, h * 2); if (h > 1) R(k[1], 18 + x, 8 - h + 1, 1, h * 2 - 2); if (h > 2) R(k[2], 18 + x, 8 - h + 1, 1, h); } R(k[3], 21, 6, 2, 2); }
 const W = {
-  WAFFEN, DINGE, NAHKAMPF, VORRAT,
-  ist: id => !!WAFFEN[id], nah: id => !!NAHKAMPF[id],
+  WAFFEN, DINGE, NAHKAMPF, ZAUBER, VORRAT,
+  ist: id => !!WAFFEN[id], nah: id => !!NAHKAMPF[id], zauber: id => !!ZAUBER[id],
   hat: id => !(id in VORRAT) || VORRAT[id] > 0,
   take: (id, n = 1) => { if (!(id in VORRAT)) return true; if (VORRAT[id] < n) { W.leer(id); return false; } VORRAT[id] -= n; W.changed(id); return true; },
   add: (id, n) => { if (!(id in VORRAT)) return; VORRAT[id] = Math.max(0, (VORRAT[id] || 0) + n); W.changed(id); },
   set: (id, n) => { VORRAT[id] = n; W.changed(id); },
   zahl: id => !(id in VORRAT) ? '' : VORRAT[id] === Infinity ? '∞' : String(VORRAT[id]),
   onChange: f => listeners.push(f), changed: id => { for (const f of listeners) try { f(id); } catch (e) { } },
-  leer: id => { if (W.toast) W.toast('Kein ' + ((WAFFEN[id] || DINGE[id] || NAHKAMPF[id] || {}).name || id) + ' mehr – nachkaufen oder einsammeln.', 1800); },
-  breite: id => (WAFFEN[id] || DINGE[id] || NAHKAMPF[id] || {}).breite || 16,
+  leer: id => { if (W.toast) W.toast('Kein ' + ((WAFFEN[id] || DINGE[id] || NAHKAMPF[id] || ZAUBER[id] || {}).name || id) + ' mehr – nachkaufen oder einsammeln.', 1800); },
+  breite: id => ZAUBER[id] ? ZAUBER[id].breitePx : (WAFFEN[id] || DINGE[id] || NAHKAMPF[id] || {}).breite || 16,
   /* pixel art, 16 px high (same style as the other hand items: drawn here, outlined and palette-mapped by itemTex in app.js) */
   draw: {
+    frost(g) { stab(g, ['#1f4fb8', '#4a90f0', '#9adcff', '#ffffff'], '#5a6a86', '#8fa2c4'); }, gift(g) { stab(g, ['#1f6a1c', '#4fb52a', '#a8ec4a', '#f0ffc0'], '#3c3a24', '#66623a'); }, feuerstab(g) { stab(g, ['#a8281e', '#f4902a', '#ffd040', '#fff4b0'], '#4a2a18', '#7a4a28'); },
     katana(g) { const R = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); }; /* pointing right, grip left: wrapped handle, round guard, long slightly curved blade */
       R('#1c1d22', 0, 7, 9, 3); for (let k = 0; k < 4; k++) R('#7a2a2a', 1 + k * 2, 7 + (k % 2), 1, 2); R('#c9a24a', 0, 7, 1, 3);
       R('#8a6a2a', 9, 5, 2, 7); R('#c9a24a', 9, 5, 1, 7); R('#b8bcc4', 11, 7, 2, 3);

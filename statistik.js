@@ -5,11 +5,11 @@
 (function () {
 'use strict';
 const K = [ // key, label, icon (drawn as pixels), unit
-  ['zombies', 'Zombies erledigt', 'skull'], ['schuss', 'Schüsse', 'bullet'], ['wurf', 'Molotows geworfen', 'bottle'], ['brand', 'Häuser angezündet', 'flame'],
+  ['zombies', 'Zombies erledigt', 'skull'], ['schuss', 'Schüsse', 'bullet'], ['wurf', 'Molotows geworfen', 'bottle'], ['zauber', 'Zauber gewirkt', 'stab'], ['brand', 'Häuser angezündet', 'flame'],
   ['einsturz', 'Häuser eingestürzt', 'ruin'], ['passanten', 'Passanten überfahren', 'person'], ['autos', 'Autos genommen', 'car'], ['explosion', 'Explosionen', 'boom'],
   ['ausbruch', 'Ausbrüche', 'skull'], ['gold', 'Goldstücke', 'coin'], ['fuss', 'Zu Fuß', 'foot', 'm'], ['fahrt', 'Gefahren', 'car', 'm'], ['zeit', 'Spielzeit', 'clock', 's']];
 const ICON = { // 7x7 pixel icons: '#' = main colour, 'o' = light
-  skull: ['.#####.', '#######', '#.##.##', '#######', '.##o##.', '.#.#.#.', '.......'], bullet: ['...##..', '..####.', '..####.', '..####.', '..oooo.', '..####.', '.......'],
+  stab: ['....oo.', '...oooo', '....oo.', '...#...', '..#....', '.#.....', '.......'], skull: ['.#####.', '#######', '#.##.##', '#######', '.##o##.', '.#.#.#.', '.......'], bullet: ['...##..', '..####.', '..####.', '..####.', '..oooo.', '..####.', '.......'],
   bottle: ['...o...', '...#...', '..###..', '.#####.', '.#ooo#.', '.#####.', '.......'], flame: ['...#...', '..##...', '..###..', '.##o##.', '.#ooo#.', '..###..', '.......'],
   ruin: ['#......', '#..#...', '##.#..#', '##.##.#', '#######', '#######', '.......'], person: ['..##...', '..##...', '.####..', '#.##.#.', '..##...', '.#..#..', '.......'],
   car: ['.......', '..###..', '.#ooo#.', '#######', '#######', '.#...#.', '.......'], boom: ['#..#..#', '.#.#.#.', '..ooo..', '##ooo##', '..ooo..', '.#.#.#.', '#..#..#'],
