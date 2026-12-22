@@ -124,7 +124,8 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .act5:active{transform:scale(.95)}
 /* Runde 368: item wheel (hold, slide, release - like the weapon wheel in action games; or tap and pick) */
 #bRun,#bCall,#bCar{display:none!important} #bTalk.on{background:var(--gold);color:#2a1d08} /* Runde 368: both live in the item wheel now */
-#wheel svg{width:26px;height:26px}
+#wheel svg{width:26px;height:26px} #wheel svg.wsym{width:34px;height:34px} .act6 svg.wsym{width:30px;height:30px}
+.act6 svg.s-frost,#wheel .wseg:not(.on) svg.s-frost{color:#7cc8ff} .act6 svg.s-gift,#wheel .wseg:not(.on) svg.s-gift{color:#8fe04a} .act6 svg.s-feuerstab,#wheel .wseg:not(.on) svg.s-feuerstab{color:#ff9a3c}
 .act6{position:absolute;right:calc(43px + env(safe-area-inset-right,0px));bottom:calc(214px + env(safe-area-inset-bottom,0px));width:44px;height:44px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;touch-action:none}
 .act6 img,#wheel img{image-rendering:pixelated;width:30px;height:auto}
 .act6:empty::after{content:'';width:14px;height:14px;border-radius:50%;border:2px solid var(--ink);opacity:.7}

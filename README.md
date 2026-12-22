@@ -64,3 +64,4 @@ Alle Einstellungen im Überblick: **[Infoseite → Einstellungen](https://hoodex
 | Baumdichte | ESA WorldCover 2021 | CC BY 4.0 |
 | Luftbilder (nur Dachfarbe gemessen) | Landesvermessungen der Bundesländer | je Land |
 | Nahverkehr | Transitous (offene DELFI-Daten) | freie Nutzung, nicht-kommerziell |
+| Symbole im Auswahlrad | Lorc, Delapouite, Skoll (game-icons.net) | CC BY 3.0 |
