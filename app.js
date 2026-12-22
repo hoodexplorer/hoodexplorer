@@ -172,7 +172,7 @@ function tunRebuild() { if (TUN.ver === TILEVER) return; TUN.ver = TILEVER; TUN.
     const p = Float32Array.from(p0), hasP = [false, false], hasT = [false, false], extW = [0, 0]; { const e = (i, j, w) => { if (inside(p0[i], p0[i + 1], r)) { hasP[w] = true; return; } const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l; let ext = 10;
         // the portal of this end (a one-sided trough lying on in line, possibly moved back behind a street): the tube starts right there
         for (const a of DIPS_APP.values()) for (let q = 0; q < a.length; q += 9) { if (a[q + 5] >= 0 || a[q + 7] < .5) continue; /* Runde 581: a trough of 1 cm (Köln Kennedy-Ufer north) is no portal - the tube went 25 m on under the open street */ const ox = a[q] - p[i], oz = a[q + 1] - p[i + 1], along = ox * ux + oz * uz, lat = Math.abs(-ox * uz + oz * ux);
-          if (along > -12 && along < 70 && lat < a[q + 4] + 3 && -(a[q + 2] * ux + a[q + 3] * uz) > .85) { ext = Math.max(ext, along + 2); hasP[w] = hasT[w] = true; } }
+          if (along > -54 /* Runde 623: the slope may lie up to 40 m behind the mapped tunnel begin */ && along < 70 && lat < a[q + 4] + 3 && -(a[q + 2] * ux + a[q + 3] * uz) > .85) { ext = Math.max(ext, along + 2); hasP[w] = hasT[w] = true; } }
         if (!hasP[w]) { ext = 0; // no trough: an open end only where a surface street goes on - else a tile seam or the next tunnel piece (stays deep)
           const open = endNear(p[i], p[i + 1]);
           if (!open) hasP[w] = true; }
@@ -388,7 +388,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1362' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1363' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -937,7 +937,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1362 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1363 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1759,7 +1759,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1362" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1363" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2914,7 +2914,7 @@ const HXLOG = { lines: [], seen: new Set(), pend: -1 };
 function hxLog(s, merge) { const L = HXLOG.lines, k = s.split(':')[0], now = performance.now(); // repeats of the same kind of note within 2 s: one line with a count
   if (merge && HXLOG.lk === k && now - HXLOG.lt < 2000 && L.length) { HXLOG.ln++; L[L.length - 1] = L[L.length - 1].replace(/( ×\d+)?$/, ' ×' + HXLOG.ln); HXLOG.lt = now; return; } HXLOG.lk = k; HXLOG.lt = now; HXLOG.ln = 1;
   HXLOG.lines.push((performance.now() / 1000).toFixed(1).padStart(6) + ' s  ' + s); if (HXLOG.lines.length > 500) HXLOG.lines.splice(0, 100); }
-/* Runde 586: Handy-Protokoll v1362 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
+/* Runde 586: Handy-Protokoll v1363 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
 { let hT = 0, hD = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { hT = performance.now(); hD = Date.now(); hxLog('Seite im Hintergrund'); }
   else if (hT) { const a = (performance.now() - hT) / 1000, b = (Date.now() - hD) / 1000; hxLog('Seite wieder vorne nach ' + b.toFixed(0) + ' s' + (b - a > 5 ? ' (Gerät schlief ' + (b - a).toFixed(0) + ' s, Bauzeiten bis hier ungültig)' : ' (Bauzeiten bis hier gedrosselt)')); hT = 0; } }); }
 const LOGT = { ground: 'Boden', bld: 'Häuser', lod2: 'LoD2-Häuser', water: 'Wasser', trees: 'Bäume', sights: 'Sehenswürdigkeiten' };
