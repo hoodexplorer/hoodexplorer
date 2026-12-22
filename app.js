@@ -132,9 +132,9 @@ function onBridgeLine(x, z) {
    In the diorama the tube and the car show through the ground while one is inside. */
 const TUN = { segs: [], g: new Map(), ver: -1, meshes: new Map(), xray: false };
 const TUN_D = 6, TUN_H = 4.5; /* Runde 621: 4.5 m clear height as real road tunnels (5.2 cut away streets lying 4.6-5 m over the floor, Berlin Alexanderplatz) */
-const MOUTH = { a: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, b: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, t: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) }, n: { value: 0 } }; // the six nearest tunnel mouths, for the ground shader
+const MOUTH = { a: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, b: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, t: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, n: { value: 0 } }; // the six nearest tunnel mouths, for the ground shader
 function mouthFrame(x, z) { const l = (TUN.mouths || []).filter(m => Math.abs(m.x - x) < 400 && Math.abs(m.z - z) < 400); if (l.length > 1) l.sort((a, b) => (a.x - x) ** 2 + (a.z - z) ** 2 - (b.x - x) ** 2 - (b.z - z) ** 2);
-  const n = MOUTH.n.value = Math.min(8, l.length); for (let i = 0; i < n; i++) { const m = l[i]; MOUTH.a.value[i].set(m.x, m.z, m.ux, m.uz); MOUTH.b.value[i].set(m.hw, m.y, m.sl, m.len); MOUTH.t.value[i].set(m.tp + .3, m.y + m.sl * m.len + TUN_H + .05); } }
+  const n = MOUTH.n.value = Math.min(8, l.length); for (let i = 0; i < n; i++) { const m = l[i]; MOUTH.a.value[i].set(m.x, m.z, m.ux, m.uz); MOUTH.b.value[i].set(m.hw, m.y, m.sl, m.len); MOUTH.t.value[i].set(m.tp + .3, m.y + m.sl * m.len + TUN_H + .05, m.ap || 0); } }
 function tunGround(x, z) { return DZ_APP.size ? dzH(x, z) : terrainRaw(x, z); }
 /* Runde 621 (A7 Elbtunnel): the map cuts a tunnel into several ways. A way beginning 40 m inside the hill took the portal for its own start - two tubes at two
    heights in one opening. Ways that go on in one another (exactly two ends at the point, no sharp turn) are one tunnel */
@@ -185,7 +185,11 @@ function tunRebuild() { if (TUN.ver === TILEVER) return; TUN.ver = TILEVER; TUN.
     const follow = w => { let y = w ? gB0 : gA0, c = 0; if (!hasT[w]) return [0, y]; const i = w ? p.length - 2 : 0, j = w ? i - 2 : 2, dx = p[j] - p[i], dz = p[j + 1] - p[i + 1], l = Math.hypot(dx, dz) || 1, mx = Math.min(40, l, L * .4);
       for (; c + 1 <= mx; c++) { const x = p[i] + dx / l * (c + 1), z = p[i + 1] + dz / l * (c + 1), g = terrainH(x, z), o = hw * .6, sx = -dz / l * o, sz = dx / l * o; if (g > y + .25 || terrainH(x + sx, z + sz) > y + .5 || terrainH(x - sx, z - sz) > y + .5) break; y = Math.max(y - .12, Math.min(y + .12, g)); } return [c, y]; };
     const [cA, gA] = follow(0), [cB, gB] = follow(1);
-    const fl = c => c < cA ? gA0 + (gA - gA0) * c / cA : L - c < cB ? gB0 + (gB - gB0) * (L - c) / cB : Math.max(r.ya + (r.yb - r.ya) * c / L, hasP[0] && !hasT[0] ? -1e9 : gA - .06 * (c - cA), hasP[1] && !hasT[1] ? -1e9 : gB - .06 * (L - c - cB)); // Runde 80: no trough at an end -> a ramp inside the tube from ground level
+    const fl0 = c => c < cA ? gA0 + (gA - gA0) * c / cA : L - c < cB ? gB0 + (gB - gB0) * (L - c) / cB : Math.max(r.ya + (r.yb - r.ya) * c / L, hasP[0] && !hasT[0] ? -1e9 : gA - .06 * (c - cA), hasP[1] && !hasT[1] ? -1e9 : gB - .06 * (L - c - cB)); // Runde 80: no trough at an end -> a ramp inside the tube from ground level
+    /* Runde 626 (Köln Trankgasse: the tube hung 4.7 m over the street at its portal - the other end, on the track field's height, held it up): at an end with a
+       trough the floor lies on the street and climbs from there, 6 % or straight to the other end's height */
+    const kA = Math.max(.06, (gB - gA) / Math.max(1, L - cA - cB)), kB = Math.max(.06, (gA - gB) / Math.max(1, L - cA - cB));
+    const fl = c => { let y = fl0(c); if (hasT[0] && c >= cA) y = Math.min(y, gA + kA * (c - cA)); if (hasT[1] && L - c >= cB) y = Math.min(y, gB + kB * (L - c - cB)); return y; };
     /* Runde 581 (Köln Kennedy-Ufer, under the ramp of the Hohenzollernbrücke: cars dropped 3.5 m at the portal and came out 5 m deep): a trough end too -
        the floor starts at the trough's bottom (gA/gB: the road height where the tube begins) and falls at most 6 % - ya (6 m under the ground at
        the portal, here on the slope of the embankment) only where the trough is as deep. Tile seams and tunnel pieces (no trough, no street) stay deep */
@@ -214,24 +218,29 @@ function inMouth(x, z) { for (const m of TUN.mouths || []) { const dx = x - m.x,
    them, one straight front wall where the ground lies over the ceiling on the whole width. The frames the worker set up at road tunnels are gone */
 function tunBoxes(A) { const G = [], used = new Set();
   for (const m of A) { if (used.has(m)) continue; const g = [m]; used.add(m); for (let i = 0; i < g.length; i++) for (const o of A) { if (used.has(o)) continue; const q = g[i], dx = o.x - q.x, dz = o.z - q.z; if (q.ux * o.ux + q.uz * o.uz > .93 && Math.abs(-dx * q.uz + dz * q.ux) < q.hw + o.hw + 4 && Math.abs(dx * q.ux + dz * q.uz) < 30 && Math.abs(o.y - q.y) < 1.6) { used.add(o); g.push(o); } } G.push(g); }
+  /* Runde 626: the ground as it is drawn - straight between the 4 m nodes; asked in between, the trough was taken off a cell that climbs to the hill (a wedge of grass stood in the opening) */
+  const NH = new Map(), nodeH = (i, j) => { const k = i * 1000003 + j; let h = NH.get(k); if (h === undefined) NH.set(k, h = terrainH(i * 4, j * 4)); return h; };
+  const drawnH = (x, z) => { const i = Math.floor(x / 4), j = Math.floor(z / 4), u = x / 4 - i, v = z / 4 - j; if (u + v <= 1) { const h = nodeH(i, j); return h + (nodeH(i + 1, j) - h) * u + (nodeH(i, j + 1) - h) * v; } const h = nodeH(i + 1, j + 1); return h + (nodeH(i, j + 1) - h) * (1 - u) + (nodeH(i + 1, j) - h) * (1 - v); };
   const R = []; for (const g of G) { let ux = 0, uz = 0; for (const m of g) { ux += m.ux; uz += m.uz; } const l = Math.hypot(ux, uz); ux /= l; uz /= l; const O0 = g[0];
     const T = g.map(m => { const dx = m.x - O0.x, dz = m.z - O0.z, k = m.ux * ux + m.uz * uz; return { m, a: dx * ux + dz * uz, b: -dx * uz + dz * ux, db: (-m.ux * uz + m.uz * ux) / k, hw: m.hw / k }; }); // each tube in the frame of the opening: start, middle line, drift
-    const a0 = Math.min(...T.map(t => t.a)), bAt = (t, a) => t.b + t.db * (a - t.a), yAt = (t, a) => t.m.y + t.m.sl * Math.max(0, a - t.a), H = (a, b) => terrainH(O0.x + ux * a - uz * b, O0.z + uz * a + ux * b);
+    const a0 = Math.min(...T.map(t => t.a)), bAt = (t, a) => t.b + t.db * (a - t.a), yAt = (t, a) => t.m.y + t.m.sl * Math.max(0, a - t.a), H = (a, b) => drawnH(O0.x + ux * a - uz * b, O0.z + uz * a + ux * b);
     let aC = 0, aH = 0; for (let a = a0 + 1; a <= a0 + 46 && !aH; a++) { const y = Math.max(...T.map(t => yAt(t, a))) + TUN_H + .15; if (!aC && T.every(t => a > t.a && [0, 3, 6, 9].every(q => H(a + q, bAt(t, a + q)) > y))) aC = a; /* covered for good, not only by a narrow dam (Köln, ramp of the Hohenzollernbrücke) */ if (!aC) continue; if (a >= aC + 6) { aH = a; break; }
       let all = true; for (const t of T) for (const o of [-1, -.5, .5, 1]) if (H(a, bAt(t, a) + o * t.hw) < y) all = false; if (all) aH = a; } if (!aH) continue;
     let b0 = Infinity, b1 = -Infinity; for (const t of T) for (const a of [t.a, aH]) { b0 = Math.min(b0, bAt(t, a) - t.hw); b1 = Math.max(b1, bAt(t, a) + t.hw); }
     let y0 = Infinity, yH = Infinity, top = -Infinity; for (const t of T) { y0 = Math.min(y0, yAt(t, a0)); yH = Math.min(yH, yAt(t, aH)); top = Math.max(top, yAt(t, aH) + TUN_H + .7); } for (let b = b0; b <= b1 + .01; b += (b1 - b0) / 6) top = Math.max(top, H(aH, b) + .25, H(aH + .6, b) + .25);
-    const side = (b, sg) => { const P = [[a0, Math.max(y0 + .3, H(a0, b + sg * .4) + .15)]]; for (let a = a0 + 1; a < aH; a++) P.push([a, Math.max(H(a, b + sg * .4), H(a, b + sg * 1.4)) + .15]); P.push([aH, Math.max(top, H(aH, b + sg * .4) + .15)]);
+    let ap = 0; for (let k = -4; k <= 4; k++) { const b = (b0 + b1) / 2 + (b1 - b0) / 8 * k; let q = 0; while (q < 6 && H(a0 - q, b) > y0 + .35 && H(a0 - q, b) >= H(a0 - q - 1, b) + .1) q++; ap = Math.max(ap, q); } /* how far the slope reaches out before the opening (a road coming down to it is no slope) */
+    /* Runde 626: the ground climbs over one 4 m cell - its slope may begin before the opening: cut out there too, the side wall begins with it */
+    const side = (b, sg) => { let as = a0 - Math.min(5, ap); const P = [[as, Math.max(y0 + .3, H(as, b + sg * .4) + .15)]]; for (let a = as + 1; a < aH; a++) P.push([a, Math.max(H(a, b + sg * .4), H(a, b + sg * 1.4)) + .15]); P.push([aH, Math.max(top, H(aH, b + sg * .4) + .15)]);
       const U = []; for (const q of P) { while (U.length > 1) { const u = U[U.length - 2], v = U[U.length - 1]; if ((v[1] - u[1]) * (q[0] - u[0]) <= (q[1] - u[1]) * (v[0] - u[0])) U.pop(); else break; } U.push(q); } return U; };
     const bm = (b0 + b1) / 2, len = aH - a0, W = [side(b0, -1), side(b1, 1)], tp = Math.max(top, ...W.flat().map(q => q[1]));
-    R.push({ x: O0.x + ux * a0 - uz * bm, z: O0.z + uz * a0 + ux * bm, ux, uz, hw: (b1 - b0) / 2, y: y0, sl: (yH - y0) / len, len, top, tp, W: W.map(U => U.map(q => [q[0] - a0, q[1]])), T: T.map(t => ({ s: Math.max(0, t.a - a0), b: bAt(t, a0) - bm, db: t.db, hw: t.hw, y0: yAt(t, a0), yH: yAt(t, aH) })) }); }
+    R.push({ x: O0.x + ux * a0 - uz * bm, z: O0.z + uz * a0 + ux * bm, ux, uz, hw: (b1 - b0) / 2, y: y0, sl: (yH - y0) / len, len, top, tp, ap, W: W.map(U => U.map(q => [q[0] - a0, q[1]])), T: T.map(t => ({ s: Math.max(0, t.a - a0), b: bAt(t, a0) - bm, db: t.db, hw: t.hw, y0: yAt(t, a0), yH: yAt(t, aH) })) }); }
   return R; }
 const boxMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 function boxMesh() { const sig = JSON.stringify(TUN.mouths, (k, v) => typeof v === 'number' ? Math.round(v * 20) / 20 : v); if (sig === TUN.boxSig) return; TUN.boxSig = sig; if (TUN.box) { scene.remove(TUN.box); TUN.box.geometry.dispose(); TUN.box = null; } if (!TUN.mouths.length) return;
   const P = [], C = [], Q = (A, B, D, E, c) => { P.push(...A, ...B, ...D, ...A, ...D, ...E); for (let i = 0; i < 6; i++) C.push(c[0], c[1], c[2]); };
   const WL = [.60, .59, .55], CAP = [.72, .71, .66], FR = [.66, .65, .60], FL = [.24, .25, .27];
   for (const m of TUN.mouths) { const V = (a, b, y) => [m.x + m.ux * a - m.uz * b, y, m.z + m.uz * a + m.ux * b], h = m.hw, yf = a => m.y + m.sl * a, L = m.len, th = .4;
-    Q(V(-2.5, -h, yf(0) - .35), V(-2.5, h, yf(0) - .35), V(L, h, yf(L) - .35), V(L, -h, yf(L) - .35), FL); /* from under the street's edge on: the step between them is closed */
+    Q(V(-2.5, -h, yf(0) - .35), V(-2.5, h, yf(0) - .35), V(L, h, yf(L) - .35), V(L, -h, yf(L) - .35), FL); if (m.ap) Q(V(-m.ap - .1, -h, yf(0) + .07 + m.ap * .03), V(-m.ap - .1, h, yf(0) + .07 + m.ap * .03), V(.1, h, yf(0) + .07), V(.1, -h, yf(0) + .07), FL); /* Runde 626: the road under the slope cut away before the opening */ /* from under the street's edge on: the step between them is closed */
     m.W.forEach((U, k) => { const sg = k ? 1 : -1, bi = sg * h, bo = sg * (h + th); for (let i = 0; i + 1 < U.length; i++) { const [a, ya] = U[i], [b, yb] = U[i + 1], fa = yf(a) - .4, fb = yf(b) - .4;
         Q(V(a, bi, fa), V(b, bi, fb), V(b, bi, yb), V(a, bi, ya), WL); Q(V(a, bi, ya), V(b, bi, yb), V(b, bo, yb), V(a, bo, ya), CAP); Q(V(a, bo, fa), V(b, bo, fb), V(b, bo, yb), V(a, bo, ya), WL); }
       const [a, ya] = U[0]; Q(V(a, bi, yf(a) - .4), V(a, bo, yf(a) - .4), V(a, bo, ya), V(a, bi, ya), WL); });
@@ -388,7 +397,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1364' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1365' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -567,10 +576,10 @@ groundMat.onBeforeCompile = sh => {
   sh.uniforms.uMouA = MOUTH.a; sh.uniforms.uMouB = MOUTH.b; sh.uniforms.uMouN = MOUTH.n; sh.uniforms.uMouT = MOUTH.t;
   sh.uniforms.uAOT = hxAOT; sh.uniforms.uAOH = hxAOH; sh.uniforms.uAOB = hxAOB; sh.uniforms.uAOY = hxAOY; sh.uniforms.uAOS = hxAOS; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nfloat hxKl = .5;\n' + AO_GLSL_DEC).replace('#include <emissivemap_fragment>', '{ vec3 kc = diffuseColor.rgb; float kx = max(kc.r, max(kc.g, kc.b)), kn = min(kc.r, min(kc.g, kc.b)); hxKl = kx - kn < .06 && kx > .2 && kx < .46 && kc.b >= kc.r - .004 ? .56 : kn > .72 && kx - kn < .12 ? .44 : .5; }\n' + AO_GLSL + '\n#include <emissivemap_fragment>'); /* Runde 604; Runde 621 (Nutzer: Zeichenstil - "dass man auch Straßen sieht"): flat ground says what it is in the mark of the picture - asphalt .56, white marking .44, else .5 */
   sh.uniforms.uRH = hxRH; sh.uniforms.uPwOff = hxPwOff; sh.uniforms.uCov = hxCov; sh.uniforms.uCovD = hxCovD; sh.uniforms.uRoofA = hxRoofA; sh.uniforms.uRoofB = hxRoofB; sh.uniforms.uRoofN = hxRoofN;
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vThin; varying float vLat; uniform vec4 uCov; uniform vec3 uCovD; uniform vec4 uRoofA[24]; uniform vec2 uRoofB[24]; uniform int uRoofN; uniform vec4 uMouA[8]; uniform vec4 uMouB[8]; uniform int uMouN; uniform vec2 uMouT[8];').replace('#include <color_fragment>', `#include <color_fragment>
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vThin; varying float vLat; uniform vec4 uCov; uniform vec3 uCovD; uniform vec4 uRoofA[24]; uniform vec2 uRoofB[24]; uniform int uRoofN; uniform vec4 uMouA[8]; uniform vec4 uMouB[8]; uniform int uMouN; uniform vec3 uMouT[8];').replace('#include <color_fragment>', `#include <color_fragment>
     /* Runde 621: the slope in front of a tunnel mouth is left out, the street runs on into the tube */
     if (uMouN > 0) for (int i = 0; i < 8; i++) { if (i >= uMouN) break; vec2 md = vGW.xz - uMouA[i].xy; float ma = dot(md, uMouA[i].zw), my = vGW.y - uMouB[i].y - uMouB[i].z * max(ma, 0.0);
-      if (ma > 0.0 && my > -1.0 && vGW.y < (ma < uMouB[i].w ? uMouT[i].x : uMouT[i].y) && ma < uMouB[i].w + 10.0 && abs(dot(md, vec2(-uMouA[i].w, uMouA[i].z))) < uMouB[i].x) discard; } /* behind the front wall only what hangs below the ceiling (München) */
+      if ((ma > 0.0 ? my > -1.0 : ma > -uMouT[i].z && my > 0.05 - ma * 0.03) && vGW.y < (ma < uMouB[i].w ? uMouT[i].x : uMouT[i].y) && ma < uMouB[i].w + 10.0 && abs(dot(md, vec2(-uMouA[i].w, uMouA[i].z))) < uMouB[i].x) discard; } /* behind the front wall only what hangs below the ceiling (München) */
     /* Runde 527 (Nutzer: "die Dächer über den Haltestellen werden nicht durchsichtig, wenn man darunter läuft"): platform roofs, canopies,
        bridge decks and everything else of the ground layer that lies right over the figure (2-9 m above its feet, within a few metres)
        thins out like a house in front of the camera - the figure stays visible under any roof */
@@ -937,7 +946,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1364 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1365 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -956,7 +965,7 @@ const lampMat = new THREE.MeshBasicMaterial({ color: '#cfcac0', vertexColors: tr
 /* Runde 621: the heads of lamps and traffic lights standing in the opening of a tunnel go with their poles (ground shader) */
 lampMat.onBeforeCompile = sh => { sh.uniforms.uMouA = MOUTH.a; sh.uniforms.uMouB = MOUTH.b; sh.uniforms.uMouN = MOUTH.n; sh.uniforms.uMouT = MOUTH.t;
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; uniform vec4 uMouA[8]; uniform vec4 uMouB[8]; uniform int uMouN; uniform vec2 uMouT[8];').replace('#include <color_fragment>', `#include <color_fragment>
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; uniform vec4 uMouA[8]; uniform vec4 uMouB[8]; uniform int uMouN; uniform vec3 uMouT[8];').replace('#include <color_fragment>', `#include <color_fragment>
     for (int i = 0; i < 8; i++) { if (i >= uMouN) break; vec2 md = vGW.xz - uMouA[i].xy; float ma = dot(md, uMouA[i].zw); if (ma > 0.0 && ma < uMouB[i].w && abs(dot(md, vec2(-uMouA[i].w, uMouA[i].z))) < uMouB[i].x && vGW.y < uMouT[i].x) discard; }`); };
 /* Pixel facade kit: one 128x128 atlas, 16x16 px per module, drawn once at start.
    Channels: R = glass, G = wall shade (128 = unchanged), B = light trim.
@@ -1759,7 +1768,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1364" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1365" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2914,7 +2923,7 @@ const HXLOG = { lines: [], seen: new Set(), pend: -1 };
 function hxLog(s, merge) { const L = HXLOG.lines, k = s.split(':')[0], now = performance.now(); // repeats of the same kind of note within 2 s: one line with a count
   if (merge && HXLOG.lk === k && now - HXLOG.lt < 2000 && L.length) { HXLOG.ln++; L[L.length - 1] = L[L.length - 1].replace(/( ×\d+)?$/, ' ×' + HXLOG.ln); HXLOG.lt = now; return; } HXLOG.lk = k; HXLOG.lt = now; HXLOG.ln = 1;
   HXLOG.lines.push((performance.now() / 1000).toFixed(1).padStart(6) + ' s  ' + s); if (HXLOG.lines.length > 500) HXLOG.lines.splice(0, 100); }
-/* Runde 586: Handy-Protokoll v1364 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
+/* Runde 586: Handy-Protokoll v1365 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
 { let hT = 0, hD = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { hT = performance.now(); hD = Date.now(); hxLog('Seite im Hintergrund'); }
   else if (hT) { const a = (performance.now() - hT) / 1000, b = (Date.now() - hD) / 1000; hxLog('Seite wieder vorne nach ' + b.toFixed(0) + ' s' + (b - a > 5 ? ' (Gerät schlief ' + (b - a).toFixed(0) + ' s, Bauzeiten bis hier ungültig)' : ' (Bauzeiten bis hier gedrosselt)')); hT = 0; } }); }
 const LOGT = { ground: 'Boden', bld: 'Häuser', lod2: 'LoD2-Häuser', water: 'Wasser', trees: 'Bäume', sights: 'Sehenswürdigkeiten' };
