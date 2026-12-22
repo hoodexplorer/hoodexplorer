@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1353'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1354'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1353'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1353'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1354'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1354'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1353')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1354')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -38,7 +38,7 @@ const PAKS = new Map();
 function pakOpen(dir, rk) {
   const key = dir + rk;
   if (!PAKS.has(key)) PAKS.set(key, (async () => {
-    const url = dir + 'pak/' + rk + '.pak?v=' + (/osm\/?$/.test(dir) ? 570 : /bauwerke\/?$/.test(dir) ? 4 : 1); /* Runde 567: bauwerke v2 (level crossings with barrier kind and lights) */ /* Runde 245/248/499/529: new OSM packs (499: record points inside their building; 529: shelter flag of stops) - never mix an old cached directory with new data */
+    const url = dir + 'pak/' + rk + '.pak?v=' + (/osm\/?$/.test(dir) ? 611 : /bauwerke\/?$/.test(dir) ? 4 : 1); /* Runde 567: bauwerke v2 (level crossings with barrier kind and lights) */ /* Runde 245/248/499/529: new OSM packs (499: record points inside their building; 529: shelter flag of stops) - never mix an old cached directory with new data */
     let r = await fetch(url, { headers: { Range: 'bytes=0-8191' } });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -390,8 +390,8 @@ function osmTile(k) {
   if (!osmFiles.has(k)) osmFiles.set(k, (async () => {
     let buf = null;
     try {
-      buf = await cget('oc:' + k, 30 * 864e5); /* Runde 570: platforms mapped as multipolygons - new prefix */ /* Runde 532: new prefix - the tiles of Runde 529 (shelters) must replace the cached ones */
-      if (!buf) { const r = await tileGet(OPFAD, k, OPFAD + k + '.bin?v=5'); /* ?v: new tile version (castle grounds), never the old file from the browser cache */ buf = r.ok ? r.buf : new ArrayBuffer(0); if (r.ok || r.status === 404) cput('oc:' + k, buf) /* Runde 238/240 (new tiles: ruins, halls, sport): read and write under the same key (wrote o5, read o6 - never hit) */; }
+      buf = await cget('od:' + k, 30 * 864e5); /* Runde 570: platforms mapped as multipolygons - new prefix */ /* Runde 532: new prefix - the tiles of Runde 529 (shelters) must replace the cached ones */
+      if (!buf) { const r = await tileGet(OPFAD, k, OPFAD + k + '.bin?v=5'); /* ?v: new tile version (castle grounds), never the old file from the browser cache */ buf = r.ok ? r.buf : new ArrayBuffer(0); if (r.ok || r.status === 404) cput('od:' + k, buf) /* Runde 238/240 (new tiles: ruins, halls, sport): read and write under the same key (wrote o5, read o6 - never hit) */; }
     } catch (e) { buf = new ArrayBuffer(0); }
     const out = { blds: [], pts: [], parts: [], areas: [] };
     if (buf.byteLength >= 8) {
@@ -1045,7 +1045,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1353') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1354') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -2015,7 +2015,7 @@ const PART_MAT = { 1: '#9a4e3c', 2: '#e6dfcf', 3: '#b9b09c', 4: '#8a6a4a', 5: '#
 function partBuilding(G, pt, fp) {
   /* Runde 238: parts of churches, castles and civic buildings without a roof:shape were flat boxes (Bardowick, Petruskirche). Slender
      parts become towers with a helm, the others get a gable (church) or a hipped roof (castle, civic), coloured by the roof chain. */
-  { const st = fp && fp.btype; if (!pt.shape && (st === 1 || st === 3 || st === 6) && pt.h - pt.mh > 4 && pt.mat !== 6) { const o = obb(pt.ring);
+  { const st = fp && fp.btype; if (!pt.shape && !pt.carry && (st === 1 || st === 3 || st === 6) && pt.h - pt.mh > 4 && pt.mat !== 6) { const o = obb(pt.ring);
     if (o) { const tower = o.w < 14 && pt.h - pt.mh > 2.2 * o.w, seed = hashStr('pb' + pt.x.toFixed(0) + pt.z.toFixed(0));
       const rh = tower ? Math.min(30, o.w * (st === 1 ? 2.2 : 1.2)) : st === 1 ? Math.min(16, Math.max(3, o.d * 0.6)) : Math.min(9, Math.max(2.5, o.d * 0.32));
       pt = Object.assign({}, pt, { shape: tower ? 5 : st === 1 ? 2 : 3, rh: Math.min(rh, (pt.h - pt.mh) * 0.6), roof: pt.roof || (tower && hashStr('hm' + seed) < 0.25 ? hex('#5f8a76') : roofGuess(pt.x, pt.z, seed, pt.h, st)) }); } } }
@@ -4199,6 +4199,14 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
   const HALLC = []; /* Runde 570: tall building parts - station halls among them (below) */
   { const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0), bx0 = Math.min(c0[0], c1[0]), bx1 = Math.max(c0[0], c1[0]), bz0 = Math.min(c0[1], c1[1]), bz1 = Math.max(c0[1], c1[1]);
     if (WELT === 'heute' && osm.parts && !osm.parts.nested) { osm.parts.nested = true; nestedParts(osm.parts.slice(), true); } // Runde 118: a part inside another part
+    /* Runde 609 (Nutzer, Siegessäule: every drum of the column had its own pointed helm): a part that carries another one - one that starts at its top
+       (within 0.6 m) with its centre over it, or over whose centre it stands - keeps a flat top; helms and gables only where nothing stands on it.
+       The part above must have a fifth of its area or more: a small ridge turret does not take the roof from a nave */
+    if (WELT === 'heute' && osm.parts && !osm.parts.carry) { osm.parts.carry = true; const CG = new Map();
+      for (const q of osm.parts) if (q.mh >= 2) { const b = bbox(q.ring); for (let x = Math.floor(b.minx / 32); x <= Math.floor(b.maxx / 32); x++) for (let z = Math.floor(b.minz / 32); z <= Math.floor(b.maxz / 32); z++) { const k = x * 100003 + z; let l = CG.get(k); if (!l) CG.set(k, l = []); l.push(q); } }
+      if (CG.size) for (const p of osm.parts) { if (p.shape || p.h - p.mh <= 4) continue; const b = bbox(p.ring); let hit = false;
+        for (let x = Math.floor(b.minx / 32); x <= Math.floor(b.maxx / 32) && !hit; x++) for (let z = Math.floor(b.minz / 32); z <= Math.floor(b.maxz / 32) && !hit; z++) for (const q of CG.get(x * 100003 + z) || []) if (q !== p && Math.abs(q.mh - p.h) < .6 && Math.abs(ringArea(q.ring)) >= .2 * Math.abs(ringArea(p.ring)) && (inPoly(q.x, q.z, p.ring) || inPoly(p.x, p.z, q.ring))) { hit = true; break; }
+        if (hit) p.carry = true; } }
     const sRects = WELT === 'heute' && self.SONDER ? SONDER.list.map(e => { const m = merc(e.lat, e.lon); return SONDER.frame(e, lx(m.X), lz(m.Y)).rect; }).filter(r => r.some(([x, z]) => x > bx0 - 400 && x < bx1 + 400 && z > bz0 - 400 && z < bz1 + 400)) : [];
     for (const pt of (WELT === 'heute' ? osm.parts : null) || []) { // other worlds: no OSM building parts (towers, church spires)
       if (pt.hid) continue;
@@ -6802,7 +6810,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      /* Runde 593 (Nutzer-Protokoll Handy v1353, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+      /* Runde 593 (Nutzer-Protokoll Handy v1354, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
          "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
          every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
          its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
@@ -7532,7 +7540,17 @@ async function loadLod2(rec) {
       const inG = new Uint32Array(d.ng), allG = new Uint32Array(d.ng), P = d.pos;
       for (let k = 0; k < P.length / 3; k++) { if (P[k * 3 + 1] > 1.5) continue; const g = d.grp[d.bid[k]], x = P[k * 3], z = P[k * 3 + 2]; allG[g]++;
         for (const q of om.parts) if (x >= q.minx - .5 && x <= q.maxx + .5 && z >= q.minz - .5 && z <= q.maxz + .5 && (inPoly(x, z, q.ring) || nearRing(x, z, q.ring, 0.8))) { inG[g]++; break; } }
-      const hide = new Uint8Array(d.ng); let nh = 0; for (let g = 0; g < d.ng; g++) if (allG[g] && inG[g] / allG[g] >= 0.6) { hide[g] = 1; nh++; }
+      /* Runde 609 (Nutzer, Bielefeld Brüggemannstraße: roof domes floating over an empty plot): a 152 x 139 m hall was left out because its corner
+         points lie in narrow parts along the walls - nothing covers the area between them. The parts replace the LoD2 building only if they also
+         cover at least 60 % of its roof (points on its flat-lying faces, about every 3 m; asked only for the few candidates) */
+      let RT = null; const roofCov = g => { if (!RT) { RT = new Map(); for (let i = 0; i < idx2.length; i += 3) { if (d.kind[idx2[i]] !== 2) continue; const h = d.grp[d.bid[idx2[i]]]; if (!allG[h] || inG[h] / allG[h] < .6) continue; let l = RT.get(h); if (!l) RT.set(h, l = []); l.push(i); } }
+        const l = RT.get(g); if (!l) return 1; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const i of l) for (let j = 0; j < 3; j++) { const k = idx2[i + j] * 3; x0 = Math.min(x0, P[k]); x1 = Math.max(x1, P[k]); z0 = Math.min(z0, P[k + 2]); z1 = Math.max(z1, P[k + 2]); }
+        const Q = om.parts.filter(q => q.maxx >= x0 && q.minx <= x1 && q.maxz >= z0 && q.minz <= z1); let A = 0, C = 0;
+        for (const i of l) { const a = idx2[i] * 3, b = idx2[i + 1] * 3, c = idx2[i + 2] * 3, ux = P[b] - P[a], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vz = P[c + 2] - P[a + 2], ar = Math.abs(ux * vz - uz * vx) / 2; if (ar < .05) continue;
+          const m = Math.min(24, Math.max(1, Math.ceil(Math.sqrt(ar) / 3))); let n = 0, hit = 0; for (let u0 = 0; u0 < m; u0++) for (let v0 = 0; u0 + v0 < m; v0++) { const u = (u0 + 1 / 3) / m, v = (v0 + 1 / 3) / m, x = P[a] + ux * u + vx * v, z = P[a + 2] + uz * u + vz * v; n++;
+            if (Q.some(q => x >= q.minx && x <= q.maxx && z >= q.minz && z <= q.maxz && inPoly(x, z, q.ring))) hit++; } A += ar; C += ar * hit / n; }
+        return A ? C / A : 1; };
+      const hide = new Uint8Array(d.ng); let nh = 0; for (let g = 0; g < d.ng; g++) if (allG[g] && inG[g] / allG[g] >= 0.6 && roofCov(g) >= .6) { hide[g] = 1; nh++; }
       if (nh) { const keep = []; for (let i = 0; i < idx2.length; i += 3) if (!hide[d.grp[d.bid[idx2[i]]]]) keep.push(idx2[i], idx2[i + 1], idx2[i + 2]); idx2 = Uint32Array.from(keep); }
     }
   } catch (e) { }
