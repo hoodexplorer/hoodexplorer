@@ -47,14 +47,14 @@ function railAt(x, z, y) {
 /* Runde 485: the troughs in 16 m cells too (dipInfo runs for every height asked) */
 const DPG = { v: -1, g: new Map() }; let DPV = 0;
 function dipIndex() { if (DPG.v === DPV) return; DPG.v = DPV; DPG.g.clear();
-  for (const a of DIPS_APP.values()) for (let i = 0; i < a.length; i += 8) { const r = Math.hypot(Math.max(0, a[i + 5]) + a[i + 6], a[i + 4]) + 1;
+  for (const a of DIPS_APP.values()) for (let i = 0; i < a.length; i += 9) { const r = Math.hypot(Math.max(0, a[i + 5]) + a[i + 6], a[i + 4]) + 1;
     for (let ix = Math.floor((a[i] - r) / 16); ix <= Math.floor((a[i] + r) / 16); ix++) for (let iz = Math.floor((a[i + 1] - r) / 16); iz <= Math.floor((a[i + 1] + r) / 16); iz++) { const k = ix * 100003 + iz; let l = DPG.g.get(k); if (!l) DPG.g.set(k, l = []); l.push(a, i); } } }
-function dipInfo(x, z) { // depth of the trough here and whether a bridge deck may lie above (flat part)
+function dipInfo(x, z, h) { // h: ground before the trough (Runde 621: a portal trough ends at the street's own level, a[i + 8]) // depth of the trough here and whether a bridge deck may lie above (flat part)
   dipIndex(); const l = DPG.g.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (!l) return null;
   let m = 0, flat = false; for (let k = 0; k < l.length; k += 2) { const a = l[k], i = l[k + 1];
     const dx = x - a[i], dz = z - a[i + 1], sd = dx * a[i + 2] + dz * a[i + 3], s = Math.abs(sd), t = Math.abs(-dx * a[i + 3] + dz * a[i + 2]), F = a[i + 5];
     if (F < 0 && sd > 0) continue; // tunnel approach: one-sided, the ground over the tunnel stays (Runde 79)
-    if (t > a[i + 4] || s >= Math.max(0, F) + a[i + 6]) continue; const v = s <= F ? a[i + 7] : a[i + 7] * (1 - (s - Math.max(0, F)) / a[i + 6]); if (v > m) { m = v; flat = s <= F; } }
+    if (t > a[i + 4] || s >= Math.max(0, F) + a[i + 6]) continue; let v = s <= F ? a[i + 7] : a[i + 7] * (1 - (s - Math.max(0, F)) / a[i + 6]); if (h !== undefined && a[i + 8] > -1e5) v = Math.min(v, Math.max(0, h - a[i + 8])); if (v > m) { m = v; flat = s <= F; } }
   return m > 0 ? { d: m, flat } : null;
 }
 // ground height; yRef = height of whoever stands there: under a bridge deck it picks the deck when coming from above, the trough below otherwise
@@ -131,37 +131,116 @@ function onBridgeLine(x, z) {
    a row of lights are drawn by the game per tile; driving, walking and the autopilot follow the floor. Underground, houses do not block.
    In the diorama the tube and the car show through the ground while one is inside. */
 const TUN = { segs: [], g: new Map(), ver: -1, meshes: new Map(), xray: false };
-const TUN_D = 6, TUN_H = 5.2;
+const TUN_D = 6, TUN_H = 4.5; /* Runde 621: 4.5 m clear height as real road tunnels (5.2 cut away streets lying 4.6-5 m over the floor, Berlin Alexanderplatz) */
+const MOUTH = { a: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, b: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, t: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) }, n: { value: 0 } }; // the six nearest tunnel mouths, for the ground shader
+function mouthFrame(x, z) { const l = (TUN.mouths || []).filter(m => Math.abs(m.x - x) < 400 && Math.abs(m.z - z) < 400); if (l.length > 1) l.sort((a, b) => (a.x - x) ** 2 + (a.z - z) ** 2 - (b.x - x) ** 2 - (b.z - z) ** 2);
+  const n = MOUTH.n.value = Math.min(8, l.length); for (let i = 0; i < n; i++) { const m = l[i]; MOUTH.a.value[i].set(m.x, m.z, m.ux, m.uz); MOUTH.b.value[i].set(m.hw, m.y, m.sl, m.len); MOUTH.t.value[i].set(m.tp + .3, m.y + m.sl * m.len + TUN_H + .05); } }
 function tunGround(x, z) { return DZ_APP.size ? dzH(x, z) : terrainRaw(x, z); }
-function tunRebuild() { if (TUN.ver === TILEVER) return; TUN.ver = TILEVER; TUN.segs = []; TUN.g.clear();
+/* Runde 621 (A7 Elbtunnel): the map cuts a tunnel into several ways. A way beginning 40 m inside the hill took the portal for its own start - two tubes at two
+   heights in one opening. Ways that go on in one another (exactly two ends at the point, no sharp turn) are one tunnel */
+function tunChain(roads) { const L = roads.filter(r => r.k === 't' && !r.rail && r.p.length >= 4).map(r => ({ k: 't', w: r.w, p: Array.from(r.p) })), E = new Map(), ek = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
+  for (const r of L) for (const i of [0, r.p.length - 2]) { const k = ek(r.p[i], r.p[i + 1]); E.set(k, (E.get(k) || 0) + 1); }
+  const flip = p => { const o = []; for (let i = p.length - 2; i >= 0; i -= 2) o.push(p[i], p[i + 1]); return o; };
+  for (let i = 0; i < L.length; i++) { let go = true; while (go) { go = false; for (let j = 0; j < L.length; j++) { if (j === i || !L[j]) continue; const a = L[i].p, b = L[j].p; for (const fa of [0, 1]) for (const fb of [0, 1]) { if (go) continue; const A = fa ? flip(a) : a, B = fb ? flip(b) : b, n = A.length, k = ek(A[n - 2], A[n - 1]); if (k !== ek(B[0], B[1]) || E.get(k) !== 2) continue;
+          const ux = A[n - 2] - A[n - 4], uz = A[n - 1] - A[n - 3], vx = B[2] - B[0], vz = B[3] - B[1]; if (ux * vx + uz * vz < .6 * Math.hypot(ux, uz) * Math.hypot(vx, vz)) continue; const o = A.concat(B.slice(2)); L[i] = { k: 't', w: Math.max(L[i].w, L[j].w), p: o }; L.splice(j, 1); if (j < i) i--; go = true; }
+        if (go) break; } } }
+  return L; }
+const tunBox = p => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); c = Math.max(c, p[i]); b = Math.min(b, p[i + 1]); d = Math.max(d, p[i + 1]); } return [a - 2, b - 2, c + 2, d + 2]; };
+/* Runde 621 (Garmisch, A7 Elbtunnel): neighbour tiles hold the same tunnel, each cut a little past its edge. Drawn twice, the two floors differed - a step
+   across the road, a hole in the wall, and the cut end took the portal for its own. The pieces are joined to one line, a copy lying in another one is dropped */
+const tunOn = (x, z, r) => { const b = r.b, p = r.p; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) return -1; for (let i = 0; i + 3 < p.length; i += 2) { const fx = p[i + 2] - p[i], fz = p[i + 3] - p[i + 1], L2 = fx * fx + fz * fz || 1, u = Math.max(0, Math.min(1, ((x - p[i]) * fx + (z - p[i + 1]) * fz) / L2)); if (Math.hypot(x - p[i] - fx * u, z - p[i + 1] - fz * u) < 1.2) return i; } return -1; };
+function tunJoin(L) { const on = tunOn;
+  const flip = p => { const o = []; for (let i = p.length - 2; i >= 0; i -= 2) o.push(p[i], p[i + 1]); return o; };
+  for (let run = 0, go = true; go && run < 300; run++) { go = false;
+    for (let i = 0; i < L.length && !go; i++) for (let j = 0; j < L.length && !go; j++) { if (i === j || L[i].key === L[j].key && !L[i].j && !L[j].j) continue; const A = L[j]; let B = L[i].p, n = B.length, h0 = on(B[0], B[1], A), h1 = on(B[n - 2], B[n - 1], A); if (h0 < 0 && h1 < 0) continue;
+      if (h0 >= 0 && h1 >= 0) { const m = (n >> 2) << 1; if (n < 6 || on(B[m], B[m + 1], A) >= 0) { L.splice(i, 1); go = true; } continue; } // a copy of a part of the other
+      if (h0 < 0) { B = flip(B); h0 = h1; } let a = A.p, k = h0; if ((a[k + 2] - a[k]) * (B[2] - B[0]) + (a[k + 3] - a[k + 1]) * (B[3] - B[1]) < 0) { a = flip(a); k = on(B[0], B[1], { p: a, b: A.b }); }
+      const e = a.length; if (Math.hypot(a[e - 2] - B[0], a[e - 1] - B[1]) > .6 && on(a[e - 2], a[e - 1], L[i]) < 0) continue; // a fork, not the same tunnel
+      const p = Array.from(a.slice(0, k + 2)); if (Math.hypot(p[k] - B[0], p[k + 1] - B[1]) < .5) p.length = k; const q = p.concat(Array.from(B)); L[j] = { k: 't', w: Math.max(A.w, L[i].w), p: q, key: A.key, b: tunBox(q), j: 1 }; L.splice(i, 1); go = true; } }
+  return L; }
+function tunRebuild() { if (TUN.ver === TILEVER) return; TUN.ver = TILEVER; TUN.segs = []; TUN.g.clear(); TUN.mouths = [];
   /* Runde 504 (Nutzer: ruckelt im Stehen, Potsdamer Platz): every tunnel end without a trough looked through all streets of all loaded tiles
      for one ending within 8 m - with the Tiergarten tunnel 18 ms on the PC at each new tile (≈ 100 ms on the phone). The street ends go into
      an 8 m grid once per rebuild */
   const ENDS = new Map(); { const add = (x, z) => { const k = Math.floor(x / 8) * 100003 + Math.floor(z / 8); let l = ENDS.get(k); if (!l) ENDS.set(k, l = []); l.push(x, z); };
     for (const t2 of tiles.values()) for (const r2 of t2.roads || []) { if (r2.k !== 'm') continue; const q = r2.p; if (q.length < 4) continue; add(q[0], q[1]); add(q[q.length - 2], q[q.length - 1]); } }
   const endNear = (x, z) => { const cx = Math.floor(x / 8), cz = Math.floor(z / 8); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = ENDS.get((cx + a) * 100003 + cz + b); if (l) for (let i = 0; i < l.length; i += 2) if (Math.hypot(l[i] - x, l[i + 1] - z) < 8) return true; } return false; };
-  for (const [key, t] of tiles) for (const r of t.roads || []) { if (r.k !== 't' || r.rail) continue; const p0 = r.p, n = p0.length / 2; if (n < 2) continue;
+  const TL = []; for (const [key, t] of tiles) for (const r of t.tunM || (t.tunM = tunChain(t.roads || []))) TL.push({ k: 't', w: r.w, p: r.p, key, b: tunBox(r.p) });
+  const TJ = tunJoin(TL), inside = (x, z, r) => TJ.some(o => { if (o === r) return false; const q = o.p, n = q.length; return Math.hypot(q[0] - x, q[1] - z) > 3 && Math.hypot(q[n - 2] - x, q[n - 1] - z) > 3 && tunOn(x, z, o) >= 0; }); // an end in the middle of another tunnel (a fork) is no portal (Stuttgart: a second tube began 15 m behind the opening)
+  for (const r of TJ) { const key = r.key, p0 = r.p, n = p0.length / 2; if (n < 2) continue;
     // both ends 10 m longer: the tube reaches into the approach trough (also where the portal moved back behind a street, Runde 79 R5)
-    const p = Float32Array.from(p0), hasP = [false, false], hasT = [false, false]; { const e = (i, j, w) => { const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l; let ext = 10;
+    const p = Float32Array.from(p0), hasP = [false, false], hasT = [false, false], extW = [0, 0]; { const e = (i, j, w) => { if (inside(p0[i], p0[i + 1], r)) { hasP[w] = true; return; } const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l; let ext = 10;
         // the portal of this end (a one-sided trough lying on in line, possibly moved back behind a street): the tube starts right there
-        for (const a of DIPS_APP.values()) for (let q = 0; q < a.length; q += 8) { if (a[q + 5] >= 0 || a[q + 7] < .5) continue; /* Runde 581: a trough of 1 cm (Köln Kennedy-Ufer north) is no portal - the tube went 25 m on under the open street */ const ox = a[q] - p[i], oz = a[q + 1] - p[i + 1], along = ox * ux + oz * uz, lat = Math.abs(-ox * uz + oz * ux);
+        for (const a of DIPS_APP.values()) for (let q = 0; q < a.length; q += 9) { if (a[q + 5] >= 0 || a[q + 7] < .5) continue; /* Runde 581: a trough of 1 cm (Köln Kennedy-Ufer north) is no portal - the tube went 25 m on under the open street */ const ox = a[q] - p[i], oz = a[q + 1] - p[i + 1], along = ox * ux + oz * uz, lat = Math.abs(-ox * uz + oz * ux);
           if (along > -12 && along < 70 && lat < a[q + 4] + 3 && -(a[q + 2] * ux + a[q + 3] * uz) > .85) { ext = Math.max(ext, along + 2); hasP[w] = hasT[w] = true; } }
         if (!hasP[w]) { ext = 0; // no trough: an open end only where a surface street goes on - else a tile seam or the next tunnel piece (stays deep)
           const open = endNear(p[i], p[i + 1]);
           if (!open) hasP[w] = true; }
-        p[i] += ux * ext; p[i + 1] += uz * ext; }; e(0, 2, 0); e(p.length - 2, p.length - 4, 1); }
+        p[i] += ux * ext; p[i + 1] += uz * ext; extW[w] = ext; }; e(0, 2, 0); e(p.length - 2, p.length - 4, 1); }
     let L = 0; const cum = [0]; for (let i = 0; i + 3 < p.length; i += 2) cum.push(L += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1])); if (L < 20) continue;
     if (r.ya === undefined) { r.ya = tunGround(p0[0], p0[1]) - TUN_D; r.yb = tunGround(p0[p0.length - 2], p0[p0.length - 1]) - TUN_D; }
-    const hw = Math.min(r.w, 8) / 2 + 1.2, gA = terrainH(p[0], p[1]), gB = terrainH(p[p.length - 2], p[p.length - 1]); // the road height where the tube begins (also in a cutting)
-    const fl = c => Math.max(r.ya + (r.yb - r.ya) * c / L, hasP[0] && !hasT[0] ? -1e9 : gA - .06 * c, hasP[1] && !hasT[1] ? -1e9 : gB - .06 * (L - c)); // Runde 80: no trough at an end -> a ramp inside the tube from ground level
+    const hw = Math.min(r.w, 8) / 2 + 1.2, gA0 = terrainH(p[0], p[1]), gB0 = terrainH(p[p.length - 2], p[p.length - 1]); // the road height where the tube begins (also in a cutting)
+    /* Runde 621 (Nutzer: tunnels were simply left closed, no rule how they are cut into the ground): from the portal on the floor follows the street until the
+       ground climbs over it (cA/cB) - there the tube and its fall begin, not on the level road before it */
+    const follow = w => { let y = w ? gB0 : gA0, c = 0; if (!hasT[w]) return [0, y]; const i = w ? p.length - 2 : 0, j = w ? i - 2 : 2, dx = p[j] - p[i], dz = p[j + 1] - p[i + 1], l = Math.hypot(dx, dz) || 1, mx = Math.min(40, l, L * .4);
+      for (; c + 1 <= mx; c++) { const x = p[i] + dx / l * (c + 1), z = p[i + 1] + dz / l * (c + 1), g = terrainH(x, z), o = hw * .6, sx = -dz / l * o, sz = dx / l * o; if (g > y + .25 || terrainH(x + sx, z + sz) > y + .5 || terrainH(x - sx, z - sz) > y + .5) break; y = Math.max(y - .12, Math.min(y + .12, g)); } return [c, y]; };
+    const [cA, gA] = follow(0), [cB, gB] = follow(1);
+    const fl = c => c < cA ? gA0 + (gA - gA0) * c / cA : L - c < cB ? gB0 + (gB - gB0) * (L - c) / cB : Math.max(r.ya + (r.yb - r.ya) * c / L, hasP[0] && !hasT[0] ? -1e9 : gA - .06 * (c - cA), hasP[1] && !hasT[1] ? -1e9 : gB - .06 * (L - c - cB)); // Runde 80: no trough at an end -> a ramp inside the tube from ground level
     /* Runde 581 (Köln Kennedy-Ufer, under the ramp of the Hohenzollernbrücke: cars dropped 3.5 m at the portal and came out 5 m deep): a trough end too -
        the floor starts at the trough's bottom (gA/gB: the road height where the tube begins) and falls at most 6 % - ya (6 m under the ground at
        the portal, here on the slope of the embankment) only where the trough is as deep. Tile seams and tunnel pieces (no trough, no street) stay deep */
-    const sub = []; for (let i = 0; i + 3 < p.length; i += 2) { const sl = cum[i / 2 + 1] - cum[i / 2], m = Math.max(1, Math.ceil(sl / 10)); for (let k = 0; k < m; k++) { const t0 = k / m, t1 = (k + 1) / m;
-        sub.push([p[i] + (p[i + 2] - p[i]) * t0, p[i + 1] + (p[i + 3] - p[i + 1]) * t0, p[i] + (p[i + 2] - p[i]) * t1, p[i + 1] + (p[i + 3] - p[i + 1]) * t1, fl(cum[i / 2] + sl * t0), fl(cum[i / 2] + sl * t1)]); } }
-    for (const q of sub) { const s = [q[0], q[1], q[2], q[3], q[4], q[5], hw, key], i = 0;
+    /* Runde 621 (Garmisch, underpass at the station: road -3.3 m at one end, -3.6 m at the other, the tube sagged to -6 m between them and a dark plate stood across
+       the road): with a trough at both ends the floor runs straight from road to road where the ground above leaves room for the tube; else as before */
+    const line = c => c < cA || L - c < cB ? fl(c) : gA + (gB - gA) * (c - cA) / Math.max(1, L - cA - cB);
+    let flat = hasT[0] && hasT[1]; if (flat) { const mg = Math.max(cA, cB) + Math.min(20, L * .3); for (let i = 0; i + 3 < p.length && flat; i += 2) { const sl = cum[i / 2 + 1] - cum[i / 2], m = Math.max(1, Math.ceil(sl / 10)); for (let k = 0; k <= m; k++) { const c = cum[i / 2] + sl * k / m; if (c < mg || c > L - mg) continue;
+      if (tunGround(p[i] + (p[i + 2] - p[i]) * k / m, p[i + 1] + (p[i + 3] - p[i + 1]) * k / m) - line(c) < TUN_H + .3) { flat = false; break; } } } }
+    const sub = []; for (let i = 0; i + 3 < p.length; i += 2) { const sl = cum[i / 2 + 1] - cum[i / 2], m = Math.max(1, Math.ceil(sl / 6)); for (let k = 0; k < m; k++) { const t0 = k / m, t1 = (k + 1) / m;
+        sub.push([p[i] + (p[i + 2] - p[i]) * t0, p[i + 1] + (p[i + 3] - p[i + 1]) * t0, p[i] + (p[i + 2] - p[i]) * t1, p[i + 1] + (p[i + 3] - p[i + 1]) * t1, (flat ? line : fl)(cum[i / 2] + sl * t0), (flat ? line : fl)(cum[i / 2] + sl * t1)]); } }
+    /* Runde 621 (Nutzer: "brauchen Tunneleinfahrten nicht in einer Wand enden"): a mouth at every end with a trough - the ground shader leaves the slope out there */
+    const MOU = 30; for (const w of [0, 1]) if (hasT[w]) { const i = w ? p.length - 2 : 0, j = w ? i - 2 : 2, dx = p[j] - p[i], dz = p[j + 1] - p[i + 1], l = Math.hypot(dx, dz) || 1, y = w ? gB : gA;
+      const f = flat ? line : fl, fw = c => f(w ? L - c : c), ux = dx / l, uz = dz / l, c0 = Math.min(w ? cB : cA, Math.max(0, extW[w] - 1)); /* the drawn street ends where the mapped tunnel begins: the opening starts there at the latest (Berlin Alexanderplatz: a strip of grass between them) */ let len = 0; // up to where the ground lies over the ceiling; never deep enough: no mouth
+      for (let c = 1; c <= MOU && c0 + c < Math.min(l, L * .6); c++) { const x = p[i] + ux * (c0 + c), z = p[i + 1] + uz * (c0 + c), sx = -uz * hw * .9, sz = ux * hw * .9; if (terrainH(x, z) - fw(c0 + c) > TUN_H + .1) { if (!len) len = c + 1; if (Math.min(terrainH(x + sx, z + sz), terrainH(x - sx, z - sz)) - fw(c0 + c) > TUN_H + .1) { len = c + 1; break; } } } if (!len) continue;
+      const M = { x: p[i] + ux * c0, z: p[i + 1] + uz * c0, ux, uz, hw, y: fw(c0), sl: (fw(c0 + len) - fw(c0)) / len, len }; if (!TUN.mouths.some(m => m.ux * ux + m.uz * uz > .95 && Math.abs((m.x - M.x) * uz - (m.z - M.z) * ux) < 2 && Math.hypot(m.x - M.x, m.z - M.z) < 6)) TUN.mouths.push(M); }
+    const DN = sub.map(q => { const l = Math.hypot(q[2] - q[0], q[3] - q[1]) || 1; return [-(q[3] - q[1]) / l, (q[2] - q[0]) / l]; }), mit = (a, b) => { const x = a[0] + b[0], z = a[1] + b[1], k = 2 / Math.max(.8, x * x + z * z); return [x * k, z * k]; }; // corner direction of two pieces in a bend: walls meet (the sky showed through the gaps)
+    for (let qi = 0; qi < sub.length; qi++) { const q = sub[qi], s = [q[0], q[1], q[2], q[3], q[4], q[5], hw, key], i = 0; s.rid = r; s.n0 = qi ? mit(DN[qi - 1], DN[qi]) : DN[qi]; s.n1 = qi + 1 < sub.length ? mit(DN[qi], DN[qi + 1]) : DN[qi]; { const mx = (q[0] + q[2]) / 2, mz = (q[1] + q[3]) / 2; s[8] = (hasT[0] && Math.hypot(mx - p[0], mz - p[1]) < cA + MOU + 6) || (hasT[1] && Math.hypot(mx - p[p.length - 2], mz - p[p.length - 1]) < cB + MOU + 6) ? 1 : 0; }
       TUN.segs.push(s); for (let ix = Math.floor((Math.min(s[0], s[2]) - hw) / 16); ix <= Math.floor((Math.max(s[0], s[2]) + hw) / 16); ix++) for (let iz = Math.floor((Math.min(s[1], s[3]) - hw) / 16); iz <= Math.floor((Math.max(s[1], s[3]) + hw) / 16); iz++) { const k = ix * 100003 + iz; let l = TUN.g.get(k); if (!l) TUN.g.set(k, l = []); l.push(s); } } }
-  tunMeshes(); }
+  TUN.mouths = tunBoxes(TUN.mouths);
+  boxMesh(); tunMeshes(); }
+spriteUniforms.uMouA = MOUTH.a; spriteUniforms.uMouB = MOUTH.b; spriteUniforms.uMouT = MOUTH.t; spriteUniforms.uMouN = MOUTH.n; // trees and lamps that stood on the slope cut away
+// in the opening of a tunnel mouth: the slope is cut out there, whoever comes along the street follows the tube's floor (cars climbed the slope that is not there any more)
+function inMouth(x, z) { for (const m of TUN.mouths || []) { const dx = x - m.x, dz = z - m.z, a = dx * m.ux + dz * m.uz, b = -dx * m.uz + dz * m.ux; if (a > -.5 && a < m.len && Math.abs(b) < m.hw) return true; } return false; }
+/* Runde 621 (Nutzer: "Hamburg und Garmisch sehen sehr fragmentiert aus", "Tunnelportale können entfallen"): an entrance is one structure, not a cut that
+   follows every cell of the ground: tubes side by side share one rectangular opening; straight side walls whose top is the upper hull of the ground beside
+   them, one straight front wall where the ground lies over the ceiling on the whole width. The frames the worker set up at road tunnels are gone */
+function tunBoxes(A) { const G = [], used = new Set();
+  for (const m of A) { if (used.has(m)) continue; const g = [m]; used.add(m); for (let i = 0; i < g.length; i++) for (const o of A) { if (used.has(o)) continue; const q = g[i], dx = o.x - q.x, dz = o.z - q.z; if (q.ux * o.ux + q.uz * o.uz > .93 && Math.abs(-dx * q.uz + dz * q.ux) < q.hw + o.hw + 4 && Math.abs(dx * q.ux + dz * q.uz) < 30 && Math.abs(o.y - q.y) < 1.6) { used.add(o); g.push(o); } } G.push(g); }
+  const R = []; for (const g of G) { let ux = 0, uz = 0; for (const m of g) { ux += m.ux; uz += m.uz; } const l = Math.hypot(ux, uz); ux /= l; uz /= l; const O0 = g[0];
+    const T = g.map(m => { const dx = m.x - O0.x, dz = m.z - O0.z, k = m.ux * ux + m.uz * uz; return { m, a: dx * ux + dz * uz, b: -dx * uz + dz * ux, db: (-m.ux * uz + m.uz * ux) / k, hw: m.hw / k }; }); // each tube in the frame of the opening: start, middle line, drift
+    const a0 = Math.min(...T.map(t => t.a)), bAt = (t, a) => t.b + t.db * (a - t.a), yAt = (t, a) => t.m.y + t.m.sl * Math.max(0, a - t.a), H = (a, b) => terrainH(O0.x + ux * a - uz * b, O0.z + uz * a + ux * b);
+    let aC = 0, aH = 0; for (let a = a0 + 1; a <= a0 + 46 && !aH; a++) { const y = Math.max(...T.map(t => yAt(t, a))) + TUN_H + .15; if (!aC && T.every(t => a > t.a && [0, 3, 6, 9].every(q => H(a + q, bAt(t, a + q)) > y))) aC = a; /* covered for good, not only by a narrow dam (Köln, ramp of the Hohenzollernbrücke) */ if (!aC) continue; if (a >= aC + 6) { aH = a; break; }
+      let all = true; for (const t of T) for (const o of [-1, -.5, .5, 1]) if (H(a, bAt(t, a) + o * t.hw) < y) all = false; if (all) aH = a; } if (!aH) continue;
+    let b0 = Infinity, b1 = -Infinity; for (const t of T) for (const a of [t.a, aH]) { b0 = Math.min(b0, bAt(t, a) - t.hw); b1 = Math.max(b1, bAt(t, a) + t.hw); }
+    let y0 = Infinity, yH = Infinity, top = -Infinity; for (const t of T) { y0 = Math.min(y0, yAt(t, a0)); yH = Math.min(yH, yAt(t, aH)); top = Math.max(top, yAt(t, aH) + TUN_H + .7); } for (let b = b0; b <= b1 + .01; b += (b1 - b0) / 6) top = Math.max(top, H(aH, b) + .25, H(aH + .6, b) + .25);
+    const side = (b, sg) => { const P = [[a0, Math.max(y0 + .3, H(a0, b + sg * .4) + .15)]]; for (let a = a0 + 1; a < aH; a++) P.push([a, Math.max(H(a, b + sg * .4), H(a, b + sg * 1.4)) + .15]); P.push([aH, Math.max(top, H(aH, b + sg * .4) + .15)]);
+      const U = []; for (const q of P) { while (U.length > 1) { const u = U[U.length - 2], v = U[U.length - 1]; if ((v[1] - u[1]) * (q[0] - u[0]) <= (q[1] - u[1]) * (v[0] - u[0])) U.pop(); else break; } U.push(q); } return U; };
+    const bm = (b0 + b1) / 2, len = aH - a0, W = [side(b0, -1), side(b1, 1)], tp = Math.max(top, ...W.flat().map(q => q[1]));
+    R.push({ x: O0.x + ux * a0 - uz * bm, z: O0.z + uz * a0 + ux * bm, ux, uz, hw: (b1 - b0) / 2, y: y0, sl: (yH - y0) / len, len, top, tp, W: W.map(U => U.map(q => [q[0] - a0, q[1]])), T: T.map(t => ({ s: Math.max(0, t.a - a0), b: bAt(t, a0) - bm, db: t.db, hw: t.hw, y0: yAt(t, a0), yH: yAt(t, aH) })) }); }
+  return R; }
+const boxMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+function boxMesh() { const sig = JSON.stringify(TUN.mouths, (k, v) => typeof v === 'number' ? Math.round(v * 20) / 20 : v); if (sig === TUN.boxSig) return; TUN.boxSig = sig; if (TUN.box) { scene.remove(TUN.box); TUN.box.geometry.dispose(); TUN.box = null; } if (!TUN.mouths.length) return;
+  const P = [], C = [], Q = (A, B, D, E, c) => { P.push(...A, ...B, ...D, ...A, ...D, ...E); for (let i = 0; i < 6; i++) C.push(c[0], c[1], c[2]); };
+  const WL = [.60, .59, .55], CAP = [.72, .71, .66], FR = [.66, .65, .60], FL = [.24, .25, .27];
+  for (const m of TUN.mouths) { const V = (a, b, y) => [m.x + m.ux * a - m.uz * b, y, m.z + m.uz * a + m.ux * b], h = m.hw, yf = a => m.y + m.sl * a, L = m.len, th = .4;
+    Q(V(-2.5, -h, yf(0) - .35), V(-2.5, h, yf(0) - .35), V(L, h, yf(L) - .35), V(L, -h, yf(L) - .35), FL); /* from under the street's edge on: the step between them is closed */
+    m.W.forEach((U, k) => { const sg = k ? 1 : -1, bi = sg * h, bo = sg * (h + th); for (let i = 0; i + 1 < U.length; i++) { const [a, ya] = U[i], [b, yb] = U[i + 1], fa = yf(a) - .4, fb = yf(b) - .4;
+        Q(V(a, bi, fa), V(b, bi, fb), V(b, bi, yb), V(a, bi, ya), WL); Q(V(a, bi, ya), V(b, bi, yb), V(b, bo, yb), V(a, bo, ya), CAP); Q(V(a, bo, fa), V(b, bo, fb), V(b, bo, yb), V(a, bo, ya), WL); }
+      const [a, ya] = U[0]; Q(V(a, bi, yf(a) - .4), V(a, bo, yf(a) - .4), V(a, bo, ya), V(a, bi, ya), WL); });
+    const I = m.T.map(t => ({ l: t.b + t.db * L - t.hw, r: t.b + t.db * L + t.hw, y: t.yH, t })).sort((p, q) => p.l - q.l), e = h + th; let x = -e; // the front wall: over each tube from its ceiling up, beside and between them from the floor up
+    const slab = (l, r, y) => { if (r - l < .02) return; Q(V(L, l, y), V(L, r, y), V(L, r, m.top), V(L, l, m.top), FR); Q(V(L, l, m.top), V(L, r, m.top), V(L + .5, r, m.top), V(L + .5, l, m.top), CAP); Q(V(L + .5, l, y), V(L + .5, r, y), V(L + .5, r, m.top), V(L + .5, l, m.top), FR); };
+    for (const q of I) { slab(x, q.l, yf(L) - .4); slab(Math.max(x, q.l), q.r, q.y + TUN_H); x = Math.max(x, q.r); } slab(x, e, yf(L) - .4);
+    for (let i = 0; i + 1 < I.length; i++) { const p = I[i].t, q = I[i + 1].t, l0 = p.b + p.hw, l1 = I[i].r, r0 = q.b - q.hw, r1 = I[i + 1].l; if (r0 - l0 < .3 || r1 - l1 < .3) continue; const h0 = Math.max(p.y0, q.y0) + .2, h1 = Math.max(p.yH, q.yH) + .2; // the strip between two tubes: a kerb
+      Q(V(0, l0, h0), V(0, r0, h0), V(L, r1, h1), V(L, l1, h1), CAP); Q(V(0, l0, yf(0) - .3), V(L, l1, yf(L) - .3), V(L, l1, h1), V(0, l0, h0), WL); Q(V(0, r0, yf(0) - .3), V(L, r1, yf(L) - .3), V(L, r1, h1), V(0, r0, h0), WL); Q(V(0, l0, yf(0) - .3), V(0, r0, yf(0) - .3), V(0, r0, h0), V(0, l0, h0), WL); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); TUN.box = new THREE.Mesh(g, boxMat); scene.add(TUN.box); }
 function tunnelFloor(x, z) { // floor height of a tunnel tube here, or null
   if (TUN.ver !== TILEVER) tunRebuild(); const l = TUN.g.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (!l) return null; let best = null, bd = Infinity;
   for (const s of l) { const ex = s[2] - s[0], ez = s[3] - s[1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - s[0]) * ex + (z - s[1]) * ez) / L2)), d = Math.hypot(s[0] + ex * u - x, s[1] + ez * u - z);
@@ -169,20 +248,31 @@ function tunnelFloor(x, z) { // floor height of a tunnel tube here, or null
   return best; }
 function underground(x, z, y) { const f = tunnelFloor(x, z); return f !== null && y < f + TUN_H - .5 && y < tunGround(x, z) - 1; } /* Runde 388 (Nutzer, Bielefeld Kesselbrink: the garage tunnel showed through the square): at a tube end that ramps up to street level the floor lies at the surface - whoever walks there on the ground is not inside */
 const tunMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), tunCeilMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+// another tube joins on this side (fork): no wall between them
+const tunOpen = (a, b, nx, nz, own) => { const l = Math.hypot(nx, nz) || 1, x = (a[0] + b[0]) / 2 + nx / l * .1, z = (a[2] + b[2]) / 2 + nz / l * .1, y = (a[1] + b[1]) / 2, c = TUN.g.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (!c) return false;
+  for (const s of c) { if (s.rid === own) continue; /* the next piece of the same tube in a bend is no fork (Garmisch: a hole in the wall) */ const ex = s[2] - s[0], ez = s[3] - s[1], L2 = ex * ex + ez * ez || 1, u = ((x - s[0]) * ex + (z - s[1]) * ez) / L2; if (u < 0 || u > 1) continue; if (Math.hypot(x - s[0] - ex * u, z - s[1] - ez * u) < s[6] && Math.abs(s[4] + (s[5] - s[4]) * u - y) < 2) return true; } return false; };
+const tunSig = l => { let h = l.length; for (const s of l) for (let i = 0; i < 9; i++) if (i !== 7) h = (h * 31 + Math.round(s[i] * 10)) % 1e12; return h; }; // Runde 621: a neighbour tile can move a tube's floor - then it is drawn anew
 function tunMeshes() { // one mesh per tile: floor, walls, lights (+ ceiling apart: hidden in the x-ray view)
   const byKey = new Map(); for (const s of TUN.segs) { let l = byKey.get(s[7]); if (!l) byKey.set(s[7], l = []); l.push(s); }
-  for (const [k, m] of TUN.meshes) if (!byKey.has(k)) { for (const o of m) { scene.remove(o); o.geometry.dispose(); } TUN.meshes.delete(k); }
+  for (const [k, m] of TUN.meshes) { const l = byKey.get(k); if (!l || m.sig !== tunSig(l)) { for (const o of m) { scene.remove(o); o.geometry.dispose(); } TUN.meshes.delete(k); } }
   for (const [k, l] of byKey) { if (TUN.meshes.has(k)) continue; const P = [], C = [], Pc = [], Cc = [];
     const quad = (A, B, Cq, Dq, col, PP = P, CC = C) => { PP.push(...A, ...B, ...Cq, ...A, ...Cq, ...Dq); for (let i = 0; i < 6; i++) CC.push(...col); };
     for (const s of l) { const ex = s[2] - s[0], ez = s[3] - s[1], L = Math.hypot(ex, ez) || 1, nx = -ez / L * s[6], nz = ex / L * s[6];
-      const a0 = [s[0] - nx, s[4], s[1] - nz], a1 = [s[0] + nx, s[4], s[1] + nz], b0 = [s[2] - nx, s[5], s[3] - nz], b1 = [s[2] + nx, s[5], s[3] + nz], up = v => [v[0], v[1] + TUN_H, v[2]];
-      quad(a0, b0, b1, a1, [.19, .2, .22]);                                   // floor (asphalt)
+      const h = s[6], N0 = s.n0, N1 = s.n1, a0 = [s[0] - N0[0] * h, s[4], s[1] - N0[1] * h], a1 = [s[0] + N0[0] * h, s[4], s[1] + N0[1] * h], b0 = [s[2] - N1[0] * h, s[5], s[3] - N1[1] * h], b1 = [s[2] + N1[0] * h, s[5], s[3] + N1[1] * h], up = v => [v[0], v[1] + TUN_H, v[2]];
       /* Runde 326 (Nutzer, Köln Hauptbahnhof: "da sieht man Tunnel, die eigentlich drunter durchgehen" - streets under the track viaduct have no
          trough at their ends, the tube lay at street level and its ceiling stood 5 m high in the track field): where the tube does not lie
          under the ground, the structure above is its cover - no walls, ceiling or lights, the road stays */
-      const gM = terrainH((s[0] + s[2]) / 2, (s[1] + s[3]) / 2); if ((s[4] + s[5]) / 2 + TUN_H > gM + .3) continue;
-      quad(a0, up(a0), up(b0), b0, [.55, .55, .52]); quad(a1, b1, up(b1), up(a1), [.5, .5, .47]); // walls, both faces drawn below
-      quad(b0, up(b0), up(a0), a0, [.55, .55, .52]); quad(b1, a1, up(a1), up(b1), [.5, .5, .47]);
+      if (s[8]) { const cut = [0, 1]; for (const m of TUN.mouths) { const A = (s[0] - m.x) * m.ux + (s[1] - m.z) * m.uz, B = (s[2] - m.x) * m.ux + (s[3] - m.z) * m.uz, b = Math.abs(-(s[0] - m.x) * m.uz + (s[1] - m.z) * m.ux); if (b > m.hw + 6) continue; for (const w of [0, m.len]) if ((A - w) * (B - w) < 0) cut.push((w - A) / (B - A)); }
+        cut.sort((a, b) => a - b); const mx = (u, v, t) => u.map((c, i) => c + (v[i] - c) * t), at = t => [mx(a0, b0, t), mx(a1, b1, t)], gr = t => terrainH(s[0] + ex * t, s[1] + ez * t) - s[4] - (s[5] - s[4]) * t;
+        for (let q = 0; q + 1 < cut.length; q++) { if (cut[q + 1] - cut[q] < 1e-4) continue; const t = (cut[q] + cut[q + 1]) / 2, [al, ar] = at(cut[q]), [bl, br] = at(cut[q + 1]), box = inMouth(s[0] + ex * t, s[1] + ez * t); const open = !box && gr(t) < 1.5; /* a hollow in the ground over the tube leaves its walls standing (Garmisch: a hole in the wall) */ if (open && TUN.mouths.some(m => { const dx = s[0] + ex * t - m.x, dz = s[1] + ez * t - m.z, a = dx * m.ux + dz * m.uz; return a <= 0 && a > -45 && Math.abs(-dx * m.uz + dz * m.ux) < m.hw + 3; })) continue; /* before the opening the street itself lies there */
+          quad(al, bl, br, ar, [.19, .2, .22]); if (box || open) continue; // in the opening: the floor only, its walls belong to the structure
+          if (!tunOpen(al, bl, -nx, -nz, s.rid)) { quad(al, up(al), up(bl), bl, [.55, .55, .52]); quad(bl, up(bl), up(al), al, [.55, .55, .52]); } if (!tunOpen(ar, br, nx, nz, s.rid)) { quad(ar, br, up(br), up(ar), [.5, .5, .47]); quad(br, ar, up(ar), up(br), [.5, .5, .47]); }
+          quad(up(al), up(ar), up(br), up(bl), [.24, .25, .27], Pc, Cc); quad(up(al), up(bl), up(br), up(ar), [.24, .25, .27], Pc, Cc); }
+        for (let q = 1.5; q < L; q += 9) { const t = q / L, t2 = Math.min(1, (q + 3) / L); if (!inMouth(s[0] + ex * t, s[1] + ez * t) && gr(t) < TUN_H) continue; const [a, b] = at(t), [c, d] = at(t2), k = .5 - .08 / (2 * s[6]), mi = (u, v, e) => [u[0] + (v[0] - u[0]) * e, u[1] + .02, u[2] + (v[2] - u[2]) * e]; quad(mi(a, b, k), mi(c, d, k), mi(c, d, 1 - k), mi(a, b, 1 - k), [.85, .85, .8]); } // centre line
+        continue; }
+      const gM = terrainH((s[0] + s[2]) / 2, (s[1] + s[3]) / 2); quad(a0, b0, b1, a1, [.19, .2, .22]); /* floor (asphalt) */ if ((s[4] + s[5]) / 2 + TUN_H > gM + .3) continue;
+      if (!tunOpen(a0, b0, -nx, -nz, s.rid)) { quad(a0, up(a0), up(b0), b0, [.55, .55, .52]); quad(b0, up(b0), up(a0), a0, [.55, .55, .52]); } // walls, both faces
+      if (!tunOpen(a1, b1, nx, nz, s.rid)) { quad(a1, b1, up(b1), up(a1), [.5, .5, .47]); quad(b1, a1, up(a1), up(b1), [.5, .5, .47]); }
       quad(up(a0), up(a1), up(b1), up(b0), [.24, .25, .27], Pc, Cc); quad(up(a0), up(b0), up(b1), up(a1), [.24, .25, .27], Pc, Cc); // ceiling
       for (let q = 6; q < L; q += 12) { const t = q / L, cx = s[0] + ex * t, cz = s[1] + ez * t, cy = s[4] + (s[5] - s[4]) * t + TUN_H - .05, ux = ex / L * .7, uz = ez / L * .7, vx = -ez / L * .25, vz = ex / L * .25; // light strips
         quad([cx - ux - vx, cy, cz - uz - vz], [cx + ux - vx, cy, cz + uz - vz], [cx + ux + vx, cy, cz + uz + vz], [cx - ux + vx, cy, cz - uz + vz], [1, .9, .62]);
@@ -191,7 +281,7 @@ function tunMeshes() { // one mesh per tile: floor, walls, lights (+ ceiling apa
         const x1 = s[0] + ex * t, z1 = s[1] + ez * t, x2 = s[0] + ex * t2, z2 = s[1] + ez * t2, wx = -ez / L * .08, wz = ex / L * .08;
         quad([x1 - wx, y1, z1 - wz], [x2 - wx, y2, z2 - wz], [x2 + wx, y2, z2 + wz], [x1 + wx, y1, z1 + wz], [.85, .85, .8]); } }
     const mk = (PP, CC, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(PP, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(CC, 3)); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.renderOrder = 4; scene.add(m); return m; };
-    TUN.meshes.set(k, [mk(P, C, tunMat), mk(Pc, Cc, tunCeilMat)]); } }
+    { const mm = [mk(P, C, tunMat), mk(Pc, Cc, tunCeilMat)]; mm.sig = tunSig(l); TUN.meshes.set(k, mm); } } }
 // x-ray in the diorama: while the figure or the car is underground, the tube (without ceiling) and the car/figure show through the ground
 let carXrayMat = null;
 function tunXray() { const yy = DRV.on ? DV.y : P.y, xx = DRV.on ? DV.x : P.x, zz = DRV.on ? DV.z : P.z, on = camMode === 'dio' && TUN.segs.length > 0 && underground(xx, zz, yy);
@@ -200,7 +290,7 @@ function tunXray() { const yy = DRV.on ? DV.y : P.y, xx = DRV.on ? DV.x : P.x, z
   player.traverse(o => { if (o.isMesh) { if (!o.userData.mat0) o.userData.mat0 = o.material; if (on) { o.material = o.userData.mat0.clone(); o.material.depthTest = false; } else o.material = o.userData.mat0; o.renderOrder = on ? 6 : 0; } }); }
 setInterval(() => { if (started) { tunRebuild(); tunXray(); } }, 250);
 function terrainH(x, z, yRef, hd) {
-  if (yRef !== undefined && TUN.segs.length) { const tf = tunnelFloor(x, z); if (tf !== null && yRef < tf + TUN_H - .5 && (yRef - tf < .8 || yRef < tunGround(x, z) - 1)) return tf; } /* Runde 388b (Kesselbrink, by car: the bus fell 3 m into the garage tube): a tube whose ramp starts at street level lies open under the surface - only who already drives in it (floor right below) or is underground follows it, a car crossing it on the surface stays up */ // in a tunnel tube: its floor (Runde 80)
+  if (yRef !== undefined && TUN.segs.length) { const tf = tunnelFloor(x, z); if (tf !== null && yRef < tf + TUN_H - .5 && (yRef - tf < .8 || yRef < tunGround(x, z) - 1 || inMouth(x, z))) return tf; } /* Runde 388b (Kesselbrink, by car: the bus fell 3 m into the garage tube): a tube whose ramp starts at street level lies open under the surface - only who already drives in it (floor right below) or is underground follows it, a car crossing it on the surface stays up */ // in a tunnel tube: its floor (Runde 80)
   const h0 = DZ_APP.size ? dzH(x, z) : terrainGrid(x, z), el = ELEV_APP.size && yRef !== undefined ? bridgeElev(x, z, hd) : 0;
   { let best = null; if (el > 0) { const deck = terrainRaw(x, z) + el; if (yRef > deck - 2) best = deck; } // Runde 87: end deck and spanning deck both here (a bridge end inside a longer structure): the one nearest to the car
     if (yRef !== undefined && SPAN_APP.size) { const sd = spanDeck(x, z, hd); if (sd !== null && yRef > sd - 2 && (best === null || Math.abs(sd - yRef) < Math.abs(best - yRef))) best = sd; }
@@ -209,7 +299,7 @@ function terrainH(x, z, yRef, hd) {
      who is well below a ramp (1.5 m) is on the road under it - the ramp lifts only who comes along it */
   let ro = RAMP_APP.size ? rampOff(x, z, hd, h0) : 0; if (ro > 1 && yRef !== undefined && h0 + ro > yRef + 1) ro = 0; /* Runde 585 (OWD: cars on the street under the ramp 1.3 m up): 1 m - a ramp's edge that high stands on a wall, no one steps onto it */
   const h = h0 + ro; if (!DIPS_APP.size || ro !== 0) return h; /* Runde 581: on a ramp its own height (absolute) - a trough under it is already in it */
-  const di = dipInfo(x, z); if (!di) return h;
+  const di = dipInfo(x, z, h); if (!di) return h;
   if (yRef !== undefined && yRef > h - di.d * .5 && onBridgeLine(x, z)) return h; // Runde 79: on any bridge over a trough (also beside its flat middle)
   return di.flat && yRef !== undefined && yRef > h - di.d * .5 ? h : h - di.d;
 }
@@ -298,7 +388,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1361' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1362' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -436,6 +526,7 @@ function hxLamp(sh) { // two point lamps computed per pixel: 0 = the figure's la
 function withLamp(mat) { const f = mat.onBeforeCompile; mat.onBeforeCompile = sh => { if (f) f(sh); hxLamp(sh); }; }
 
 const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const hxStr = { value: 0 }; /* Runde 621: 1 in the drawing style - streets get a light grey tone and an outline */
 const hxCov = { value: new THREE.Vector4() }, hxCovD = { value: new THREE.Vector3(0, 1, 0) };
 /* Runde 528 (Nutzer: "kann nicht einfach das gesamte Bahnsteigdach ausgeblendet werden, so wie bei den Gebäuden?"): the worker sends each
    platform roof as a row of boxes with a number; standing under one, all boxes of that roof (up to 24) go to the ground shader, which thins
@@ -444,6 +535,12 @@ const ROOFS = new Map(), hxRoofA = { value: Array.from({ length: 24 }, () => new
 function roofUpdate() { let id = 0; hxRoofN.value = 0; if (hxCov.value.w <= 0) return;
   const inBox = (a, i, x, z) => { const ux = x - a[i], uz = z - a[i + 1]; return Math.abs(ux * a[i + 2] + uz * a[i + 3]) < a[i + 4] && Math.abs(-ux * a[i + 3] + uz * a[i + 2]) < a[i + 5]; };
   for (const a of ROOFS.values()) { for (let i = 0; i < a.length; i += 7) if (Math.abs(a[i] - P.x) < 40 && Math.abs(a[i + 1] - P.z) < 40 && inBox(a, i, P.x, P.z)) { id = a[i + 6]; break; } if (id) break; }
+  /* Runde 621 (Mannheim: the figure beside a tram stop, its roof between camera and figure stayed solid): a roof the line of sight passes 2.6-6 m over the
+     figure's feet goes as well; held for half a second, so it does not flicker at the edge */
+  if (!id && ROOFS.size) { const D = hxCovD.value, now = performance.now();
+    if (D.y > .15) for (const a of ROOFS.values()) { for (let i = 0; i < a.length && !id; i += 7) { if (Math.abs(a[i] - P.x) > 40 || Math.abs(a[i + 1] - P.z) > 40) continue;
+      for (let h = 2.6; h <= 6; h += .4) { const s = (h - 1) / D.y; if (inBox(a, i, P.x + D.x * s, P.z + D.z * s)) { id = a[i + 6]; break; } } } if (id) break; }
+    if (id) { ROOFS.sid = id; ROOFS.st = now; } else if (now - (ROOFS.st || -1e9) < 500) id = ROOFS.sid; }
   if (!id) return;
   /* a roof cut by a tile edge has a number in each tile: the boxes that touch it (end to end, same direction) belong to it too */
   const near = []; for (const a of ROOFS.values()) for (let i = 0; i < a.length; i += 7) if (Math.abs(a[i] - P.x) < 160 && Math.abs(a[i + 1] - P.z) < 160) near.push([a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5], a[i + 6]]);
@@ -467,9 +564,13 @@ groundMat.onBeforeCompile = sh => {
   sh.uniforms.uFT = waterTime; sh.uniforms.uCausG = { value: causticTex }; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFT; uniform sampler2D uCausG;\nfloat hxH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }');
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; attribute float aThin; varying float vThin; varying float vLat; uniform float uRH; uniform float uPwOff;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     .replace('#include <project_vertex>', '#include <project_vertex>\nfloat aT = aThin, aPw = 0.0; if (aT > .1 && aT < .2) { aPw = 1.0; aT = 0.0; } else if (aT > .78 && aT < .92) { aPw = 1.0; aT = 1.0; } else if (aT > .3 && aT < .7) aPw = 1.0; if (aPw * uPwOff > .5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);\nvLat = aT > .3 && aT < .7 ? 1.0 : 0.0; vThin = vLat > .5 ? 0.0 : aT * (projectionMatrix[2][3] != 0.0 ? -mvPosition.z : 1.0) * 2.0 / (projectionMatrix[1][1] * uRH);'); /* metres per render pixel at this corner (0: not thin) */
-  sh.uniforms.uAOT = hxAOT; sh.uniforms.uAOH = hxAOH; sh.uniforms.uAOB = hxAOB; sh.uniforms.uAOY = hxAOY; sh.uniforms.uAOS = hxAOS; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + AO_GLSL_DEC).replace('#include <emissivemap_fragment>', AO_GLSL + '\n#include <emissivemap_fragment>'); /* Runde 604 */
+  sh.uniforms.uMouA = MOUTH.a; sh.uniforms.uMouB = MOUTH.b; sh.uniforms.uMouN = MOUTH.n; sh.uniforms.uMouT = MOUTH.t;
+  sh.uniforms.uAOT = hxAOT; sh.uniforms.uAOH = hxAOH; sh.uniforms.uAOB = hxAOB; sh.uniforms.uAOY = hxAOY; sh.uniforms.uAOS = hxAOS; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nfloat hxKl = .5;\n' + AO_GLSL_DEC).replace('#include <emissivemap_fragment>', '{ vec3 kc = diffuseColor.rgb; float kx = max(kc.r, max(kc.g, kc.b)), kn = min(kc.r, min(kc.g, kc.b)); hxKl = kx - kn < .06 && kx > .2 && kx < .46 && kc.b >= kc.r - .004 ? .56 : kn > .72 && kx - kn < .12 ? .44 : .5; }\n' + AO_GLSL + '\n#include <emissivemap_fragment>'); /* Runde 604; Runde 621 (Nutzer: Zeichenstil - "dass man auch Straßen sieht"): flat ground says what it is in the mark of the picture - asphalt .56, white marking .44, else .5 */
   sh.uniforms.uRH = hxRH; sh.uniforms.uPwOff = hxPwOff; sh.uniforms.uCov = hxCov; sh.uniforms.uCovD = hxCovD; sh.uniforms.uRoofA = hxRoofA; sh.uniforms.uRoofB = hxRoofB; sh.uniforms.uRoofN = hxRoofN;
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vThin; varying float vLat; uniform vec4 uCov; uniform vec3 uCovD; uniform vec4 uRoofA[24]; uniform vec2 uRoofB[24]; uniform int uRoofN;').replace('#include <color_fragment>', `#include <color_fragment>
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vThin; varying float vLat; uniform vec4 uCov; uniform vec3 uCovD; uniform vec4 uRoofA[24]; uniform vec2 uRoofB[24]; uniform int uRoofN; uniform vec4 uMouA[8]; uniform vec4 uMouB[8]; uniform int uMouN; uniform vec2 uMouT[8];').replace('#include <color_fragment>', `#include <color_fragment>
+    /* Runde 621: the slope in front of a tunnel mouth is left out, the street runs on into the tube */
+    if (uMouN > 0) for (int i = 0; i < 8; i++) { if (i >= uMouN) break; vec2 md = vGW.xz - uMouA[i].xy; float ma = dot(md, uMouA[i].zw), my = vGW.y - uMouB[i].y - uMouB[i].z * max(ma, 0.0);
+      if (ma > 0.0 && my > -1.0 && vGW.y < (ma < uMouB[i].w ? uMouT[i].x : uMouT[i].y) && ma < uMouB[i].w + 10.0 && abs(dot(md, vec2(-uMouA[i].w, uMouA[i].z))) < uMouB[i].x) discard; } /* behind the front wall only what hangs below the ceiling (München) */
     /* Runde 527 (Nutzer: "die Dächer über den Haltestellen werden nicht durchsichtig, wenn man darunter läuft"): platform roofs, canopies,
        bridge decks and everything else of the ground layer that lies right over the figure (2-9 m above its feet, within a few metres)
        thins out like a house in front of the camera - the figure stays visible under any roof */
@@ -544,7 +645,7 @@ groundMat.onBeforeCompile = sh => {
       diffuseColor.rgb = c; }`);
   /* Runde 283 (Nutzer: dark frames round white lines): flat ground marks itself in the alpha of the picture (0.5) - the post pass draws
      no dark crease between two pixels of flat ground (markings, zebra crossings, pitch and runway lines), house edges keep theirs */
-  sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n{ vec3 hn = normalize(cross(dFdx(vGW), dFdy(vGW))); if (abs(hn.y) > .9) gl_FragColor.a = .5; }');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n{ vec3 hn = normalize(cross(dFdx(vGW), dFdy(vGW))); if (abs(hn.y) > .9) gl_FragColor.a = hxKl; }');
 };
 groundMat.extensions = { derivatives: true };
 /* Runde 429 (experiment, ?boden=raster): the flat ground of a tile comes as one 4 m grid plus a colour texture (worker.js rasterGround).
@@ -836,7 +937,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1361 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1362 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -852,6 +953,11 @@ function rotTick(dt) { rotT += dt * Math.max(0, spriteUniforms.uWind.value || 0)
 const _v3a = new THREE.Vector3(), _v3b = new THREE.Vector3(), _v3c = new THREE.Vector3();
 function addBeacons(key, b) { const k = key + ':bea', old = meshes.get(k); if (old) { scene.remove(old); old.geometry.dispose(); meshes.delete(k); } if (!b || !b.length || !window.HXLICHT) return; const pts = HXLICHT.punkte(b); scene.add(pts); meshes.set(k, pts); }
 const lampMat = new THREE.MeshBasicMaterial({ color: '#cfcac0', vertexColors: true }); // street lamp heads and traffic lights: dim by day, glowing at night
+/* Runde 621: the heads of lamps and traffic lights standing in the opening of a tunnel go with their poles (ground shader) */
+lampMat.onBeforeCompile = sh => { sh.uniforms.uMouA = MOUTH.a; sh.uniforms.uMouB = MOUTH.b; sh.uniforms.uMouN = MOUTH.n; sh.uniforms.uMouT = MOUTH.t;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; uniform vec4 uMouA[8]; uniform vec4 uMouB[8]; uniform int uMouN; uniform vec2 uMouT[8];').replace('#include <color_fragment>', `#include <color_fragment>
+    for (int i = 0; i < 8; i++) { if (i >= uMouN) break; vec2 md = vGW.xz - uMouA[i].xy; float ma = dot(md, uMouA[i].zw); if (ma > 0.0 && ma < uMouB[i].w && abs(dot(md, vec2(-uMouA[i].w, uMouA[i].z))) < uMouB[i].x && vGW.y < uMouT[i].x) discard; }`); };
 /* Pixel facade kit: one 128x128 atlas, 16x16 px per module, drawn once at start.
    Channels: R = glass, G = wall shade (128 = unchanged), B = light trim.
    Rows 0-4 = building age (<1919, 1919-48, 1949-78, 1979-2000, 2001+); cols: 0 upper floor, 1 ground floor, 2 shopfront, 3 party wall.
@@ -961,7 +1067,7 @@ function hallAt(x, z) { for (const [k, r] of ARENA_R) { if (!k.endsWith(':halle'
   return b; } } } return null; }
 function inArena(x, z) { for (const r of ARENA_R.values()) for (let i = 0; i < r.length; i += 6) { const u = (x - r[i]) * r[i + 2] + (z - r[i + 1]) * r[i + 3], v = -(x - r[i]) * r[i + 3] + (z - r[i + 1]) * r[i + 2]; if (Math.abs(u) < r[i + 4] && Math.abs(v) < r[i + 5]) return true; } return false; }
 function itemGhost(it) {
-  if (!it.keep && ARENA_R.size && inArena((it.minx + it.maxx) / 2, (it.minz + it.maxz) / 2)) return true; /* Runde 245: also the base-map outline of the whole stadium */
+  if ((!it.keep || it.keep === 'teil') && ARENA_R.size && inArena((it.minx + it.maxx) / 2, (it.minz + it.maxz) / 2)) return true; /* Runde 245: also the base-map outline of the whole stadium */
   if (it.keep && !it.l2) return false; /* Runde 501: landmark models */
   if (it.l2) { if (it.keep || !ARENA_R.size) return false; if (it.gv === L2VER) return it.ghost; it.gv = L2VER; return it.ghost = inArena((it.minx + it.maxx) / 2, (it.minz + it.maxz) / 2); } if (it.gv === L2VER) return it.ghost; it.gv = L2VER; it.ghost = false;
   if (it.drawn) return false; /* Runde 479: drawn from the map (no LoD2 house there) */
@@ -1004,6 +1110,14 @@ const occG = []; let occGKey = '', occGSet = new Set();
 function lod2Gid(k) { let t = -Infinity, g = 0; for (const [key, m] of L2H) { const v = m.get(k); if (v !== undefined && v > t) { const gm = L2G.get(key); if (gm) { t = v; g = gm.get(k) || 0; } } } return g; }
 function lod2Top(x, z) { const k = Math.floor(x / 2) * 100003 + Math.floor(z / 2); let t = -Infinity; for (const m of L2H.values()) { const v = m.get(k); if (v !== undefined && v > t) t = v; } return t; }
 let OCC_C = { key: null }; /* Runde 485: the last answer of the rays */
+/* Runde 621: upper building parts (they start 1.5 m or more over the ground) hide the figure too, but are no wall - own list, only read by the rays below */
+const OBEN = new Map();
+function obenSet(key, c) { if (!c || !c.length) { OBEN.delete(key); return; } const G = new Map();
+  for (let i = 0; i < c.length;) { const n = c[i], h = c[i + 1], base = c[i + 2], p = Float32Array.from(c.slice(i + 3, i + 3 + n * 2)); i += 3 + n * 2; const it = { p, h, base, minx: Infinity, maxx: -Infinity, minz: Infinity, maxz: -Infinity, tile: key };
+    for (let k = 0; k < p.length; k += 2) { it.minx = Math.min(it.minx, p[k]); it.maxx = Math.max(it.maxx, p[k]); it.minz = Math.min(it.minz, p[k + 1]); it.maxz = Math.max(it.maxz, p[k + 1]); }
+    for (let a = Math.floor(it.minx / CELL); a <= Math.floor(it.maxx / CELL); a++) for (let b = Math.floor(it.minz / CELL); b <= Math.floor(it.maxz / CELL); b++) { const k = gk(a, b); let l = G.get(k); if (!l) G.set(k, l = []); l.push(it); } }
+  OBEN.set(key, G); }
+function obenAt(x, z) { let best = null; const k = gk(Math.floor(x / CELL), Math.floor(z / CELL)); for (const G of OBEN.values()) for (const it of G.get(k) || []) if (x >= it.minx && x <= it.maxx && z >= it.minz && z <= it.maxz && (!best || it.h > best.h) && inPoly(x, z, it.p)) best = it; return best; }
 function updateOccluders(dt) {
   const found = new Set(), hits = new Set(), foundG = new Set(), cache = new Map();
   /* Runde 485 (phone, diorama zoomed out, standing still: 18 fps, "CPU"): the rays up the line of sight walked up to 220 m in 1.2 m steps with
@@ -1024,7 +1138,7 @@ function updateOccluders(dt) {
       const y = P.y + s * rise;
       if (s < 1.6) continue; // Runde 101 (phone test: standing right at a house front made THAT house see-through - the first ray points lie in its 2 m height cell / its footprint)
       for (const off of [-W, 0, W]) {
-        const qx = ox0 + dx * s - dz * off, qz = oz0 + dz * s + dx * off, b0 = buildingAt(qx, qz), b = SCUT.size && !(b0 && b0.h - b0.base > CUT_Y + .5) ? scutAt(qx, qz) || b0 : b0;
+        const qx = ox0 + dx * s - dz * off, qz = oz0 + dz * s + dx * off, b1 = OBEN.size ? obenAt(qx, qz) : null, b2 = buildingAt(qx, qz), b0 = b1 && !(b2 && b2.h - b2.base > CUT_Y + .5) ? b1 : b2, b = SCUT.size && !(b0 && b0.h - b0.base > CUT_Y + .5) ? scutAt(qx, qz) || b0 : b0;
         /* Runde 68 ("no hole - whole buildings away"): LoD2 buildings are found by their own number, footprint in OSM or not */
         if (s >= 3 && b) { const ck = Math.floor(qx / 2) * 100003 + Math.floor(qz / 2); /* Runde 256b (phone: looking along a wall made that house see-through - the 2 m cells reach beside the wall): only where the ray point lies inside a real outline */ let r = cache.get(ck); if (!r) cache.set(ck, r = lod2At(ck)); /* Runde 256 (phone, Nuernberg Feuerwache: the house the figure stands beside went see-through - its 2 m cells reach the first metres of the ray): LoD2 houses count from 3 m on */
           if (r[1] && r[0] + 0.6 > y && r[0] > P.y + 1.5) foundG.add(r[1]); }
@@ -1645,7 +1759,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1361" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1362" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -1712,7 +1826,7 @@ const post = new THREE.ShaderMaterial({
     uSat: { value: 1 }, uCon: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
     uMx: { value: 0 }, tGlyph: { value: mxTex }, uTime: waterTime, uMxA: { value: new THREE.Color('#c8ffd0') }, uMxB: { value: new THREE.Color('#00c853') }, uMxRb: { value: 0 }, uVeil: { value: 0 },
     uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uFlow: { value: new THREE.Vector2(0, 1) }, uPxW: { value: .002 }, uPxO: { value: .1 }, uFine: { value: 1 },
-    /* Runde 519: drawing styles (Zeichenstile) */ uSketch: { value: 0 }, uJit: { value: 1 }, uFill: { value: 0 },
+    /* Runde 519: drawing styles (Zeichenstile) */ uSketch: { value: 0 }, uStr: hxStr, uJit: { value: 1 }, uFill: { value: 0 },
     uPen: { value: new THREE.Vector3(.24, .24, .27) }, uPaper: { value: new THREE.Vector3(.955, .93, .87) }, uThick: { value: .6 }, uOver: { value: 1 }, tEdge: { value: dummy }, tDepthH: { value: dummy }, uOvB: { value: .8 }, uOvO: { value: .1 } },
   vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader: `
@@ -1721,7 +1835,7 @@ const post = new THREE.ShaderMaterial({
   float lin(float d){if(uOrtho>0.5)return uNear+d*(uFar-uNear);float z=d*2.0-1.0;return (2.0*uNear*uFar)/(uFar+uNear-z*(uFar-uNear));}
   uniform float uVeil;uniform mat4 uInvProj,uCamWorld;uniform vec3 uCamPos;uniform vec2 uFlow;uniform float uPxW,uPxO,uFine;
   vec3 wpos(vec2 p,float d){vec4 v=uInvProj*vec4(p*2.0-1.0,d*2.0-1.0,1.0);v/=v.w;return (uCamWorld*vec4(v.xyz,1.0)).xyz;}
-  uniform float uSketch,uThick,uOver,uJit,uFill,uOvB,uOvO;uniform vec3 uPen,uPaper;uniform sampler2D tEdge;uniform highp sampler2D tDepthH;
+  uniform float uStr,uSketch,uThick,uOver,uJit,uFill,uOvB,uOvO;uniform vec3 uPen,uPaper;uniform sampler2D tEdge;uniform highp sampler2D tDepthH;
   float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
   float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
     return mix(mix(hsh(i),hsh(i+vec2(1.,0.)),f.x),mix(hsh(i+vec2(0.,1.)),hsh(i+vec2(1.,1.)),f.x),f.y);}
@@ -1848,6 +1962,7 @@ const post = new THREE.ShaderMaterial({
         if(uFill>0.5&&uFill<1.5){ float q=floor(clamp((L-0.12)*1.4,0.0,1.0)*3.0+0.5)/3.0; fill=paper*mix(0.74,1.0,q); }          // 1: three flat greys
         else if(uFill>1.5){ vec3 w=clamp(av/max(L,0.08)*0.9,0.0,1.0); fill=paper*mix(vec3(1.0),w,0.14); }   // 2: a light tint of the hue only - Runde 522: no brightness, so tile and paving patterns vanish
       }
+      if(uStr>0.5&&!sky){ float ka=0.0; for(int i=0;i<5;i++){ vec2 o=i==0?vec2(0.):i==1?vec2(.5,0.):i==2?vec2(-.5,0.):i==3?vec2(0.,.5):vec2(0.,-.5); float a=texture2D(tColor,uv+o*t).a; ka+=a>0.53&&a<0.59?1.0:0.0; } fill*=mix(vec3(1.0),vec3(0.885,0.888,0.9),ka/5.0); } /* Runde 621 */
       /* Runde 523 (Nutzer, Handy: "die Linien können noch sehr viel feiner sein"): a line was a whole render pixel (pixel size 2 = 5-6 phone
          pixels). The post pass now runs on a finer grid (twice the render pixels) and draws each stroke as a thin line through the edge
          pixel's centre, across the edge direction; the wobble moves whole render pixels (stays connected) */
@@ -1902,13 +2017,14 @@ postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post));
    depth step that leaves the plane (silhouette, Runde 468), a fold of the faces (roof ridges, house corners - second difference of 1/depth,
    in the isometric view of the depth itself, which is linear there) and a colour step */
 const edgeMat = new THREE.ShaderMaterial({
-  uniforms: { tColor: { value: null }, tDepth: { value: dummy }, uRes: { value: new THREE.Vector2(1, 1) }, uNear: { value: .5 }, uFar: { value: 5000 }, uOrtho: { value: 0 }, uHasDepth: { value: hasDepth ? 1 : 0 }, uPx: { value: 0 } },
+  uniforms: { tColor: { value: null }, tDepth: { value: dummy }, uRes: { value: new THREE.Vector2(1, 1) }, uNear: { value: .5 }, uFar: { value: 5000 }, uOrtho: { value: 0 }, uHasDepth: { value: hasDepth ? 1 : 0 }, uPx: { value: 0 }, uStr: hxStr },
   vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader: `
   /* Runde 522 (Nutzer, Handy: Querstreifen überall, am PC nicht): a sampler without precision is lowp - many phone chips then read the depth with
      ~11 bits (half floats) and every flat face turned into rows of folds. highp for the depth; the fold thresholds also stay above the noise
      of a 16-bit depth (uDq) */
-  uniform sampler2D tColor;uniform highp sampler2D tDepth;uniform vec2 uRes;uniform float uNear,uFar,uOrtho,uHasDepth,uPx;varying vec2 vUv;
+  uniform sampler2D tColor;uniform highp sampler2D tDepth;uniform vec2 uRes;uniform float uStr,uNear,uFar,uOrtho,uHasDepth,uPx;
+  float Rk(vec2 q,float e0){float a=texture2D(tColor,q).a;return a<0.41||a>0.59?e0:(a>0.53||a<0.47?1.0:0.0);}varying vec2 vUv; /* Runde 621: road (1) or other ground (0) */
   const float uDq=1.0/65536.0;
   float lin(float d){if(uOrtho>0.5)return uNear+d*(uFar-uNear);float z=d*2.0-1.0;return (2.0*uNear*uFar)/(uFar+uNear-z*(uFar-uNear));}
   float D(vec2 uv){return lin(texture2D(tDepth,uv).r);}
@@ -1956,6 +2072,12 @@ const edgeMat = new THREE.ShaderMaterial({
       if(uOrtho<0.5) e*=1.0-smoothstep(350.0,900.0,d0); // no outlines far away (stripes at the horizon)
       g+=vec2(dr-dl,du-dd)/d0*6.0;
     }
+    /* Runde 621: a line where asphalt or a marking meets other flat ground (both carry a ground mark; anything standing on it has none) */
+    if(uStr>0.5&&e<0.3){ float a0=texture2D(tColor,uv).a; if(a0>0.41&&a0<0.59){ float k0=a0>0.53||a0<0.47?1.0:0.0;
+      float kl=Rk(uv-vec2(t.x,0.),k0),kr=Rk(uv+vec2(t.x,0.),k0),kd=Rk(uv-vec2(0.,t.y),k0),ku=Rk(uv+vec2(0.,t.y),k0);
+      if(abs(kl-k0)+abs(kr-k0)+abs(kd-k0)+abs(ku-k0)>0.5){
+        g=vec2(kr-kl,ku-kd)*2.0+vec2(Rk(uv+t,k0)-Rk(uv+vec2(-t.x,t.y),k0)+Rk(uv+vec2(t.x,-t.y),k0)-Rk(uv-t,k0),Rk(uv+t,k0)-Rk(uv+vec2(t.x,-t.y),k0)+Rk(uv+vec2(-t.x,t.y),k0)-Rk(uv-t,k0));
+        e=max(e,uOrtho>0.5?0.8*(1.0-smoothstep(1.0,2.5,uPx)):0.8*(1.0-smoothstep(90.0,220.0,d0))); } } }
     float gl=length(g); g=gl>1e-5?g/gl:vec2(0.0);
     if(uOrtho>0.5) da=uPx*60.0; // isometric: a pixel's size stands for the distance - zoomed out the lines get thinner
     gl_FragColor=vec4(e,g*0.5+0.5,clamp(da/150.0,0.0,1.0));
@@ -2078,7 +2200,7 @@ function applyMood(s) {
   starMat.opacity = s.stars; stars.visible = s.stars > .02; discMat.color.setRGB(...s.disc); orbMat.color.setRGB(...s.orb); beamMat.color.setRGB(...s.orb);
   const u = post.uniforms; u.uPal.value.set(s.pal); u.uPS.value = s.ps; u.uDith.value = s.dith; u.uSin.value = s.sin; u.uEdge.value = s.edge;
   u.uSat.value = s.sat; u.uCon.value = s.con; u.uTint.value.set(...s.tint); u.uMx.value = s.mx || 0; if (s.mx > 0 && !mxDone) { mxDone = true; mxAtlas(); }
-  u.uSketch.value = s.sketch; u.uFill.value = Math.round(s.fill); u.uThick.value = s.thick; u.uOver.value = s.over; u.uJit.value = s.jit; u.uPen.value.set(...s.pen); u.uPaper.value.set(...s.paper);
+  hxStr.value = s.sketch > 0 ? 1 : 0; u.uSketch.value = s.sketch; u.uFill.value = Math.round(s.fill); u.uThick.value = s.thick; u.uOver.value = s.over; u.uJit.value = s.jit; u.uPen.value.set(...s.pen); u.uPaper.value.set(...s.paper);
   if (window.WX) WX.mood(scene, hemi, sun, post.uniforms); // Runde 141: weather (darker, greyer, more haze in rain and snow)
   lightSprites(hemi, sun, scene.fog);
 }
@@ -2320,7 +2442,7 @@ function nearPerson() { const S = window.HXPASS; if (!S || !S.list) return null;
 const ACT_ICON = { talk: $('bTalk').innerHTML, car: $('bCar').innerHTML, /* Runde 532: at a stop an info sign (i in a circle) */ halt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5v.01" stroke-width="2.6"/></svg>' };
 let actMode = '';
 function actUpdate() { const m = RIDE.on ? 'raus' : DRV.on ? 'aus' : (DRV.near || DRV.jack) ? 'ein' : nearPerson() ? 'talk' : nearStop() ? 'halt' : 'wo'; if (m === actMode) return; actMode = m;
-  const b = $('bTalk'); b.innerHTML = m === 'aus' || m === 'ein' || m === 'raus' ? ACT_ICON.car : m === 'halt' ? ACT_ICON.halt : ACT_ICON.talk; b.classList.toggle('on', m !== 'wo');
+  const b = $('bTalk'); b.innerHTML = m === 'aus' || m === 'ein' || m === 'raus' ? wSym(m === 'raus' && RIDE.pose && RIDE.pose.cat === 'bus' ? '@rausbus' : '@' + m) || ACT_ICON.car : m === 'halt' ? ACT_ICON.halt : ACT_ICON.talk; b.classList.toggle('on', m !== 'wo');
   b.setAttribute('aria-label', m === 'aus' || m === 'raus' ? 'Aussteigen' : m === 'ein' ? (DRV.jack ? 'Auto kapern' : 'Einsteigen') : m === 'talk' ? 'Sprechen' : m === 'halt' ? 'Abfahrten' : 'Wo bin ich?'); }
 setInterval(() => { if (started) actUpdate(); }, 150);
 $('bTalk').addEventListener('click', () => { actMode = ''; if (RIDE.on) return rideExitReq(); if (DRV.on) return leaveCar(); if (DRV.near || DRV.jack) return enterCar();
@@ -2453,7 +2575,7 @@ $('bUse').addEventListener('pointerdown', e => { e.preventDefault(); useItem(); 
 /* Runde 368 (Nutzer: "ein Auswahlrad übers UI, wie bei Battlefield oder GTA; zusätzlich in den Optionen"): hold the small button above
    "Benutzen", slide towards an item, let go = it is in the hand; a short tap leaves the wheel open to tap an item. Key: hold Tab. */
 /* Runde 618: symbols from symbole.js; the pixel picture only for a thing without one */
-const wSym = id => { const d = (window.HXSYM || {})[id]; return d ? '<svg class="wsym s-' + id.replace('@', '') + '" viewBox="0 0 512 512" aria-hidden="true"><path fill="currentColor" d="' + d + '"/></svg>' : ''; };
+const wSym = id => { const d = (window.HXSYM || {})[id]; return d ? '<svg class="wsym s-' + id.replace('@', '') + '" viewBox="0 0 256 256" aria-hidden="true">' + d + '</svg>' : ''; };
 var WICON = {}; function wIcon(id) { if (id === 'nichts') return ''; if (!WICON[id]) WICON[id] = wSym(id); if (!WICON[id]) { const { t } = itemTex(id); WICON[id] = '<img alt="" src="' + t.image.toDataURL() + '">'; t.dispose(); } return WICON[id]; }
 function wheelIcon() { if (!WICON) return; const b = $('bWheel'); if (b) b.innerHTML = wIcon(HAND.id); }
 { const w = document.createElement('div'); w.id = 'wheel'; w.hidden = true; w.innerHTML = '<div class="wring"></div><div class="wmid"></div>'; document.body.appendChild(w); }
@@ -2536,6 +2658,7 @@ function onData(e) {
       const it = { p, h, base, minx: a, maxx: b, minz: cc, maxz: d, tile: m.key }; t.blds.push(it); if (n0 < 0) it.drawn = true; /* Runde 582 (Mauerprobe Rothenburg: 122 von 170 Mauerproben ohne Kollision): n < 0 - drawn from the map (wall, hedge, monument, fence, tower foot, stilts), no house outline: never a ghost under LoD2 */
       for (let ix = Math.floor(a / CELL); ix <= Math.floor(b / CELL); ix++) for (let iz = Math.floor(cc / CELL); iz <= Math.floor(d / CELL); iz++) { const k = gk(ix, iz); let arr = bgrid.get(k); if (!arr) bgrid.set(k, arr = []); arr.push(it); }
     }
+    obenSet(m.key, m.map && m.map.ocol); if (m.map && m.map.tcol) addCollide(m.key, Float32Array.from(m.map.tcol), false, 'teil'); /* Runde 621 (Rostock, narrow court: only wall in the picture, no figure): houses drawn from OSM building parts had no outline at all - no wall, no see-through; 'teil': still open in stadiums and station halls */
     if (m.map && m.map.scol) addCollide(m.key, Float32Array.from(m.map.scol), false, true); /* Runde 501: landmark models collide (keep: no ghost over the hidden LoD2) */
     if (m.map && m.map.scut) { const c = m.map.scut; for (let i = 0; i < c.length;) { const n = c[i], p = Float32Array.from(c.slice(i + 3, i + 3 + n * 2)); let a = Infinity, b = -Infinity, cc = Infinity, d = -Infinity; for (let k = 0; k < p.length; k += 2) { a = Math.min(a, p[k]); b = Math.max(b, p[k]); cc = Math.min(cc, p[k + 1]); d = Math.max(d, p[k + 1]); } SCUT.set(m.key + ':' + i, { p, h: c[i + 1], base: c[i + 2], minx: a, maxx: b, minz: cc, maxz: d, tile: m.key }); i += 3 + n * 2; } } /* Runde 501: whole outline of a landmark model - only for the see-through cut (walking through the Brandenburger Tor) */
     t.map = drawTileMap(m.map); t.roads = m.map && m.map.roads; t.areas = m.map && m.map.areas; t.friedhoefe = (m.map && m.map.friedhoefe) || []; addGraves(m.key, m.map && m.map.graves); addHedges(m.key, m.map && m.map.hedges); addPlats(m.key, m.map && m.map.plats); t.stuetzen = (m.map && m.map.stuetzen) || []; t.sonder = (m.map && m.map.sonder) || []; /* Runde 204: fantasy cemeteries, for riddles later */ tiles.set(m.key, t); TILEVER++;
@@ -2587,6 +2710,7 @@ function onData(e) {
     for (const k of [...WFIELDS.keys()]) if (k.startsWith(m.prefix)) WFIELDS.delete(k);
     for (const [k, o] of meshes) if (k.startsWith(m.prefix)) { scene.remove(o); o.geometry.dispose(); if (o.userData.ownMat) { o.material.uniforms_tex && o.material.uniforms_tex.dispose(); o.material.dispose(); } meshes.delete(k); }
     for (const k of [...DIPS_APP.keys()]) if (k.startsWith(m.prefix)) DIPS_APP.delete(k); DPV++;
+    for (const k of [...OBEN.keys()]) if (k.startsWith(m.prefix)) OBEN.delete(k);
     for (const k of [...PASS_APP.keys()]) if (k.startsWith(m.prefix)) PASS_APP.delete(k);
     for (const k of [...POOLS_APP.keys()]) if (k.startsWith(m.prefix)) POOLS_APP.delete(k);
     for (const k of [...EINR.keys()]) if (k.startsWith(m.prefix)) EINR.delete(k);
@@ -2790,7 +2914,7 @@ const HXLOG = { lines: [], seen: new Set(), pend: -1 };
 function hxLog(s, merge) { const L = HXLOG.lines, k = s.split(':')[0], now = performance.now(); // repeats of the same kind of note within 2 s: one line with a count
   if (merge && HXLOG.lk === k && now - HXLOG.lt < 2000 && L.length) { HXLOG.ln++; L[L.length - 1] = L[L.length - 1].replace(/( ×\d+)?$/, ' ×' + HXLOG.ln); HXLOG.lt = now; return; } HXLOG.lk = k; HXLOG.lt = now; HXLOG.ln = 1;
   HXLOG.lines.push((performance.now() / 1000).toFixed(1).padStart(6) + ' s  ' + s); if (HXLOG.lines.length > 500) HXLOG.lines.splice(0, 100); }
-/* Runde 586: Handy-Protokoll v1361 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
+/* Runde 586: Handy-Protokoll v1362 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
 { let hT = 0, hD = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { hT = performance.now(); hD = Date.now(); hxLog('Seite im Hintergrund'); }
   else if (hT) { const a = (performance.now() - hT) / 1000, b = (Date.now() - hD) / 1000; hxLog('Seite wieder vorne nach ' + b.toFixed(0) + ' s' + (b - a > 5 ? ' (Gerät schlief ' + (b - a).toFixed(0) + ' s, Bauzeiten bis hier ungültig)' : ' (Bauzeiten bis hier gedrosselt)')); hT = 0; } }); }
 const LOGT = { ground: 'Boden', bld: 'Häuser', lod2: 'LoD2-Häuser', water: 'Wasser', trees: 'Bäume', sights: 'Sehenswürdigkeiten' };
@@ -2851,7 +2975,7 @@ function chunkCull(cam) { // blocks lying entirely in the fog (> 99 %) are not d
 function addCollide(key, c, l2, keep, cg) { // outlines for walls, standing and jumping: [n, roof height, ground, x,z ...]; l2: derived from LoD2 (Runde 75)
   let gi = 0; for (let i = 0; i < c.length;) { const face = c[i] < 0, n = Math.abs(c[i]), h = c[i + 1], base = c[i + 2], p = c.subarray(i + 3, i + 3 + n * 2); i += 3 + n * 2; /* face: a roof face of a stepped LoD2 roof (Runde 479) */
     let a = Infinity, b = -Infinity, cc = Infinity, d = -Infinity; for (let k = 0; k < p.length; k += 2) { if (p[k] < a) a = p[k]; if (p[k] > b) b = p[k]; if (p[k + 1] < cc) cc = p[k + 1]; if (p[k + 1] > d) d = p[k + 1]; }
-    const it = { p, h, base, minx: a, maxx: b, minz: cc, maxz: d, tile: key, l2: !!l2, keep: !!keep, face, g: cg ? cg[gi] : undefined }; gi++; /* Runde 501: g = LoD2 building (fire) */
+    const it = { p, h, base, minx: a, maxx: b, minz: cc, maxz: d, tile: key, l2: !!l2, keep: keep || false, face, g: cg ? cg[gi] : undefined }; gi++; /* Runde 501: g = LoD2 building (fire) */
     for (let ix = Math.floor(a / CELL); ix <= Math.floor(b / CELL); ix++) for (let iz = Math.floor(cc / CELL); iz <= Math.floor(d / CELL); iz++) { const k = gk(ix, iz); let arr = bgrid.get(k); if (!arr) bgrid.set(k, arr = []); arr.push(it); } } }
 /* Runde 248 (Bielefeld Nikolaus-Duerkopp-Strasse): a street or path that runs through a building (as the game holds it, LoD2 included) for
    2-40 m and goes on outside on both sides passes under it - the building lets figure and cars through there. Found again whenever
@@ -2880,7 +3004,7 @@ function updPassages() { const now = performance.now(); if (now - PASSC.t < 2000
    min(3.8 m, 60 % of the house)) reaching 1.5 m out past both ends, and a lining of side walls and a vault ceiling is drawn inside.
    A passage that ends inside the house (court entrance) gets a back wall. */
 const PASSV = window.HX_PASS = { list: [], key: '', t: 0, mesh: null }, PASSMAT = new THREE.MeshLambertMaterial({ color: 0x7a7066, side: THREE.DoubleSide });
-function passFrame() { const now = performance.now(), A = bldUniforms.uPassA.value, B = bldUniforms.uPassB.value;
+function passFrame() { mouthFrame(DRV.on ? DV.x : P.x, DRV.on ? DV.z : P.z); const now = performance.now(), A = bldUniforms.uPassA.value, B = bldUniforms.uPassB.value;
   if (now - PASSV.t > 1000) { PASSV.t = now; const c = [];
     for (const [pk, a] of PASS_APP) for (let i = 0; i + 4 < a.length; i += 5) { const mx = (a[i] + a[i + 2]) / 2, mz = (a[i + 1] + a[i + 3]) / 2, d = Math.hypot(mx - P.x, mz - P.z); if (d < 150) c.push([d, a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], pk === 'auto']); }
     c.sort((u, v) => u[0] - v[0]); const L = [];
@@ -3586,7 +3710,10 @@ function step(now) {
     armD = freeNow < armD ? freeNow : armD + (Math.min(want, freeNow) - armD) * Math.min(1, dt * 2);
     const ch = Math.cos(armPitch);
     camera.position.set(P.x - fx * ch * armD, py + Math.sin(armPitch) * armD, P.z - fz * ch * armD);
-    { const gh = terrainH(camera.position.x, camera.position.z) + .6; if (camera.position.y < gh) camera.position.y = gh; } // never below the slope
+    /* Runde 621: on foot in a tunnel the camera stays under its ceiling and between its walls (it hovered over the ground above) */
+    if (TUN.segs.length && underground(P.x, P.z, P.y)) { const top = (tunnelFloor(P.x, P.z) || P.y) + TUN_H - .7; let a = 9, cx = P.x, cz = P.z;
+      for (; a > 1.5; a -= .75) { cx = P.x - fx * a; cz = P.z - fz * a; if (tunnelFloor(cx - fz * .5, cz + fx * .5) !== null && tunnelFloor(cx + fz * .5, cz - fx * .5) !== null || terrainH(cx, cz) < top - 1) break; } camera.position.set(cx, Math.min(top, P.y + 3.4), cz); }
+    else { const gh = terrainH(camera.position.x, camera.position.z) + .6; if (camera.position.y < gh) camera.position.y = gh; } // never below the slope
     { const hi = Math.max(0, Math.min(1, (armPitch - .6) / .7)), ahead = 8 * (1 - Math.max(0, -look) * 0.85) * (1 - .85 * hi); camera.lookAt(P.x + fx * ahead, P.y + 2.2 + Math.max(0, look) * 9, P.z + fz * ahead); } // looking down: aim at the figure
     /* Runde 164 (phone test: inside a telephone booth only its roof showed above the menu): snap in front of the door, 14 m out,
        aimed a little below the booth - the whole booth stands in the upper half, clear of the booth menu */
@@ -5020,10 +5147,15 @@ function scanBoxes() { // crates on the buildings around the player (determinist
         const f = .15 + .7 * r2; let nx = (bz - az) / L, nz = -(bx - ax) / L; const mx = ax + (bx - ax) * f, mz = az + (bz - az) * f; // anywhere along the wall, not in the middle
         if (inPoly(mx + nx * .5, mz + nz * .5, p)) { nx = -nx; nz = -nz; }
         if (buildingAt(mx + nx * 1.2, mz + nz * 1.2) || buildingAt(mx + nx * 3, mz + nz * 3)) continue; // party wall / courtyard gap: no
-        const id = LOOT_DAY + ':' + Math.round(mx * 2) + ',' + Math.round(mz * 2); if (LOOTED[id]) break;
+        const id = LOOT_DAY + ':' + Math.round(mx * 2) + ',' + Math.round(mz * 2);
         const gy = terrainH(mx + nx * .8, mz + nz * .8);
-        out.push({ id, x: mx + nx * (CRATES.Dp / 2 + .03), z: mz + nz * (CRATES.Dp / 2 + .03), y: gy + .85 + r3 * 1.6, yaw: Math.atan2(nx, nz), nx, nz, gold: 3 + Math.floor(boxHash(mz, mx, 5) * 7) }); break; } // 0.85-2.45 m high
+        out.push({ id, hb, x: mx + nx * (CRATES.Dp / 2 + .03), z: mz + nz * (CRATES.Dp / 2 + .03), y: gy + .85 + r3 * 1.6, yaw: Math.atan2(nx, nz), nx, nz, gold: 3 + Math.floor(boxHash(mz, mx, 5) * 7) }); break; } // 0.85-2.45 m high
     }
+  /* Runde 621 (Bremen Schnoor: seven crates in one picture): at least 18 m apart - the smaller draw wins, an emptied crate counts too (none pops up beside it) */
+  { const G = new Map(), gc = v => Math.floor(v / 18), keepB = []; out.sort((a, b) => a.hb - b.hb || (a.id < b.id ? -1 : 1));
+    for (const b of out) { let near = false; const u = gc(b.x), w = gc(b.z); for (let i = -1; i <= 1 && !near; i++) for (let j = -1; j <= 1 && !near; j++) for (const o of G.get((u + i) * 100003 + w + j) || []) if ((o.x - b.x) ** 2 + (o.z - b.z) ** 2 < 324) { near = true; break; }
+      if (near) continue; const k = u * 100003 + w; let l = G.get(k); if (!l) G.set(k, l = []); l.push(b); if (!LOOTED[b.id]) keepB.push(b); }
+    out.length = 0; out.push(...keepB); }
   out.sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z)); CRATES.list = out.slice(0, CRATES.max);
   if (!CRATES.mesh) { const geo = new THREE.BoxGeometry(CRATES.W, CRATES.H, CRATES.Dp); CRATES.mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ map: crateTex(), transparent: true }), CRATES.max); CRATES.mesh.renderOrder = 11; CRATES.mesh.frustumCulled = false; scene.add(CRATES.mesh);
     CRATES.hull = new THREE.InstancedMesh(geo, OUTLINE.mat, CRATES.max); CRATES.hull.renderOrder = 10; CRATES.hull.frustumCulled = false; CRATES.hull.visible = OUTLINE.on; scene.add(CRATES.hull); OUTLINE.list.push(CRATES.hull); }
@@ -5101,7 +5233,7 @@ window.HXZ_API = { scene, P, DRV, tiles, LAYERS, clearCars(x, z, r) { let n = 0;
 window.HXWX_API = { scene, groundMat, bldMat, P, DV, DRV, store, get cam() { return cam; }, get iso() { return cam === iso; }, get isoZoom() { return isoZoom; }, get started() { return started; },
   terrainH: (x, z, y, hd) => terrainH(x, z, y, hd), underground: (x, z, y) => !!(TUN.segs.length && underground(x, z, y)), water: (x, z) => !!waterFloor(x, z), waterProbe, waterSurf: (x, z) => waterSurf(x, z), /* = the drawn water surface (measured: ray onto the water mesh) */ waterFloor: (x, z) => waterFloor(x, z), get camera() { return camera; }, remood: () => applyMood(cur), waterIce, get fogColor() { return scene.fog.color; } };
 window.HXTR = { inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
-window.HXD = { AOD, hxAOS, hxAOW, post, platTop: (x, z) => platTop(x, z), terrainHP: (x, z, y) => terrainH(x, z, y), get h0() { return TER.h0; }, hallAt: (x, z) => hallAt(x, z), get ARENA_R() { return ARENA_R; }, get COVER() { return COVER; }, rampOff: (x, z) => rampOff(x, z), get RAMP_APP() { return RAMP_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
+window.HXD = { tunnelFloor: (x, z) => tunnelFloor(x, z), get TUN() { return TUN; }, AOD, hxAOS, hxAOW, post, platTop: (x, z) => platTop(x, z), terrainHP: (x, z, y) => terrainH(x, z, y), get h0() { return TER.h0; }, hallAt: (x, z) => hallAt(x, z), get ARENA_R() { return ARENA_R; }, get COVER() { return COVER; }, rampOff: (x, z) => rampOff(x, z), get RAMP_APP() { return RAMP_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
 // route on the mini and big map
 function drawRouteMini(ctx, ms) {
   const R = DRV.route; if (!R || R.length < 4) return;

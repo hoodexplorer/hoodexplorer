@@ -139,9 +139,9 @@ h3.eh{font-size:17px;margin:34px 0 4px}
 <g><rect x="165" y="605" width="340" height="90" fill="var(--shadow)"/><rect x="160" y="600" width="340" height="90" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/><rect x="160" y="600" width="340" height="8" fill="var(--accent)"/><text x="174" y="634" class="t1" font-size="16">4 · Darstellung</text><text x="174" y="656" class="t2">Haupt-Thread: three.js, WebGL2, Shader</text><text x="174" y="674" class="t2">Verkehr, Passanten, Tiere, Ton</text></g>
 <g><rect x="665" y="41" width="185" height="70" fill="var(--shadow)"/><rect x="660" y="36" width="190" height="74" fill="var(--card)" stroke="var(--c6)" stroke-width="3"/><text x="670" y="58" class="t1" font-size="13">Transitous</text><text x="670" y="76" class="t2">Fahrplan + Echtzeit</text><text x="670" y="91" class="t2">(offene DELFI-Daten)</text></g>
 <g><rect x="660" y="146" width="190" height="74" fill="var(--soft-c2)" stroke="var(--c6)" stroke-width="3"/><text x="670" y="168" class="t1" font-size="13">Nahverkehrs-</text><text x="670" y="184" class="t1" font-size="13">Worker</text><text x="670" y="203" class="t2">Fahrten → Positionen</text></g>
-<g><rect x="660" y="292" width="190" height="56" fill="var(--card)" stroke="var(--c6)" stroke-width="2"/><text x="670" y="314" class="t1" font-size="13">Overpass</text><text x="670" y="333" class="t2">Wochenmärkte, je 4 km</text></g>
+<g><rect x="660" y="292" width="190" height="56" fill="var(--card)" stroke="var(--c6)" stroke-width="2"/><text x="670" y="314" class="t1" font-size="13">Overpass</text><text x="670" y="333" class="t2">Märkte im Ausland</text></g>
 <g><rect x="660" y="372" width="190" height="56" fill="var(--card)" stroke="var(--c6)" stroke-width="2"/><text x="670" y="394" class="t1" font-size="13">Nominatim → Photon</text><text x="670" y="413" class="t2">Ortssuche</text></g>
-<g><rect x="660" y="452" width="190" height="56" fill="var(--card)" stroke="var(--c4)" stroke-width="2" stroke-dasharray="6 4"/><text x="670" y="474" class="t1" font-size="13">Vorbereitet</text><text x="670" y="493" class="t2">Weihnachtsmärkte, Burgen</text></g>
+<g><rect x="660" y="452" width="190" height="56" fill="var(--card)" stroke="var(--c4)" stroke-width="2" stroke-dasharray="6 4"/><text x="670" y="474" class="t1" font-size="13">Vorbereitet</text><text x="670" y="493" class="t2">Märkte, Burgen</text></g>
 <text x="20" y="728" class="t2">Fällt eine Quelle aus, nimmt das Spiel die nächste Stufe: Laser-Gelände → Terrain Tiles (AWS) → flach,</text><text x="20" y="746" class="t2">3D-Gebäude → Haus aus dem Umriss, Echtzeit → nur simuliert, Suche → geladene Straßen.</text><text x="20" y="764" class="t2">Kommt eine Quelle später an, wird die Kachel neu gebaut.</text>
 </svg>
 <figcaption>Oben die Quellen, in der Mitte die Arbeit des Worker-Pools, unten die Darstellung. Rechts, was eigene Wege geht, damit es den Aufbau der Welt nie aufhält.</figcaption>
@@ -156,7 +156,7 @@ h3.eh{font-size:17px;margin:34px 0 4px}
 <tr><td class="k">basemap.de</td><td>echte 3D-Gebäude mit Dachformen</td><td>3D Tiles (b3dm), live</td></tr>
 <tr><td class="k">Luftbild-WMS</td><td>Dachfarbe messen, wo die Karte keine kennt – NRW, Berlin, Niedersachsen, Sachsen, Bayern, Brandenburg, Thüringen, Hessen, MV, RLP, BW</td><td>WMS-Bild 1 km je Kachel, live</td></tr>
 <tr><td class="k">Transitous</td><td>Nahverkehr nach Fahrplan und Echtzeit</td><td>JSON-API, eigener Worker</td></tr>
-<tr><td class="k">Overpass</td><td>Wochenmärkte mit Öffnungszeiten</td><td>je 4-km-Zelle, eine Woche gespeichert</td></tr>
+<tr><td class="k">Overpass</td><td>Wochenmärkte nur außerhalb Deutschlands</td><td>je 4-km-Zelle, eine Woche gespeichert; in Deutschland vorbereitet (eigene Dateien, 4,5 MB)</td></tr>
 <tr><td class="k">Nominatim, Photon</td><td>Ortssuche</td><td>mit Zeitlimit, nacheinander; ohne Netz: Suche in geladenen Straßen</td></tr>
 <tr><td class="k">PEGELONLINE (WSV)</td><td>mittlere Wasserstände von 444 Pegeln</td><td>vorbereitet, 11 KB</td></tr>
 <tr><td class="k">Inland ENC (ELWIS)</td><td>lichte Höhen der Brücken über Bundeswasserstraßen</td><td>vorbereitet</td></tr>
@@ -418,7 +418,7 @@ h3.eh{font-size:17px;margin:34px 0 4px}
 <tr><td>Weihnachtsmärkte, Burgen</td><td>OpenStreetMap (Overpass), Wikidata, Wikipedia</td><td>ODbL, CC0, CC BY-SA</td></tr>
 <tr><td>Ortssuche</td><td>Nominatim, Photon (komoot) – OpenStreetMap-Daten</td><td>ODbL</td></tr>
 <tr><td>Nahverkehr (Fahrplan, Echtzeit)</td><td>Transitous (offene DELFI-Daten)</td><td>freie Nutzung, nicht-kommerziell</td></tr>
-<tr><td>Symbole im Auswahlrad</td><td>Lorc, Delapouite, Skoll – <a href="https://game-icons.net">game-icons.net</a></td><td><a href="https://creativecommons.org/licenses/by/3.0/deed.de">CC BY 3.0</a></td></tr>
+<tr><td>Symbole im Auswahlrad</td><td><a href="https://phosphoricons.com">Phosphor Icons</a>, © 2023 Phosphor Icons; Waffen selbst gezeichnet</td><td><a href="https://github.com/phosphor-icons/core/blob/main/LICENSE">MIT</a></td></tr>
 </tbody>
 </table>
 </div>

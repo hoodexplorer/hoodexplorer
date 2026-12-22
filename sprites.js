@@ -211,10 +211,12 @@ const spriteMat = new THREE.ShaderMaterial({
     attribute vec4 iA; // x, z, width, height
     ${HXSNAP}
     attribute vec2 iB; // type, floor(baseY * 4) + seed
+    uniform vec4 uMouA[8]; uniform vec4 uMouB[8]; uniform int uMouN; uniform vec2 uMouT[8]; bool inCut(vec2 q, float y) { for (int i = 0; i < 8; i++) { if (i >= uMouN) break; vec2 d = q - uMouA[i].xy; float a = dot(d, uMouA[i].zw); if (a > 0.0 && a < uMouB[i].w && abs(dot(d, vec2(-uMouA[i].w, uMouA[i].z))) < uMouB[i].x && y < uMouT[i].x + .5 && y > uMouB[i].y + uMouB[i].z * a + .45) return true; } return false; } /* Runde 621: what stood on the slope of a tunnel entrance */
     uniform vec3 uRight, uUp, uPlayer, uFwd; uniform float uTime, uWind, uSee, uFlat, uTreesOn, uDirRows, uSlot[48]; uniform float uPxM, uPxO; uniform vec4 uChar[48]; uniform float uCharN;
     varying vec2 vUv, vUvB; varying float vSeed, vFogDepth, vSee, vH, vProp, vPerson, vMirror, vTree, vMix, vLamp, vPlant, vThick, vChar;
     void main() {
       vChar = 0.0; for (int i = 0; i < 48; i++) { if (float(i) >= uCharN) break; if (abs(iA.x - uChar[i].x) < .05 && abs(iA.y - uChar[i].y) < .05) { vChar = uChar[i].z + uChar[i].w * 2.0; break; } }
+      if (uMouN > 0 && inCut(iA.xy, floor(iB.y) * .25)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
       float h = position.y; vH = h;
       vPerson = (iB.x > 17.5 && iB.x < 21.5) ? 1.0 : 0.0; vLamp = abs(iB.x - 42.0) < 0.5 ? 1.0 : 0.0; vPlant = (iB.x > 42.5 && iB.x < 47.5) ? 1.0 : 0.0;
       // wind: the crown sways, the foot stays put; every tree has its own phase, gusts roll through the town
@@ -347,8 +349,8 @@ const spriteMat = new THREE.ShaderMaterial({
 const shadowMat = new THREE.ShaderMaterial({
   uniforms: spriteUniforms, transparent: true, depthWrite: false, blending: THREE.MultiplyBlending, premultipliedAlpha: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
   vertexShader: `
-    attribute vec4 iA; attribute vec2 iB; varying vec2 vP;
-    void main() {
+    attribute vec4 iA; attribute vec2 iB; varying vec2 vP; uniform vec4 uMouA[8]; uniform vec4 uMouB[8]; uniform int uMouN; uniform vec2 uMouT[8]; bool inCut(vec2 q, float y) { for (int i = 0; i < 8; i++) { if (i >= uMouN) break; vec2 d = q - uMouA[i].xy; float a = dot(d, uMouA[i].zw); if (a > 0.0 && a < uMouB[i].w && abs(dot(d, vec2(-uMouA[i].w, uMouA[i].z))) < uMouB[i].x && y < uMouT[i].x + .5 && y > uMouB[i].y + uMouB[i].z * a + .45) return true; } return false; }
+    void main() { if (uMouN > 0 && inCut(iA.xy, floor(iB.y) * .25)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
       float s = iB.x > ${SPRITE_PROP}.0 - 0.5 ? 0.3 : (abs(iB.x - 6.0) < 0.5 || abs(iB.x - 7.0) < 0.5 || abs(iB.x - 14.0) < 0.5) ? 0.45 : 0.42; // radius relative to the sprite width
       vP = position.xz * 2.0;
       vec3 p = vec3(iA.x + position.x * iA.z * s * 2.0 + iA.z * 0.03, floor(iB.y) * 0.25 + 0.32, iA.y + position.z * iA.z * s * 1.7);

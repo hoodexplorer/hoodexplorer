@@ -1,7 +1,7 @@
 /* Runde 383 (Nutzer: Wochenmärkte modular an den echten Marktplätzen, per Option an/aus; Weihnachtsmarkt-Variante, die nachts schön
    aussieht, per Option an den echten Weihnachtsmärkten; Stände gehen spektakulär kaputt, wenn man mit dem Auto dagegen fährt, einige explodieren;
    volle Kisten per Shader mit einfachen Polygonen; Nacht kommt per Shader wie gehabt).
-   - Daten: OSM über Overpass, je Zelle (~4 km) einmal geholt und eine Woche gespeichert: amenity=marketplace (mit opening_hours),
+   - Daten: in Deutschland fertige Dateien (daten/maerkte), sonst OSM über Overpass, je Zelle (~4 km), eine Woche gespeichert: amenity=marketplace (mit opening_hours),
      Weihnachtsmärkte (christmas:feature, Name „Weihnachtsmarkt/Christkindl/Adventsmarkt“). Gibt es in der Zelle keinen eingetragenen
      Weihnachtsmarkt, steht er auf dem größten Marktplatz.
    - Aufstellung: Doppelreihen an Gassen, gedreht nach der längsten Kante des Platzes (oder 0/45/90/135°), nur auf freiem, ebenem Boden

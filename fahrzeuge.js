@@ -56,11 +56,11 @@ const DECAL = new THREE.MeshLambertMaterial({ map: atlasTex, transparent: true, 
 
 /* ---------------- Bausteine ---------------- */
 const C = { glass: '#4f7199', tint: '#16181c', tyre: '#1b1c20', rim: '#a3a9b0', dark: '#2b2c31', head: '#fff3c4', kopf: '#fff3c5', tail: '#c4262a', grey: '#8d939a', chrome: '#c9cdd2' };
-const MATS = {}; const mat = c => MATS[c] || (MATS[c] = c === C.glass ? glassMat() : new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
+const MATS = {}; const mat = c => MATS[c] || (MATS[c] = c === C.glass ? glassMat() : new THREE.MeshLambertMaterial({ color: c }));
 /* Scheiben: nicht schwarz. Helles Blaugrau, oben heller (Himmel spiegelt), unten dunkler (Innenraum), zwei schräge Lichtstreifen
    im Weltraum - sie wandern beim Fahren und Drehen über die Scheiben. Nur getönte Scheiben (C.tint) bleiben fast schwarz. */
 function glassMat() {
-  const m = new THREE.MeshLambertMaterial({ color: C.glass, flatShading: true });
+  const m = new THREE.MeshLambertMaterial({ color: C.glass });
   m.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vLP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vLP = transformed;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vLP;').replace('#include <color_fragment>', `#include <color_fragment>

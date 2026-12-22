@@ -124,7 +124,12 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .act5:active{transform:scale(.95)}
 /* Runde 368: item wheel (hold, slide, release - like the weapon wheel in action games; or tap and pick) */
 #bRun,#bCall,#bCar{display:none!important} #bTalk.on{background:var(--gold);color:#2a1d08} /* Runde 368: both live in the item wheel now */
-#wheel svg{width:26px;height:26px} #wheel svg.wsym{width:34px;height:34px} .act6 svg.wsym{width:30px;height:30px}
+#wheel svg{width:26px;height:26px} #wheel svg.wsym{width:34px;height:34px} .act6 svg.wsym{width:30px;height:30px} #bTalk svg.wsym{width:34px;height:34px}
+/* Runde 620: on a narrow screen the speedometer covered half of the get-out button; in the car it sits above Drift, where Benutzen is hidden */
+/* Runde 621: on a phone the discovery card and the hints stay left of the map, the load pill and the turn/zoom buttons */
+@media (max-width:700px){.sight{left:calc(14px + env(safe-area-inset-left,0px));right:calc(140px + env(safe-area-inset-right,0px));top:calc(112px + env(safe-area-inset-top,0px));transform:none;min-width:0;max-width:300px}.sight .sRow{flex-wrap:wrap;gap:2px 12px}
+.toast{top:max(31%,250px)}.hud:has(.rot:not([hidden])) .toast{left:14px;right:140px;margin:0}}
+@media (max-width:560px){#bTalk:has(svg.s-aus){right:calc(35px + env(safe-area-inset-right,0px));bottom:calc(136px + env(safe-area-inset-bottom,0px))}}
 .act6 svg.s-frost,#wheel .wseg:not(.on) svg.s-frost{color:#7cc8ff} .act6 svg.s-gift,#wheel .wseg:not(.on) svg.s-gift{color:#8fe04a} .act6 svg.s-feuerstab,#wheel .wseg:not(.on) svg.s-feuerstab{color:#ff9a3c}
 .act6{position:absolute;right:calc(43px + env(safe-area-inset-right,0px));bottom:calc(214px + env(safe-area-inset-bottom,0px));width:44px;height:44px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;touch-action:none}
 .act6 img,#wheel img{image-rendering:pixelated;width:30px;height:auto}
