@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1356'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1357'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1356'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1356'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1357'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1357'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1356')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1357')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1058,7 +1058,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1356') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1357') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -2446,6 +2446,13 @@ const TOWH = { 1: [45, 1, 52, 4, 66, 6.5, 85, 10, 99, 16, 108, 25, 128, 40, 142]
   7: [2.5, 2.5, 2.5, 6, 5, 10, 8.6, 16, 10, 25, 18, 40, 35, 60, 45], 8: [7, 4, 7, 10, 10, 16, 16, 25, 25, 40, 40, 60, 90, 90, 125], 10: [12, 2.5, 8, 4, 12, 6.5, 18, 10, 25, 16, 30, 25, 41, 40, 50] };
 function towerH(kind, Ht, r) { if (Ht > 0) return Math.max(2, Ht); const T = TOWH[kind], D = r * 2; if (!r) return T[0]; if (D <= T[1]) return T[2];
   for (let i = 3; i < T.length; i += 2) if (D <= T[i]) return T[i - 1] + (T[i + 1] - T[i - 1]) * (D - T[i - 2]) / (T[i] - T[i - 2]); return T[T.length - 1]; }
+/* Runde 614 (Kraftwerk Jaenschwalde: nine cooling towers as white cylinders with windows): nearly all large cooling towers are also mapped as
+   a building or stand in the LoD2 data. The big natural-draught ones { x, z, r, H } are always drawn as the waisted tower model; map house,
+   building parts and LoD2 body of about the same outline are left out (inKuehl) */
+function kuehlt(L) { const out = []; for (const it of L || []) { if (it.art !== 3 || it.a !== 8 || !it.ol) continue; if (it.kt === undefined) { const p = it.pts, m = p.length / 2 - 1; let x = 0, z = 0, A = 0; for (let k = 0; k < m; k++) { x += p[2 * k]; z += p[2 * k + 1]; } x /= m; z /= m;
+      for (let k = 0; k < m; k++) { const j = (k + 1) % m; A += (p[2 * k] - x) * (p[2 * j + 1] - z) - (p[2 * j] - x) * (p[2 * k + 1] - z); } const r = Math.sqrt(Math.abs(A) / 2 / Math.PI), H = towerH(8, it.b / 10, r); it.kt = r >= 20 && H >= 40 && H >= r * 1.5 ? { x, z, r, H } : null; }
+    if (it.kt) out.push(it.kt); } return out; }
+const inKuehl = (K, x0, x1, z0, z1) => K.some(k => { const q = k.r * 1.3; return x0 > k.x - q && x1 < k.x + q && z0 > k.z - q && z1 < k.z + q; }); /* also the halves of a body cut at a tile border */
 function towerModel(G, x, z, kind, Ht, r, seed) {
   const CON = hex('#b9b6ae'), CON2 = hex('#a19e96'), RED = hex('#b8473b'), WH = hex('#e6e4de'), STL = hex('#7d8486'), ring = (y0, y1, ra, rb, col, n = 10) => { for (let k = 0; k < n; k++) { const a0 = k / n * 6.2832, a1 = (k + 1) / n * 6.2832, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
     G.quad([x + c0 * ra, y0, z + s0 * ra], [x + c1 * ra, y0, z + s1 * ra], [x + c1 * rb, y1, z + s1 * rb], [x + c0 * rb, y1, z + s0 * rb], col, (c0 + c1) / 2, 0, (s0 + s1) / 2); } },
@@ -2468,7 +2475,7 @@ function towerModel(G, x, z, kind, Ht, r, seed) {
     ring(0, H, rr, rr, col, 14); lid(H, rr, kind === 5 ? CON2 : col, 14); if (kind === 7 && H > 15) for (let k = 1; k < 6; k++) ring(H * k / 6 - .3, H * k / 6 + .3, rr + .25, rr + .25, STL, 14); return H; }
   if (kind === 8) { const H = towerH(8, Ht, r), rb = r || (H > 40 ? H * .4 : 2);
     if (H < 30 || H < rb * 1.5) { ring(0, H, rb, rb, CON, 16); lid(H, rb, CON2, 16); if (H > 5) { const rf = rb * .6, hf = Math.min(2.5, rb * .3); ring(H, H + hf, rf, rf, CON2, 12); lid(H + hf, rf * .98, hex('#4a4c4c'), 12); } return H; } /* cooling cells and low basins: a round body with a fan ring, no waisted shell */
-    const rw = rb * .62, rt = rb * .7; ring(0, H * .75, rb, rw, CON, 16); ring(H * .75, H, rw, rt, CON, 16); return H; }
+    const rw = rb * .62, rt = rb * .7; const pf = [0, .15, .32, .52, .75, .88, 1].map(t => [t, t <= .75 ? rw + (rb - rw) * (1 - t / .75) ** 1.7 : rw + (rt - rw) * ((t - .75) / .25) ** 1.4]); for (let i = 0; i < 6; i++) ring(H * pf[i][0], H * pf[i + 1][0], pf[i][1], pf[i + 1][1], CON, 24); lid(H * .97, rt * .96, hex('#6f6d68'), 24); ring(-.5, .4, rb * 1.02 + 1.2, rb * 1.02 + 1.2, CON, 24); lid(.4, rb * 1.02 + 1.2, CON, 24); return H; } /* low basin at the foot: covers the house ground of the outline */
   if (kind === 10) { const H = towerH(10, Ht, r), rs = Math.max(.8, r || 1.8); ring(0, H, rs, rs * .85, CON, 8); lid(H, rs * .85, CON2, 8); return H; }
   return 0; }
 /* windmill: 1 tower mill (tapered octagon, gallery on tall ones, cap, four sails), 2 post mill (dark wooden box on a trestle, sails),
@@ -3936,6 +3943,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
        to the lattice tower) - a footprint under 250 m2 holding a vertex of a high-voltage line is left to the lattice tower */
     if (WELT === 'heute' && osm.bauwerke) for (const L of osm.bauwerke) { if (L.art !== 4 || L.a !== 1) continue; const q = L.pts;
       for (let k = 0; k < q.length; k += 2) for (const it of items) { if (q[k] < it.minx || q[k] > it.maxx || q[k + 1] < it.minz || q[k + 1] > it.maxz || Math.abs(ringArea(it.p)) >= 250) continue; if (inPoly(q[k], q[k + 1], it.p)) it.pyl = true; } }
+    const KTM = WELT === 'heute' ? kuehlt(osm.bauwerke) : []; if (KTM.length) for (const it of items) if (it.maxx - it.minx > 12 && inKuehl(KTM, it.minx, it.maxx, it.minz, it.maxz)) it.pyl = true; /* Runde 614 */
     if (WELT !== 'heute') { const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0); weltBauten(items.filter(it => it.minH < 2), map.roads, collide, map, plazaPolys, [Math.min(c0[0], c1[0]), Math.min(c0[1], c1[1]), Math.max(c0[0], c1[0]), Math.max(c0[1], c1[1])], (x, z) => waterRings.some(q => inPoly(x, z, q))); gRemove(fpgrid, i => i.tile === tkey); fpItems = []; }
     else for (const it of items) {
       const { poly, p: outer, minH, wallTag } = it; let H = it.h;
@@ -4233,8 +4241,10 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         for (let x = Math.floor(b.minx / 32); x <= Math.floor(b.maxx / 32) && !hit; x++) for (let z = Math.floor(b.minz / 32); z <= Math.floor(b.maxz / 32) && !hit; z++) for (const q of CG.get(x * 100003 + z) || []) if (q !== p && Math.abs(q.mh - p.h) < .6 && Math.abs(ringArea(q.ring)) >= .2 * Math.abs(ringArea(p.ring)) && (inPoly(q.x, q.z, p.ring) || inPoly(p.x, p.z, q.ring))) { hit = true; break; }
         if (hit) p.carry = true; } }
     const sRects = WELT === 'heute' && self.SONDER ? SONDER.list.map(e => { const m = merc(e.lat, e.lon); return SONDER.frame(e, lx(m.X), lz(m.Y)).rect; }).filter(r => r.some(([x, z]) => x > bx0 - 400 && x < bx1 + 400 && z > bz0 - 400 && z < bz1 + 400)) : [];
+    const KTP = WELT === 'heute' ? kuehlt(osm.bauwerke) : [];
     for (const pt of (WELT === 'heute' ? osm.parts : null) || []) { // other worlds: no OSM building parts (towers, church spires)
       if (pt.hid) continue;
+      if (KTP.length && inKuehl(KTP, pt.minx, pt.maxx, pt.minz, pt.maxz)) continue; /* Runde 614 */
       if (pt.x < bx0 || pt.x >= bx1 || pt.z < bz0 || pt.z >= bz1 || pt.h - pt.mh < 0.3) continue;
       if (sRects.length && sRects.some(r => SONDER.inRect(pt.x, pt.z, r))) continue; // Runde 206: a landmark model stands here
       if (LHS && LHS.some(L => { const d = Math.hypot(lx(L.X) - pt.x, lz(L.Y) - pt.z); return d < 7 || (d < 15 && pt.h > 20); })) continue;
@@ -4445,7 +4455,8 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
            quarter of the others off the UTC beat (older controls) - so farms blink in step and out of step against each other */
           if (H + D / 2 > 100) { const ph = hashStr('wp' + Math.floor(mX(x) / 2000) + ',' + Math.floor(mY(z) / 2000)), pa = ph < .6 ? 0 : (ph - .6) / .4 * 4; /* Runde 561 (Nutzer: "Ich sehe kein Positionslicht. Das muss von weitem erkennbar sein."): no dark farms any more */
             if (pa >= 0) { BEA.push(x + 1.2, yb + H + 2.6, z, 1, pa, x - 1.2, yb + H + 2.6, z, 1, pa); if (H + D / 2 > 150) for (let k = 0; k < 4; k++) { const rr = Math.max(2.2, D * .028 + 1); BEA.push(x + Math.cos(k * 1.5708) * rr, yb + H * .5, z + Math.sin(k * 1.5708) * rr, 0, 0); } } } const r0 = Math.max(1.6, D * .025 + .8), R = []; for (let k = 0; k < 8; k++) R.push(x + Math.cos(k / 8 * 6.2832) * r0, z + Math.sin(k / 8 * 6.2832) * r0); collide.push(8, yb + H, yb - 1, ...R); continue; }
-      if (fpAt(x, z)) continue; /* a mapped building stands there already (drawn as a house) */
+      const kt = it.art === 3 && it.a === 8 && it.ol && kuehlt([it]).length; /* Runde 614: large cooling towers always as the model */
+      if (!kt && fpAt(x, z)) continue; /* a mapped building stands there already (drawn as a house) */
       const H = towerModel(pinG(ground, x, z), x, z, it.a, it.b / 10, r, sd); if (H) { if (H >= 100) { /* Runde 555: towers and chimneys from 100 m: red lights on top (over 150 m a flashing hazard light), steady levels every 45 m below */ BEA.push(x, yb + H + .6, z, H > 150 ? 2 : 0, 0); for (let y = H - 45; y > 40; y -= 45) for (let k = 0; k < 2; k++) BEA.push(x + (k ? 1 : -1) * Math.max(1.5, (r || 3) * .8), yb + y, z, 0, 0); } const r0 = Math.max(1.5, r || 3), R = []; for (let k = 0; k < 8; k++) R.push(x + Math.cos(k / 8 * 6.2832) * r0, z + Math.sin(k / 8 * 6.2832) * r0); collide.push(8, yb + H, yb - 1, ...R); } } }
   /* Runde 245: railway platforms (OSM): raised light grey strip; a roof on posts - over the whole length where covered, else over the
      middle of platforms near a station (half the length, at most 120 m), a small shelter on long platforms elsewhere */
@@ -6836,7 +6847,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      /* Runde 593 (Nutzer-Protokoll Handy v1356, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+      /* Runde 593 (Nutzer-Protokoll Handy v1357, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
          "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
          every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
          its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
@@ -7545,11 +7556,11 @@ async function loadLod2(rec) {
   }
   /* Runde 555: LoD2 also holds power towers as narrow blocks (a white house with windows inside the lattice tower) - a body under 16 m wide
      and over 20 m high standing within 8 m of a vertex of a high-voltage line is left out: the lattice tower stands there */
-  if (WELT === 'heute') try { const bw = (await bauFor(lx(t.cx - 520), lz(t.cy + 520), lx(t.cx + 520), lz(t.cy - 520))).filter(i => (i.art === 4 && i.a === 1) || i.art === 2); /* + wind turbines: LoD2 holds their towers too (a white stick with windows, Nutzer) */
-    if (bw.length) { const P = d.pos, ng = d.ng, a = new Float64Array(ng).fill(1e9), b = new Float64Array(ng).fill(-1e9), c = new Float64Array(ng).fill(1e9), e = new Float64Array(ng).fill(-1e9), top = new Float64Array(ng).fill(-1e9);
+  if (WELT === 'heute') try { const bw0 = await bauFor(lx(t.cx - 620), lz(t.cy + 620), lx(t.cx + 620), lz(t.cy - 620)), KT = kuehlt(bw0), bw = bw0.filter(i => (i.art === 4 && i.a === 1) || i.art === 2); /* + wind turbines: LoD2 holds their towers too (a white stick with windows, Nutzer) */
+    if (bw.length || KT.length) { const P = d.pos, ng = d.ng, a = new Float64Array(ng).fill(1e9), b = new Float64Array(ng).fill(-1e9), c = new Float64Array(ng).fill(1e9), e = new Float64Array(ng).fill(-1e9), top = new Float64Array(ng).fill(-1e9);
       for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]], x = P[k * 3], z = P[k * 3 + 2]; if (x < a[g]) a[g] = x; if (x > b[g]) b[g] = x; if (z < c[g]) c[g] = z; if (z > e[g]) e[g] = z; if (P[k * 3 + 1] > top[g]) top[g] = P[k * 3 + 1]; }
       const PV = new Map(); for (const L of bw) for (let k = 0; k < L.pts.length; k += 2) { const ck = Math.floor(L.pts[k] / 16) * 100003 + Math.floor(L.pts[k + 1] / 16); let q = PV.get(ck); if (!q) PV.set(ck, q = []); q.push(L.pts[k], L.pts[k + 1]); }
-      const hide = new Uint8Array(ng); let nh = 0; for (let g = 0; g < ng; g++) { if (b[g] - a[g] > 16 || e[g] - c[g] > 16 || top[g] < 20) continue; const x = (a[g] + b[g]) / 2, z = (c[g] + e[g]) / 2;
+      const hide = new Uint8Array(ng); let nh = 0; for (let g = 0; g < ng; g++) { if (KT.length && b[g] - a[g] > 12 && inKuehl(KT, a[g], b[g], c[g], e[g])) { hide[g] = 1; nh++; continue; } if (b[g] - a[g] > 16 || e[g] - c[g] > 16 || top[g] < 20) continue; const x = (a[g] + b[g]) / 2, z = (c[g] + e[g]) / 2;
         for (let i = -1; i <= 1 && !hide[g]; i++) for (let j = -1; j <= 1 && !hide[g]; j++) for (let k = 0, q = PV.get((Math.floor(x / 16) + i) * 100003 + Math.floor(z / 16) + j) || []; k < q.length; k += 2) if (Math.hypot(q[k] - x, q[k + 1] - z) < 8) { hide[g] = 1; nh++; break; } }
       if (nh) { const keep = []; for (let i = 0; i < idx2.length; i += 3) if (!hide[d.grp[d.bid[idx2[i]]]]) keep.push(idx2[i], idx2[i + 1], idx2[i + 2]); idx2 = Uint32Array.from(keep); } } } catch (e) { }
   // landmarks mapped in parts (OSM Simple 3D Buildings) are drawn from those parts: hide the coarse LoD2 building
