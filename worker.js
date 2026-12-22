@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1363'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1364'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1363'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1363'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1364'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1364'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1363')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1364')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1062,7 +1062,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1363') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1364') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6883,7 +6883,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      /* Runde 593 (Nutzer-Protokoll Handy v1363, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+      /* Runde 593 (Nutzer-Protokoll Handy v1364, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
          "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
          every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
          its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
@@ -7225,6 +7225,9 @@ function detectDips(layers, tx, ty) {
       const rail = cls === 'rail' || cls === 'transit', D = rail ? 7 : 6, w = ROAD[cls][0];
       const major = /^(motorway|trunk|primary|secondary|tertiary|rail|transit)$/.test(cls);
       for (const line of geomLines(f, toL)) { if (line.length < 4) continue; let len = 0; for (let i = 0; i + 3 < line.length; i += 2) len += Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]);
+        /* Runde 625 (Oerlinghausen Tunnelstraße: the tile edge cuts the 460 m tunnel 30 m behind its portal - the rest looked like a passage under a house): a piece
+           that runs out of the tile goes on in the next one, its length here says nothing */
+        if (LASER()) for (const i of [0, line.length - 2]) if (line[i] <= bx0 + .5 || line[i] >= bx1 - .5 || line[i + 1] <= bz0 + .5 || line[i + 1] >= bz1 - .5) len = Math.max(len, 120);
         if (len < (major || LASER() ? 30 : 80)) continue; // building passages and short covered ways are mapped as tunnels too: no trough there (Runde 443: on the laser terrain a trough is only dug where the ground climbs to the portal - a passage under a house has none)
         for (const k of [0, 1]) { const px = k ? line[line.length - 2] : line[0], pz = k ? line[line.length - 1] : line[1], qx = k ? line[line.length - 4] : line[2], qz = k ? line[line.length - 3] : line[3];
           PST.cand++; if (px < bx0 || px > bx1 || pz < bz0 || pz > bz1) { PST.edge++; continue; } // clipped at the tile edge: no portal here
@@ -7245,6 +7248,9 @@ function detectDips(layers, tx, ty) {
   { const surfL = []; for (const rng of L.feats) { const f = readFeature(L, rng), cls = f.props.class; if (f.type !== 2 || f.props.brunnel || !ROAD[cls] || /^(rail|transit|pier)$/.test(cls)) continue;
       for (const line of geomLines(f, toL)) surfL.push({ line, w: ROAD[cls][0], cls }); }
     const crossS = (d, own) => { let best = null; for (const o of surfL) { if (o.line === own) continue; const M = o.line;
+        /* Runde 625 (Nutzer, Oerlinghausen Tunnelstraße: "Hier sollte eigentlich ein Tunnel sein" - Street View: a wide open portal, a forest path runs over it):
+           where the ground really climbs to the portal, a path or track across it lies on top of the tunnel - it does not cancel the entrance */
+        if (d.lz && d.D > 2.5 && /^(path|track|bridleway)$/.test(o.cls)) continue;
         if (Math.hypot(M[0] - d.x, M[1] - d.z) < 3 || Math.hypot(M[M.length - 2] - d.x, M[M.length - 1] - d.z) < 3) continue; // the approach road itself
         /* Runde 446 (Nutzer, Köln Gulliver-Tunnel: the street climbed the dam - its portal had been dropped): since Runde 443 the trough may begin
            up to 12 m inside the mapped tunnel; the streets meeting the 5 m approach at its outer end then counted as crossing the trough and
