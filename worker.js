@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1355'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1356'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1355'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1355'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1356'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1356'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1355')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1356')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -98,21 +98,34 @@ function db() {
   });
   return dbP;
 }
+/* Runde 613 (Nutzer-Protokoll Handy v1354, Zugfahrt: "Lade Kartenkachel 3.0" and "Hole Gelände ... 12.2" again and again): a storage that does
+   not answer cost 3 s for every read, several in a row per tile. After one read ran out of time the next ones wait 0.4 s only, until the
+   storage answers quickly again. What ran out of time is not written again (it is most likely there already), files are written one
+   after the other (a waiting write blocks every read of all workers), the tidying deletes in small portions */
+let CWAIT = 3000; const CLATE = new Set(), CQ = []; let CQB = 0, CQR = false;
 async function cget(k, ttl) {
-  const d = await db(); if (!d) return null;
+  const d = await db(); if (!d) return null; const t0 = performance.now();
   return new Promise(res => {
-    setTimeout(() => res(null), 3000); // Runde 77: phone with a full or stuck storage - fetch it from the net instead of waiting for ever
+    let done = false; const w = CWAIT, end = () => { if (!done) { CWAIT = 400; CLATE.add(k); } res(null); };
+    setTimeout(() => { if (!done) setTimeout(end, performance.now() - t0 > w + 100 ? 300 : 40); }, w); /* the short extra step: an answer that came while this worker was busy building is taken first */ // Runde 77: phone with a full or stuck storage - fetch it from the net instead of waiting for ever
     try {
       const q = d.transaction('files').objectStore('files').get(k);
-      q.onsuccess = () => { const v = q.result, ok = v && Date.now() - v.t < (ttl || 14 * 864e5); res(ok ? v.d : null); if (ok) touch(k); };
-      q.onerror = () => res(null);
-    } catch (e) { res(null); }
+      q.onsuccess = () => { done = true; if (performance.now() - t0 < 300) CWAIT = 3000; const v = q.result, ok = v && Date.now() - v.t < (ttl || 14 * 864e5); if (!ok) CLATE.delete(k); res(ok ? v.d : null); if (ok) touch(k); };
+      q.onerror = () => { done = true; res(null); };
+    } catch (e) { done = true; res(null); }
   });
 }
-async function cput(k, v) { const d = await db(); if (!d) return; const s = csize(v);
+async function cput(k, v) {
+  if (!(v instanceof ArrayBuffer)) return cputNow(k, v);
+  if (CLATE.has(k) || CQB + v.byteLength > 24e6) return; /* not kept this time - only fetched again on a later visit */
+  CQ.push([k, v.slice(0)]); CQB += v.byteLength; if (CQR) return; CQR = true; /* a copy: the caller may hand its buffer on */
+  try { while (CQ.length) { const [k1, v1] = CQ.shift(); await Promise.race([cputNow(k1, v1, true), new Promise(r => setTimeout(r, 15000))]); CQB -= v1.byteLength; } } finally { CQR = false; } }
+async function cputNow(k, v, wait) { const d = await db(); if (!d) return; const s = csize(v); let fin = null;
   try { const tx = d.transaction(['files', 'meta'], 'readwrite'); tx.objectStore('files').put({ t: Date.now(), d: v }, k); tx.objectStore('meta').put({ t: Date.now(), s }, k);
     tx.onerror = e => { if (e.target && e.target.error && e.target.error.name === 'QuotaExceededError') tidy(true); };
-    CW += s; if (CW > 25e6) tidy(); } catch (e) { tidy(true); } }
+    if (wait) fin = new Promise(r => { tx.oncomplete = tx.onabort = () => r(); });
+    CW += s; if (CW > 25e6) tidy(); } catch (e) { tidy(true); }
+  if (fin) await fin; }
 /* Runde 224: the browser cache is kept small - at most 5 % of what the browser allows this site, between 40 and 250 MB (a phone with
    little free space gets less). Tidied 20 s after the start and after every 25 MB written (at most every 2 minutes): entries not used
    for 60 days go, then the longest unused ones until it is under three quarters of the limit. Data only - never anything of the user. */
@@ -130,7 +143,7 @@ async function tidy(force) {
     const all = await new Promise(res => { const out = []; try { const c = d.transaction('meta').objectStore('meta').openCursor(); c.onsuccess = () => { const r = c.result; if (!r) return res(out); out.push([r.key, r.value.t, r.value.s || 0]); r.continue(); }; c.onerror = () => res(out); } catch (e) { res(out); } });
     let sum = 0; for (const e of all) sum += e[2]; all.sort((a, b) => a[1] - b[1]);
     const old = Date.now() - 60 * 864e5, del = [], trim = sum > LIMIT; for (const e of all) if (e[1] < old || (trim && sum > LIMIT * .75)) { del.push(e[0]); sum -= e[2]; }
-    if (del.length) await new Promise(res => { try { const tx = d.transaction(['files', 'meta'], 'readwrite'), f = tx.objectStore('files'), m = tx.objectStore('meta'); for (const k of del) { f.delete(k); m.delete(k); } tx.oncomplete = tx.onerror = tx.onabort = () => res(); } catch (e) { res(); } });
+    for (let i = 0; i < del.length; i += 16) await new Promise(res => { try { const tx = d.transaction(['files', 'meta'], 'readwrite'), f = tx.objectStore('files'), m = tx.objectStore('meta'); for (const k of del.slice(i, i + 16)) { f.delete(k); m.delete(k); } tx.oncomplete = tx.onerror = tx.onabort = () => res(); } catch (e) { res(); } });
     post({ type: 'info', msg: 'Cache ' + Math.round(sum / 1e6) + ' MB von ' + Math.round(LIMIT / 1e6) + ' MB, ' + del.length + ' alte Eintraege entfernt' });
   } catch (e) { } finally { tidyRun = false; } }
 if (!HELFER) setTimeout(() => tidy(), 20000);
@@ -1045,7 +1058,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1355') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1356') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6823,7 +6836,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      /* Runde 593 (Nutzer-Protokoll Handy v1355, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+      /* Runde 593 (Nutzer-Protokoll Handy v1356, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
          "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
          every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
          its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
