@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1357'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1358'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1357'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1357'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1358'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1358'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1357')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1358')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1058,7 +1058,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1357') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1358') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6847,7 +6847,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      /* Runde 593 (Nutzer-Protokoll Handy v1357, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+      /* Runde 593 (Nutzer-Protokoll Handy v1358, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
          "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
          every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
          its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
@@ -6891,13 +6891,14 @@ function pump() {
 function chunkify(g, det) { const p = g.pos, ix = g.idx || null, nt = (ix ? ix.length : p.length / 3) / 3, groups = new Map(), CH = 128;
   for (let t = 0; t < nt; t++) { const a = ix ? ix[t * 3] : t * 3, b = ix ? ix[t * 3 + 1] : t * 3 + 1, c = ix ? ix[t * 3 + 2] : t * 3 + 2;
     const k = Math.floor((p[a * 3] + p[b * 3] + p[c * 3]) / 3 / CH) * 100003 + Math.floor((p[a * 3 + 2] + p[b * 3 + 2] + p[c * 3 + 2]) / 3 / CH);
-    let l = groups.get(k); if (!l) groups.set(k, l = [[], [], []]); l[det ? det[t] || 0 : 0].push(a, b, c); }
-  let tot = 0; for (const l of groups.values()) tot += l[0].length + l[1].length + l[2].length;
+    let q = det ? det[t] || 0 : 0; if (!q) { const A = a * 3, B = b * 3, C = c * 3, ux = p[B] - p[A], uy = p[B + 1] - p[A + 1], uz = p[B + 2] - p[A + 2], vx = p[C] - p[A], vy = p[C + 1] - p[A + 1], vz = p[C + 2] - p[A + 2], X = uy * vz - uz * vy, Y = uz * vx - ux * vz, Z = ux * vy - uy * vx, n2 = X * X + Y * Y + Z * Z; if (n2 < 4 && Y * Y < .25 * n2) q = 3; } /* Runde 615: small upright pieces (kerbs, posts; under 1 m2) - left out far away; lying ones stay, they would leave holes */
+    let l = groups.get(k); if (!l) groups.set(k, l = [[], [], [], []]); l[q].push(a, b, c); }
+  let tot = 0; for (const l of groups.values()) tot += l[0].length + l[1].length + l[2].length + l[3].length;
   /* Runde 286: base, small pieces, thin pieces - in that order, so a far block draws the first part only (cinfo: start, nBase, nMid, nAll, box) */
-  const cidx = new Uint32Array(tot), cinfo = new Float32Array(groups.size * 10); let o = 0, ci = 0;
-  for (const [l0, l1, l2] of groups.values()) { const start = o; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (const l of [l0, l1, l2]) for (const v of l) { cidx[o++] = v; const x = p[v * 3], y = p[v * 3 + 1], z = p[v * 3 + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
-    cinfo.set([start, l0.length, l0.length + l1.length, l0.length + l1.length + l2.length, x0, y0, z0, x1, y1, z1], ci * 10); ci++; }
+  const cidx = new Uint32Array(tot), cinfo = new Float32Array(groups.size * 11); let o = 0, ci = 0; /* [10]: nFern, the first part of the base */
+  for (const [l0, l1, l2, l3] of groups.values()) { const start = o, nb = l0.length + l3.length; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const l of [l0, l3, l1, l2]) for (const v of l) { cidx[o++] = v; const x = p[v * 3], y = p[v * 3 + 1], z = p[v * 3 + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    cinfo.set([start, nb, nb + l1.length, nb + l1.length + l2.length, x0, y0, z0, x1, y1, z1, l0.length], ci * 11); ci++; }
   g.cidx = cidx; g.cinfo = cinfo; }
 function quant8(g) { if (g.nor && !(g.nor instanceof Int8Array)) { const n = new Int8Array(g.nor.length); for (let i = 0; i < n.length; i++) n[i] = Math.round(Math.max(-1, Math.min(1, g.nor[i])) * 127); g.nor = n; }
   if (g.col && !(g.col instanceof Uint8Array)) { const c = new Uint8Array(g.col.length); for (let i = 0; i < c.length; i++) c[i] = Math.round(Math.max(0, Math.min(1, g.col[i])) * 255); g.col = c; } }

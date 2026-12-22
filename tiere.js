@@ -52,6 +52,7 @@ function tiMakeMesh(atlas, pal) {
         vRow = iE.y; vA = iS.w; vTint = iE.z;
       }`,
     fragmentShader: `
+      ${HXDUNST.glsl}
       uniform sampler2D uAtlas, uPal; uniform float uRows, uFogDensity; uniform vec3 uLight, uFogColor; uniform vec2 uAt;
       varying vec2 vUv; varying float vRow, vA, vTint, vFog;
       void main() {
@@ -61,7 +62,7 @@ function tiMakeMesh(atlas, pal) {
         vec3 c = texture2D(uPal, vec2((i + 0.5) / 16.0, (vRow + 0.5) / uRows)).rgb;
         c *= uLight;
         c = mix(c, vec3(0.16, 0.3, 0.36) * uLight, vTint);              // fish under water
-        float f = 1.0 - exp(-uFogDensity * uFogDensity * vFog * vFog); c = mix(c, uFogColor, clamp(f, 0.0, 1.0));
+        float f = hxDunst(uFogDensity, vFog); c = mix(c, uFogColor, clamp(f, 0.0, 1.0));
         gl_FragColor = vec4(c, vA);
       }` });
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 2; X2.scene.add(m); TI.mesh = m;

@@ -298,7 +298,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1357' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1358' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -836,7 +836,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1357 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1358 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1644,7 +1644,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1357" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1358" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2646,10 +2646,11 @@ function addSprites(key, arr, now) { // trees, bushes and props of one tile: one
   if (BLOCKS && /^m:/.test(key)) { // in 128 m blocks like the ground (culled outside the picture and in the fog)
     const todo = []; for (const [list, shadow, suf] of [[sp, false, ':spr#'], [sh, true, ':sprs#']]) { const g = new Map();
       for (let i = 0; i < list.length; i += 6) { const k = Math.floor(list[i] / CHUNK) * 100003 + Math.floor(list[i + 1] / CHUNK); let a = g.get(k); if (!a) g.set(k, a = []); for (let q = 0; q < 6; q++) a.push(list[i + q]); }
-      for (const a of g.values()) todo.push([a, shadow, suf]); }
+      const B = new Map(); for (const a of g.values()) { if (shadow) { todo.push([a, shadow, suf]); continue; } const fx = Math.floor(a[0] / FELD) * FELD, fz = Math.floor(a[1] / FELD) * FELD, fk = fx * 100003 + fz; let f = B.get(fk); if (!f) B.set(fk, f = [[], [fx, fz]]); for (let i = 0; i < a.length; i += 6) if (a[i + 4] < 16) for (let q = 0; q < 6; q++) f[0].push(a[i + q]); todo.push([a, shadow, suf, f[1]]); }
+      for (const [a, f] of B.values()) if (a.length) todo.push([a, false, ':sprf#', f]); } /* Runde 615: the trees of a 512 m field once more in one piece, for far away */
     const made = [], swap = () => { dropChunks(key + ':sprites'); for (const suf of [':spr', ':sprs', ':sprb']) { const old = meshes.get(key + suf); if (old) { scene.remove(old); old.geometry.dispose(); meshes.delete(key + suf); } }
       const keys = []; for (const [sm, suf] of made) { const ck = key + suf + keys.length; scene.add(sm); meshes.set(ck, sm); keys.push(ck); } CHUNKS.set(key + ':sprites', keys); AOD.dirty = true; /* Runde 605: trees go into the ground shade */ };
-    const build = n => { for (let e = Math.min(todo.length, made.length + n); made.length < e;) { const [a, shadow, suf] = todo[made.length], sm = makeSpriteMesh(new Float32Array(a), shadow); sm.geometry.boundingSphere.radius += 25; /* birds circle up to 26 m */ made.push([sm, suf]); } };
+    const build = n => { for (let e = Math.min(todo.length, made.length + n); made.length < e;) { const [a, shadow, suf] = todo[made.length], sm = makeSpriteMesh(new Float32Array(a), shadow); sm.geometry.boundingSphere.radius += 25; /* birds circle up to 26 m */ if (shadow) sm.userData.fernD = SPR_FERN; else { sm.userData.feld = todo[made.length][3]; sm.userData.buendel = suf === ':sprf#'; } made.push([sm, suf]); } };
     if (typeof now !== 'number') { build(todo.length); swap(); return; }
     const tok = now, step = () => { if (!tiles.has(key) || SPR_TOK.get(key) !== tok) { for (const [sm] of made) sm.geometry.dispose(); return; } build(40); if (made.length < todo.length) JOBQ[2].push(step); else swap(); };
     step(); return; }
@@ -2786,7 +2787,7 @@ const HXLOG = { lines: [], seen: new Set(), pend: -1 };
 function hxLog(s, merge) { const L = HXLOG.lines, k = s.split(':')[0], now = performance.now(); // repeats of the same kind of note within 2 s: one line with a count
   if (merge && HXLOG.lk === k && now - HXLOG.lt < 2000 && L.length) { HXLOG.ln++; L[L.length - 1] = L[L.length - 1].replace(/( ×\d+)?$/, ' ×' + HXLOG.ln); HXLOG.lt = now; return; } HXLOG.lk = k; HXLOG.lt = now; HXLOG.ln = 1;
   HXLOG.lines.push((performance.now() / 1000).toFixed(1).padStart(6) + ' s  ' + s); if (HXLOG.lines.length > 500) HXLOG.lines.splice(0, 100); }
-/* Runde 586: Handy-Protokoll v1357 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
+/* Runde 586: Handy-Protokoll v1358 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
 { let hT = 0, hD = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { hT = performance.now(); hD = Date.now(); hxLog('Seite im Hintergrund'); }
   else if (hT) { const a = (performance.now() - hT) / 1000, b = (Date.now() - hD) / 1000; hxLog('Seite wieder vorne nach ' + b.toFixed(0) + ' s' + (b - a > 5 ? ' (Gerät schlief ' + (b - a).toFixed(0) + ' s, Bauzeiten bis hier ungültig)' : ' (Bauzeiten bis hier gedrosselt)')); hT = 0; } }); }
 const LOGT = { ground: 'Boden', bld: 'Häuser', lod2: 'LoD2-Häuser', water: 'Wasser', trees: 'Bäume', sights: 'Sehenswürdigkeiten' };
@@ -2815,10 +2816,10 @@ function runJobs() { const t0 = performance.now(); for (const q of JOBQ) while (
 function addChunks(key, g, mat, det, cidx, cinfo) {
   const old = meshes.get(key); if (old) { scene.remove(old); old.geometry.dispose(); meshes.delete(key); }
   if (cinfo) { const gen = (CHGEN.get(key) || 0) + 1; CHGEN.set(key, gen); const keys = []; CHUNKS.set(key, keys);
-    const Q = JOBQ[mat === bldMat ? 1 : 0]; for (let c = 0; c < cinfo.length; c += 10) Q.push(() => { if (CHGEN.get(key) !== gen) return; const start = cinfo[c], nBase = cinfo[c + 1], nMid = cinfo[c + 2], nAll = cinfo[c + 3]; /* Runde 286: + thin pieces */
+    const Q = JOBQ[mat === bldMat ? 1 : 0]; for (let c = 0; c < cinfo.length; c += 11) Q.push(() => { if (CHGEN.get(key) !== gen) return; const start = cinfo[c], nBase = cinfo[c + 1], nMid = cinfo[c + 2], nAll = cinfo[c + 3]; /* Runde 286: + thin pieces */
       const gg = new THREE.BufferGeometry(); for (const n in g.attributes) gg.setAttribute(n, g.attributes[n]); gg.setIndex(new THREE.BufferAttribute(cidx.subarray(start, start + nAll), 1));
       gg.boundingBox = new THREE.Box3(new THREE.Vector3(cinfo[c + 4], cinfo[c + 5], cinfo[c + 6]), new THREE.Vector3(cinfo[c + 7], cinfo[c + 8], cinfo[c + 9])); gg.boundingSphere = gg.boundingBox.getBoundingSphere(new THREE.Sphere());
-      const mesh = new THREE.Mesh(gg, mat); mesh.matrixAutoUpdate = false; mesh.userData.nBase = nBase; mesh.userData.nMid = nMid; mesh.userData.nAll = nAll; scene.add(mesh); const ck = key + '#' + keys.length; meshes.set(ck, mesh); keys.push(ck); if (mat === groundMat || mat.userData.gRas) FARPEND = true; });
+      const mesh = new THREE.Mesh(gg, mat); mesh.matrixAutoUpdate = false; mesh.userData.nBase = nBase; mesh.userData.nMid = nMid; mesh.userData.nAll = nAll; mesh.userData.nFern = cinfo[c + 10]; scene.add(mesh); const ck = key + '#' + keys.length; meshes.set(ck, mesh); keys.push(ck); if (mat === groundMat || mat.userData.gRas) FARPEND = true; });
     return; }
   const p = g.attributes.position.array, ix = g.index ? g.index.array : null, nt = (ix ? ix.length : p.length / 3) / 3, groups = new Map();
   for (let t = 0; t < nt; t++) { const a = ix ? ix[t * 3] : t * 3, b = ix ? ix[t * 3 + 1] : t * 3 + 1, c = ix ? ix[t * 3 + 2] : t * 3 + 2;
@@ -2830,18 +2831,20 @@ function addChunks(key, g, mat, det, cidx, cinfo) {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const v of l) { const x = p[v * 3], y = p[v * 3 + 1], z = p[v * 3 + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     gg.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)); gg.boundingSphere = gg.boundingBox.getBoundingSphere(new THREE.Sphere());
-    const mesh = new THREE.Mesh(gg, mat); mesh.matrixAutoUpdate = false; mesh.userData.nBase = nBase; mesh.userData.nMid = nMid; mesh.userData.nAll = l.length; scene.add(mesh); const ck = key + '#' + keys.length; meshes.set(ck, mesh); keys.push(ck); }
+    const mesh = new THREE.Mesh(gg, mat); mesh.matrixAutoUpdate = false; mesh.userData.nBase = nBase; mesh.userData.nMid = nMid; mesh.userData.nAll = l.length; if (key.endsWith(':bed')) mesh.userData.fernD = 500; scene.add(mesh); const ck = key + '#' + keys.length; meshes.set(ck, mesh); keys.push(ck); }
   CHUNKS.set(key, keys);
 }
 const LOD_NEAR = 120; // m from the camera to the nearest edge of a block: beyond, small pieces (< 0.5 m^2, sub-pixel there) are left out
 /* Runde 286 (no flicker far away): thin pieces (rails, wires, posts, laths < 0.2 m, see thinTri in worker.js) already go where 0.15 m is
    narrower than half a render block - they could only flicker there. Follows the block size (Px setting, automatic Px, screen height). */
 function thinNear(cam) { if (!rt || !cam.isPerspectiveCamera) return LOD_NEAR; return Math.min(LOD_NEAR, .15 * rt.height / Math.tan(cam.fov * Math.PI / 360)); }
+const SPR_FERN = 350; // Runde 615: beyond, only trees and bushes of a block are drawn (benches, lamps, bins are smaller than a pixel) and no ground patches under them; these trees come in fields of 512 m (one draw call instead of 16)
+const FELD = 512;
 function chunkCull(cam) { // blocks lying entirely in the fog (> 99 %) are not drawn
-  const d = scene.fog ? scene.fog.density : 0, far = d > 0 ? 2.3 / d : Infinity, cp = cam.position, tn = thinNear(cam);
+  const d = scene.fog ? scene.fog.density : 0, far = d > 0 && !(HXDUNST.klar(d) > .001) ? 2.3 / d : Infinity /* Runde 615: in clear air all loaded blocks in the picture */, cp = cam.position, tn = thinNear(cam);
   for (const l of CHUNKS.values()) for (const k of l) { const o = meshes.get(k); if (!o) continue; const s = o.userData.bs || o.geometry.boundingSphere;
-    const dd = Math.hypot(s.center.x - cp.x, s.center.z - cp.z) - s.radius; o.visible = dd < far && (!o.userData.maxD || ((dp => dp < o.userData.maxD && dp + 2 * s.radius >= (o.userData.minD || 0))(Math.hypot(s.center.x - P.x, s.center.z - P.z) - s.radius))); /* Runde 215: graves only near the figure */
-    if (!o.userData.nAll) continue; const n = cam !== camera ? o.userData.nAll : dd > LOD_NEAR ? o.userData.nBase : dd > tn && o.userData.nMid !== undefined ? o.userData.nMid : o.userData.nAll; /* isometric view: same scale everywhere, all details */ if (o.geometry.drawRange.count !== n) o.geometry.setDrawRange(0, n); } }
+    const dd = Math.hypot(s.center.x - cp.x, s.center.z - cp.z) - s.radius; o.visible = dd < (o.userData.fernD && cam === camera ? Math.min(far, o.userData.fernD) : far) && (!o.userData.maxD || ((dp => dp < o.userData.maxD && dp + 2 * s.radius >= (o.userData.minD || 0))(Math.hypot(s.center.x - P.x, s.center.z - P.z) - s.radius))); /* Runde 215: graves only near the figure */
+    const F = o.userData.feld; if (F) { const fern = cam === camera && Math.hypot(Math.max(F[0] - cp.x, 0, cp.x - F[0] - FELD), Math.max(F[1] - cp.z, 0, cp.z - F[1] - FELD)) > SPR_FERN; if (fern !== o.userData.buendel) o.visible = false; continue; } if (!o.userData.nAll) continue; const n = cam !== camera ? o.userData.nAll : dd > SPR_FERN && o.userData.nFern !== undefined ? o.userData.nFern : dd > LOD_NEAR ? o.userData.nBase : dd > tn && o.userData.nMid !== undefined ? o.userData.nMid : o.userData.nAll; /* isometric view: same scale everywhere, all details */ if (!n) { o.visible = false; continue; } if (o.geometry.drawRange.count !== n) o.geometry.setDrawRange(0, n); } }
 function addCollide(key, c, l2, keep, cg) { // outlines for walls, standing and jumping: [n, roof height, ground, x,z ...]; l2: derived from LoD2 (Runde 75)
   let gi = 0; for (let i = 0; i < c.length;) { const face = c[i] < 0, n = Math.abs(c[i]), h = c[i + 1], base = c[i + 2], p = c.subarray(i + 3, i + 3 + n * 2); i += 3 + n * 2; /* face: a roof face of a stepped LoD2 roof (Runde 479) */
     let a = Infinity, b = -Infinity, cc = Infinity, d = -Infinity; for (let k = 0; k < p.length; k += 2) { if (p[k] < a) a = p[k]; if (p[k] > b) b = p[k]; if (p[k + 1] < cc) cc = p[k + 1]; if (p[k + 1] > d) d = p[k + 1]; }

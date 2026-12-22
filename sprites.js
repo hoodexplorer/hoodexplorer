@@ -281,6 +281,7 @@ const spriteMat = new THREE.ShaderMaterial({
   fragmentShader: `
     ${HXSHARP} uniform vec2 uTSz;
     uniform sampler2D uAtlas, uTrees, uAtlasF, uTreesF; uniform vec3 uLight, uFogColor; uniform float uFogDensity;
+    ${HXDUNST.glsl}
     varying vec2 vUv, vUvB; varying float vSeed, vFogDepth, vSee, vH, vProp, vPerson, vMirror, vTree, vMix, vLamp, vPlant, vThick, vChar; uniform float uTime, uDirRows, uTreesOn;
     float hxB2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);}
     float hh(float k){ return fract(sin(vSeed * k + k * 0.37) * 43758.5453); }
@@ -320,7 +321,7 @@ const spriteMat = new THREE.ShaderMaterial({
       vec4 c = vTree > 0.5 ? (thick ? hxSharp(uTreesF, uvT, uTSz, fwU * uTSz) : hxSharp(uTrees, uvT, uTSz, fwU * uTSz)) : vPerson > 0.5 ? (thick ? texture2D(uAtlasF, uvS) : texture2D(uAtlas, uvS)) : (thick ? hxSharp(uAtlasF, uvS, ASZ, fwU * ASZ) : hxSharp(uAtlas, uvS, ASZ, fwU * ASZ)); // dithered blend between two neighbouring views; far: thick copy
       if (c.a < 0.5) discard;
       if (vMirror > 0.5) { float fy = fract(vUv.y * (vTree > 0.5 ? uDirRows : ${SPRITE_ROWS}.0)); if (hxBayer(gl_FragCoord.xy) < .5 + .4 * fy) discard; vec3 col = mix(c.rgb, vec3(.42, .56, .58), .55) * uLight * .9; // faint, fading out towards the treetop
-        float f = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth); gl_FragColor = vec4(mix(col, uFogColor, clamp(f, 0.0, 1.0)), 1.0); return; }
+        float f = hxDunst(uFogDensity, vFogDepth); gl_FragColor = vec4(mix(col, uFogColor, clamp(f, 0.0, 1.0)), 1.0); return; }
       if (vPerson > 0.5) { // palette swap: marker colours -> this person's colours, optional parts on or off
         float kill = 0.0; vec4 r = swapP(c.rgb, kill);
         if (r.a > 0.5) { if (kill > 0.5) discard; c.rgb = r.rgb; }
@@ -338,7 +339,7 @@ const spriteMat = new THREE.ShaderMaterial({
       if (vChar > 0.0 && vProp < 0.5) { float ch = vChar > 1.5 ? vChar - 2.0 : vChar; if (ch > .5 && vH > .3 && hxBayer(gl_FragCoord.xy) < (ch - .5) * 1.3) discard; /* Runde 404: a burnt crown thins out */
         col = mix(col, vec3(.07, .06, .05) * (.6 + .4 * dot(uLight, vec3(.333))), clamp(ch * 1.1, 0.0, .92)); if (vChar > 1.5) { vec2 gq = floor(gl_FragCoord.xy / 2.0); col += vec3(.75, .28, .04) * (1.0 - ch * .6) * step(.9, fract(sin(dot(gq, vec2(12.9898, 78.233)) + floor(uTime * 7.0 + vSeed * 13.0) * 1.7) * 43758.5)); } } /* Runde 413 (Nutzer: Querbalken über brennenden Bäumen): embers glow in single pixels at random, not in bands moving up the crown */
       if (vLamp > 0.5 && c.r > 0.9 && c.g > 0.7) col = max(col, c.rgb * (1.0 + 0.6 * (1.0 - min(1.0, dot(uLight, vec3(.333)))))); // the flame keeps its light at night
-      float f = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
+      float f = hxDunst(uFogDensity, vFogDepth);
       gl_FragColor = vec4(mix(col, uFogColor, clamp(f, 0.0, 1.0)), 1.0);
     }`
 });
