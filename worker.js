@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1367'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1368'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1367'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1367'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1368'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1368'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1367')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1368')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1075,7 +1075,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1367') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1368') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -5280,6 +5280,10 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
   if (!RAS && ground.bribs) { const t0 = bridgeG.tagNow; for (const r of ground.bribs) { bridgeG.tagNow = r[7]; if (r[4]) dashes(bridgeG, r[0], r[2]); else ribbon(bridgeG, r[0], r[1], r[2], r[3]); } bridgeG.tagNow = t0; ground.bribs = null; } /* Runde 430: no grid - the ribbons as before */
   RASP = () => {}; bauP(0.9, 'Lege den Boden aufs Gelände');
   ground.drape(hAt); const gJob = null, gTail = [];
+  /* Runde 632 (Köln Severinsbrücke, Rhine bank: a strip of sky over the quay wall): the bank and quay faces end on the laser ground, the drawn ground is
+     levelled along paths and streets and lay up to 2 m higher there - the upper edge of a face follows the finished ground (only upwards; its foot stays) */
+  if (RAS && RAS.hFin && ground.tH) { const Pp = ground.p, Np = ground.n; for (let i = 0; i < Pp.length; i += 9) { if (Np[i + 1] > .95 || Np[i + 1] < -.1) continue; for (let k = 0; k < 9; k += 3) { const x = Pp[i + k], z = Pp[i + k + 2], y = Pp[i + k + 1]; if (Math.abs(y - ground.tH(x, z) - .07) > .002) continue;
+        const h = RAS.hFin(x, z); if (h !== null && h + .07 > y && h - y < 4) { Pp[i + k + 1] = h + .07; } } } }
   /* Runde 599 (Nutzer, Bielefeld Stadtbahn: platforms floating): the ground lies on a 4 m grid, a platform drawn into the ground layer was cut
      only along the coarse layer grid (48 m on flat tiles) - between its corners it lay up to 0.4 m above or under the ground. Laid on the
      4 m grid it runs parallel to the ground, the figure stands on it (terrain + its height, see platTop in the app) */
@@ -6259,11 +6263,12 @@ function waterField(polys, lines, toL, cls, G) {
         while (st.length) { const [a0, b0] = st.pop(); const ax = out[a0 * 2], az = out[a0 * 2 + 1], ex = out[b0 * 2] - ax, ez = out[b0 * 2 + 1] - az, l = Math.hypot(ex, ez) || 1; let md = 0, mi = -1;
           for (let i = a0 + 1; i < b0; i++) { const dd = Math.abs((out[i * 2] - ax) * ez - (out[i * 2 + 1] - az) * ex) / l; if (dd > md) { md = dd; mi = i; } } if (md > .2) { keep[mi] = 1; st.push([a0, mi], [mi, b0]); } }
         const o2 = []; for (let i = 0; i < n2; i++) if (keep[i]) o2.push(out[i * 2], out[i * 2 + 1]); if (o2.length >= 6) o.ring = Float32Array.from(o2); } } }
-  if (G) { let nw = 0; const BANK = hex('#76704e'), X1 = x0 + W * C, Z1 = z0 + H * C, edge = (x, z) => x < x0 + .01 || z < z0 + .01 || x > X1 - .01 || z > Z1 - .01;
+  if (G) { let nw = 0; const BANK = hex('#76704e'), X1 = x0 + W * C, Z1 = z0 + H * C, edge = (x, z) => (x < x0 + .01 ? 1 : 0) | (z < z0 + .01 ? 2 : 0) | (x > X1 - .01 ? 4 : 0) | (z > Z1 - .01 ? 8 : 0),
+      sameB = (ax, az, bx, bz) => (ax < x0 + 2 && bx < x0 + 2) || (az < z0 + 2 && bz < z0 + 2) || (ax > X1 - 2 && bx > X1 - 2) || (az > Z1 - 2 && bz > Z1 - 2); /* within 2 m: the outline cuts the tile's corners by a cell */ /* Runde 632: which border - a straight shore from one tile border to another (Köln, the Rhine bank cuts the corner) was taken for the border and got no wall */
     const cellW = (x, z) => { const gi = Math.floor((x - x0) / C), gj = Math.floor((z - z0) / C); return gi >= 0 && gj >= 0 && gi < W && gj < H && wat(gj * W + gi); };
     // bank / quay faces along the simplified outline: long straight pieces instead of 2 m steps
     for (const { ring: r } of loops) for (let a = 0, n = r.length / 2; a < n; a++) { if (nw++ > 12000) break;
-      const b = (a + 1) % n, ax = r[a * 2], az = r[a * 2 + 1], bx = r[b * 2], bz = r[b * 2 + 1]; if (edge(ax, az) && edge(bx, bz)) continue; // tile border, not a shore
+      const b = (a + 1) % n, ax = r[a * 2], az = r[a * 2 + 1], bx = r[b * 2], bz = r[b * 2 + 1]; if (edge(ax, az) && edge(bx, bz) && sameB(ax, az, bx, bz)) continue; // along one tile border, not a shore
       const ex = bx - ax, ez = bz - az, l = Math.hypot(ex, ez); if (l < .05) continue; let nx = -ez / l, nz = ex / l; const mx = (ax + bx) / 2, mz = (az + bz) / 2;
       /* normal towards the water. Runde 356 (Nutzer, Ornbau: a ditch bank see-through from one side only): one test 1.6 m out crossed a
          1.3 m ditch onto the far bank - the face turned to the land and was culled. Now the nearest distance where both sides differ decides */
@@ -6321,8 +6326,8 @@ function waterField(polys, lines, toL, cls, G) {
   for (let i = 0; i < N; i++) { data[i * 2] = wat(i) && !(m[i] & 16) ? Math.max(1, Math.min(255, Math.round(d[i] * C * 4))) : 0; data[i * 2 + 1] = lab[i] === 2 ? 255 : 0; } // distance in 0.25 m (up to 63 m); 0 = land, pier or bridge
   /* Runde 452: near the shore (up to 6 m) the distance is measured to the smooth outline (loops) instead of the raster steps - the foam
      line, the depth bands and the waves follow the straight quay, not a saw-tooth. Edges of the outline along the tile edge are no shore */
-  if (loops.length) { const SG = new Map(), K = 8, X1 = x0 + W * C, Z1 = z0 + H * C, edge = (x, z) => x - x0 < .6 || z - z0 < .6 || X1 - x < .6 || Z1 - z < .6;
-    for (const { ring: r } of loops) for (let a = 0, n = r.length / 2; a < n; a++) { const b = (a + 1) % n, ax = r[a * 2], az = r[a * 2 + 1], bx = r[b * 2], bz = r[b * 2 + 1]; if (edge(ax, az) && edge(bx, bz)) continue;
+  if (loops.length) { const SG = new Map(), K = 8, X1 = x0 + W * C, Z1 = z0 + H * C, edge = (x, z) => (x - x0 < .6 ? 1 : 0) | (z - z0 < .6 ? 2 : 0) | (X1 - x < .6 ? 4 : 0) | (Z1 - z < .6 ? 8 : 0); /* Runde 632: as for the walls */
+    for (const { ring: r } of loops) for (let a = 0, n = r.length / 2; a < n; a++) { const b = (a + 1) % n, ax = r[a * 2], az = r[a * 2 + 1], bx = r[b * 2], bz = r[b * 2 + 1]; if (edge(ax, az) && edge(bx, bz) && ((ax < x0 + 2 && bx < x0 + 2) || (az < z0 + 2 && bz < z0 + 2) || (ax > X1 - 2 && bx > X1 - 2) || (az > Z1 - 2 && bz > Z1 - 2))) continue;
       for (let gx = Math.floor(Math.min(ax, bx) / K); gx <= Math.floor(Math.max(ax, bx) / K); gx++) for (let gz = Math.floor(Math.min(az, bz) / K); gz <= Math.floor(Math.max(az, bz) / K); gz++) { const k = gx * 100003 + gz; let l = SG.get(k); if (!l) SG.set(k, l = []); l.push(ax, az, bx, bz); } }
     for (let i = 0; i < N; i++) { if (!data[i * 2] || d[i] * C > 6) continue; const x = x0 + (i % W + .5) * C, z = z0 + (Math.floor(i / W) + .5) * C, gx = Math.floor(x / K), gz = Math.floor(z / K); let bd = Infinity;
       for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = SG.get((gx + u) * 100003 + gz + v); if (l) for (let q = 0; q < l.length; q += 4) { const ex = l[q + 2] - l[q], ez = l[q + 3] - l[q + 1], L2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((x - l[q]) * ex + (z - l[q + 1]) * ez) / L2)), dd = Math.hypot(x - l[q] - ex * t, z - l[q + 1] - ez * t); if (dd < bd) bd = dd; } }
@@ -6953,7 +6958,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      /* Runde 593 (Nutzer-Protokoll Handy v1367, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+      /* Runde 593 (Nutzer-Protokoll Handy v1368, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
          "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
          every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
          its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
@@ -7163,7 +7168,7 @@ function detectDips(layers, tx, ty) {
     const stns = []; { const P = layers.poi; if (P) { const toP = mk(P.extent || 4096); for (const rng of P.feats) { const f = readFeature(P, rng); if (f.type !== 1 || f.props.class !== 'railway') continue; for (const q of pointsOf(f, toP)) stns.push(q); } } }
     const nearStn = line => stns.some(([sx, sz]) => { for (let i = 0; i < line.length; i += 2) if (Math.hypot(line[i] - sx, line[i + 1] - sz) < 350) return true; return false; });
     const LONGB = new Set(), lkey = l => l.slice(0, 2).concat(l.slice(-2)).map(v => v.toFixed(2)).join(','); /* Runde 426: street bridges that dig no trough (viaducts) */
-    for (const { f, cls, line, len, chain, whole } of bl) { { const stnB = chain > 150; if (stnB && !(chain <= 700 && /^(rail|transit)$/.test(cls) && nearStn(line))) { LONGB.add(lkey(line)); continue; }
+    for (const { f, cls, line, len, chain, whole } of bl) { { const stnB = chain > 150; if (stnB && (LASER() || !(chain <= 700 && /^(rail|transit)$/.test(cls) && nearStn(line)))) { /* Runde 632 (Nutzer, Köln Severinsbrücke: "unter der Unterführung sind Sachen komisch geschnitten" - Street View: a level square, the bridge high over it): the trough under long station bridges (Runde 247) is for the blurred terrain - the laser ground shows the real lower level, none is dug under a bridge over 150 m */ LONGB.add(lkey(line)); continue; }
         const hE = Math.min(hAt(line[0], line[1]), hAt(line[line.length - 2], line[line.length - 1]));
         const low = (cls !== 'motorway' && cls !== 'trunk') || (chain <= 30 && whole); /* Runde 87 (Bremen A27 over the Bultenweg, A27 over the railway at the Bremer Kreuz: 8 m motorway bridges on the dam were never lifted - every crossing is within 8 m of an end - and nothing was dug): under a short motorway bridge the street or railway below is dug in (lifting the motorway would put a 180 m hump into it) */ /* (bridges > 150 m never get here) a street bridge that stays at street level (Runde 52); Runde 83: railway bridges too - they are never lifted, so a motorway under one is dug in (Berlin A100 under the Ringbahn at Halensee lay on the tracks) */
         for (let i = 0; i + 3 < line.length; i += 2) bsegs.push(line[i], line[i + 1], line[i + 2], line[i + 3], ROAD[cls][0] / 2 + 1, hE, stnB ? 2 : low ? 1 : 0, cls === 'rail' ? 1 : 0); } } /* 2: long station bridge - the whole lower level under it sinks to the railway depth */
