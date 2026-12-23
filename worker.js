@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1370'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1371'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1370'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1370'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1371'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1371'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1370')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1371')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1075,7 +1075,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1370') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1371') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1207,7 +1207,7 @@ function ribBuild(ribs, hf, shade, TB) {
        (hillside profile) lost its round ends with them - where two such pieces met at an angle, a wedge opened on the outer side and the
        ground showed through. It keeps them again, on its own height line */
     const cap = (x, z, W) => { if (w >= 3) disc(x, z, (W || w) / 2, y, col); }, endCap = deck || (hOwn && !skirt) ? () => {} : cap;
-    /* Runde 635: a sidewalk or kerb cut at a higher street ends square - its round end closed the mouth where the levels differ */ const sqE = e => y < .055 && l0._cut && l0._cut[e];
+    /* Runde 635: a sidewalk or kerb cut at a higher street ends square - its round end closed the mouth where the levels differ */ const sqE = e => y < .055 && (l0._cut && l0._cut[e] || l0._sq && l0._sq[e]);
     if (!sqE(0)) endCap(L[0], L[1], E0 && E0[0]);
     for (let s = 0; s + 1 < np_; s++) { const ux = dir[s * 3], uz = dir[s * 3 + 1], Ls = dir[s * 3 + 2], nx = -uz, nz = ux; /* a segment far from this tile: only its corners (its pieces are the neighbour's) */
       const far = !own(L[s * 2], L[s * 2 + 1]) && !own(L[s * 2 + 2], L[s * 2 + 3]) && !own(L[s * 2] + ux * Ls / 2, L[s * 2 + 1] + uz * Ls / 2) && (L[s * 2] < TB[0] - Ls && L[s * 2 + 2] < TB[0] - Ls || L[s * 2] > TB[2] + Ls && L[s * 2 + 2] > TB[2] + Ls || L[s * 2 + 1] < TB[1] - Ls && L[s * 2 + 3] < TB[1] - Ls || L[s * 2 + 1] > TB[3] + Ls && L[s * 2 + 3] > TB[3] + Ls);
@@ -1480,6 +1480,17 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
     let H_ = R; if (!ramp) { const W = Math.max(1, Math.round(6 / ds)); H_ = new Float64Array(N + 1); for (let k = 0; k <= N; k++) { let sw = 0, sh = 0; for (let q = Math.max(0, k - W); q <= Math.min(N, k + W); q++) { const wt = W + 1 - Math.abs(q - k); sw += wt; sh += R[q] * wt; } H_[k] = sh / sw; } }
     PROF.set(L, { L, A, N, ds, H: H_, ramp, pins: [] }); }
   const profS = (Pf, sv) => { const f = Math.max(0, Math.min(Pf.N, sv / Pf.ds)), k = Math.min(Pf.N - 1, Math.floor(f)); if (Pf.N < 1) return Pf.H[0]; const u = f - k; return Pf.H[k] * (1 - u) + Pf.H[k + 1] * u; };
+  /* Runde 636 (Bielefeld Ostwestfalendamm: a slip road broke off 2.2 m at the tile edge): the ramp from a bridge ran on over the edge, the neighbour
+     knows no bridge there (a tile sees only its own decks) and lay on the ground. Now every tile notes the heights its streets have on its edge;
+     the tile built later takes them over, running out over 12 m or 8 %. No second build, whatever the cause of the difference */
+  const BKEY = TB[0].toFixed(0) + '/' + TB[1].toFixed(0), BX = []; { const S = new Set(); for (const r of GR) { const L = r[0]; if (r[4] || r[5] || r[1] < 3 || r[2] < .055 || r[2] > .101 || S.has(L) || !PROF.has(L)) continue; S.add(L); const P = PROF.get(L);
+    for (let i = 0; i + 3 < L.length; i += 2) for (let m = 0; m < 4; m++) { const a = m & 1, B = TB[m], p = L[i + a], q = L[i + 2 + a]; if ((p < B) === (q < B)) continue; const u = (B - p) / (q - p), x = L[i] + (L[i + 2] - L[i]) * u, z = L[i + 1] + (L[i + 3] - L[i + 1]) * u; if (x < TB[0] - 1 || x > TB[2] + 1 || z < TB[1] - 1 || z > TB[3] + 1) continue;
+      BX.push([P, P.A.cum[i >> 1] + (P.A.cum[(i >> 1) + 1] - P.A.cum[i >> 1]) * u, (q < B) === (m < 2) ? -1 : 1, x, z, r[2]]); } } }
+  const NBH = []; if (BX.length) for (const [k, e] of BORDH) { if (k === BKEY || e.b[0] > TB[2] + 2 || e.b[2] < TB[0] - 2 || e.b[1] > TB[3] + 2 || e.b[3] < TB[1] - 2) continue; NBH.push(e.v); }
+  const edgeFix = () => { if (!NBH.length) return; for (const [P, sv, dir, x, z, y] of BX) { const own = profS(P, sv); let h = null, bd = 1; for (const v of NBH) for (let i = 0; i < v.length; i += 4) { if (Math.abs(v[i + 2] - y) > .001) continue; const d = Math.hypot(v[i] - x, v[i + 1] - z); if (d < bd) { bd = d; h = v[i + 3]; } }
+      if (h === null) continue; const d = h - own; if (Math.abs(d) < .02 || Math.abs(d) > 8) continue; const len = Math.max(P.ds, Math.min(dir > 0 ? P.A.T - sv : sv, Math.max(12, Math.abs(d) / .08))); P.edge = true;
+      for (let k = 0; k <= P.N; k++) { const q = (k * P.ds - sv) * dir, f = q <= 0 ? 0 : q / len; if (f < 1) P.H[k] += d * (1 - f * f * (3 - 2 * f)); } } };
+  edgeFix();
   { /* pins: segments of all profiled lines in a 16 m cell grid */ const C = 16, SG = new Map(), PL = [...PROF.keys()];
     PL.forEach((L, li) => { for (let i = 0; i + 3 < L.length; i += 2) { for (let gx = Math.floor((Math.min(L[i], L[i + 2]) - 2) / C); gx <= Math.floor((Math.max(L[i], L[i + 2]) + 2) / C); gx++) for (let gz = Math.floor((Math.min(L[i + 1], L[i + 3]) - 2) / C); gz <= Math.floor((Math.max(L[i + 1], L[i + 3]) + 2) / C); gz++) { const key = gx * 100003 + gz; let l = SG.get(key); if (!l) SG.set(key, l = []); l.push(li, i); } } });
     const meets = []; /* [la, sa, lb, sb] */
@@ -1522,15 +1533,17 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
      corners of the mouth too, fading over 8 m), and runs out over 12 m from the edge on, not from the axis. The street itself is never bent. The higher
      street lies 5-10 mm over it, so the round end is hidden and oblique mouths leave no gap. */
   { const C = 16, SG = new Map(), HO = [], EN = [];
-    for (const r of GR) { const L = r[0]; if (r[4] || r[5] || !PROF.has(L) || isRail(r[3])) continue; if (r[2] > .055 && r[2] < .101) HO.push(r); if (!PROF.get(L).ramp && r[2] < .101) for (const e of [0, 1]) if (L._cut && L._cut[e] || r[2] > .055) EN.push([r, e]); }
+    for (const r of GR) { const L = r[0]; if (r[4] || r[5] || !PROF.has(L) || isRail(r[3])) continue; if (r[2] > .055 && r[2] < .101) HO.push(r); if (r[2] < .101) for (const e of [0, 1]) if (L._cut && L._cut[e] || r[2] > .055) EN.push([r, e]); }
     if (EN.length) for (const r of HO) { const M = r[0]; for (let i = 0; i + 3 < M.length; i += 2) for (let a = Math.floor((Math.min(M[i], M[i + 2]) - 8) / C); a <= Math.floor((Math.max(M[i], M[i + 2]) + 8) / C); a++) for (let b = Math.floor((Math.min(M[i + 1], M[i + 3]) - 8) / C); b <= Math.floor((Math.max(M[i + 1], M[i + 3]) + 8) / C); b++) { const k = a * 100003 + b; let l = SG.get(k); if (!l) SG.set(k, l = []); l.push(r, i); } }
     EN.sort((a, b) => b[0][2] - a[0][2]); /* the higher classes first: what others join is settled */
     for (const [r, e] of EN) { const L = r[0], Pf = PROF.get(L), x = L[e ? L.length - 2 : 0], z = L[e ? L.length - 1 : 1], l = SG.get(Math.floor(x / C) * 100003 + Math.floor(z / C)); if (!l) continue; let W = null, bd = L._cut && L._cut[e] ? 2 : .5; /* a line whose own end lies at the edge joins too */
       for (let t = 0; t < l.length; t += 2) { const o = l[t], i = l[t + 1], M = o[0]; if (o[2] <= r[2] || M === L) continue; const ex = M[i + 2] - M[i], ez = M[i + 3] - M[i + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - M[i]) * ex + (z - M[i + 1]) * ez) / L2)), d = Math.hypot(M[i] + ex * u - x, M[i + 1] + ez * u - z) - o[1] / 2; if (d < bd) { bd = d; W = M; } }
-      if (!W) continue; const PW = PROF.get(W), sW = projL(W, PW.A, x, z)[0], T = profS(PW, sW); /* a line that ends on the axis of the street truly joins it: up to 3 m are taken up, else 1.5 */ const O = L._whole, ox = O ? O[e ? O.length - 2 : 0] : 0, oz = O ? O[e ? O.length - 1 : 1] : 0, lim = O && Math.hypot(ox - x, oz - z) < (wMax.get(W) || 3) / 2 + 4 && projL(W, PW.A, ox, oz)[3] < 1 ? 3 : 1.5;
+      if (!W) continue; const PW = PROF.get(W), sW = projL(W, PW.A, x, z)[0], T = profS(PW, sW); /* a line that ends on the axis of the street truly joins it: up to 3 m are taken up, else 1.5 */ const O = L._whole, ox = O ? O[e ? O.length - 2 : 0] : 0, oz = O ? O[e ? O.length - 1 : 1] : 0, lim = O && O._runs[e ? O._runs.length - 1 : 0] === L && Math.hypot(ox - x, oz - z) < 40 && projL(W, PW.A, ox, oz)[3] < 1 ? 3 : 1.5; /* Runde 636 (Köln: a street joining at a sharp angle is cut 11 m before the axis): the last piece before the joint, whatever the angle */
+      if (Pf.ramp) { /* Runde 636: a ramp keeps its height; its kerb runs on under the street where it lies no higher */ const sv = e ? Pf.A.T : 0, d = profS(Pf, sv) - T; if (r[1] >= 3 && d < .03 && d > -.5) (Pf.xt || (Pf.xt = [])).push([sv, e ? -1 : 1]); continue; }
       const fix = (P, sv, dir) => { const c = T - profS(P, sv); if (Math.abs(profS(PW.H0 ? { N: PW.N, ds: PW.ds, H: PW.H0 } : PW, sW) - profS(P.H0 ? { N: P.N, ds: P.ds, H: P.H0 } : P, sv)) > lim) return; /* different levels - as they lay before any docking (a track on a drive that itself moved 1 m down to its street) */ if (!P.H0) P.H0 = P.H.slice(); let len = Math.max(12, Math.abs(c) / .08); len = Math.min(len, dir > 0 ? P.A.T - sv : sv); for (const [q] of P.pins) { const d = (q - sv) * dir; if (d > 1 && d < len) len = d; } len = Math.max(len, P.ds);
         for (let k = 0; k <= P.N; k++) { const d = (k * P.ds - sv) * dir; if (d > -P.ds && d < len) P.H[k] += c * (1 - Math.max(0, d) / len); } if (r[1] >= 3) (P.tl || (P.tl = [])).push([sv, dir, W, PW]); };
       fix(Pf, e ? Pf.A.T : 0, e ? -1 : 1); } }
+  edgeFix(); if (BX.length) { const v = []; for (const [P, sv, , x, z, y] of BX) v.push(x, z, y, profS(P, sv)); BORDH.set(BKEY, { b: [TB[0], TB[1], TB[2], TB[3]], v }); }
   /* load time: at a mouth only the few segments of the other street near it are asked, and the position of a cross section's centre once */
   const nearS = (t, M, A, x0, z0, R) => { const o = []; for (let i = 0, j; i + 3 < M.length; i = j) { /* pieces of 4 m: some streets have a point every half metre */ j = i + 2; while (j + 3 < M.length && A.cum[(j >> 1) + 1] - A.cum[i >> 1] <= 4) j += 2; const ex = M[j] - M[i], ez = M[j + 1] - M[i + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x0 - M[i]) * ex + (z0 - M[i + 1]) * ez) / L2)); if (Math.hypot(M[i] + ex * u - x0, M[i + 1] + ez * u - z0) < R) o.push(M[i], M[i + 1], ex, ez, L2, A.cum[i >> 1], A.cum[j >> 1] - A.cum[i >> 1]); } return t.sg = o; };
   let nD = 0; const nearP = (sg, x, z) => { let bd = Infinity, bs = 0; for (let i = 0; i < sg.length; i += 7) { const u = Math.max(0, Math.min(1, ((x - sg[i]) * sg[i + 2] + (z - sg[i + 1]) * sg[i + 3]) / sg[i + 4])), dx = sg[i] + sg[i + 2] * u - x, dz = sg[i + 1] + sg[i + 3] * u - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; bs = sg[i + 5] + sg[i + 6] * u; } } nD = Math.sqrt(bd); return bs; };
@@ -1628,13 +1641,22 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
      3 m, path height) on its own smoothed line lay up to 0.35 m over the ground where a lower street beside had pulled the ground down
      (Runde 447: under two bands the lower wins) - a raised strip with walls, the figure stood in it (Bethel: 86 of 438 path points more than
      10 cm). A footpath has no traffic to keep level: it lies on the ground, never above it (its line where that is lower: a path in a cut) */
+  /* Runde 636 (Köln, a ring of sidewalk across the carriageway): the round end of kerb and sidewalk fills the corner of a bend; where the street goes on
+     at another height (over 15 cm) it would lie across that street - square there */
+  for (const r of GR) { const L = r[0], P = PROF.get(L); if (r[4] || r[2] > .04 || !r[5] || !P || !P.jt || L._sq) continue; const q = [false, false]; for (const t of P.jt) { const e = t[0] < .5 ? 0 : t[0] > P.A.T - .5 ? 1 : -1; if (e < 0) continue; const p = ptAt(L, P.A, t[0]); if (Math.abs(profS(P, t[0]) - profS(t[2], projL(t[1], t[2].A, p[0], p[1])[0])) > .15) q[e] = true; } if (q[0] || q[1]) L._sq = q; }
+  /* Runde 636: at a sharp angle the square end of kerb and sidewalk left a wedge of meadow open at the corner. Where the street has docked they run on
+     along its line up to 8 m, under the carriageway of the higher street (their height: the end's, tilted like that street) */
+  for (let k = 0; k < GR.length; k++) { const r = GR[k], L = r[0], O = L._whole; if (!O || r[4] || r[2] > .04 || !r[5] || parentOf.has(L)) continue; const P = PROF.get(L); if (!P || !P.tl && !P.xt) continue; const A = lineOf(O); let N = null;
+    for (const t of (P.tl || []).concat(P.xt || [])) { const e = t[1] > 0 ? 0 : 1; if (!L._cut || !L._cut[e] || Math.abs(t[0] - (e ? P.A.T : 0)) > .01) continue; const i = e ? L.length - 2 : 0, q = projL(O, A, L[i], L[i + 1]); if (q[3] > .5) continue; const to = e ? Math.min(A.T, q[0] + 8) : Math.max(0, q[0] - 8); if (Math.abs(to - q[0]) < .3) continue;
+      const X = []; for (let j = 0; j < A.cum.length; j++) if (e ? A.cum[j] > q[0] + .3 && A.cum[j] < to - .3 : A.cum[j] < q[0] - .3 && A.cum[j] > to + .3) X.push(O[j * 2], O[j * 2 + 1]); const p = ptAt(O, A, to); if (!N) N = L.slice(); N = e ? N.concat(X, p) : p.concat(X, N); }
+    if (N) { N._cut = L._cut; parentOf.set(N, L); GR[k] = r.slice(); GR[k][0] = N; } }
   for (let k = 0; k < GR.length; k++) { const r = GR[k], L = r[0]; if (!PROF.has(parentOf.get(L) || L)) continue; const MK = parentOf.get(L) || L, MT = PROF.get(MK), foot = !parentOf.has(L) && !r[4] && r[1] < 3 && r[2] <= .0455 && !rampOf.has(L);
     GR[k] = [r[0], r[1], r[2], r[3], r[4], r[5], 0, foot ? (x, z, cx, cz) => Math.min(profH(L, cx, cz), gridH(x, z)) : MT && MT.jt && !r[4] && Math.abs(r[2] - .0345) < .002 ? (x, z, cx, cz) => walkH(MK, MT, r[2], x, z, cx, cz) : MT && MT.tl ? (x, z, cx, cz) => profT(MK, MT, x, z, cx, cz) : (x, z, cx, cz) => profH(L, cx, cz), rampOf.has(parentOf.get(L) || L) || foot ? 0 : 1]; }
   /* Runde 437 (vehicles on the line net): the ramps go to the game as segments [x0, z0, o0, x1, z1, o1, half width, embankment] - o is the
      rise over the ground along the centre line; cars, trains and the figure add it (and the embankment beside) to their ground height */
   const RS = []; for (const [L, A] of rampOf) { const hw = (wMax.get(L) || 3) / 2 + RAS_G;
     for (const q of A.R) { const len = Math.min(q.Lr - q.s0, q.dir > 0 ? A.T - q.sv0 : q.sv0), m = Math.max(1, Math.ceil(len / 2)); let prev = null;
-      for (let k = 0; k <= m; k++) { const sv = q.sv0 + q.dir * len * k / m, [x, z] = ptAt(L, A, sv), o = profAt(A, sv, x, z), ri = Math.abs(o - g0(x, z)); if (prev) RS.push(prev[0], prev[1], prev[2], x, z, o, hw, -1 - Math.max(prev[3], ri)); prev = [x, z, o, ri]; } } } /* Runde 581 (Hamburg Zweibrückenstraße: cars 1 m over the drawn ramp): the ramp's own height, not the rise over this grid's ground - the game's ground left out the trough of the underpass beside it (g0 holds it), and the rise was added on top of the wrong ground. Flag < 0 = absolute, -1 - the largest rise (for the slope's reach) */
+      for (let k = 0; k <= m; k++) { const sv = q.sv0 + q.dir * len * k / m, [x, z] = ptAt(L, A, sv), EP = PROF.get(L), o = EP && EP.edge ? profS(EP, sv) : profAt(A, sv, x, z), ri = Math.abs(o - g0(x, z)); if (prev) RS.push(prev[0], prev[1], prev[2], x, z, o, hw, -1 - Math.max(prev[3], ri)); prev = [x, z, o, ri]; } } } /* Runde 581 (Hamburg Zweibrückenstraße: cars 1 m over the drawn ramp): the ramp's own height, not the rise over this grid's ground - the game's ground left out the trough of the underpass beside it (g0 holds it), and the rise was added on top of the wrong ground. Flag < 0 = absolute, -1 - the largest rise (for the slope's reach) */
   const SHS = new Float64Array(4), RIBS = GR.concat(BR), RB = ribBuild(RIBS, gridH,
     (x, z) => { const d = S * .5, gx = sH(x + d, z) - sH(x - d, z), gz = sH(x, z + d) - sH(x, z - d), l2 = Math.hypot(gx, 2 * d, gz), mx = -gx / l2, my = 2 * d / l2, mz = -gz / l2, lit = mx * SUN_L[0] + my * SUN_L[1] + mz * SUN_L[2] - SUN_L[1];
       SHS[0] = Math.max(0.7, Math.min(1.15, 1 + lit * 2.6)); SHS[1] = mx; SHS[2] = my; SHS[3] = mz; return SHS; }, TB);
@@ -7033,7 +7055,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      /* Runde 593 (Nutzer-Protokoll Handy v1370, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+      /* Runde 593 (Nutzer-Protokoll Handy v1371, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
          "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
          every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
          its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
@@ -7463,6 +7485,7 @@ async function dipsAround(tx, ty, ownLayers) {
   await aroundEach(tx, ty, ownLayers, dipsDone, dipsPend, 50, (layers, x, y) => { for (const d of detectDips(layers, x, y)) addDip(d); });
 }
 const PST = { cand: 0, edge: 0, nosurf: 0, r5: 0, r7: 0 }; self.PST = PST; // (debug: self.PST counts candidates and why portals were left out)
+const BORDH = new Map(); /* Runde 636: street heights at the edges of the built tiles: tile -> { b: its box, v: [x, z, layer, height, ...] } */
 const PENDR = []; // ramp ends handed over at tile borders (Runde 79)
 /* Runde 291 (Nutzer: solve the bridge seam): bridge chains of every built tile, so a bridge cut by a tile edge is completed with its
    neighbour's piece and both tiles compute ONE deck profile for the whole bridge. key 'tx/ty' -> { chains: [{ pts, up }], with: Set of keys merged } */
@@ -7515,7 +7538,7 @@ let BAU = Promise.resolve(); function bauSperre() { let rel; const p = new Promi
    tolerates any order: lvStitch, pendRebuild). Runde 505: until the world is free they may, and are built again after (see PAR). */
 let CAP = null, MAINREC = null, POOLIDX = 0, PSEQ = 0;
 const POOLW = [], PBUSY = new Map(), PWAIT = [], KOMPW = new Map(), L2DONE = [], GOW = new Map();
-const PSETS = () => ({ roadGrid, DRVG, wetCells, castleAreas }), PMAPS = () => ({ PLATP, RAILP, MILLS, STADP, GASSC });
+const PSETS = () => ({ roadGrid, DRVG, wetCells, castleAreas }), PMAPS = () => ({ BORDH, PLATP, RAILP, MILLS, STADP, GASSC });
 function capStart() { const c = { sets: {}, maps: {}, fp: [], cg: [], bg: [], l2: [], dips: DIPS.size, pend: PENDR.length, lvc: LVC.slice() };
   for (const [k, v] of Object.entries(PSETS())) c.sets[k] = v.size; for (const [k, v] of Object.entries(PMAPS())) c.maps[k] = new Map(v); CAP = c; return c; }
 function tailOf(it, n0) { const o = []; let i = 0; for (const v of it) if (i++ >= n0) o.push(v); return o; }
