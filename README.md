@@ -16,9 +16,11 @@ Für jede Kachel (etwa 1 km) fließen acht offene Datenquellen zusammen. Regeln 
 
 <p align="center"><img src="doku/datenfluss.svg" alt="Datenfluss: acht Quellen fließen über Zuordnen, Regeln und Bauschichten zur Darstellung" width="720"></p>
 
+Wie eine Kachel Schicht für Schicht wächst, zeigt das Schaubild zum Durchscrollen: **[Infoseite](https://hoodexplorer.github.io/hoodexplorer/info.html#kachel)**
+
 ## Technik
 
-- **Architektur:** statische Seite (GitHub Pages), three.js (WebGL); ein Web Worker baut die Kacheln, ein zweiter holt den Nahverkehr
+- **Architektur:** statische Seite (GitHub Pages), three.js (WebGL); ein Haupt-Worker mit bis zu drei Klonen baut Kacheln parallel, bis zu drei Helfer rechnen Brücken, ein eigener Worker holt den Nahverkehr
 - **Darstellung:** Details im Shader statt als Geometrie (Fassaden, Dächer, Felder, Hecken, Wasser, Nässe, Licht), Instancing für Bäume, Autos, Passanten und Tiere, Pixel-Nachbearbeitung mit Kanten und Paletten
 - **Daten:** Vektorkacheln (MVT) plus eigene Binärkacheln aus dem OSM-Auszug (Python/osmium), begrenzter IndexedDB-Zwischenspeicher
 - **Modelle:** Figuren, Tiere, Fahrzeuge und Welt-Modelle werden in Blender per Code gebaut
@@ -26,25 +28,21 @@ Für jede Kachel (etwa 1 km) fließen acht offene Datenquellen zusammen. Regeln 
 
 ### Was auf dem Bildschirm passiert
 
-Gemessen am Hamburger Jungfernstieg (Verfolgerkamera, Fenster 1351 × 1197):
+Gemessen mit v1367 am Hamburger Jungfernstieg (Verfolgerkamera, Fenster 1351 × 1197, Desktop):
 
 | | |
 |---|---|
 | Bilder pro Sekunde | 60 |
-| berechnete Pixel | 451 × 399 (1/9 – Pixel-Look) |
-| Zeichenaufrufe / Dreiecke je Bild | ≈ 150 / ≈ 390 000 |
-| Instanzen je Bild | ≈ 5 500 |
-| Bäume und Büsche (Sprites) | ≈ 68 000 |
-| Gebäude / parkende Autos geladen | ≈ 5 400 / ≈ 5 000 |
-| Autos im Verkehr / Passanten / Tiere | 32 / 45 / 75 |
-| Busse und Bahnen (Echtzeit) | 8 |
+| berechnete Pixel | 1/4 bis 1/25, je nach Pixelgröße |
+| Zeichenaufrufe / Dreiecke je Bild | ≈ 300 / ≈ 590 000 |
+| Häuser / Bäume und Büsche geladen | ≈ 5 000 / ≈ 25 800 |
 
 ## Funktionen
 
 - **Ganz Deutschland aus offenen Daten** – Ort suchen und losgehen: echte Straßen, Gebäude mit echten Dachformen, Gelände mit Brücken und Unterführungen, Gewässer, Felder, Wälder, Friedhöfe, Kirchen, Burgen, Leuchttürme
 - **Zu Fuß und am Steuer** – laufen, springen, einsteigen: vom Kleinwagen über Handwerker-Transporter und Bus bis zu Streifenwagen, Feuerwehr und Notarzt mit Blaulicht und Sirene; Autopilot fährt gespeicherte Strecken ab
 - **Lebendige Stadt** – simulierter Verkehr, echter Nahverkehr nach Fahrplan und Echtzeit, parkende Autos, Passanten, Tauben, Möwen, Fische, Ratten und Katzen, Bäume im Wind
-- **Stimmungen und Wetter** – zehn Stimmungen (Tageszeiten, Sternennacht, Nebel, Sin City, Matrix, Handheld …), Regen, Gewitter, Schnee, Glatteis mit Pfützen; nachts Laternen, Fenster und Leuchtfeuer
+- **Stimmungen und Wetter** – elf Stimmungen (Tageszeiten, Sternennacht, Nebel, Sin City, Matrix, Handheld, Bleistift …), Regen, Gewitter, Schnee, Glatteis mit Pfützen; nachts Laternen, Fenster und Leuchtfeuer
 - **Vier Welten** – dieselbe Karte als Heute, Western, Cyberpunk oder Mittelalter
 - **Figuren** – 31 Rollen und ein Figuren-Editor
 - **Ton** – Schritte je Untergrund, Wasser, Wetter, Motor und Sirene, Lautstärke je Bereich
@@ -60,7 +58,7 @@ Alle Einstellungen im Überblick: **[Infoseite → Einstellungen](https://hoodex
 | Karte, Gebäudeumrisse, Merkmale | © OpenStreetMap-Mitwirkende (OpenFreeMap, Geofabrik) | ODbL |
 | 3D-Gebäude (LoD2) | basemap.de / BKG | dl-de/by-2-0 |
 | Baujahr | Zensus 2022, Statistisches Bundesamt | dl-de/by-2-0 |
-| Gelände | Terrain Tiles (Mapzen, AWS Open Data) | SRTM, EU-DEM u. a. |
+| Gelände | DGM1 der Landesvermessungen über Mapterhorn; Ersatz: Terrain Tiles (AWS) | je Land |
 | Baumdichte | ESA WorldCover 2021 | CC BY 4.0 |
 | Luftbilder (nur Dachfarbe gemessen) | Landesvermessungen der Bundesländer | je Land |
 | Nahverkehr | Transitous (offene DELFI-Daten) | freie Nutzung, nicht-kommerziell |
