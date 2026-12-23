@@ -136,9 +136,9 @@ function railRebuild() { // tracks of the loaded tiles in a 16 m grid: [x0, z0, 
 const SIM = { lines: [], ends: new Map(), ver: -1, list: [], seq: 0 };
 function simLines() {
   SIM.ver = X.TILEVER; SIM.lines = []; SIM.ends.clear(); const seen = new Set();
-  for (const t of X.tiles.values()) for (const r of t.roads || []) { if (r.k !== 'r' || !r.rk || r.rk === 4) continue; const p = r.p; if (p.length < 4) continue;
+  for (const t of X.tiles.values()) for (const r of t.roads || []) { const tun = r.k === 't' && r.rail === 1; if (!tun && (r.k !== 'r' || !r.rk || r.rk === 4)) continue; const p = r.p; /* Runde 630: simulated trains run on through railway tunnels */ if (p.length < 4) continue;
     const id = p[0].toFixed(1) + ',' + p[1].toFixed(1) + ',' + p[p.length - 2].toFixed(1); if (seen.has(id)) continue; seen.add(id);
-    const L = { p, rk: r.rk, i: SIM.lines.length }; SIM.lines.push(L);
+    const L = { p, rk: tun ? 3 : r.rk, tun, i: SIM.lines.length }; SIM.lines.push(L);
     for (const e of [0, 1]) { const x = e ? p[p.length - 2] : p[0], z = e ? p[p.length - 1] : p[1], k = Math.round(x / 3) * 100003 + Math.round(z / 3); let a = SIM.ends.get(k); if (!a) SIM.ends.set(k, a = []); a.push([L, e]); } }
 }
 function simNext(x, z, dx, dz, rk, used) { // the line that goes on straightest from (x, z) in direction (dx, dz)
@@ -151,15 +151,15 @@ function simNext(x, z, dx, dz, rk, used) { // the line that goes on straightest 
   return best;
 }
 function simPath(L0, fwd) { // chained points: up to 250 m behind the start line, up to 2.5 km ahead
-  const used = new Set([L0.i]), arr = []; const p = L0.p; for (let i = 0; i < p.length; i += 2) arr.push([p[i], p[i + 1]]); if (!fwd) arr.reverse();
+  const used = new Set([L0.i]), arr = []; const p = L0.p; for (let i = 0; i < p.length; i += 2) arr.push([p[i], p[i + 1], 0]); if (!fwd) arr.reverse(); let anyT = false;
   const grow = (list, ahead, limit) => { let len = 0; for (let i = 1; i < list.length; i++) len += Math.hypot(list[i][0] - list[i - 1][0], list[i][1] - list[i - 1][1]);
     for (let g = 0; g < 40 && len < limit; g++) { const a = ahead ? list[list.length - 1] : list[0], b = ahead ? list[list.length - 2] : list[1]; if (!b) break;
       const nx = simNext(a[0], a[1], a[0] - b[0], a[1] - b[1], L0.rk, used); if (!nx) break; const [L, e] = nx; used.add(L.i);
-      const q = []; for (let i = 0; i < L.p.length; i += 2) q.push([L.p[i], L.p[i + 1]]); if (e) q.reverse(); q.shift();
+      const q = []; for (let i = 0; i < L.p.length; i += 2) q.push([L.p[i], L.p[i + 1], L.tun ? 1 : 0]); if (L.tun) anyT = true; if (e) q.reverse(); q.shift();
       for (const pt of q) { const ref = ahead ? list[list.length - 1] : list[0]; len += Math.hypot(pt[0] - ref[0], pt[1] - ref[1]); if (ahead) list.push(pt); else list.unshift(pt); } } };
   grow(arr, true, 2500); const n0 = arr.length; grow(arr, false, 250); const back = arr.length - n0;
   const x = arr.map(q => q[0]), z = arr.map(q => q[1]), cum = [0]; for (let i = 1; i < x.length; i++) cum.push(cum[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]));
-  return { x, z, cum, f: null, L: cum[cum.length - 1], s0: cum[back] };
+  return { x, z, cum, f: anyT ? arr.map(q => q[2]) : null, L: cum[cum.length - 1], s0: cum[back] };
 }
 function simUpdate(px, pz, dt) {
   if (SIM.ver !== X.TILEVER && (!SIM.at || Date.now() - SIM.at > 3000)) { SIM.at = Date.now(); simLines(); }
@@ -167,7 +167,7 @@ function simUpdate(px, pz, dt) {
   const cap = { bahn: 7, zug: 3 }, cnt = { bahn: 0, zug: 0 }; for (const t of SIM.list) cnt[t.cat]++;
   for (let tries = 0; tries < 12; tries++) { if (!SIM.lines.length) break;
     const L = SIM.lines[(Math.random() * SIM.lines.length) | 0], cat = L.rk === 3 ? (O.bahn && (!O.zug || Math.random() < .45) ? 'bahn' : 'zug') : 'bahn';
-    if (!O[cat] || cnt[cat] >= cap[cat]) continue; const d = Math.hypot(L.p[0] - px, L.p[1] - pz); if (d < 150 || d > 450) continue;
+    if (L.tun || !O[cat] || cnt[cat] >= cap[cat]) continue; const d = Math.hypot(L.p[0] - px, L.p[1] - pz); if (d < 150 || d > 450) continue;
     const p = simPath(L, Math.random() < .5); if (p.L - p.s0 < 300) continue;
     const mode = L.rk === 1 ? 'TRAM' : L.rk === 2 ? 'SUBWAY' : cat === 'bahn' ? 'SUBURBAN' : Math.random() < .7 ? 'REGIONAL_RAIL' : 'HIGHSPEED_RAIL';
     const v = { TRAM: 8.5, SUBWAY: 12, SUBURBAN: 16, REGIONAL_RAIL: 22, HIGHSPEED_RAIL: 30 }[mode];
@@ -188,7 +188,8 @@ function place(items, key, p, s, mode, kseed, now) { // the cars of one vehicle 
     const sc = s - off - len / 2, q = at(p, sc); off += len + (rail ? .6 : 0);
     if (rail && p.f && (sc < 0 || sc > p.L)) { const sn = snap(q[0], q[1]); if (!sn || sn[2]) q[4] = 1; else { q[0] = sn[0]; q[1] = sn[1]; } } // cars still in the terminus behind the line's start: onto the nearest track
     if (!rail) { q[0] -= q[3] * 1.7; q[1] += q[2] * 1.7; } // buses keep right like the simulated cars (the timetable line runs on the street's centre)
-    if (rail && q[4]) { hidden++; continue; } // tunnel or no track here
+    if (rail && q[4] === 1) { const sn = snap(q[0], q[1]); if (sn && !sn[2] && Math.hypot(sn[0] - q[0], sn[1] - q[1]) < 1.5) q[4] = 0; } /* Runde 630: the stretch between the last point outside and the first in the tunnel is still outside up to the portal */
+    if (rail && q[4] && !(X.railTube && X.railTube(q[0], q[1]))) { hidden++; continue; } // tunnel or no track here
     const ck = key + ':' + k; let c = O.cache.get(ck); if (!c) O.cache.set(ck, c = { y: undefined, hx: 1e9, hz: 1e9 });
     if (Math.abs(q[0] - c.hx) + Math.abs(q[1] - c.hz) > 1) { c.hx = q[0]; c.hz = q[1]; c.y = X.terrainH(q[0], q[1], c.y === undefined ? undefined : c.y + 1); } c.used = now;
     items.push({ type: I[vid], x: q[0], y: c.y, z: q[1], h: Math.atan2(q[2], q[3]) + (rev ? Math.PI : 0), st: c, key, k, len, rl: rail ? 1 : 0, zl: !rail ? 0 : k === 0 ? 1 : rev && k === cars.length - 1 ? 2 : 0 }); /* zl: 1 head, 2 end of the train (lamps, Runde 616) */ } // st: state of an articulated bus (Runde 140)

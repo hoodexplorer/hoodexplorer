@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1366'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1367'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1366'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1366'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1367'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1367'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1366')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1367')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1075,7 +1075,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1366') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1367') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1254,6 +1254,24 @@ function fillSliv(sliv, P, C, TB, px, W, H, img, PI, pal, SH) {
     for (let row = r0; row <= r1; row++) { const zc = row + .5; let lo = 1e9, hi = -1e9;
       for (let e = 0; e < 3; e++) { const g = (e + 1) % 3, z0 = Z[e], z1 = Z[g]; if ((z0 <= zc && z1 >= zc) || (z1 <= zc && z0 >= zc)) { const x = z1 === z0 ? X[e] : X[e] + (X[g] - X[e]) * (zc - z0) / (z1 - z0), x2 = z1 === z0 ? X[g] : x; lo = Math.min(lo, x, x2); hi = Math.max(hi, x, x2); } }
       const c1 = Math.min(W - 1, Math.floor(hi - .5)); for (let col = Math.max(0, Math.ceil(lo - .5)); col <= c1; col++) { const o = row * W + col; if (!img[o] && !(shoreL && SH.wet(TB[0] + (col + .5) * px, TB[1] + zc * px))) img[o] = ci; } } } }
+/* Runde 629 (Nutzer, Oerlinghausen: "Über dem Tunnel sehe ich Wasser" - a hole in the hill beside the portal, the far wood shone through): two tiles work out
+   their ground on their own; on a steep slope at the common edge (a cut street, a portal 8 m from it) single corners differ by 0.5-5 m, and between the two sheets
+   one looks through. Where the ground at the tile's edge is steep, it now hangs down there as an apron as deep as the slope around is high (at most 8 m) - below
+   the neighbour's ground it is not seen. Over road tunnels only 0.4 m, so nothing hangs into the tube. tunl: tunnel lines [line, width] */
+function kantenSchuerze(TB, HN, SHD, gi0, gj0, nI, nJ, painted, sc, tunl, gp, gn, gc, GI) {
+  const G = RAS_G, E = .06;
+  const hoch = (x, z) => { const i = Math.round(x / G) - gi0, j = Math.round(z / G) - gj0; let a = Infinity, b = -Infinity; for (let q = Math.max(0, j - 2); q <= Math.min(nJ - 1, j + 2); q++) for (let k = Math.max(0, i - 2); k <= Math.min(nI - 1, i + 2); k++) { const h = HN[q * nI + k]; if (h < a) a = h; if (h > b) b = h; } return b - a; };
+  const T = (tunl || []).filter(([l]) => { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < l.length; i += 2) { a = Math.min(a, l[i]); b = Math.max(b, l[i]); c = Math.min(c, l[i + 1]); d = Math.max(d, l[i + 1]); } return a < TB[0] + 12 || b > TB[2] - 12 || c < TB[1] + 12 || d > TB[3] - 12; });
+  const tief = (x, z) => { const h = hoch(x, z); if (h < 1) return 0; for (const [l, w] of T) for (let i = 0; i + 3 < l.length; i += 2) { const ex = l[i + 2] - l[i], ez = l[i + 3] - l[i + 1], q = Math.max(0, Math.min(1, ((x - l[i]) * ex + (z - l[i + 1]) * ez) / (ex * ex + ez * ez || 1))); if (Math.hypot(l[i] + ex * q - x, l[i + 1] + ez * q - z) < w / 2 + 3) return .4; } return Math.min(8, h); };
+  const ecke = (x, y, z) => { const o = Math.max(0, Math.min(nJ - 1, Math.round(z / G) - gj0)) * nI + Math.max(0, Math.min(nI - 1, Math.round(x / G) - gi0)); gp.push(x, y, z); gn.push(SHD[o * 4 + 1], SHD[o * 4 + 2], SHD[o * 4 + 3]); gc.push(1, 0, sc(SHD[o * 4])); return gp.length / 3 - 1; };
+  const R = [[2, TB[1] + E], [2, TB[3] - E], [0, TB[0] + E], [0, TB[2] - E]], q = [], n0 = GI.length; /* the upper edge is cut from the drawn triangles themselves (between the corners of a steep cell the plain mean was metres off) */
+  for (let k = 0; k < n0; k += 3) for (let r = 0; r < 4; r++) { const [ax, c] = R[r], a = GI[k] * 3, b = GI[k + 1] * 3, d = GI[k + 2] * 3, da = gp[a + ax] - c, db = gp[b + ax] - c, dd = gp[d + ax] - c; if ((da > 0) === (db > 0) && (db > 0) === (dd > 0)) continue;
+    q.length = 0; for (const [u, v, du, dv] of [[a, b, da, db], [b, d, db, dd], [d, a, dd, da]]) if ((du > 0) !== (dv > 0)) { const w = du / (du - dv); q.push([gp[u] + (gp[v] - gp[u]) * w, gp[u + 1] + (gp[v + 1] - gp[u + 1]) * w, gp[u + 2] + (gp[v + 2] - gp[u + 2]) * w]); } if (q.length !== 2) continue;
+    let [A, B] = q; const t = 2 - ax; if (A[t] > B[t]) { A = q[1]; B = q[0]; } const m = Math.max(1, Math.ceil((B[t] - A[t]) / (2 * G))); /* long flat triangles: pieces of 8 m */
+    for (let e = 0; e < m; e++) { const P = f => [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, A[2] + (B[2] - A[2]) * f], a1 = P(e / m), b1 = P((e + 1) / m), d1 = tief(a1[0], a1[2]), d2 = tief(b1[0], b1[2]);
+      if (!d1 && !d2 || !painted(Math.min(a1[0], b1[0]) - .1, Math.min(a1[2], b1[2]) - .1, Math.max(a1[0], b1[0]) + .1, Math.max(a1[2], b1[2]) + .1)) continue;
+      const v0 = ecke(...a1), v1 = ecke(a1[0], a1[1] - d1, a1[2]), w0 = ecke(...b1), w1 = ecke(b1[0], b1[1] - d2, b1[2]);
+      if (r === 0 || r === 3) GI.push(v0, w0, v1, w0, w1, v1); else GI.push(v0, v1, w0, w0, v1, w1); } } } /* wound to face out of the tile */
 function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
   const TB = g.tileBox; if (!TB || !TERRAIN_ON) return null;
   const P = g.p, N = g.n, C = g.c, kp = [], kn = [], kc = [], tri = [], sliv = [];
@@ -1551,6 +1569,7 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
   const proc = (ax, ay, bx, by, cx, cy) => { const mx = (ax + bx) >> 1, my = (ay + by) >> 1;
     if (Math.abs(ax - cx) + Math.abs(ay - cy) > 1 && ER[my * GS + mx] > RAS_ERR) { proc(cx, cy, ax, ay, mx, my); proc(bx, by, cx, cy, mx, my); } else emitT(ax, ay, bx, by, cx, cy); };
   proc(0, 0, K2, K2, K2, 0); proc(K2, K2, 0, 0, 0, K2);
+  kantenSchuerze(TB, HN, SHD, gi0, gj0, nI, nJ, painted, sc, g.tunl, gp, gn, gc, GI);
   const GP = Float32Array.from(gp), GN = Float32Array.from(gn), GC = Float32Array.from(gc);
   const gridH = (x, z) => { /* height of the grid surface (its two triangles per cell) */
     let fi = x / RAS_G - gi0, fj = z / RAS_G - gj0, i = Math.max(0, Math.min(nI - 2, Math.floor(fi))), j = Math.max(0, Math.min(nJ - 2, Math.floor(fj))), u = fi - i, v = fj - j, o = j * nI + i;
@@ -3044,8 +3063,11 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       /* Runde 299 (Nutzer: better left out than wrong): a track without either that leads from raised tracks to a tunnel mouth (Koeln Deutz:
          from the Hohenzollernbruecke into the S-Bahn tunnel) has no known height - it is not drawn, and the raised track it leaves does not
          come down to the ground there (it stays level with its neighbours) */
-      const TE = []; for (const rng of L.feats) { const f = readFeature(L, rng); if (f.type !== 2 || !/^(rail|transit)$/.test(f.props.class) || !(f.props.brunnel === 'tunnel' || ((+f.props.layer || 0) < 0 && !openCut427(f)))) continue; for (const l of geomLines(f, toL)) TE.push([l[0], l[1]], [l[l.length - 2], l[l.length - 1]]); }
-      const atT = q => TE.some(t => Math.hypot(t[0] - q[0], t[1] - q[1]) < 1.5);
+      const TE = []; for (const rng of L.feats) { const f = readFeature(L, rng); if (f.type !== 2 || !/^(rail|transit)$/.test(f.props.class) || !(f.props.brunnel === 'tunnel' || ((+f.props.layer || 0) < 0 && !openCut427(f)))) continue; for (const l of geomLines(f, toL)) { const m = l.length; TE.push([l[0], l[1], l[2] - l[0], l[3] - l[1]], [l[m - 2], l[m - 1], l[m - 4] - l[m - 2], l[m - 3] - l[m - 1]]); } }
+      /* Runde 630 (Brandleitetunnel, Oberhof: 700 m of main line between a bridge and the tunnel were missing): on the laser ground the height is known where the
+         tunnel goes into a hillside - only a shallow ramp in a city (Köln Deutz) is still left out */
+      const hillT = t => { if (!LASER()) return false; const l = Math.hypot(t[2], t[3]) || 1, g0 = Math.min(hAt(t[0], t[1]), hAt(t[0] - t[2] / l * 8, t[1] - t[3] / l * 8)); for (let c = 2; c <= 40; c += 2) if (hAt(t[0] + t[2] / l * c, t[1] + t[3] / l * c) > g0 + 5.1) return true; return false; };
+      const atT = q => TE.some(t => Math.hypot(t[0] - q[0], t[1] - q[1]) < 1.5 && !hillT(t));
       /* Runde 427 (Hamburg Hauptbahnhof: the three main tracks under the Altmannbruecke were left out - they end at a switch where the S-Bahn
          tunnel begins, and go on there on the ground): only a track that leads into the tunnel - no other track on the ground goes on from
          that end - is of unknown height */
@@ -3144,7 +3166,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
           /* the same track can come twice (from the neighbouring tiles, without its bridge piece): a crossing counts as covered when a bridge crosses within 4 m */
           if (len > 1 && len < 60 && BP.length && XP.every(p => BP.some(b => Math.hypot(b[0] - p[0], b[1] - p[1]) < 4))) { if (!openU) openU = new Set(); openU.add(li); OPENU.push([line, (ROAD[cls][0] || 4) / 2]); } } }
       /* Runde 414: a street on the ground under railway bridges is an open underpass too (open414) - taken from OPEN4 after all streets are read (below) */
-      if (!pass && f.props.brunnel === 'tunnel' && f.type === 2 && ROAD[cls] && !/^(path|track|bridleway|pier|service)$/.test(cls)) { /* Runde 388c (Nutzer, Bielefeld Kesselbrink: "unter dem Platz ist eine Tiefgarage, die darf gar nicht sichtbar sein"): service ways underground (garage aisles, driveways, delivery tunnels) are no tube for the game */ let li = -1; for (const line of geomLines(f, toL)) { li++; if (openU && openU.has(li)) continue; map.roads.push({ w: ROAD[cls][0], k: 't', p: Float32Array.from(line), a: cls === 'motorway' ? 1 : 0, rail: cls === 'rail' || cls === 'transit' ? 1 : 0, o: +f.props.oneway || 0 }); } } // tunnels: known to the game (portals), not drawn or driven (Runde 79)
+      if (!pass && f.props.brunnel === 'tunnel' && f.type === 2 && ROAD[cls] && !/^(path|track|bridleway|pier|service)$/.test(cls)) { /* Runde 388c (Nutzer, Bielefeld Kesselbrink: "unter dem Platz ist eine Tiefgarage, die darf gar nicht sichtbar sein"): service ways underground (garage aisles, driveways, delivery tunnels) are no tube for the game */ let li = -1; for (const line of geomLines(f, toL)) { li++; if (openU && openU.has(li)) continue; map.roads.push({ w: ROAD[cls][0], k: 't', p: Float32Array.from(line), a: cls === 'motorway' ? 1 : 0, rail: cls === 'rail' ? 1 : cls === 'transit' ? 2 : 0, o: +f.props.oneway || 0 }); } } // tunnels: known to the game (portals), not drawn or driven (Runde 79)
       if (!openU && ((f.props.brunnel === 'tunnel' && !pass) || ((f.props.layer || 0) < 0 && !openCut427(f)))) continue; /* Runde 343: with open pieces only those are drawn (below) */
       /* Runde 319 (Nutzer, Hamburg Jungfernstieg against Google Earth: footways, steps and a platform area of the underground station lay on the
          square and out on the Alster - mapped with level -4/-5 and indoor, no layer): ways and areas below ground level or indoors are not drawn */
@@ -4471,10 +4493,12 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         if ((b - a) * (d - c) > 400) continue; for (let u = a; u <= b; u++) for (let v = c; v <= d; v++) { const kk = u * 100003 + v; let l = CTI.get(kk); if (!l) CTI.set(kk, l = []); l.push(o, k); } } }
       const ctD = (x, z, self) => { const l = CTI.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); let D = Infinity; if (l) for (let j = 0; j < l.length; j += 2) { const o = l[j]; if (o === self) continue; const q = o.pts, k = l[j + 1], ex = q[k + 2] - q[k], ez = q[k + 3] - q[k + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - q[k]) * ex + (z - q[k + 1]) * ez) / L2)); D = Math.min(D, Math.hypot(q[k] + ex * u - x, q[k + 1] + ez * u - z)); } return D; };
       const near = (x, z, self) => ctD(x, z, self) < 2.2, MST = new Map(), mastNear = (x, z) => { const a = Math.floor(x / 8), b = Math.floor(z / 8); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const q of MST.get((a + u) * 100003 + b + v) || []) if (Math.hypot(q[0] - x, q[1] - z) < 7) return true; return false; };
+    /* Runde 630: at a tunnel portal the ground model climbs over the end of the line - the wire bent up with it. An end with a slope rises no more than the track before it */
+    const endH = (x, z, ix, iz) => { const h = gH(x, z), a = gH(x + ix * 8, z + iz * 8), b = gH(x + ix * 14, z + iz * 14); return h - a > 1 && Math.abs(a - b) < .5 ? a : h; };
     for (const it of CT) { const p = it.pts, tram = it.a === 2, MC = hex(tram ? '#5d6366' : '#8b9092');
       for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], L = Math.hypot(bx - ax, bz - az), key = 'c' + Math.round(ax) + ',' + Math.round(az) + ',' + Math.round(bx) + ',' + Math.round(bz);
         if (L < 1 || seen.has(key) || !own((ax + bx) / 2, (az + bz) / 2)) continue; seen.add(key); const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx, m = Math.max(1, Math.ceil(L / (tram ? 35 : 60)));
-        let prev = null; for (let k = 0; k <= m; k++) { const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m, y0 = gH(x, z), br = onBr(x, z), cur = br ? null : [x, y0 + (tram ? 5.8 : 5.5), z];
+        let prev = null; for (let k = 0; k <= m; k++) { const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m, y0 = (tram || k && k < m) ? gH(x, z) : endH(x, z, k ? -dx : dx, k ? -dz : dz), br = onBr(x, z), cur = br ? null : [x, y0 + (tram ? 5.8 : 5.5), z];
           if (cur && prev) { wire(prev[0], prev[1], prev[2], cur[0], cur[1], cur[2], 0, .1); if (!tram) wire(prev[0], prev[1] + 1.3, prev[2], cur[0], cur[1] + 1.3, cur[2], .5, .1); }
           if (cur && k < m) { let sd = 0, off = 3.2, mid = 0; /* Runde 575: the mast stands on free ground - a tram mast in the street steps out to the kerb (up to 12 m, a longer arm), a railway mast up to 5 m; none where neither side is free */
             for (const s of [1, -1]) { if (near(x + nx * s * 3.4, z + nz * s * 3.4, it)) continue; for (let o2 = 3.2; o2 <= 5; o2 += .6) if (mastFree(x + nx * s * o2, z + nz * s * o2)) { sd = s; off = o2; break; } if (sd) break; }
@@ -5156,7 +5180,8 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
     const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0), bx0 = Math.min(c0[0], c1[0]) - 80, bx1 = Math.max(c0[0], c1[0]) + 80, bz0 = Math.min(c0[1], c1[1]) - 80, bz1 = Math.max(c0[1], c1[1]) + 80;
     ground.dips = glow.dips = dipsIn(bx0, bz0, bx1, bz1); ground.walls = true; if (OPENU.length && LASER()) ground.uw = OPENU.map(([l, hw]) => [l, hw]); if (VWALL.length) (ground.uw || (ground.uw = [])).push(...VWALL); /* Runde 415: walls of the open underpasses */
     // tunnel mouths (Runde 79): a dark opening in a concrete frame where a one-sided trough meets the ground
-    for (const d of ground.dips) { if (d.lz && d.cls !== 'rail' && d.cls !== 'transit') continue; /* Runde 621: a road tunnel's entrance is built by the game (tunBoxes), with its own front wall */ if (!(d.F < 0) || d.x < bx0 || d.x > bx1 || d.z < bz0 || d.z > bz1) continue;
+    const railUp = d => { const g0 = Math.min(hAt(d.x, d.z), hAt(d.x - d.ux * 8, d.z - d.uz * 8)); for (let c = 2; c <= 40; c += 2) if (hAt(d.x + d.ux * c, d.z + d.uz * c) > g0 + 5.1) return true; return false; }; /* the same test as in the game (tunRebuild): a shallow city tunnel keeps its frame */
+    for (const d of ground.dips) { if (d.lz && (d.cls !== 'rail' && d.cls !== 'transit' || d.cls === 'rail' && railUp(d))) continue; /* Runde 621: a road tunnel's entrance is built by the game (tunBoxes), with its own front wall; Runde 630: a railway tunnel's too */ if (!(d.F < 0) || d.x < bx0 || d.x > bx1 || d.z < bz0 || d.z > bz1) continue;
       const fr = hex('#9c9a94'), H = 5.2; // Runde 80: a frame - the tunnel tube behind it is drawn and driven by the game
       if (d.lz) { obox(ground, d.x + d.ux * .5, H, d.z + d.uz * .5, 1.0, 1.2, d.hw * 2 + 1.2, d.ux, d.uz, fr); for (const sd of [-1, 1]) obox(ground, d.x + d.ux * .5 - d.uz * sd * (d.hw + .3), -.2, d.z + d.uz * .5 + d.ux * sd * (d.hw + .3), 1.0, H + .2, .6, d.ux, d.uz, fr); continue; } /* Runde 426: on the laser ground the mouth stands on the ramp the laser shows */
       obox(ground, d.x + d.ux * .5, -d.D + H, d.z + d.uz * .5, 1.0, d.D - H + .05, d.hw * 2 + 1.2, d.ux, d.uz, fr); // header above the opening
@@ -5240,6 +5265,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
       for (const [ax, az, bx, bz, hw] of l) { const fx = bx - ax, fz = bz - az, L2 = fx * fx + fz * fz; if (!L2) continue; const t = Math.max(0, Math.min(1, ((x - ax) * fx + (z - az) * fz) / L2));
         if (Math.hypot(ax + fx * t - x, az + fz * t - z) <= hw + .3) return true; } return false; }; }
   bauP(0.6, 'Rastere den Boden'); RASP = bauP; /* the grid ground reports its own steps (Runde 480) */
+  ground.tunl = allLines.filter(o => o.tun).map(o => [o.line, o.w]); /* Runde 629 */
   const RAS = rasterGround(ground, hAt, deckAt, deckOwn, deckEnds); /* Runde 429; null without terrain */
   if (CTLATER || XLATER) { const g0 = (x, z) => TERRAIN_ON ? dzLift(x, z, hAt(x, z)) : 0, gF = RAS && RAS.hFin ? (x, z) => { const h = RAS.hFin(x, z); return h === null ? g0(x, z) : h; } : g0; if (CTLATER) { const c0 = wireG.p.length / 9; CTLATER(gF); if (wireG.p.length / 9 > c0) (wireG.pw || (wireG.pw = [])).push(c0, wireG.p.length / 9); } if (XLATER) XLATER(gF); CTLATER = XLATER = null; } /* Runde 564 */
   if (!RAS && ground.ribs) { for (const r of ground.ribs) { if (r[4]) dashes(ground, r[0], r[2]); else ribbon(ground, r[0], r[1], r[2], r[3]); } ground.ribs = null; }
@@ -6927,7 +6953,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      /* Runde 593 (Nutzer-Protokoll Handy v1366, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+      /* Runde 593 (Nutzer-Protokoll Handy v1367, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
          "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
          every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
          its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
@@ -7310,11 +7336,15 @@ function detectDips(layers, tx, ty) {
         for (let j = 0; j + 3 < M.length; j += 2) { const sl = Math.hypot(M[j + 2] - M[j], M[j + 3] - M[j + 1]); if (sl > .5 && Math.abs(((M[j + 2] - M[j]) * d.ux + (M[j + 3] - M[j + 1]) * d.uz) / sl) > .8) continue; /* Runde 94 (Herforder Strasse: Stadtbahn ramp in the middle of the street): a road running ALONG the trough does not cross it */
           for (let q = 0; q <= 1; q += .1) { const x = M[j] + (M[j + 2] - M[j]) * q, z = M[j + 1] + (M[j + 3] - M[j + 1]) * q, t = Math.abs(dipT(d, x, z)), sd = dipS(d, x, z);
           if (t < d.hw && sd > -d.R && sd < 6 && !(d.lz && d.fl !== undefined && sd < -2 && hAt(x, z) < d.fl + 1.2) /* Runde 626: a junction on the street's own level before the portal, not a street over it */ && (best === null || sd > best.s)) best = { s: sd, w: o.w }; } } } return best; };
-    for (const d of out) { if (!d.portal) continue; const c = crossS(d, null); if (!c) continue; const back = Math.min(0, c.s - c.w / 2 - 1.5); if (back < -d.R * .6) { d.drop = 1; PST.r5++; continue; }
+    /* Runde 630 (Schlüchtern: a path crossing the line 100 m before the tunnel dropped its portal): a railway portal in a hillside on the laser ground digs
+       nothing - its approach of 155 m is only a number, no street on it or beside it is in the way */
+    const railHill = d => { if (!d.lz || d.cls !== 'rail') return false; const g0 = Math.min(hAt(d.x, d.z), hAt(d.x - d.ux * 8, d.z - d.uz * 8)); for (let c = 2; c <= 40; c += 2) if (hAt(d.x + d.ux * c, d.z + d.uz * c) > g0 + 5.1) return true; return false; };
+    for (const d of out) if (d.portal) d.hill = railHill(d);
+    for (const d of out) { if (!d.portal || d.hill) continue; const c = crossS(d, null); if (!c) continue; const back = Math.min(0, c.s - c.w / 2 - 1.5); if (back < -d.R * .6) { d.drop = 1; PST.r5++; continue; }
       d.x += d.ux * back; d.z += d.uz * back; }
     // R7: a portal trough beside another road at ground level (a ramp diving under next to the motorway) is narrowed to stay clear of it
     const portalPts = out.filter(d => d.portal).flatMap(d => d.mx !== undefined ? [[d.x, d.z], [d.mx, d.mz]] : [[d.x, d.z]]); /* Runde 446: the mapped tunnel end too */
-    for (const d of out) { if (!d.portal || d.drop) continue; let minT = Infinity;
+    for (const d of out) { if (!d.portal || d.drop || d.hill) continue; let minT = Infinity;
       for (const o of surfL) { const M = o.line; let inside = 0, centre = 0, tmin = Infinity;
         if (portalPts.some(p => Math.hypot(M[0] - p[0], M[1] - p[1]) < 8 || Math.hypot(M[M.length - 2] - p[0], M[M.length - 1] - p[1]) < 8)) continue; // the ramp of the other direction: one wide trough together
         if (o.w < 4) continue; // footpaths and narrow service ways beside a ramp: cut off by the trough wall (stairs/ramps in reality)
