@@ -247,7 +247,7 @@ function tunBoxes(A) { const G = [], used = new Set();
     const side = (b, sg) => { let as = a0 - Math.min(5, ap); const P = [[as, Math.max(y0 + .3, H(as, b + sg * .4) + .15)]]; for (let a = as + 1; a < aH; a++) P.push([a, Math.max(H(a, b + sg * .4), H(a, b + sg * 1.4)) + .15]); P.push([aH, Math.max(top, H(aH, b + sg * .4) + .15)]);
       const U = []; for (const q of P) { while (U.length > 1) { const u = U[U.length - 2], v = U[U.length - 1]; if ((v[1] - u[1]) * (q[0] - u[0]) <= (q[1] - u[1]) * (v[0] - u[0])) U.pop(); else break; } U.push(q); } return U; };
     const bm = (b0 + b1) / 2, len = aH - a0, W = [side(b0, -1), side(b1, 1)], tp = Math.max(top, ...W.flat().map(q => q[1]));
-    R.push({ rail: O0.rail, x: O0.x + ux * a0 - uz * bm, z: O0.z + uz * a0 + ux * bm, ux, uz, hw: (b1 - b0) / 2, y: y0, sl: (yH - y0) / len, len, top, tp, ap, W: W.map(U => U.map(q => [q[0] - a0, q[1]])), T: T.map(t => ({ s: Math.max(0, t.a - a0), b: bAt(t, a0) - bm, db: t.db, hw: t.hw, y0: yAt(t, a0), yH: yAt(t, aH) })) }); }
+    R.push({ rail: O0.rail, x: O0.x + ux * a0 - uz * bm, z: O0.z + uz * a0 + ux * bm, ux, uz, hw: (b1 - b0) / 2, y: y0, sl: (yH - y0) / len, len, top, tp, ap, W: W.map(U => U.map(q => [q[0] - a0, q[1]])), K: Array.from({ length: Math.ceil((b1 - b0) * 2) + 1 }, (_, i) => { const b = Math.min(b1, b0 + i / 2); return [b - bm, H(a0 - ap - .05, b)]; }) /* Runde 642: the ground's cross-section where the opening begins */, T: T.map(t => ({ s: Math.max(0, t.a - a0), b: bAt(t, a0) - bm, db: t.db, hw: t.hw, y0: yAt(t, a0), yH: yAt(t, aH) })) }); }
   return R; }
 const boxMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 function boxMesh() { const sig = JSON.stringify(TUN.mouths, (k, v) => typeof v === 'number' ? Math.round(v * 20) / 20 : v); if (sig === TUN.boxSig) return; TUN.boxSig = sig; if (TUN.box) { scene.remove(TUN.box); TUN.box.geometry.dispose(); TUN.box = null; } if (!TUN.mouths.length) return;
@@ -259,6 +259,8 @@ function boxMesh() { const sig = JSON.stringify(TUN.mouths, (k, v) => typeof v =
     m.W.forEach((U, k) => { const sg = k ? 1 : -1, bi = sg * h, bo = sg * (h + th); for (let i = 0; i + 1 < U.length; i++) { const [a, ya] = U[i], [b, yb] = U[i + 1], fa = yf(a) - .4, fb = yf(b) - .4;
         Q(V(a, bi, fa), V(b, bi, fb), V(b, bi, yb), V(a, bi, ya), WL); Q(V(a, bi, ya), V(b, bi, yb), V(b, bo, yb), V(a, bo, ya), CAP); Q(V(a, bo, fa), V(b, bo, fb), V(b, bo, yb), V(a, bo, ya), WL); }
       const [a, ya] = U[0]; Q(V(a, bi, yf(a) - .4), V(a, bo, yf(a) - .4), V(a, bo, ya), V(a, bi, ya), WL); });
+    /* Runde 642 (Köln, Stuttgart: sky showed through beside the road): a bank running along the road into the opening is cut off there - its cross-section is closed by a wall */
+    for (let i = 0; i + 1 < m.K.length; i++) { const [p, hp] = m.K[i], [q, hq] = m.K[i + 1], y = yf(0); if (Math.max(hp, hq) < y + .12) continue; Q(V(-m.ap, p, y - .4), V(-m.ap, q, y - .4), V(-m.ap, q, Math.max(y - .3, hq + .03)), V(-m.ap, p, Math.max(y - .3, hp + .03)), WL); }
     const I = m.T.map(t => ({ l: t.b + t.db * L - t.hw, r: t.b + t.db * L + t.hw, y: t.yH, t })).sort((p, q) => p.l - q.l), e = h + th; let x = -e; // the front wall: over each tube from its ceiling up, beside and between them from the floor up
     const slab = (l, r, y) => { if (r - l < .02) return; Q(V(L, l, y), V(L, r, y), V(L, r, m.top), V(L, l, m.top), FR); Q(V(L, l, m.top), V(L, r, m.top), V(L + .5, r, m.top), V(L + .5, l, m.top), CAP); Q(V(L + .5, l, y), V(L + .5, r, y), V(L + .5, r, m.top), V(L + .5, l, m.top), FR); };
     for (const q of I) { slab(x, q.l, yf(L) - .4); slab(Math.max(x, q.l), q.r, q.y + TUN_H); x = Math.max(x, q.r); } slab(x, e, yf(L) - .4);
@@ -416,7 +418,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1376' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1377' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -985,7 +987,7 @@ const ROTS = new Set(), ROTG = [0, 1].map(mk => { const P = [], C = [], col = h 
     for (const [ra, rb, c] of seg) { const v = [Q(ra, -wd(ra)), Q(rb, -wd(rb)), Q(rb, wd(rb)), Q(ra, wd(ra))]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...v[i]); C.push(c.r, c.g, c.b); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }),
   ROTM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1376 stopped loading there) */
+const ROTK = new Map(); /* own list (not in meshes: that holds ground pieces with a material - v1377 stopped loading there) */
 function dropRotors(prefix) { for (const [k, g] of ROTK) if (k.startsWith(prefix)) { scene.remove(g); for (const im of g.children) { ROTS.delete(im); im.dispose(); } ROTK.delete(k); } }
 function addRotors(key, r) { const k = key + ':rot'; dropRotors(k); if (!r || !r.length) return;
   const grp = new THREE.Group(); for (const mk of [0, 1]) { const L = []; for (let i = 0; i < r.length; i += 8) if (r[i + 7] === mk) L.push(i); if (!L.length) continue;
@@ -1807,7 +1809,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1376" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1377" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2962,7 +2964,7 @@ const HXLOG = { lines: [], seen: new Set(), pend: -1 };
 function hxLog(s, merge) { const L = HXLOG.lines, k = s.split(':')[0], now = performance.now(); // repeats of the same kind of note within 2 s: one line with a count
   if (merge && HXLOG.lk === k && now - HXLOG.lt < 2000 && L.length) { HXLOG.ln++; L[L.length - 1] = L[L.length - 1].replace(/( ×\d+)?$/, ' ×' + HXLOG.ln); HXLOG.lt = now; return; } HXLOG.lk = k; HXLOG.lt = now; HXLOG.ln = 1;
   HXLOG.lines.push((performance.now() / 1000).toFixed(1).padStart(6) + ' s  ' + s); if (HXLOG.lines.length > 500) HXLOG.lines.splice(0, 100); }
-/* Runde 586: Handy-Protokoll v1376 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
+/* Runde 586: Handy-Protokoll v1377 zeigte 866 s 'Lege Straßenbänder' (PC 0,4 s) und 'Welt frei nach 4960 s' bei Protokollzeit 962 s - die Seite lag im Hintergrund, das Gerät schlief (performance.now steht im Tiefschlaf, Date.now nicht). Jetzt steht beides im Protokoll. */
 { let hT = 0, hD = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { hT = performance.now(); hD = Date.now(); hxLog('Seite im Hintergrund'); }
   else if (hT) { const a = (performance.now() - hT) / 1000, b = (Date.now() - hD) / 1000; hxLog('Seite wieder vorne nach ' + b.toFixed(0) + ' s' + (b - a > 5 ? ' (Gerät schlief ' + (b - a).toFixed(0) + ' s, Bauzeiten bis hier ungültig)' : ' (Bauzeiten bis hier gedrosselt)')); hT = 0; } }); }
 const LOGT = { ground: 'Boden', bld: 'Häuser', lod2: 'LoD2-Häuser', water: 'Wasser', trees: 'Bäume', sights: 'Sehenswürdigkeiten' };
