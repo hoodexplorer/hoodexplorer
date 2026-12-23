@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1379'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1380'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1379'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1379'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1380'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1380'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1379')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1380')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1076,7 +1076,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1379') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1380') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -3196,7 +3196,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
        but the map gives the street above no bridge - it runs down into the cutting. Where a street on the ground crosses such a tunnel and its ground lies at least 3.5 m deeper there
        than on both sides, the piece between the rims is a bridge, and the street below an open underpass */
     const CUTS = new Map(), CUTT = new Set(); if (TERRAIN_ON && LASER()) { const TU = [], hk = (l, i, t) => hAt(l[i] + (l[i + 2] - l[i]) * t, l[i + 1] + (l[i + 3] - l[i + 1]) * t);
-      for (const rng of L.feats) { const f = readFeature(L, rng); if (f.type !== 2 || f.props.brunnel !== 'tunnel' || !/^(primary|secondary|tertiary|minor)$/.test(f.props.class)) continue; for (const l of geomLines(f, toL)) { let len = 0; for (let i = 0; i + 3 < l.length; i += 2) len += Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]); if (len > 6 && len < 60) TU.push(l); } }
+      for (const rng of L.feats) { const f = readFeature(L, rng); if (f.type !== 2 || f.props.brunnel !== 'tunnel' || !/^(primary|secondary|tertiary|minor)$/.test(f.props.class)) continue; for (const l of geomLines(f, toL)) { let len = 0; for (let i = 0; i + 3 < l.length; i += 2) len += Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]); if (len > 6 && len < 60) { TU.push(l); l._w = ROAD[f.props.class][0]; l._len = len; } } }
       const lenOf = l => { let a = 0; for (let i = 0; i + 3 < l.length; i += 2) a += Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]); return a; }, atL = (l, s) => { let a = 0; for (let i = 0; i + 3 < l.length; i += 2) { const sl = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]); if (s <= a + sl || i + 5 > l.length) return hk(l, i, sl ? Math.max(0, Math.min(1, (s - a) / sl)) : 0); a += sl; } return 0; };
       /* the map cuts a street into pieces wherever a tag changes: the line of the same class that goes straight on from an end (within 1 m) */
       let GL = null; const goOn = (l, cls, sg) => { if (!GL) { GL = []; for (const r2 of L.feats) { const g = readFeature(L, r2); if (g.type !== 2 || g.props.brunnel || +g.props.layer) continue; geomLines(g, toL).forEach((m, mi) => GL.push([m, r2, mi, g.props.class])); } }
@@ -3210,6 +3210,10 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
                 const px = l[i] + ex * t, pz = l[i + 1] + ez * t; if (Math.hypot(px - R[0], pz - R[1]) < 3 || Math.hypot(px - R[R.length - 2], pz - R[R.length - 1]) < 3) continue;
                 const c = acc + sl * t; let h0 = Infinity; for (let s = -4; s <= 4; s += 2) if (c + s >= 0 && c + s <= tot) h0 = Math.min(h0, at(c + s));
                 const rim = sg => { let H = -Infinity, nx = null; const h = []; for (let s = 0; s <= 24; s += 2) { const q = c + sg * s; let v; if (q >= 0 && q <= tot) v = at(q); else { if (!nx) nx = goOn(l, f.props.class, sg); const o = q < 0 ? -q : q - tot; if (!nx || o > nx.tot) break; v = atL(nx.l, nx.end ? nx.tot - o : o); } h.push(v); H = Math.max(H, v); } return [H, h.findIndex(v => v >= H - .4) * 2, nx]; };
+                /* Runde 645 (Hamburg Tunnelweg under the bypass, Street View: 2.1 m high; Landerweg, Ravensberger Straße: the street ended on both sides of the dam): a short tunnel through a dam -
+                   the ground goes on over it, both its ends lie 1.5 m and more under the street above: that street gets a bridge as wide as the passage, the tunnel is an open underpass */
+                if (R._len < 45) { const n = R.length, end = (a, b) => { const dx = R[a] - R[b], dz = R[a + 1] - R[b + 1], dl = Math.hypot(dx, dz) || 1; return Math.min(hAt(R[a], R[a + 1]), hAt(R[a] + dx / dl * 5, R[a + 1] + dz / dl * 5)); }, top = at(c), sn = Math.abs(den) / ((sl || 1) * (Math.hypot(fx, fz) || 1));
+                  if (sn > .35 && top - Math.max(end(0, 2), end(n - 2, n - 4)) >= 1.5 && h0 > top - 1) { const w = (R._w / 2 + 1.5) / sn, k = rng + ':' + li; let q = CUTS.get(k); if (!q) CUTS.set(k, q = []); q.push([Math.max(0, c - w), Math.min(tot, c + w)]); CUTS.set(rng, 1); CUTT.add(R[0].toFixed(1) + ',' + R[1].toFixed(1)); continue; } }
                 const A = rim(-1), B = rim(1); if (A[0] - h0 < 3.5 || B[0] - h0 < 3.5 || Math.abs(A[0] - B[0]) > 2.5) continue;
                 const put = (r2, k, a, b) => { let q = CUTS.get(k); if (!q) CUTS.set(k, q = []); q.push([a, b]); CUTS.set(r2, 1); }; put(rng, rng + ':' + li, Math.max(0, c - A[1] - 1), Math.min(tot, c + B[1] + 1)); CUTT.add(R[0].toFixed(1) + ',' + R[1].toFixed(1));
                 for (const [o, nx] of [[A[1] + 1 - c, A[2]], [c + B[1] + 1 - tot, B[2]]]) if (nx && o > 0) { const e = Math.min(nx.tot, o); put(nx.rng, nx.k, nx.end ? nx.tot - e : 0, nx.end ? nx.tot : e); } } acc += sl; } }); } }
@@ -3322,7 +3326,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
               if (s1 >= a && s0 <= b) { if (!o.length) o.push(...pt(Math.max(a, s0))); o.push(...pt(Math.min(b, s1))); } s0 = s1; } return o.length >= 4 ? o : null; };
           const open = [], cov = []; let s = 0; for (const [a, b] of M) { const p = cutAt(s, a); if (p) open.push(p); const c = cutAt(Math.max(0, a), Math.min(acc, b)); if (c) cov.push(c); s = b; } { const p = cutAt(s, acc); if (p) open.push(p); }
           if (!covL) covL = new Map(); covL.set(li, open); for (const c of cov) COVU.push(c); /* not even a tunnel for the game: without a trough its tube would lie at ground level and the traffic would drive over the tracks */ }); } }
-      let openU = null; if (!pass && f.props.brunnel === 'tunnel' && f.type === 2 && ROAD[cls] && cls !== 'rail' && cls !== 'transit' && TERRAIN_ON && LASER() && RAILBR.size) {
+      let openU = null; if (!pass && f.props.brunnel === 'tunnel' && f.type === 2 && ROAD[cls] && cls !== 'rail' && cls !== 'transit' && TERRAIN_ON && LASER() && (RAILBR.size || CUTT.size)) {
         /* each piece on its own: the map tiles merge tunnels of the same street far apart into one feature */
         let li = -1; for (const line of geomLines(f, toL)) { li++; let len = 0; const XP = [], BP = [];
           for (let i = 0; i + 3 < line.length; i += 2) { const ex = line[i + 2] - line[i], ez = line[i + 3] - line[i + 1]; len += Math.hypot(ex, ez);
@@ -7203,7 +7207,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      /* Runde 593 (Nutzer-Protokoll Handy v1379, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+      /* Runde 593 (Nutzer-Protokoll Handy v1380, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
          "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
          every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
          its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
