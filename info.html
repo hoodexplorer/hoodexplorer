@@ -251,9 +251,9 @@ h3.eh{scroll-margin-top:12px}
 <h2 id="laden">3. Wie die Welt lädt</h2>
 <p>Laden heißt hier vor allem: bauen. Die Daten sind schnell da, die meiste Zeit rechnet der Prozessor. So sieht das beim ersten Besuch am Hamburger Jungfernstieg aus, mitten in der Großstadt:</p>
 <figure class="card"><div class="zeit"><span>Fernbild</span><div class="spur"><i class="n" style="left:2.5%;width:8.5%"></i></div><span>3D-Häuser</span><div class="spur"><i class="h" style="left:7.5%;width:49.0%">laden</i></div><span>Kachel 1</span><div class="spur"><i class="a" style="left:7.5%;width:11.5%">laden</i><i class="w" style="left:19.0%;width:6.0%"></i><i class="b" style="left:25.0%;width:15.5%">bauen</i></div><span>Kachel 2</span><div class="spur"><i class="a" style="left:8.0%;width:21.5%">laden</i><i class="b" style="left:29.5%;width:20.5%">bauen</i></div><span>Kachel 3</span><div class="spur"><i class="a" style="left:7.5%;width:21.5%">laden</i><i class="b" style="left:29.0%;width:25.0%">bauen</i></div><span>Kachel 4</span><div class="spur"><i class="a" style="left:41.0%;width:20.5%">laden</i><i class="b" style="left:61.5%;width:27.0%">bauen</i></div><span></span><div class="skala"><span>0 s</span><span>5</span><span>10</span><span>15</span><span>20 s</span></div></div><div class="leg"><span style="--f:#e9c46a">grobes Farbbild, 9 km</span><span style="--f:#e8a07d">3D-Häuser der Länder</span><span style="--f:#8fbbe8">Daten holen</span><span style="--f:#c9c2b2">auf den Nachbarn warten</span><span style="--f:#8fce9f">Kachel bauen</span></div>
-<figcaption>Aus dem Lade-Protokoll des Spiels (v1367, Dezember 2026, Desktop-Rechner mit 16 Kernen, leerer Zwischenspeicher). Nach knapp 18 s ist die Welt frei. Beim zweiten Besuch sind es rund 11 s, weil die Daten schon auf dem Gerät liegen. In kleineren Orten geht es deutlich schneller. Ein Handy braucht länger.</figcaption></figure>
+<figcaption>Aus dem Lade-Protokoll des Spiels (Desktop-Rechner mit 16 Kernen, leerer Zwischenspeicher). Nach knapp 18 s ist die Welt frei. Beim zweiten Besuch sind es rund 11 s, weil die Daten schon auf dem Gerät liegen. In kleineren Orten geht es deutlich schneller. Ein Handy braucht länger.</figcaption></figure>
 
-<h3 class="eh">Viele Worker statt einem</h3>
+<h3 class="eh">Viele Worker gleichzeitig</h3>
 <p>Ein Browser rechnet normalerweise auf einem einzigen Thread. HoodExplorer verteilt die Arbeit auf bis zu acht: einen fürs Bild, einen Haupt-Worker, bis zu drei Klone für ganze Kacheln, bis zu drei Helfer für Brücken und Decks. Dazu kommt ein kleiner für Bus und Bahn. Wie viele starten, hängt von Prozessor und Speicher ab.</p>
 <figure class="card"><svg viewBox="0 0 900 470" role="img" aria-labelledby="tw"><title id="tw">Haupt-Thread, Haupt-Worker, Klone, Brückenhelfer und Nahverkehrs-Worker</title>
 <g><rect x="25" y="165" width="250" height="230" fill="var(--shadow)"/><rect x="20" y="160" width="250" height="230" fill="var(--soft-c5)" stroke="var(--c5)" stroke-width="3"/><rect x="20" y="160" width="250" height="8" fill="var(--c5)"/>
@@ -280,7 +280,7 @@ h3.eh{scroll-margin-top:12px}
 <div class="grid g2" style="margin-top:14px">
 <div class="card"><h3>Sofort holen, geordnet bauen</h3><p>Jede Kachel holt ihre Daten gleich, neun Quellen auf einmal. Nur beim Bauen warten Nachbarn aufeinander, denn Straßen und Brücken laufen über die Grenze und müssen dort zusammenpassen.</p></div>
 <div class="card"><h3>Gemeinsames Wissen</h3><p>Was ein Bau über Straßen, Brücken, Gleise und Wasserstände herausfindet, geht als Paket an alle Klone. So kennt jeder die ganze Welt, obwohl sie getrennt rechnen.</p></div>
-<div class="card"><h3>Nachbessern in kleinen Schritten</h3><p>Kommt eine neue Kachel dazu, werden nur die Häuser direkt daneben angepasst, die nächsten zuerst. Die längste Pause bei der Zugfahrt durch Köln sank so auf dem Desktop von 2,9 auf 0,6 s.</p></div>
+<div class="card"><h3>Kleine Schritte</h3><p>Kommt eine neue Kachel dazu, werden nur die Häuser direkt daneben angepasst, die nächsten zuerst. So läuft das Laden auch bei schneller Fahrt weiter, ohne dass ein großer Umbau alles andere aufhält.</p></div>
 <div class="card"><h3>Begrenzter Speicher</h3><p>Geladene Daten bleiben für den nächsten Besuch auf dem Gerät, höchstens 40 bis 250 MB. Älteres wird automatisch aufgeräumt.</p></div>
 </div>
 
@@ -318,20 +318,18 @@ h3.eh{scroll-margin-top:12px}
   <div class="stat"><div class="num">≈ 5 000</div><div class="lab">Häuser geladen</div><p>in den vier Kacheln um die Figur, dazu 163 km Straßen und Wege</p></div>
   <div class="stat"><div class="num">≈ 25 800</div><div class="lab">Bäume und Büsche</div><p>als Pixel-Sprites aus vier Ecken, der Wind bewegt sie auf der Grafikkarte</p></div>
 </div>
-<p class="muted" style="font-size:14px">Gemessen mit v1367 am Hamburger Jungfernstieg, Verfolgerkamera, Fenster 1351 × 1197 Pixel, Desktop-Rechner.</p>
+<p class="muted" style="font-size:14px">Gemessen am Hamburger Jungfernstieg, Verfolgerkamera, Fenster 1351 × 1197 Pixel, Desktop-Rechner.</p>
 <h3 class="eh">Boden als Raster mit Materialkarte</h3>
-<p>Früher wurde jede Kartenfläche einzeln aufs Gelände gelegt und dabei immer wieder zerschnitten – bis zu 670 000 Dreiecke je Kachel. Jetzt ist der Boden ein einziges gleichmäßiges <b>4-m-Gitter</b> mit den Laser-Höhen. Die Farbe kommt aus einer <b>Materialkarte</b> (1 Byte je Quadratmeter). Damit Kanten trotzdem gestochen scharf sind, speichert jedes Texel seinen Abstand zur nächsten Kante – derselbe Trick, mit dem Schriften in Spielen scharf bleiben.</p>
-<figure class="card"><svg viewBox="0 0 900 300" role="img" aria-labelledby="tb"><title id="tb">Vorher zerschnittene Flächen, jetzt Gitter, Materialkarte und Abstandsfeld</title>
-<g transform="translate(20,40)"><text x="0" y="-14" class="t1" font-size="13">vorher: Flächen zerschnitten</text>
-<rect width="250" height="190" fill="var(--soft-c1)" stroke="var(--line)" stroke-width="2"/>
-<g fill="none" stroke="var(--c1)" stroke-width="1.2"><path d="M0 60 L70 30 L120 90 L40 140 Z M70 30 L160 0 L200 70 L120 90 M120 90 L200 70 L250 120 L180 170 L100 190 L40 140 M200 70 L250 20 M160 0 L250 20 M0 190 L40 140 M100 190 L120 90 L180 170 M0 0 L70 30 M0 110 L40 140 L70 30"/><path d="M30 80 L60 95 L45 120 Z M140 110 L170 100 L165 140 Z M210 100 L230 120 L205 140 Z M80 150 L95 170 L60 175 Z"/></g>
-<path d="M0 100 C60 90 130 140 250 95" stroke="var(--road)" stroke-width="14" fill="none"/>
-<text x="0" y="214" class="t2">300 000 – 670 000 Dreiecke je Kachel</text></g>
-<g transform="translate(320,40)"><text x="0" y="-14" class="t1" font-size="13">jetzt: 4-m-Gitter + Karte</text>
+<p>Der Boden ist ein einziges gleichmäßiges <b>4-m-Gitter</b> mit den Laser-Höhen. Die Farbe kommt aus einer <b>Materialkarte</b> (1 Byte je Quadratmeter). Damit Kanten gestochen scharf sind, speichert jedes Texel seinen Abstand zur nächsten Kante – derselbe Trick, mit dem Schriften in Spielen scharf bleiben.</p>
+<figure class="card"><svg viewBox="0 0 900 300" role="img" aria-labelledby="tb"><title id="tb">Gitter, Materialkarte und Abstandsfeld</title>
+<g transform="translate(20,40)"><text x="0" y="-14" class="t1" font-size="13">4-m-Gitter</text>
 <rect width="250" height="190" fill="var(--soft-c1)" stroke="var(--line)" stroke-width="2"/>
 <g stroke="var(--c1)" stroke-width="1" opacity=".7"><path d="M0 25H250M0 50H250M0 75H250M0 100H250M0 125H250M0 150H250M0 175H250M25 0V190M50 0V190M75 0V190M100 0V190M125 0V190M150 0V190M175 0V190M200 0V190M225 0V190"/><path d="M0 25L25 0M0 50L50 0M0 75L75 0M0 100L100 0M0 125L125 0M0 150L150 0M0 175L175 0M10 190L200 0M35 190L225 0M60 190L250 0M85 190L250 25M110 190L250 50M135 190L250 75M160 190L250 100M185 190L250 125M210 190L250 150M235 190L250 175"/></g>
-<path d="M0 100 C60 90 130 140 250 95" stroke="var(--road)" stroke-width="14" fill="none" opacity=".85"/>
-<text x="0" y="214" class="t2">Höhe je Gitterpunkt, Farbe je m² im Shader</text></g>
+<text x="0" y="214" class="t2">eine Höhe je Gitterpunkt</text></g>
+<g transform="translate(320,40)"><text x="0" y="-14" class="t1" font-size="13">Materialkarte</text>
+<rect width="250" height="190" fill="var(--grass)"/><rect width="250" height="78" fill="var(--c5)" opacity=".55"/><rect x="150" y="125" width="100" height="65" fill="var(--stone)"/>
+<path d="M0 100 C60 90 130 140 250 95" stroke="var(--road)" stroke-width="22" fill="none"/><rect width="250" height="190" fill="none" stroke="var(--line)" stroke-width="2"/>
+<text x="0" y="214" class="t2">ein Farbwert je Quadratmeter</text></g>
 <g transform="translate(630,40)"><text x="0" y="-14" class="t1" font-size="13">scharf per Abstandsfeld</text>
 <g stroke="var(--card)" stroke-width="1"><rect x="0" y="0" width="50" height="50" fill="var(--grass)"/><rect x="50" y="0" width="50" height="50" fill="var(--grass)"/><rect x="100" y="0" width="50" height="50" fill="var(--grass)"/><rect x="150" y="0" width="50" height="50" fill="var(--grass)"/><rect x="200" y="0" width="50" height="50" fill="var(--grass)"/>
 <rect x="0" y="50" width="50" height="50" fill="var(--grass)"/><rect x="50" y="50" width="50" height="50" fill="var(--grass)"/><rect x="100" y="50" width="50" height="50" fill="var(--road)"/><rect x="150" y="50" width="50" height="50" fill="var(--road)"/><rect x="200" y="50" width="50" height="50" fill="var(--road)"/>
@@ -339,7 +337,7 @@ h3.eh{scroll-margin-top:12px}
 <rect x="0" y="150" width="50" height="40" fill="var(--road)"/><rect x="50" y="150" width="50" height="40" fill="var(--road)"/><rect x="100" y="150" width="50" height="40" fill="var(--road)"/><rect x="150" y="150" width="50" height="40" fill="var(--road)"/><rect x="200" y="150" width="50" height="40" fill="var(--road)"/></g>
 <path d="M0 162 L250 52" stroke="var(--c5)" stroke-width="4"/>
 <g font-family="var(--mono)" font-size="11" fill="var(--white)"><text x="112" y="80">−0,3</text><text x="62" y="130">−0,2</text><text x="12" y="80" fill="var(--ink)">+0,6</text><text x="162" y="130">−0,9</text></g>
-<text x="0" y="214" class="t2">1 m je Texel, Kante trotzdem glatt</text></g>
+<text x="0" y="214" class="t2">1 m je Texel, Kante bleibt glatt</text></g>
 </svg><figcaption>Die gelbe Linie ist die echte Kante aus der Karte. Der Shader mischt die Abstände der vier Nachbartexel und findet sie wieder – aus der Nähe glatt und gerade, ohne Treppen.</figcaption></figure>
 
 <h3 class="eh">Straßen als Splines mit eigener Höhenlinie</h3>
@@ -368,7 +366,7 @@ h3.eh{scroll-margin-top:12px}
 </div>
 
 <h3 class="eh">Wasser steht, wo es wirklich steht</h3>
-<p>Der Wasserstand kommt nicht mehr vom Ufer, sondern vom Wasser selbst. Flüsse und Bäche werden entlang ihrer Fließlinie alle 4 m abgetastet; aus den Laser-Höhen entsteht ein Profil, das <b>nie bergauf fließt</b>. Seen bekommen einen Stand je Gewässer. Große Flüsse richten sich nach den <b>444 Pegeln der Wasserstraßenverwaltung</b>. Alles landet in einem 8-m-Raster, das Worker und Spiel gemeinsam lesen – daraus entstehen auch Fließrichtung, Schaum und Uferböschung.</p>
+<p>Der Wasserstand wird am Wasser selbst bestimmt, nicht am Ufer. Flüsse und Bäche werden entlang ihrer Fließlinie alle 4 m abgetastet; aus den Laser-Höhen entsteht ein Profil, das <b>nie bergauf fließt</b>. Seen bekommen einen Stand je Gewässer. Große Flüsse richten sich nach den <b>444 Pegeln der Wasserstraßenverwaltung</b>. Alles landet in einem 8-m-Raster, das Worker und Spiel gemeinsam lesen – daraus entstehen auch Fließrichtung, Schaum und Uferböschung.</p>
 <figure class="card"><svg viewBox="0 0 900 280" role="img" aria-labelledby="twa"><title id="twa">Längsschnitt eines Flusses mit Laserpunkten, abfallendem Wasserstand und Pegel</title>
 <g fill="var(--muted)"><circle cx="40" cy="92" r="3"/><circle cx="70" cy="80" r="3"/><circle cx="100" cy="98" r="3"/><circle cx="130" cy="88" r="3"/><circle cx="160" cy="72" r="3"/><circle cx="190" cy="104" r="3"/><circle cx="220" cy="100" r="3"/><circle cx="250" cy="112" r="3"/><circle cx="280" cy="104" r="3"/><circle cx="310" cy="60" r="3"/><circle cx="340" cy="118" r="3"/><circle cx="370" cy="124" r="3"/><circle cx="400" cy="120" r="3"/><circle cx="430" cy="134" r="3"/><circle cx="460" cy="128" r="3"/><circle cx="490" cy="140" r="3"/><circle cx="520" cy="150" r="3"/><circle cx="550" cy="138" r="3"/><circle cx="580" cy="156" r="3"/><circle cx="610" cy="152" r="3"/><circle cx="640" cy="162" r="3"/><circle cx="670" cy="158" r="3"/><circle cx="700" cy="170" r="3"/><circle cx="730" cy="164" r="3"/><circle cx="760" cy="176" r="3"/><circle cx="790" cy="172" r="3"/><circle cx="820" cy="180" r="3"/><circle cx="850" cy="178" r="3"/></g>
 <path d="M30 88 L180 92 L240 104 L300 106 L360 120 L420 128 L480 136 L540 146 L600 152 L660 160 L720 166 L780 172 L870 178 L870 230 L30 230 Z" fill="var(--soft-c2)"/>
@@ -383,10 +381,10 @@ h3.eh{scroll-margin-top:12px}
 
 <h3 class="eh">Ruhiges Bild trotz Pixel-Look</h3>
 <p>Ein grobes Pixelraster flimmert leicht, sobald sich etwas bewegt: Kanten springen, feine Muster werden zu Moiré, Bäume zittern. Gegen jede dieser Ursachen gibt es einen eigenen Kniff – alle im Shader, also ohne Mehrarbeit für den Prozessor.</p>
-<figure class="card"><svg viewBox="0 0 900 350" role="img" aria-labelledby="tq"><title id="tq">Bildweg und vier Kniffe gegen Flimmern</title>
+<figure class="card"><svg viewBox="0 0 900 285" role="img" aria-labelledby="tq"><title id="tq">Bildweg und vier Kniffe gegen Flimmern</title>
 <g font-family="var(--mono)">
 <g><rect x="20" y="20" width="180" height="70" fill="var(--card)" stroke="var(--ink2)" stroke-width="3"/><text x="32" y="48" class="t1" font-size="14">Szene</text><text x="32" y="70" class="t2">Dreiecke + Instanzen</text></g>
-<g><rect x="245" y="20" width="200" height="70" fill="var(--soft-c3)" stroke="var(--c3)" stroke-width="3"/><text x="257" y="48" class="t1" font-size="14">kleines Bild</text><text x="257" y="70" class="t2">1/9 der Pixel, MSAA 4×</text></g>
+<g><rect x="245" y="20" width="200" height="70" fill="var(--soft-c3)" stroke="var(--c3)" stroke-width="3"/><text x="257" y="48" class="t1" font-size="14">kleines Bild</text><text x="257" y="70" class="t2">wenige Pixel, MSAA 4×</text></g>
 <g><rect x="490" y="20" width="190" height="70" fill="var(--soft-c5)" stroke="var(--c5)" stroke-width="3"/><text x="502" y="48" class="t1" font-size="14">Nachbearbeitung</text><text x="502" y="70" class="t2">Raster, Kanten, Palette</text></g>
 <g><rect x="725" y="20" width="155" height="70" fill="var(--soft-c1)" stroke="var(--c1)" stroke-width="3"/><text x="737" y="48" class="t1" font-size="14">Bildschirm</text><text x="737" y="70" class="t2">scharf vergrößert</text></g>
 <path d="M200 55 H240 M445 55 H485 M680 55 H720" class="pipe" stroke="var(--ink2)"/>
@@ -395,18 +393,16 @@ h3.eh{scroll-margin-top:12px}
 <g transform="translate(0,14)"><rect x="0" y="0" width="16" height="16" fill="var(--road)"/><rect x="16" y="0" width="16" height="16" fill="var(--road)"/><rect x="32" y="0" width="16" height="16" fill="var(--road)"/><rect x="0" y="16" width="16" height="16" fill="var(--road)"/><rect x="16" y="16" width="16" height="16" fill="var(--grass)"/><rect x="32" y="16" width="16" height="16" fill="var(--grass)"/><rect x="0" y="32" width="16" height="16" fill="var(--grass)"/><rect x="16" y="32" width="16" height="16" fill="var(--grass)"/><rect x="32" y="32" width="16" height="16" fill="var(--grass)"/>
 <text x="56" y="30" class="t2">→</text>
 <g transform="translate(76,0)"><rect x="0" y="0" width="16" height="16" fill="var(--road)"/><rect x="16" y="0" width="16" height="16" fill="var(--road)"/><rect x="32" y="0" width="16" height="16" fill="#7d8f6c"/><rect x="0" y="16" width="16" height="16" fill="#7d8f6c"/><rect x="16" y="16" width="16" height="16" fill="#86a674"/><rect x="32" y="16" width="16" height="16" fill="var(--grass)"/><rect x="0" y="32" width="16" height="16" fill="var(--grass)"/><rect x="16" y="32" width="16" height="16" fill="var(--grass)"/><rect x="32" y="32" width="16" height="16" fill="var(--grass)"/></g></g>
-<text x="0" y="86" class="t2">Randpixel mischen nach</text><text x="0" y="102" class="t2">ihrem Flächenanteil –</text><text x="0" y="118" class="t2">Treppen kriechen nicht</text><text x="0" y="134" class="t2">mehr an Straßen entlang</text></g>
+<text x="0" y="86" class="t2">Randpixel mischen nach</text><text x="0" y="102" class="t2">ihrem Flächenanteil –</text><text x="0" y="118" class="t2">keine kriechenden Treppen</text><text x="0" y="134" class="t2">an Straßenrändern</text></g>
 <g transform="translate(240,130)"><text x="0" y="0" class="t1" font-size="13">Muster → Mittelwert</text>
 <g transform="translate(0,14)"><g fill="var(--roof)"><rect x="0" y="0" width="48" height="48" fill="var(--c3)"/><path d="M0 4h48M0 12h48M0 20h48M0 28h48M0 36h48M0 44h48" stroke="var(--roof)" stroke-width="3"/></g><text x="56" y="30" class="t2">→</text><rect x="76" y="0" width="48" height="48" fill="#a8543a"/></g>
 <text x="0" y="86" class="t2">Ziegel, Fenster, Kies:</text><text x="0" y="102" class="t2">wird ein Muster kleiner</text><text x="0" y="118" class="t2">als ein Bildpunkt, blendet</text><text x="0" y="134" class="t2">es zu seiner Mittelfarbe</text></g>
 <g transform="translate(460,130)"><text x="0" y="0" class="t1" font-size="13">Texel weich überblenden</text>
 <g transform="translate(0,14)"><rect x="0" y="0" width="48" height="48" fill="none" stroke="var(--line)" stroke-dasharray="3 3"/><rect x="6" y="6" width="24" height="24" fill="var(--c1)"/><rect x="18" y="18" width="24" height="24" fill="var(--c1)" opacity=".45"/><text x="56" y="30" class="t2">½ px</text></g>
-<text x="0" y="86" class="t2">Bäume, Figuren, Requisiten</text><text x="0" y="102" class="t2">gleiten in Bruchteilen</text><text x="0" y="118" class="t2">eines Pixels statt von</text><text x="0" y="134" class="t2">Raster zu Raster zu springen</text></g>
-<g transform="translate(690,130)"><text x="0" y="0" class="t1" font-size="13" style="fill:var(--c3)">verworfen</text>
-<g transform="translate(0,14)"><rect x="0" y="0" width="48" height="48" fill="none" stroke="var(--line)" stroke-dasharray="3 3"/><rect x="0" y="0" width="24" height="24" fill="var(--c1)"/><rect x="24" y="24" width="24" height="24" fill="var(--c1)" opacity=".35"/><path d="M60 4 L100 44 M100 4 L60 44" stroke="var(--c3)" stroke-width="4"/></g>
-<text x="0" y="86" class="t2">Einrasten auf ganze</text><text x="0" y="102" class="t2">Pixel: Kamera springt,</text><text x="0" y="118" class="t2">Objekte tanzen beim</text><text x="0" y="134" class="t2">Gehen – ausprobiert, raus</text></g>
-<text x="20" y="320" class="t2">Gemessen wird nicht nach Gefühl: Bildfolgen werden im Spiel aufgezeichnet, verschobene Bilder gegeneinander verrechnet und</text>
-<text x="20" y="338" class="t2">Helligkeitswechsel je Pixel gezählt. Fassaden-Flimmern −47 %, Baum-Zittern etwa halbiert.</text>
+<text x="0" y="86" class="t2">Bäume, Figuren, Requisiten</text><text x="0" y="102" class="t2">gleiten in Bruchteilen</text><text x="0" y="118" class="t2">eines Pixels, ohne von</text><text x="0" y="134" class="t2">Raster zu Raster zu springen</text></g>
+<g transform="translate(690,130)"><text x="0" y="0" class="t1" font-size="13">Zu Dünnes weglassen</text>
+<g transform="translate(0,14)"><rect width="48" height="48" fill="var(--sky)"/><path d="M0 12 Q24 20 48 12 M0 22 Q24 30 48 22 M24 6 V48" stroke="var(--ink2)" stroke-width="1.5" fill="none"/><text x="56" y="30" class="t2">→</text><rect x="76" width="48" height="48" fill="var(--sky)"/></g>
+<text x="0" y="86" class="t2">Drähte und Latten, die</text><text x="0" y="102" class="t2">in der Ferne schmaler als</text><text x="0" y="118" class="t2">ein halber Bildpunkt sind,</text><text x="0" y="134" class="t2">werden dort nicht gezeichnet</text></g>
 </svg></figure>
 
 

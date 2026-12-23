@@ -28,7 +28,7 @@ Wie eine Kachel Schicht für Schicht wächst, zeigt das Schaubild zum Durchscrol
 
 ### Was auf dem Bildschirm passiert
 
-Gemessen mit v1367 am Hamburger Jungfernstieg (Verfolgerkamera, Fenster 1351 × 1197, Desktop):
+Gemessen am Hamburger Jungfernstieg (Verfolgerkamera, Fenster 1351 × 1197, Desktop):
 
 | | |
 |---|---|
