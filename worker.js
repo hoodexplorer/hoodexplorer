@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1365'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1366'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1365'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1365'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1366'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1366'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1365')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1366')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -987,10 +987,12 @@ const BRV = [], BRVS = new Set(), KUSE = new Map(), STALEB = new Set(); let BRVr
 const reJob = (R, t) => { const n = 1 << Z, cx = (R.tx + .5) / n * WORLD - HALF, cy = HALF - (R.ty + .5) / n * WORLD;
   return { kind: 'Karte', rec: R, prio: -300, at: [cx, cy], hs: WORLD / n / 2, base: -300, dropDist: () => MVT_DROP * .8, cancel: () => { if (mvt.get(t) === R && R.state === 'loading') R.state = 'ready'; }, run: () => loadMVT(R, t) }; };
 function brVerifyKick() { if (PAR || BRVrun || !BRV.length) return; BRVrun = true; const k = BRV.shift();
-  brRechne(k, 2).then(r => { BRVS.delete(k); const same = brSame(BRP.get(k), r); BRP.set(k, r);
+  brRechne(k, 2).then(r => { BRVS.delete(k); const same = brGleich(BRP.get(k), r); BRP.set(k, r);
     if (!same) { post({ type: 'info', msg: 'Brückenstücke nach neuen Regeln: ' + k }); for (const t of KUSE.get(k) || []) { const R = mvt.get(t); if (!R) continue;
-      if (R.state === 'ready') { R.state = 'loading'; enqueue(reJob(R, t)); } else STALEB.add(t); } } })
-    .catch(() => { }).finally(() => { BRVrun = false; brVerifyKick(); }); }
+      if (R.state === 'ready') BRNEU.add(t); else STALEB.add(t); } } })
+    .catch(() => { }).finally(() => { BRVrun = false; if (!BRV.length) brNeubau(); brVerifyKick(); }); }
+/* Runde 627: a tile joined to several checked lists was built again after each of them - now once, when all are checked */
+const BRNEU = new Set(); function brNeubau() { for (const t of BRNEU) { const R = mvt.get(t); if (R && R.state === 'ready') { R.state = 'loading'; enqueue(reJob(R, t)); } else if (R) STALEB.add(t); } BRNEU.clear(); }
 function brRechne(k, p) { const ck = 'brp:' + BRP_VER + ':' + k;
   return new Promise((res, rej) => { const j = { p, n: ++STN, go: W => { STJ.delete(k); const id = ++sthSeq, [x, y] = k.split('/').map(Number), done = () => { W.busy = false; sthPump(); },
         t = setTimeout(() => { sthWait.delete(id); done(); rej(new Error('Brueckenstuecke ' + k + ': keine Antwort')); }, 90000);
@@ -1003,11 +1005,22 @@ function brRechne(k, p) { const ck = 'brp:' + BRP_VER + ':' + k;
 function brpRead(js) { const r = JSON.parse(js); if (!r || !r.o || r.o.length < 4) return null; const [X0, Y0, c, h0] = r.o; delete r.o; if (X0 === O.X0 && Y0 === O.Y0 && c === O.c && h0 === H0) return r;
   const P = q => { const X = q[0] / c + X0, Y = -q[1] / c + Y0; q[0] = (X - O.X0) * O.c; q[1] = -(Y - O.Y0) * O.c; }, dh = (h0 || 0) - (H0 || 0); /* heights: over the terrain height at the start point (H0) */
   const Hm = (o, f) => { if (typeof o[f] === 'number') o[f] += dh; };
-  for (const pc of r.pcs || []) { if (pc.a) P(pc.a); if (pc.b) P(pc.b); if (pc.pts) for (const q of pc.pts) P(q); Hm(pc, 'ga'); Hm(pc, 'gb'); Hm(pc, 'na'); Hm(pc, 'nb'); } for (const q of r.upf || []) { P(q); Hm(q, 2); } return r; }
+  for (const pc of r.pcs || []) { if (pc.a) P(pc.a); if (pc.b) P(pc.b); if (pc.pts) for (const q of pc.pts) P(q); if (typeof pc.T === 'number') pc.T *= O.c / c; /* Runde 627: the length too (the scale differs a little per start point) */ Hm(pc, 'ga'); Hm(pc, 'gb'); Hm(pc, 'na'); Hm(pc, 'nb'); } for (const q of r.upf || []) { P(q); Hm(q, 2); } return r; }
 function brSame(a, b) { if (typeof a === 'number' && !isFinite(a)) a = null; if (typeof b === 'number' && !isFinite(b)) b = null; /* kept as JSON: NaN and Infinity became null */
   if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < .05; /* moved from another start point: some mm */
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return a === b; if (Array.isArray(a) !== Array.isArray(b)) return false;
   const ka = Object.keys(a), kb = Object.keys(b); if (ka.length !== kb.length) return false; for (const k of ka) if (!brSame(a[k], b[k])) return false; return true; }
+/* Runde 627 (Nutzer-Protokoll Handy 22.12.2026: "Brückenstücke nach neuen Regeln" for every tile, up to three builds each, although no rule had changed): a
+   list moved from another start point differed in the lengths (scale) and in single support points on the same line. Two lists are the same when
+   every bridge has the same kind, ends within 1 m, heights within 0.5 m and runs along the same line */
+function brGleich(A, B) { if (brSame(A, B)) return true; const a = A && A.pcs, b = B && B.pcs; if (!a || !b || a.length !== b.length || !brSame(A.upf || [], B.upf || [])) return false;
+  const nah = (p, q) => p && q ? Math.hypot(p[0] - q[0], p[1] - q[1]) < 1 : p === q, ho = (x, y) => { const u = typeof x === 'number' && isFinite(x), v = typeof y === 'number' && isFinite(y); return u && v ? Math.abs(x - y) < .5 : u === v; };
+  const an = (q, L) => { for (let i = 0; i + 1 < L.length; i++) { const dx = L[i + 1][0] - L[i][0], dz = L[i + 1][1] - L[i][1], t = Math.max(0, Math.min(1, ((q[0] - L[i][0]) * dx + (q[1] - L[i][1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(L[i][0] + dx * t - q[0], L[i][1] + dz * t - q[1]) < 1) return true; } return false; };
+  for (let i = 0; i < a.length; i++) { const p = a[i], q = b[i]; if (!nah(p.a, q.a) || !nah(p.b, q.b)) return false;
+    for (const f of ['ga', 'gb', 'na', 'nb']) if (!ho(p[f], q[f])) return false;
+    for (const f of new Set([...Object.keys(p), ...Object.keys(q)])) if (!/^(a|b|pts|T|ga|gb|na|nb|da|db)$/.test(f) && !brSame(p[f], q[f])) return false;
+    if (p.pts && q.pts && !(p.pts.every(v => an(v, q.pts)) && q.pts.every(v => an(v, p.pts)))) return false; }
+  return true; }
 function brStuecke(k, pre) { if (BRP.has(k)) return Promise.resolve(BRP.get(k)); if (brpPend.has(k)) { const j = STJ.get(k); if (j && !pre) j.p = 0; return brpPend.get(k); }
   const ck = 'brp:' + BRP_VER + ':' + k; /* worked out once per tile and kept (the version in the key: new rules, new pieces) */
   const p = (async () => { if (TERRAIN_ON && H0 === null) await ensureTerrain(0, 0, 0, 0); const c = await cget(ck, 60 * 864e5), rc = c && brpRead(c); if (rc) { BRP.set(k, rc); return rc; }
@@ -1062,7 +1075,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1365') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1366') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6914,7 +6927,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      /* Runde 593 (Nutzer-Protokoll Handy v1365, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+      /* Runde 593 (Nutzer-Protokoll Handy v1366, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
          "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
          every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
          its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
@@ -7475,7 +7488,7 @@ function poolRelease(W) { PBUSY.delete(W.busy); W.busy = null; for (let i = BWAI
 async function poolMVT(rec, key) {
   const W = await new Promise(res => { PWAIT.push({ tx: rec.tx, ty: rec.ty, res }); poolKick(); }); if (!W) return 'local'; if (rec.arm) rec.arm();
   let r; try {
-    const kompP = TERRAIN_ON && WELT === 'heute' && sthStart() ? brKomp(rec.tx, rec.ty).catch(e => { post({ type: 'warn', msg: 'Brueckennetz ' + key + ': ' + e.message }); return null; }) : null;
+    STALEB.delete(key); /* Runde 627: from here on it takes the present pieces */ const kompP = TERRAIN_ON && WELT === 'heute' && sthStart() ? brKomp(rec.tx, rec.ty).catch(e => { post({ type: 'warn', msg: 'Brueckennetz ' + key + ': ' + e.message }); return null; }) : null;
     const pid = ++PSEQ, l2at = L2DONE.length; poolFlushMain();
     r = await new Promise((res, rej) => { const t = setTimeout(() => { W.wait.delete(pid); rej(new Error('keine Antwort')); }, 180000); W.wait.set(pid, m => { clearTimeout(t); if (m.err) rej(new Error(m.err)); else res(m); });
       W.w.postMessage({ type: 'pbau', pid, tx: rec.tx, ty: rec.ty });
@@ -7501,7 +7514,7 @@ async function poolTask(m) { /* (in a pool worker) one map tile, gathered and bu
   if (u.fp) for (const it of u.fp) delete it.G; } /* only the footprints stay here */
 async function loadMVT(rec, key) {
   if (POOLW.length && !HELFER) { const r = await poolMVT(rec, key); if (r !== 'local') return; } /* Runde 463: built by a pool worker */
-  const kompP = TERRAIN_ON && WELT === 'heute' && sthStart() ? brKomp(rec.tx, rec.ty).catch(e => { post({ type: 'warn', msg: 'Brueckennetz ' + key + ': ' + e.message }); return null; }) : null;
+  STALEB.delete(key); /* Runde 627: from here on it takes the present pieces */ const kompP = TERRAIN_ON && WELT === 'heute' && sthStart() ? brKomp(rec.tx, rec.ty).catch(e => { post({ type: 'warn', msg: 'Brueckennetz ' + key + ': ' + e.message }); return null; }) : null;
   const G = await mvtGather(rec, key, kompP);
   const pn0 = PENDR.length; let out, u = null; bauZeit(key, 'Warte auf Bauplatz'); const frei = await bauSperre(); if (rec.arm) rec.arm(); /* Runde 338: one tile at a time, until its ground is laid (by this worker and the helpers together) */
   try { const cp = POOLW.length ? capStart() : null; try { out = buildMVT(G.layers, rec.tx, rec.ty, G.l2, G.osm, G.komp ? { komp: G.komp } : null); } finally { if (cp) u = capEnd(cp); } if (out.groundJob) out.ground = await out.groundJob; } finally { frei(); }
@@ -7611,8 +7624,21 @@ function mvtFinish(rec, key, out, pn0) {
   if (out.stops && out.stops.length) post({ type: 'stops', key: 'm:' + key, stops: out.stops }); /* Runde 529 */
   for (const [owner] of out.buckets) sendBucket(rec, key, owner);
   // LoD2 tiles already shown get another pass now that footprints, shops and colours are known
-  for (const r of lod2.values()) if (r.data) { recolour(r); if (r.idx0) recheckBlock(r); }
+  l2Nach(key);
 }
+/* Runde 627 (Nutzer-Protokoll Handy 22.12.2026, Zugfahrt Köln: 15-24 s without any line after every finished map tile): all LoD2 tiles loaded were coloured and
+   checked again in one go after each map tile, also those kilometres away - 2 s on the PC, 20 s on the phone, and meanwhile this worker handed out
+   no work. Now only the LoD2 tiles touching the map tile, one per turn, the nearest first; one still waiting is not done twice */
+const L2NACH = new Set(); let L2NT = 0;
+function l2Nach(key) { const [x0, z0, x1, z1] = tileBoxL(key), M = 120;
+  for (const r of lod2.values()) { if (!r.data) continue; let b = r.kasten;
+    if (!b) { const P = r.data.pos; b = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = 0; i < P.length; i += 3) { const x = P[i], z = P[i + 2]; if (x < b[0]) b[0] = x; if (z < b[1]) b[1] = z; if (x > b[2]) b[2] = x; if (z > b[3]) b[3] = z; } r.kasten = b; }
+    if (b[0] < x1 + M && b[2] > x0 - M && b[1] < z1 + M && b[3] > z0 - M) L2NACH.add(r); }
+  if (L2NACH.size && !L2NT) L2NT = setTimeout(l2NachStep, 0); }
+function l2NachStep() { L2NT = 0; let best = null, bd = Infinity;
+  for (const r of L2NACH) { if (lod2.get(r.tile.id) !== r || !r.data) { L2NACH.delete(r); continue; } const d = pos ? Math.hypot(r.tile.cx - pos.X, r.tile.cy - pos.Y) : 0; if (d < bd) { bd = d; best = r; } }
+  if (!best) return; L2NACH.delete(best);
+  try { recolour(best); if (best.idx0) recheckBlock(best); } finally { if (L2NACH.size && !L2NT) L2NT = setTimeout(l2NachStep, 0); } }
 function sendBucket(rec, key, owner) {
   if (!rec.buckets || !rec.buckets.has(owner)) return;
   if (owner !== 'none') { const l = lod2.get(owner); if (!l || l.state !== 'failed') { if (l || inRangeL2(owner)) return; } }
