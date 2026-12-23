@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1373'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1374'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1373'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1373'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1374'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1374'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1373')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1374')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1075,7 +1075,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1373') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1374') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -5109,7 +5109,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
   /* Runde 248: outdoor pools (one rule for all of them). A pool area without mapped water gets a 50 m basin (or smaller to fit); every pool
      gets a light tiled deck, big rectangular ones lane lines; the area is closed by a fence (or a wall, by hash) that collides, with an
      opening wherever a road or path crosses it and at least three openings in all (evenly spread when the map has fewer) */
-  if (WPA.length) { const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0), tx0 = Math.min(c0[0], c1[0]), tx1 = Math.max(c0[0], c1[0]), tz0 = Math.min(c0[1], c1[1]), tz1 = Math.max(c0[1], c1[1]);
+  if (WPA.length || freiRings.size) { /* Runde 639 (München, Schyrenbad: a dark strip of bare bank around the basins): the edge belongs to the basin, also where no pool area is mapped */ const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0), tx0 = Math.min(c0[0], c1[0]), tx1 = Math.max(c0[0], c1[0]), tz0 = Math.min(c0[1], c1[1]), tz1 = Math.max(c0[1], c1[1]);
     const inT = (x, z) => x >= tx0 && x < tx1 && z >= tz0 && z < tz1, DECK = hex('#dcdad2'), LANE = hex('#3d88ad'), FEN = hex('#8a958f'), FPOST = hex('#4a524e');
     const yAt = (x, z) => TERRAIN_ON ? dzLift(x, z, hAt(x, z)) : 0;
     for (const a of WPA) { let ax = 0, az = 0; const n = a.ring.length / 2; for (let i = 0; i < a.ring.length; i += 2) { ax += a.ring[i]; az += a.ring[i + 1]; } ax /= n; az /= n;
@@ -5165,7 +5165,7 @@ function buildMVT(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { stu
         tri([ax, CY, az], [ax + px * C0, CY, az + pz * C0], [ax + ox * C0, CY, az + oz * C0], COP);
         if (dw > C0) band([ax + px * C0, DY, az + pz * C0], [ax + px * dw, DY, az + pz * dw], [ax + ox * dw, DY, az + oz * dw], [ax + ox * C0, DY, az + oz * C0], DECK); } }
     /* deck and lanes for every pool in this tile */
-    for (const r of poolRings) { const R1 = Array.from(r); if (R1[0] !== R1[R1.length - 2] || R1[1] !== R1[R1.length - 1]) R1.push(R1[0], R1[1]); if (!freiRings.has(r)) ribbon(ground, R1, POOLM.garden, POOLM.deckY, DECK); /* outdoor pools: deck drawn outside above (Runde 261) */
+    for (const r of poolRings) { const R1 = Array.from(r); if (R1[0] !== R1[R1.length - 2] || R1[1] !== R1[R1.length - 1]) R1.push(R1[0], R1[1]); if (!freiRings.has(r) && WPA.length) ribbon(ground, R1, POOLM.garden, POOLM.deckY, DECK); /* outdoor pools: deck drawn outside above (Runde 261) */
       const o = obb(r); if (o && o.w >= 20 && o.d >= 8 && Math.abs(ringArea(r)) > o.w * o.d * .85) { const nl = Math.min(8, Math.floor(o.d / 2.5) - 1);
         for (let k = 1; k <= nl; k++) { const v = -o.d / 2 + k * o.d / (nl + 1), x0 = o.cx - o.c * (o.w / 2 - 2) - o.s * v, z0 = o.cz - o.s * (o.w / 2 - 2) + o.c * v, x1 = o.cx + o.c * (o.w / 2 - 2) - o.s * v, z1 = o.cz + o.s * (o.w / 2 - 2) + o.c * v;
           if (freiRings.has(r) && WL() > 0) ribbon(waterG, [x0, z0, x1, z1], .3, POOLF + .01, LANEF); /* lane lines on the floor */ else ribbon(waterG, [x0, z0, x1, z1], .25, .024 - WL(), LANE); } } } }
@@ -7114,7 +7114,7 @@ function pump() {
   if (pos && O && !self.NOREPRIO) { const c = O.c, AX = pos.AX || pos.X, AY = pos.AY || pos.Y;
     for (let i = queue.length - 1; i >= 0; i--) { const j = queue[i]; if (!j.at) continue;
       const d = jobDist(j, pos.X, pos.Y, AX, AY) * c;
-      /* Runde 593 (Nutzer-Protokoll Handy v1373, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
+      /* Runde 593 (Nutzer-Protokoll Handy v1374, RE78 Bielefeld - Herford: "Lücke vorbei nach 351 s", map tiles built and dropped 10 s later,
          "Anfragen offen 777"): a job not started whose place is past its drop distance went to the back but was still built - on a ride
          every tile left behind was built after all (20-130 s each on the phone) and dropped at once, while the ground ahead waited, and
          its open map tile pulled its LoD2 tiles in again and again (early LoD2, loaded and dropped every second). Now it is dropped from
