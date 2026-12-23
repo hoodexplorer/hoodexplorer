@@ -41,7 +41,10 @@ function railAt(x, z, y) {
     const ax = a[i], az = a[i + 1], ex = a[i + 2] - ax, ez = a[i + 3] - az, L = Math.hypot(ex, ez); if (L < .1) continue;
     const s = ((x - ax) * ex + (z - az) * ez) / L; if (s < -.2 || s > L + .2) continue;
     const t = Math.abs(((x - ax) * ez - (z - az) * ex) / L); if (Math.abs(t - a[i + 4]) > .35) continue;
-    if (y === undefined) return true; const sd = SPAN_APP.size ? spanDeck(x, z) : null, g = sd !== null ? sd : terrainRaw(x, z) + (ELEV_APP.size ? bridgeElev(x, z) : 0); if (y > g - 1.5 && y < g + 1.0) return true; } // on deck level and not jumping over it (railing .95 m)
+    if (y === undefined) return true; let sd = SPAN_APP.size ? spanDeck(x, z) : null;
+    /* Runde 646 (Nutzer, Altenbeken Stapelsberg: "als wäre da eine unsichtbare Wand"): a railing a little outside its deck found no deck there and stood on the street 30 m below - the deck is asked beside the railing too, up to 2 m to either side and on the centre line */
+    if (sd === null && SPAN_APP.size) { const px = ax + ex * s / L, pz = az + ez * s / L, nx = -ez / L, nz = ex / L; for (const o of [0, -.7, .7, -1.4, 1.4, -2, 2]) { const d = spanDeck(px + nx * o, pz + nz * o); if (d !== null && (sd === null || d > sd)) sd = d; } }
+    const g = sd !== null ? sd : terrainRaw(x, z) + (ELEV_APP.size ? bridgeElev(x, z) : 0); if (y > g - 1.5 && y < g + 1.0) return true; } // on deck level and not jumping over it (railing .95 m)
   return false;
 }
 /* Runde 485: the troughs in 16 m cells too (dipInfo runs for every height asked) */
@@ -418,7 +421,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1380' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1381' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1809,7 +1812,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1380" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1381" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
