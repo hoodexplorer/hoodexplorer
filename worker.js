@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1382'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1383'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1382'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1382'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1383'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1383'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1382')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1383')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1076,7 +1076,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1382') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1383') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1115,7 +1115,7 @@ const RTINC = new Map(); function rtinCoords(K) { let c = RTINC.get(K); if (c) r
    64 bit as before (they are read back for the winding and the bend test), normals and colours straight in 32 bit, as Float32Array.from
    rounded them; the shade comes in a shared scratch instead of a new list per corner. The same numbers, less memory traffic */
 function growF(T, need) { if (need <= T.length) return T; const N = new T.constructor(Math.max(need, T.length * 2)); N.set(T); return N; }
-function ribBuild(ribs, hf, shade, TB) {
+function ribBuild(ribs, hf, shade, TB, tiefH) {
   let p = new Float64Array(1 << 16), n = new Float32Array(1 << 16), c = new Float32Array(1 << 16), I = new Uint32Array(1 << 16), D = new Uint8Array(1 << 14), np = 0, nI = 0, nD = 0;
   const pushI = (a, b, q) => { if (nI + 3 > I.length) I = growF(I, nI + 3); I[nI++] = a; I[nI++] = b; I[nI++] = q; }, pushD = d => { if (nD + 1 > D.length) D = growF(D, nD + 1); D[nD++] = d; };
   const pushV = (x, y, z, a, b, q, r, g, bl) => { if (np + 3 > p.length) { p = growF(p, np + 3); n = growF(n, np + 3); c = growF(c, np + 3); } p[np] = x; p[np + 1] = y; p[np + 2] = z; n[np] = a; n[np + 1] = b; n[np + 2] = q; c[np] = r; c[np + 1] = g; c[np + 2] = bl; np += 3; return np / 3 - 1; };
@@ -1137,7 +1137,7 @@ function ribBuild(ribs, hf, shade, TB) {
   /* Runde 447: a street on its own height line may lie over the ground beside it (two levels side by side, the lower band wins the grid):
      its outer edges get a wall down to the ground (skirt, 20 % darker), where the ground lies 12 cm to 2 m under the edge (higher: a
      ramp at its abutment over a street passing under - a wall there hid the street, Bielefeld Stapenhorststraße); ramps have none */
-  const SK = (x, z, top, col) => { const gy = hf(x, z); if (top - gy < .12 || top - gy > 2) return -1; const a = pushV(x, top, z, 0, 1, 0, col[0] * .8, col[1] * .8, col[2] * .8); pushV(x, gy - .05, z, 0, 1, 0, col[0] * .8, col[1] * .8, col[2] * .8); return a; };
+  const SK = (x, z, top, col) => { const lo = tiefH && tiefH(x, z), gy = lo !== null && lo !== undefined ? lo : hf(x, z); if (top - gy < .12 || top - gy > (gy === lo ? 12 : 2)) return -1; const a = pushV(x, top, z, 0, 1, 0, col[0] * .8, col[1] * .8, col[2] * .8); pushV(x, gy - .05, z, 0, 1, 0, col[0] * .8, col[1] * .8, col[2] * .8); return a; };
   /* Runde 578 (Nutzer: "Risse und Kantensprünge in Straßen ... ohne viel Rechenaufwand"): where two pieces of the same layer meet end to end
      (same height layer and colour, ends within 0.5 m, running on) with different widths, both ease to the mean width over up to 12 m - before
      the edge jumped by up to a metre (Bielefeld Kreuzstrasse: 10.25 m, 9 m, 10.25 m) */
@@ -1595,10 +1595,11 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
      through a street (Bremen Breitenweg: a road in its trough beside the ramps up to the deck; Elbbrücken: a slip road 1.6 m over the
      carriageway it leaves); the higher band then stands on a wall (its skirt, see ribBuild). Between two side-cell claims the lower one
      wins if they differ by less than 1 m, else the one whose band edge is nearer (the step lies between them in the slope). Beyond, a slope 1 : 1.5 back to the original ground, the nearest slope wins */
-  if (PROF.size) { const best = new Float64Array(nI * nJ).fill(NaN), rank = new Float64Array(nI * nJ).fill(Infinity), edge = new Float64Array(nI * nJ).fill(Infinity);
+  let TIEF = null;
+  if (PROF.size) { const LOWD = new Float64Array(nI * nJ).fill(NaN), MIDD = new Uint8Array(nI * nJ), best = new Float64Array(nI * nJ).fill(NaN), rank = new Float64Array(nI * nJ).fill(Infinity), edge = new Float64Array(nI * nJ).fill(Infinity);
     let LOWN = null, MIDN = null; for (const [L] of PROF) if (L._low || L._whole && L._whole._low) { LOWN = new Float64Array(nI * nJ).fill(NaN); MIDN = new Uint8Array(nI * nJ); break; }
     for (const [L, Pf] of PROF) { const A = Pf.A, hw = (wMax.get(L) || 3) / 2, core = hw + RAS_G, rl = RAILL.has(L), low = !rl && (L._low || L._whole && L._whole._low) ? 1 : 0; const LO = LIDP.length ? lidOwn(L).map(d => [d, Math.max(0, dipS(d, d.mx, d.mz)) + 1]) : [];
-      let maxO = 0; for (let k = 0; k <= Pf.N; k++) { const [x, z] = ptAt(L, A, k * Pf.ds); maxO = Math.max(maxO, Math.abs(Pf.H[k] - g0(x, z))); } const reach = core + maxO * 1.5 + 1;
+      let maxO = 0; for (let k = 0; k <= Pf.N; k++) { const [x, z] = ptAt(L, A, k * Pf.ds); maxO = Math.max(maxO, Math.abs(Pf.H[k] - g0(x, z))); } const reach = core + maxO * 1.5 + 1.7;
       forEachNode(L, reach, (o, x, z, cx, cz, d, sk, su, past) => { const sq = A.cum[sk] + (A.cum[sk + 1] - A.cum[sk]) * su, lm = Pf.tl ? Math.min(1, (hw + 1) / (d || 1)) : 0, P = profS(Pf, sq) - .02 + (Pf.tl ? tilt(Pf, sq, cx + (x - cx) * lm, cz + (z - cz) * lm, cx, cz) : 0), h0 = HN0[o]; /* Runde 448: the position along the line from the segment at hand */
         /* Runde 565 (Nutzer, Altenbeken Am Kalkofen: Stufen im Gleisbett am Hang): a track is 1.6 m wide, the grid 4 m - on a double track
            the second line held no node of its own over long stretches, its bed fell 2-4 m to the slope and back (a staircase). A track
@@ -1612,6 +1613,7 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
         if (past && P - h0 > 1.5) return;
         /* Runde 644 (Leverkusen Europaring, München McGraw-Graben: cuttings between walls, streets above on both sides): a street in a cutting keeps a whole cell beside it level,
            also where the rim of a street above claims it - else the bank began on its carriageway, in jags. What lies under the middle of a higher band stays up */
+        if (!rl && !past && hw > 1.6) { if (d <= hw + RAS_G * 1.42 && !(P >= LOWD[o])) LOWD[o] = P; /* every corner of a cell the carriageway touches */ if (d <= hw - .3) MIDD[o] = 1; }
         if (LOWN) { if (low && d <= core && !(P >= LOWN[o])) LOWN[o] = P; if (d <= hw - 1) MIDN[o] = 1; }
         if (d <= core || rl && d <= 2.9) { const rk = d <= (rl ? Math.max(hw + .5, 2.9) : hw + .5) ? 0 : 1, ed = Math.max(0, d - hw);
           if (rk < rank[o] || rk === rank[o] && (rk === 0 || Math.abs(P - best[o]) < 1 ? P < best[o] : ed < edge[o])) { rank[o] = rk; best[o] = P; edge[o] = ed; } return; }
@@ -1622,6 +1624,9 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
         const sw = Math.abs(P - h0) * 1.5 + 1, t = (d - core) / sw; if (t >= 1) return; const sm = t * t * (3 - 2 * t), h = P + (h0 - P) * sm, rk = 1000 + t;
         if (rk < rank[o]) { rank[o] = rk; best[o] = h; } }); }
     if (LOWN) for (let o = 0; o < nI * nJ; o++) if (!MIDN[o] && best[o] > LOWN[o]) best[o] = LOWN[o];
+    /* Runde 648 (München McGraw-Graben: the ground climbed to the street above within the cell beside the cutting and lay on its carriageway in jags): right beside a street more than 1 m lower the ground
+       under the street above is DRAWN low - that street is a band of its own on a wall and covers it; every height asked for (streets, figure, cars) stays */
+    for (let o = 0; o < nI * nJ; o++) if (MIDD[o] && best[o] > LOWD[o] + 1) (TIEF || (TIEF = new Map())).set(o, LOWD[o]);
     for (let o = 0; o < nI * nJ; o++) if (best[o] === best[o]) HN[o] = best[o]; }
   if (deckOwn && g.bribs) for (const r of g.bribs) forEachNode(r[0], r[1] / 2 + RAS_G, (o, x, z, cx, cz) => { const d = deckOwn(cx, cz); if (d !== null && HN[o] > d - .12) HN[o] = d - .12; });
   /* Runde 638 (Köln Kostgasse, Berlin Moltkebrücke: the grey of the bridge and the ground cut through each other in patches): where the ground reaches up to the
@@ -1642,6 +1647,7 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
   const sc = v => (20 + Math.round((Math.max(.7, Math.min(1.15, v)) - .7) / .45 * 235)) / 255;
   let K2 = 2; while (K2 < Math.max(nI, nJ) - 1) K2 *= 2; const GS = K2 + 1, TT = new Float64Array(GS * GS);
   for (let j = 0; j < GS; j++) for (let i = 0; i < GS; i++) TT[j * GS + i] = HN[Math.min(nJ - 1, j) * nI + Math.min(nI - 1, i)];
+  if (TIEF) for (const [o, h] of TIEF) TT[Math.floor(o / nI) * GS + o % nI] = Math.min(h, HN[o]);
   const CO = rtinCoords(K2), NT = CO.length / 4, NP = NT - K2 * K2, ER = new Float32Array(GS * GS);
   for (let i = NT - 1; i >= 0; i--) { const k = i * 4, ax = CO[k], ay = CO[k + 1], bx = CO[k + 2], by = CO[k + 3], mx = (ax + bx) >> 1, my = (ay + by) >> 1, cx = mx + my - ay, cy = my + ax - mx, mi = my * GS + mx;
     const e = Math.abs((TT[ay * GS + ax] + TT[by * GS + bx]) / 2 - TT[mi]); if (e > ER[mi]) ER[mi] = e;
@@ -1665,6 +1671,8 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
     const h00 = HN[o], h10 = HN[o + 1], h01 = HN[o + nI], h11 = HN[o + nI + 1]; /* both diagonals, the higher: the thinned grid may cut the cell either way */
     const d1 = u + v <= 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v), d2 = u >= v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h01 - h00) * v + (h11 - h01) * u;
     return Math.max(d1, d2); };
+  const tiefH = TIEF ? (x, z) => { const i = Math.floor(x / RAS_G) - gi0, j = Math.floor(z / RAS_G) - gj0; if (i < 0 || j < 0 || i > nI - 2 || j > nJ - 2) return null; const o = j * nI + i; if (!TIEF.has(o) && !TIEF.has(o + 1) && !TIEF.has(o + nI) && !TIEF.has(o + nI + 1)) return null;
+    const T = q => TT[Math.floor(q / nI) * GS + q % nI], u = x / RAS_G - gi0 - i, v = z / RAS_G - gj0 - j, a = T(o), b = T(o + 1), c = T(o + nI), d = T(o + nI + 1); return Math.min(u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v), u >= v ? a + (b - a) * u + (d - b) * v : a + (c - a) * v + (d - c) * u); } : null; /* Runde 648: the drawn ground beside such a wall */
   RASP(0.81, 'Lege Straßenbänder');
   /* Runde 433: lines on bridges as ribbons on the deck of their own chain (its height profile along the line, asked at the centre of the
      cross section: level across, never the deck of a crossing bridge); where no deck lies under a line it lies on the ground, without the
@@ -1698,7 +1706,7 @@ function rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
       for (let k = 0; k <= m; k++) { const sv = q.sv0 + q.dir * len * k / m, [x, z] = ptAt(L, A, sv), EP = PROF.get(L), o = EP && EP.edge ? profS(EP, sv) : profAt(A, sv, x, z), ri = Math.abs(o - g0(x, z)); if (prev) RS.push(prev[0], prev[1], prev[2], x, z, o, hw, -1 - Math.max(prev[3], ri)); prev = [x, z, o, ri]; } } } /* Runde 581 (Hamburg Zweibrückenstraße: cars 1 m over the drawn ramp): the ramp's own height, not the rise over this grid's ground - the game's ground left out the trough of the underpass beside it (g0 holds it), and the rise was added on top of the wrong ground. Flag < 0 = absolute, -1 - the largest rise (for the slope's reach) */
   const SHS = new Float64Array(4), RIBS = GR.concat(BR), RB = ribBuild(RIBS, gridH,
     (x, z) => { const d = S * .5, gx = sH(x + d, z) - sH(x - d, z), gz = sH(x, z + d) - sH(x, z - d), l2 = Math.hypot(gx, 2 * d, gz), mx = -gx / l2, my = 2 * d / l2, mz = -gz / l2, lit = mx * SUN_L[0] + my * SUN_L[1] + mz * SUN_L[2] - SUN_L[1];
-      SHS[0] = Math.max(0.7, Math.min(1.15, 1 + lit * 2.6)); SHS[1] = mx; SHS[2] = my; SHS[3] = mz; return SHS; }, TB);
+      SHS[0] = Math.max(0.7, Math.min(1.15, 1 + lit * 2.6)); SHS[1] = mx; SHS[2] = my; SHS[3] = mz; return SHS; }, TB, tiefH);
   g.ribs = null; g.bribs = null;
   /* Runde 583 (Nutzer, Westhofen: Strasse unter der A1 - Figur und Autos 0,6 m in der Fahrbahn): the height lines of streets (Runde 447: under a
      deck straight from abutment to abutment, ramps, smoothing) and the deck clamps shape only the drawn grid - the game's ground (dzH) never
