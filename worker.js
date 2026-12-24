@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1385'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1386'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1385'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1385'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1386'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1386'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1385')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1386')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1076,7 +1076,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1385') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1386') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -7606,7 +7606,7 @@ function detectDips(layers, tx, ty) {
             /* Runde 641 (München Candidtunnel: the street comes off a bridge 19 m before the tunnel - the lowest ground out there is the valley under the bridge, the entrance was dug
                10 m too deep): the street's level is looked for only up to where a street bridge begins */
             for (const b of bl) if (!/^(rail|transit|path|track|bridleway|pier)$/.test(b.cls)) for (const e of [0, b.line.length - 2]) { const dx = px - b.line[e], dz = pz - b.line[e + 1], s = dx * ux0 + dz * uz0; if (s < 4 || s > 46 || Math.abs(dx * uz0 - dz * ux0) > 4) continue;
-              const j = e ? e - 2 : 2, vx = b.line[j] - b.line[e], vz = b.line[j + 1] - b.line[e + 1], vl = Math.hypot(vx, vz) || 1; if ((vx * ux0 + vz * uz0) / vl < -.7) sB = Math.min(sB, Math.max(8, s - 6)); }
+              const j = e ? e - 2 : 2, vx = b.line[j] - b.line[e], vz = b.line[j + 1] - b.line[e + 1], vl = Math.hypot(vx, vz) || 1; if ((vx * ux0 + vz * uz0) / vl < -.7) sB = Math.min(sB, Math.max(8, s - 16)); /* Runde 651 (Tübingen Schlossbergtunnel: the bank under the bridge's end was taken for the street, grass and a step before the opening): the laser ground falls away well before the bridge begins */ }
             for (let s = 8; s <= sB; s += 2) { const g = hAt(px - ux0 * s, pz - uz0 * s); if (g < gb) { gb = g; sb = s; } }
             const climb = S => { let e = S, h = hAt(px + ux0 * S, pz + uz0 * S); for (let s = S + 1; s <= S + 12; s++) { const g = hAt(px + ux0 * s, pz + uz0 * s); if (g - h < .15 || g - gb > Dp) break; e = s; h = g; } return [e, h]; };
             let [In, gI] = climb(0); late = 0;

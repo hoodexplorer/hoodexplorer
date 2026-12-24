@@ -289,6 +289,9 @@ function boxMesh() { const sig = JSON.stringify(TUN.mouths, (k, v) => typeof v =
   for (const m of TUN.mouths) { const V = (a, b, y) => [m.x + m.ux * a - m.uz * b, y, m.z + m.uz * a + m.ux * b], h = m.hw, yf = a => m.y + m.sl * a, L = m.len, th = .4;
     const FL = m.rail ? [.46, .45, .42] : TROAD(m.w); /* Runde 630: gravel at a railway portal */
     Q(V(-2.5, -h, yf(0) - .35), V(-2.5, h, yf(0) - .35), V(L, h, yf(L) - .35), V(L, -h, yf(L) - .35), FL); if (m.ap) for (const [l, r, c] of m.sw && h > m.w / 2 + .1 ? [[-h, -m.w / 2 - .25, TWALK], [-m.w / 2 - .25, -m.w / 2, TCURB], [-m.w / 2, m.w / 2, FL], [m.w / 2, m.w / 2 + .25, TCURB], [m.w / 2 + .25, h, TWALK]] : [[-h, h, FL]]) Q(V(-m.ap - .1, l, yf(0) + .07 + m.ap * .03), V(-m.ap - .1, r, yf(0) + .07 + m.ap * .03), V(.1, r, yf(0) + .07), V(.1, l, yf(0) + .07), c); /* Runde 626: the road under the slope cut away before the opening */ /* from under the street's edge on: the step between them is closed */
+    /* Runde 651 (Tübingen Schlossbergtunnel: one tube lies 1.4 m higher than its neighbour - a gap before it): it has its own way in, on its own level, closed to the lower one by a wall */
+    for (const t of m.T) { if (t.y0 < m.y + .15) continue; const e = m.ap + .1, l = m.T.some(o => o.b < t.b) ? t.b - t.hw : -h, q = m.T.some(o => o.b > t.b) ? t.b + t.hw : h, g = m.K.reduce((p, k) => Math.abs(k[0] - t.b) < Math.abs(p[0] - t.b) ? k : p)[1], A = t.y0 + Math.max(-.3, Math.min(.07 + m.ap * .03, g + .08 - t.y0)), B = t.y0 + .03, y = yf(0) - .3, E = t.s + .1; Q(V(-e, l, A), V(-e, q, A), V(E, q, B), V(E, l, B), FL); Q(V(-e, l, y), V(-e, q, y), V(-e, q, A), V(-e, l, A), WL); for (const b of [l, q]) Q(V(-e, b, y), V(E, b, y), V(E, b, B), V(-e, b, A), WL);
+      for (const b of [t.b - t.hw, t.b + t.hw]) { const b2 = b + t.db * L; Q(V(0, b, y), V(L, b2, yf(L) - .3), V(L, b2, t.yH), V(0, b, t.y0), WL); } }
     m.W.forEach((U, k) => { const sg = k ? 1 : -1, bi = sg * h, bo = sg * (h + th); for (let i = 0; i + 1 < U.length; i++) { const [a, ya] = U[i], [b, yb] = U[i + 1], fa = yf(a) - .4, fb = yf(b) - .4;
         Q(V(a, bi, fa), V(b, bi, fb), V(b, bi, yb), V(a, bi, ya), WL); Q(V(a, bi, ya), V(b, bi, yb), V(b, bo, yb), V(a, bo, ya), CAP); Q(V(a, bo, fa), V(b, bo, fb), V(b, bo, yb), V(a, bo, ya), WL); }
       const [a, ya] = U[0]; Q(V(a, bi, yf(a) - .4), V(a, bo, yf(a) - .4), V(a, bo, ya), V(a, bi, ya), WL); });
@@ -465,7 +468,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1385' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1386' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1859,7 +1862,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1385" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1386" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
