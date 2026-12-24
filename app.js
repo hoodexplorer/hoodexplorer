@@ -245,11 +245,17 @@ function tunRebuild0() { TUN.ver = TILEVER; TUN.segs = []; TUN.g.clear(); TUN.mo
       if (tunGround(p[i] + (p[i + 2] - p[i]) * k / m, p[i + 1] + (p[i + 3] - p[i + 1]) * k / m) - line(c) < TUN_H + .3) { flat = false; break; } } } }
     /* Runde 629 (Nutzer, Köln Ehrenfeldgürtel: "eigentlich normale Unterquerungen"): nowhere on its way the ground closes over the tube - an open underpass
        below bridge decks. Its road sank like in a hill and the ground stood through it in jags: here it lies on the ground, at most 5 % up or down */
-    let env = null; { const N = Math.max(2, Math.ceil(L / 3)), G = []; let cov = false; const at = c => { let i = 0; while (i + 2 < cum.length && cum[i + 1] < c) i++; const l = cum[i + 1] - cum[i] || 1, u = (c - cum[i]) / l, dx = p[2 * i + 2] - p[2 * i], dz = p[2 * i + 3] - p[2 * i + 1]; return [p[2 * i] + dx * u, p[2 * i + 1] + dz * u, -dz / l, dx / l]; }, ln = c => gA0 + (gB0 - gA0) * c / L;
-      if (low) cov = true; if (L < 150) for (let k = 0; k <= N && !cov; k++) { const c = L * k / N, [x, z, nx, nz] = at(c); if (tunGround(x, z) > ln(c) + 2) cov = true; let g = -Infinity; for (const o of [-.95, -.5, 0, .5, .95]) g = Math.max(g, tunGround(x + nx * hw * o, z + nz * hw * o)); G.push(Math.min(g, ln(c) + 1.5) + .07); }
-      if (L < 150 && !cov) env = c => { let y = -Infinity; for (let k = 0; k <= N; k++) y = Math.max(y, G[k] - .05 * Math.abs(c - L * k / N)); return Math.min(y, gA0 + .03 + .06 * c, gB0 + .03 + .06 * (L - c)); }; }
+    let env = null; { const open = inside(p0[0], p0[1], r) || inside(p0[p0.length - 2], p0[p0.length - 1], r) ? 2 : 2.6 /* a branch of another tunnel is no open underpass (Köln) */, N = Math.max(2, Math.ceil(L / 3)), G = []; let cov = false; const at = c => { let i = 0; while (i + 2 < cum.length && cum[i + 1] < c) i++; const l = cum[i + 1] - cum[i] || 1, u = (c - cum[i]) / l, dx = p[2 * i + 2] - p[2 * i], dz = p[2 * i + 3] - p[2 * i + 1]; return [p[2 * i] + dx * u, p[2 * i + 1] + dz * u, -dz / l, dx / l]; }, ln = c => gA0 + (gB0 - gA0) * c / L;
+      if (low) cov = true; if (L < 150) for (let k = 0; k <= N && !cov; k++) { const c = L * k / N, [x, z, nx, nz] = at(c); if (tunGround(x, z) > ln(c) + open) cov = true; /* Runde 662 (Wuppertal Bundesallee under the plaza bridge: a single hump of 2.2 m made it a tunnel, cars drove through the hump): less than this is no room for a tube */ let g = -Infinity; for (const o of [-.95, -.5, 0, .5, .95]) g = Math.max(g, tunGround(x + nx * hw * o, z + nz * hw * o)); G.push(Math.min(g, ln(c) + open - (open < 2.5 ? .5 : 0)) + .07); }
+      if (L < 150 && !cov) env = c => { let y = -Infinity; for (let k = 0; k <= N; k++) y = Math.max(y, G[k] - .05 * Math.abs(c - L * k / N)); return Math.min(y, gA0 + .03 + .1 * c, gB0 + .03 + .1 * (L - c)); }; }
     const lvl = c => hasT[0] && hasT[1] ? line(c) : hasT[0] ? (c < cA ? fl(c) : gA) : (L - c < cB ? fl(c) : gB); /* tracks run on level into the hill */
-    const floorAt = env || (r.rail ? lvl : flat ? line : fl);
+    /* Runde 662 (Essen A 40: the ground dips along the way, 2 m over the carriageway - cars drove with their roofs in the lawn): a road tunnel lies deep enough
+       for its height under the ground everywhere, falling and climbing at 6 % at most; at its open ends the ramp down from the street comes first */
+    let deep = null; if (!env && !flat && !low && !r.rail) { const N = Math.max(2, Math.ceil(L / 10)), st = L / N, E = new Float32Array(N + 1); let i = 0, need = false;
+      for (let k = 0; k <= N; k++) { const c = k * st; while (i + 2 < cum.length && cum[i + 1] < c) i++; const u = (c - cum[i]) / (cum[i + 1] - cum[i] || 1); E[k] = tunGround(p[2 * i] + (p[2 * i + 2] - p[2 * i]) * u, p[2 * i + 1] + (p[2 * i + 3] - p[2 * i + 1]) * u) - TUN_H - .4; if (E[k] < fl(c)) need = true; }
+      if (need) { for (let k = 1; k <= N; k++) E[k] = Math.min(E[k], E[k - 1] + .06 * st); for (let k = N - 1; k >= 0; k--) E[k] = Math.min(E[k], E[k + 1] + .06 * st);
+        deep = c => { const y = fl(c); if (c < cA || L - c < cB) return y; const k = Math.min(N - 1, Math.floor(c / st)), e = E[k] + (E[k + 1] - E[k]) * (c / st - k); return e >= y ? y : Math.max(e, hasP[0] && !hasT[0] ? ya - .06 * c : gA - .06 * (c - cA), hasP[1] && !hasT[1] ? yb - .06 * (L - c) : gB - .06 * (L - c - cB)); }; } }
+    const floorAt = env || deep || (r.rail ? lvl : flat ? line : fl);
     const th = low ? low.th : TUN_H; const sub = []; for (let i = 0; i + 3 < p.length; i += 2) { const sl = cum[i / 2 + 1] - cum[i / 2], m = Math.max(1, Math.ceil(sl / 6)); for (let k = 0; k < m; k++) { const t0 = k / m, t1 = (k + 1) / m;
         sub.push([p[i] + (p[i + 2] - p[i]) * t0, p[i + 1] + (p[i + 3] - p[i + 1]) * t0, p[i] + (p[i + 2] - p[i]) * t1, p[i + 1] + (p[i + 3] - p[i + 1]) * t1, floorAt(cum[i / 2] + sl * t0), floorAt(cum[i / 2] + sl * t1)]); } }
     /* Runde 621 (Nutzer: "brauchen Tunneleinfahrten nicht in einer Wand enden"): a mouth at every end with a trough - the ground shader leaves the slope out there */
@@ -515,7 +521,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1394' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1395' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1912,7 +1918,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1394" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1395" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
