@@ -318,6 +318,8 @@ function tunnelFork(x, z) { const l = TUN.g.get(Math.floor(x / 16) * 100003 + Ma
 /* Runde 653 (Nutzer: "vielleicht wussten die Spline-Enden nicht, auf welcher Ebene sie sind"): vehicles drive on the height of their own street - r.y from the
    tile build (one value every ~3 m along the line), in a tunnel the floor of the tube in the same direction. Replaces roadH/roadOver, which guessed the level from the ground */
 function roadY(r, s) { const y = r.y; if (!y) return null; if (r._T === undefined) { const p = r.p; let T = 0; for (let i = 0; i + 3 < p.length; i += 2) T += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); r._T = T; } const n = y.length - 1, f = Math.max(0, Math.min(n, s / (r._T || 1) * n)), k = Math.min(n - 1, Math.floor(f)), u = f - k, a = y[k], b = y[k + 1], h = u < 1e-4 ? a : u > .9999 ? b : a + (b - a) * u; return h === h ? h : null; }
+/* Runde 655 (Essen, A 40: streets running out past the edge of their tile have no height there - they took that of the tunnel below, cars jumped 4 m): the last one known */
+function roadE(r, s) { const y = r.y; if (!y || !r._T) return null; const n = y.length - 1, k = Math.max(0, Math.min(n, Math.round(s / r._T * n))); for (let d = 0; d <= n; d++) { if (y[k - d] === y[k - d] && k - d >= 0) return y[k - d]; if (k + d <= n && y[k + d] === y[k + d]) return y[k + d]; } return null; }
 function tubeY(x, z, ux, uz) { if (TUN.ver !== TILEVER) tunRebuild(); const l = TUN.g.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (!l) return null; let best = null, bd = Infinity;
   for (const s of l) { if (s.rail) continue; const ex = s[2] - s[0], ez = s[3] - s[1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - s[0]) * ex + (z - s[1]) * ez) / L2)), d = Math.hypot(s[0] + ex * u - x, s[1] + ez * u - z); if (d >= s[6] || d >= bd || ux !== undefined && Math.abs(ex * ux + ez * uz) < .8 * Math.sqrt(L2)) continue; bd = d; best = s[4] + (s[5] - s[4]) * u; }
   TUBED = bd; return best; }
@@ -504,7 +506,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1388' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1389' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1577,10 +1579,10 @@ bldMat.onBeforeCompile = sh => {
         float rnd = fract(sin(dot(cell + mod(floor(vCell29) + uOrgCell, 256.0), vec2(12.9898, 78.233))) * 43758.5453); // Runde 69: rounded per pixel (rounded per corner it smeared across walls: noise in the windows)
         float shade = tx.g * 2.0;
         if (brick > 0.5 && hxKit > 0.0 && tx.r < 0.5 && tx.b < 0.5) { // brick bond: courses and staggered joints in world space
-          float t0 = vAlong, by = floor(wy / 0.26), bf = fract(wy / 0.26);
-          float bx = (t0 + mod(by, 2.0) * 0.27) / 0.54;
+          float bq = mod(floor(vFac.x / 8.0), 2.0) > 0.5 && vWall.y > 25.0 && vWall.z > 20.0 ? 4.0 : 1.0; /* Runde 655: ramparts in big blocks */ float t0 = vAlong, by = floor(wy / (0.26 * bq)), bf = fract(wy / (0.26 * bq));
+          float bx = (t0 / bq + mod(by, 2.0) * 0.27) / 0.54;
           float mortar = max(step(bf, 0.18), step(fract(bx), 0.09));
-          float bk = hxKit * (1.0 - smoothstep(0.035, 0.09, max(fwidth(wy), fwidth(t0)))); /* Runde 489: 26 cm courses below ~4 screen pixels flickered - they fade to their mean */
+          float bk = hxKit * (1.0 - smoothstep(0.035, 0.09, max(fwidth(wy), fwidth(t0)) / bq)); /* Runde 489: 26 cm courses below ~4 screen pixels flickered - they fade to their mean */
           shade *= mix(1.03, mortar > 0.5 ? 1.14 : 0.93 + 0.1 * fract(sin(by * 12.9 + floor(bx) * 7.1) * 4375.5), bk);
         }
         vec3 wall = diffuseColor.rgb * shade;
@@ -1898,7 +1900,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1388" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1389" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -4966,16 +4968,16 @@ const ONEW = new Set(); // edges of one-way roads (either direction key)
 function roadNear(r, near) { let b = r._bb; if (!b) { const p = r.p; b = r._bb = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < p.length; i += 2) { if (p[i] < b[0]) b[0] = p[i]; if (p[i] > b[2]) b[2] = p[i]; if (p[i + 1] < b[1]) b[1] = p[i + 1]; if (p[i + 1] > b[3]) b[3] = p[i + 1]; } }
   return b[2] > near[0] - near[2] && b[0] < near[0] + near[2] && b[3] > near[1] - near[2] && b[1] < near[1] + near[2]; }
 function buildGraph(near) {
-  ONEW.clear(); const tunNodes = new Set(), tunEnds = [], xs = [], zs = [], adj = [], ny = [], hp = new Map(), hpAdd = (a, b, r, sa, sb) => { const k = a * 1e7 + b; let l = hp.get(k); if (!l) hp.set(k, l = []); l.push(r, sa, sb); }, cell = new Map(), key = (x, z) => Math.floor(x / 4) * 100003 + Math.floor(z / 4);
-  const nodeAt = (x, z, y) => { // corners of neighbouring tiles and crossing roads closer than 2.5 m become one node
+  ONEW.clear(); const tunNodes = new Set(), tunEnds = [], xs = [], zs = [], adj = [], ny = [], ye = [], hp = new Map(), hpAdd = (a, b, r, sa, sb) => { const k = a * 1e7 + b; let l = hp.get(k); if (!l) hp.set(k, l = []); l.push(r, sa, sb); }, cell = new Map(), key = (x, z) => Math.floor(x / 4) * 100003 + Math.floor(z / 4);
+  const nodeAt = (x, z, y, e = null) => { // corners of neighbouring tiles and crossing roads closer than 2.5 m become one node
     const cx = Math.floor(x / 4), cz = Math.floor(z / 4);
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = cell.get((cx + a) * 100003 + cz + b); if (l) for (const n of l) if ((xs[n] - x) ** 2 + (zs[n] - z) ** 2 < 6.25) { if (y !== null && ny[n] === ny[n] && Math.abs(ny[n] - y) > 2) continue; /* Runde 653: one above the other - no junction */ if (y !== null && ny[n] !== ny[n]) ny[n] = y; return n; } }
-    const n = xs.length; xs.push(x); zs.push(z); adj.push([]); ny.push(y === null ? NaN : y); const k = key(x, z); let l = cell.get(k); if (!l) cell.set(k, l = []); l.push(n); return n;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = cell.get((cx + a) * 100003 + cz + b); if (l) for (const n of l) if ((xs[n] - x) ** 2 + (zs[n] - z) ** 2 < 6.25) { if (y !== null && ny[n] === ny[n]) { if (Math.abs(ny[n] - y) > 2) continue; } else { const g = y !== null ? y : e, h = ny[n] === ny[n] ? ny[n] : ye[n]; if (g !== null && h !== null && Math.abs(h - g) > 3) continue; } /* Runde 655: only estimated */ /* Runde 653: one above the other - no junction */ if (y !== null && ny[n] !== ny[n]) ny[n] = y; if (ye[n] === null) ye[n] = e; return n; } }
+    const n = xs.length; xs.push(x); zs.push(z); adj.push([]); ny.push(y === null ? NaN : y); ye.push(e); const k = key(x, z); let l = cell.get(k); if (!l) cell.set(k, l = []); l.push(n); return n;
   };
   for (const t of tiles.values()) for (const r of t.roads || []) {
     if (r.k !== 'm' && !(r.k === 't' && !r.rail)) continue; if (near && !roadNear(r, near)) continue; const p = r.p; let prev = -1; const tunF = r.k === 't' ? 2000 : 0; if (tunF) tunEnds.push([p[0], p[1]], [p[p.length - 2], p[p.length - 1]]); let sv = 0, sp = 0; // tunnels: driven through, no junctions with streets above (Runde 80)
     for (let i = 0; i < p.length; i += 2) {
-      if (i) sv += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); const j9 = i ? i - 2 : 0, l9 = Math.hypot(p[j9 + 2] - p[j9], p[j9 + 3] - p[j9 + 1]) || 1, n = nodeAt(p[i], p[i + 1], tunF ? tubeY(p[i], p[i + 1], (p[j9 + 2] - p[j9]) / l9, (p[j9 + 3] - p[j9 + 1]) / l9) : roadY(r, sv)); /* Runde 654 (Essen, A 40 under the Kruppstraße: the street above was tied to the tunnel 5 m below it, cars piled up there): a tunnel has the height of its tube */ if (tunF) tunNodes.add(n);
+      if (i) sv += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); const j9 = i ? i - 2 : 0, l9 = Math.hypot(p[j9 + 2] - p[j9], p[j9 + 3] - p[j9 + 1]) || 1, n = nodeAt(p[i], p[i + 1], tunF ? tubeY(p[i], p[i + 1], (p[j9 + 2] - p[j9]) / l9, (p[j9 + 3] - p[j9 + 1]) / l9) : roadY(r, sv), tunF ? null : roadE(r, sv)); /* Runde 654 (Essen, A 40 under the Kruppstraße: the street above was tied to the tunnel 5 m below it, cars piled up there): a tunnel has the height of its tube */ if (tunF) tunNodes.add(n);
       if (prev >= 0 && prev !== n) { const d = Math.hypot(xs[n] - xs[prev], zs[n] - zs[prev]), w = r.w + (r.a ? 1000 : 0) + (r.b || tunF ? 2000 : 0); // w carries the flags (motorway, bridge/tunnel)
         hpAdd(prev, n, r, sp, sv); hpAdd(n, prev, r, sv, sp); if (r.o >= 0) adj[prev].push(n, d, w); if (r.o <= 0) adj[n].push(prev, d, w); // Runde 76: one-way (motorway carriageways) only along their direction
         if (r.o) { ONEW.add(prev * 1e7 + n); ONEW.add(n * 1e7 + prev); } }
@@ -4985,7 +4987,7 @@ function buildGraph(near) {
   // Runde 80: a tunnel end and the street before its portal often do not share a corner (4-8 m apart in the data): join them
   for (const [ex, ez] of tunEnds) { let a = -1, b = -1, ad = 1, bd = 100; const cx = Math.floor(ex / 4), cz = Math.floor(ez / 4);
     for (let u = -3; u <= 3; u++) for (let v = -3; v <= 3; v++) { const l = cell.get((cx + u) * 100003 + cz + v); if (l) for (const n of l) { const d = (xs[n] - ex) ** 2 + (zs[n] - ez) ** 2; if (d < ad) { ad = d; a = n; } } }
-    if (a < 0) continue; const ty = tubeY(ex, ez); for (let u = -3; u <= 3; u++) for (let v = -3; v <= 3; v++) { const l = cell.get((cx + u) * 100003 + cz + v); if (l) for (const n of l) { if (n === a || tunNodes.has(n) || ty !== null && ny[n] === ny[n] && Math.abs(ny[n] - ty) > 3 /* Runde 654: a tunnel without an approach (garages) joins nothing */) continue; const d = (xs[n] - ex) ** 2 + (zs[n] - ez) ** 2 + (ty !== null && ny[n] === ny[n] ? 25 * Math.max(0, Math.abs(ny[n] - ty) - 1) : 0); /* Runde 653: the street on the level of the tube's end */ if (d < bd && !adj[a].some((m, k) => k % 3 === 0 && m === n)) { bd = d; b = n; } } }
+    if (a < 0) continue; const ty = tubeY(ex, ez); for (let u = -3; u <= 3; u++) for (let v = -3; v <= 3; v++) { const l = cell.get((cx + u) * 100003 + cz + v); if (l) for (const n of l) { if (n === a || tunNodes.has(n) || ty !== null && Math.abs((ny[n] === ny[n] ? ny[n] : ye[n] ?? ty) - ty) > 3 /* Runde 654: a tunnel without an approach (garages) joins nothing */) continue; const d = (xs[n] - ex) ** 2 + (zs[n] - ez) ** 2 + (ty !== null && ny[n] === ny[n] ? 25 * Math.max(0, Math.abs(ny[n] - ty) - 1) : 0); /* Runde 653: the street on the level of the tube's end */ if (d < bd && !adj[a].some((m, k) => k % 3 === 0 && m === n)) { bd = d; b = n; } } }
     if (b >= 0) { const d = Math.hypot(xs[a] - xs[b], zs[a] - zs[b]); adj[a].push(b, d, 2010); adj[b].push(a, d, 2010); } }
   // the map tiles often have no shared corner where streets meet (T-junctions end on the other line, crossings without a corner):
   // join every dead end to the nearest other street within 5 m, and every pair of segments that cross each other
@@ -4996,8 +4998,9 @@ function buildGraph(near) {
       for (let cz = Math.floor((Math.min(zs[a], zs[b]) - 5) / SC); cz <= Math.floor((Math.max(zs[a], zs[b]) + 5) / SC); cz++) { const k = cx * 100003 + cz; let l = sg.get(k); if (!l) sg.set(k, l = []); l.push(i); } }
   const link = (a, b, w) => { if (a === b) return; const d = Math.hypot(xs[a] - xs[b], zs[a] - zs[b]); adj[a].push(b, d, w); adj[b].push(a, d, w); };
   const link1 = (a, b, w) => { if (a === b) return; const d = Math.hypot(xs[a] - xs[b], zs[a] - zs[b]); adj[a].push(b, d, w); };
-  const hpCut = (m, a, b) => { const la = Math.hypot(xs[m] - xs[a], zs[m] - zs[a]), f = la / (la + Math.hypot(xs[m] - xs[b], zs[m] - zs[b]) || 1); for (const [p, q, g] of [[a, b, f], [b, a, 1 - f]]) { const l = hp.get(p * 1e7 + q); if (l) for (let k = 0; k < l.length; k += 3) { const c = l[k + 1] + (l[k + 2] - l[k + 1]) * g; hpAdd(p, m, l[k], l[k + 1], c); hpAdd(m, q, l[k], c, l[k + 2]); } } if (ny[m] !== ny[m]) { const y = segY(a, b, f); if (y !== null) ny[m] = y; } };
+  const hpCut = (m, a, b) => { const la = Math.hypot(xs[m] - xs[a], zs[m] - zs[a]), f = la / (la + Math.hypot(xs[m] - xs[b], zs[m] - zs[b]) || 1); for (const [p, q, g] of [[a, b, f], [b, a, 1 - f]]) { const l = hp.get(p * 1e7 + q); if (l) for (let k = 0; k < l.length; k += 3) { const c = l[k + 1] + (l[k + 2] - l[k + 1]) * g; hpAdd(p, m, l[k], l[k + 1], c); hpAdd(m, q, l[k], c, l[k + 2]); } } if (ny[m] !== ny[m]) { const y = segY(a, b, f); if (y !== null) ny[m] = y; else ye[m] = hY(a, b, f); } };
   const segY = (a, b, f) => { const l = hp.get(a * 1e7 + b); if (l) for (let k = 0; k < l.length; k += 3) if (l[k].k !== 't') { const h = roadY(l[k], l[k + 1] + (l[k + 2] - l[k + 1]) * f); if (h !== null) return h; } else { const L = Math.hypot(xs[b] - xs[a], zs[b] - zs[a]) || 1, h = tubeY(xs[a] + (xs[b] - xs[a]) * f, zs[a] + (zs[b] - zs[a]) * f, (xs[b] - xs[a]) / L, (zs[b] - zs[a]) / L); if (h !== null) return h; } return null; };
+  const hY = (a, b, f) => { const h = segY(a, b, f); if (h !== null) return h; const g = n => ny[n] === ny[n] ? ny[n] : ye[n] ?? null, p = g(a), q = g(b); return p === null ? q : q === null ? p : p + (q - p) * f; }; /* Runde 655: estimated past the tile's edge */
   const split = (m, a, b, w) => { hpCut(m, a, b); if (ONEW.has(a * 1e7 + b)) { link1(a, m, w); link1(m, b, w); ONEW.add(a * 1e7 + m); ONEW.add(m * 1e7 + a); ONEW.add(m * 1e7 + b); ONEW.add(b * 1e7 + m); } else { link(m, a, w); link(m, b, w); } }; // a one-way stays one-way where it is split
   const grade = w => w >= 1000; // motorway or bridge/tunnel: crosses others without a junction
   const addNode = (x, z) => { const n = xs.length; xs.push(x); zs.push(z); adj.push([]); ny.push(NaN); return n; };
@@ -5013,7 +5016,7 @@ function buildGraph(near) {
     let best = -1, bd = 25, bt = 0;
     for (const i of l) { const a = segs[i], b = segs[i + 1]; if (a === n || b === n || a === other || b === other) continue; if (segs[i + 2] >= 1000 && ow < 1000) continue; if (ow >= 1000 && ow < 2000 && segs[i + 2] < 1000) continue; // a dead end never joins a motorway sideways (nor a motorway end a street below it)
       const dx = xs[b] - xs[a], dz = zs[b] - zs[a], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((xs[n] - xs[a]) * dx + (zs[n] - zs[a]) * dz) / L2));
-      const d = (xs[a] + dx * t - xs[n]) ** 2 + (zs[a] + dz * t - zs[n]) ** 2; if (d < bd) { if (ny[n] === ny[n]) { const h = segY(a, b, t); if (h !== null && Math.abs(h - ny[n]) > 2) continue; } bd = d; best = i; bt = t; } }
+      const d = (xs[a] + dx * t - xs[n]) ** 2 + (zs[a] + dz * t - zs[n]) ** 2; if (d < bd) { if (ny[n] !== ny[n] && ye[n] !== null && ye[n] !== undefined) { const h = hY(a, b, t); if (h !== null && Math.abs(h - ye[n]) > 3) continue; } if (ny[n] === ny[n]) { const h = hY(a, b, t); if (h !== null && Math.abs(h - ny[n]) > 2) continue; } bd = d; best = i; bt = t; } }
     if (best >= 0) { const a = segs[best], b = segs[best + 1], m = addNode(xs[a] + (xs[b] - xs[a]) * bt, zs[a] + (zs[b] - zs[a]) * bt); split(m, a, b, segs[best + 2]); link(m, n, segs[best + 2]); if (ny[n] !== ny[n]) ny[n] = ny[m]; /* Runde 653: an end 20 m inside the neighbour tile has no height of its own */ }
   }
   const seenX = new Set();
@@ -5021,9 +5024,10 @@ function buildGraph(near) {
     const i = l[p], j = l[q]; if (seenX.has(i * 1e7 + j)) continue; seenX.add(i * 1e7 + j); const a = segs[i], b = segs[i + 1], c = segs[j], d = segs[j + 1]; if (a === c || a === d || b === c || b === d) continue; if (grade(segs[i + 2]) || grade(segs[j + 2])) continue;
     const r1x = xs[b] - xs[a], r1z = zs[b] - zs[a], r2x = xs[d] - xs[c], r2z = zs[d] - zs[c], den = r1x * r2z - r1z * r2x; if (Math.abs(den) < 1e-6) continue;
     const t = ((xs[c] - xs[a]) * r2z - (zs[c] - zs[a]) * r2x) / den, u = ((xs[c] - xs[a]) * r1z - (zs[c] - zs[a]) * r1x) / den;
-    if (t <= 0.02 || t >= 0.98 || u <= 0.02 || u >= 0.98) continue; { const h = segY(a, b, t), g = segY(c, d, u); if (h !== null && g !== null && Math.abs(h - g) > 2) continue; }
+    if (t <= 0.02 || t >= 0.98 || u <= 0.02 || u >= 0.98) continue; { const h = hY(a, b, t), g = hY(c, d, u); if (h !== null && g !== null && Math.abs(h - g) > 2) continue; }
     const m = addNode(xs[a] + r1x * t, zs[a] + r1z * t); split(m, a, b, segs[i + 2]); split(m, c, d, segs[j + 2]);
   }
+  for (let n = 0; n < ny.length; n++) if (ny[n] !== ny[n] && ye[n] !== null && ye[n] !== undefined) ny[n] = ye[n]; /* Runde 655: nobody knew better */
   return { xs, zs, adj, ny, hp };
 }
 // a point on the nearest street line becomes its own node (start: the endpoint behind the car costs a U-turn)
