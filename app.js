@@ -513,7 +513,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1392' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1393' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1910,7 +1910,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1392" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1393" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3004,8 +3004,9 @@ function addPlats(key, g) { PLAT_APP.delete(key); if (!g || !g.length) return; c
     for (let k = 0; k < p.length; k += 2) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); z0 = Math.min(z0, p[k + 1]); z1 = Math.max(z1, p[k + 1]); } const it = { p, h, x0, x1, z0, z1 };
     for (let a = Math.floor(x0 / 16); a <= Math.floor(x1 / 16); a++) for (let b = Math.floor(z0 / 16); b <= Math.floor(z1 / 16); b++) { const q = a * 100003 + b; let l = cells.get(q); if (!l) cells.set(q, l = []); l.push(it); } }
   PLAT_APP.set(key, cells); }
-function platTop(x, z) { if (!PLAT_APP.size) return 0; const q = Math.floor(x / 16) * 100003 + Math.floor(z / 16); let h = 0;
-  for (const cells of PLAT_APP.values()) { const l = cells.get(q); if (l) for (const it of l) if (it.h > h && x >= it.x0 && x <= it.x1 && z >= it.z0 && z <= it.z1 && inPoly(x, z, it.p)) h = it.h; } return h; }
+/* Runde 659: a height + 10 marks a platform that runs on over a bridge - it counts on the deck (and on the ground beside it), not on the street below */
+function platTop(x, z, y) { if (!PLAT_APP.size) return 0; const q = Math.floor(x / 16) * 100003 + Math.floor(z / 16); let h = 0;
+  for (const cells of PLAT_APP.values()) { const l = cells.get(q); if (l) for (const it of l) if (it.h > h && x >= it.x0 && x <= it.x1 && z >= it.z0 && z <= it.z1 && inPoly(x, z, it.p)) h = it.h; } if (h >= 10) { h -= 10; if (y !== undefined && terrainH(x, z, 1e4) > terrainH(x, z, y) + 2.5) h = 0; } return h; }
 function addHedges(key, g) {
   dropChunks(key + ':heck'); if (!g || !g.length) return;
   const cells = new Map(); for (let i = 0; i < g.length; i += 10) { const k = Math.floor(g[i] / 40) * 100003 + Math.floor(g[i + 2] / 40); let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(i); }
@@ -3794,13 +3795,13 @@ function step(now) {
       else { P.yaw = Math.atan2(R.tx, R.tz); P.speed = R.sp; mx = (R.tx * R.sp - R.nx * .6) * dt; mz = (R.tz * R.sp - R.nz * .6) * dt; P.vy += 22 * dt * (R.t < .6 ? .8 : .45); if (R.t < 1) P.vy = Math.max(P.vy, -2.5); } }
     if (MEL.s >= 0) { mx = mz = 0; P.speed = 0; if (MEL.dash && time >= MEL.freeze) [mx, mz] = meleeMove(dt); } /* Runde 573: the lunge; standing while striking */
     if (P.kick) { const k = Math.max(0, 1 - P.kick.t / .9); mx += P.kick.vx * k * dt; mz += P.kick.vz * k * dt; if ((P.kick.t += dt) > .9) P.kick = null; } // wall dodge push, fading out
-    const gAt = (x, z) => { const w = waterFloor(x, z); if (w) return w.y; const th = terrainH(x, z, P.y); return Math.max(bankGround(x, z, th), th + platTop(x, z)); }; /* Runde 599: platforms */ /* Runde 471: the same ground as under the feet */
+    const gAt = (x, z) => { const w = waterFloor(x, z); if (w) return w.y; const th = terrainH(x, z, P.y); return Math.max(bankGround(x, z, th), th + platTop(x, z, P.y)); }; /* Runde 599: platforms */ /* Runde 471: the same ground as under the feet */
     const solid = (x, z) => { if (TUN.segs.length && underground(x, z, P.y)) return false; for (const [a, b] of [[0, 0], [.35, 0], [-.35, 0], [0, .35], [0, -.35]]) if (objTop(x + a, z + b) > P.y + .45) return true; return false; }; // house walls, car sides: blocked unless one is above the top
     const wallAt = (x, z) => gAt(x, z) > P.y + (P.swim || P.wade || P.ice ? 2.6 : P.ground ? 1.2 : .7) || railAt(x, z, P.y) || solid(x, z); // a jump (~1.3 m) carries over railings and onto steps; out of the water one climbs the bank
     if (P.hop) { P.x += mx; P.z += mz; } else { const bx = Math.abs(mx) > 1e-5 && wallAt(P.x + mx, P.z), bz = Math.abs(mz) > 1e-5 && wallAt(P.x, P.z + mz); if (!bx) P.x += mx; if (!bz) P.z += mz;
       if ((bx || bz) && !P.ground) P.wall = { nx: bx ? -Math.sign(mx) : 0, nz: bz ? -Math.sign(mz) : 0, t: time }; } // in the air against a wall: remembered for the wall dodge
     const wf = waterFloor(P.x, P.z); let gy = wf ? wf.y + (wf.swim ? Math.sin(time * 2.6) * .06 : 0) : terrainH(P.x, P.z, P.y);
-    if (!wf) { const g0 = gy; gy = bankGround(P.x, P.z, gy); const ph = platTop(P.x, P.z); if (ph && g0 + ph > gy) gy = g0 + ph; } /* Runde 469: on a bank the figure stands on the drawn ground; Runde 599: on a platform on its top */
+    if (!wf) { const g0 = gy; gy = bankGround(P.x, P.z, gy); const ph = platTop(P.x, P.z, P.y); if (ph && g0 + ph > gy) gy = g0 + ph; } /* Runde 469: on a bank the figure stands on the drawn ground; Runde 599: on a platform on its top */
     { const ot = objTop(P.x, P.z); if (ot > gy && ot <= P.y + .45) gy = ot; } // standing on a roof or a car roof
     if (!worldReady && P.ground) { P.y = gy; P.vy = 0; } // while loading: stand on the ground (no drop from above when the terrain arrives)
     /* Runde 277 (Dauertest: climbing out at a pool edge lifted the figure 1.8 m in one frame): a step up of more than 0.6 m while standing
