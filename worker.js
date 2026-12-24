@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1396'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1397'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1396'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1396'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1397'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1397'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1396')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1397')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1082,7 +1082,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1396') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1397') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -5510,7 +5510,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
     const BO = BROUT.filter(b => BRCAR.some(l => { for (let i = 0; i + 3 < l.length; i += 2) if (inPoly((l[i] + l[i + 2]) / 2, (l[i + 1] + l[i + 3]) / 2, b[4])) return true; return false; }));
     if (BO.length) { const S = ground.spr, out = []; for (let i = 0; i < S.length; i += 6) { const x = S[i], z = S[i + 1]; if (BO.some(b => x > b[0] - 1.5 && x < b[1] + 1.5 && z > b[2] - 1.5 && z < b[3] + 1.5 && (inPoly(x, z, b[4]) || nearRing(x, z, b[4], 1.5)))) continue; for (let k = 0; k < 6; k++) out.push(S[i + k]); } ground.spr = out; } }
   bauP(0.51, 'Fülle Wasser');
-  const wfield = ground.wfSnap = waterPolys.length || waterLines.length ? waterField(waterPolys, waterLines, mk(ext0), { green: greenPolys, urban: resPolys.concat(indPolys, plazaPolys).map(p => [p]), blds: fpItems.map(it => [it.p]), paved: (x, z) => paved.has(rc(x, z)) || nearRoad(x, z), dryLines, dryPolys, bridgeDry, bridgeOut: BROUT.map(b => [b[4]]), frei: [...freiRings], bedG }, ground) : null;
+  const wfield = ground.wfSnap = waterPolys.length || waterLines.length ? yield* waterField(waterPolys, waterLines, mk(ext0), { green: greenPolys, urban: resPolys.concat(indPolys, plazaPolys).map(p => [p]), blds: fpItems.map(it => [it.p]), paved: (x, z) => paved.has(rc(x, z)) || nearRoad(x, z), dryLines, dryPolys, bridgeDry, bridgeOut: BROUT.map(b => [b[4]]), frei: [...freiRings], bedG }, ground) : null;
   /* Runde 335: one lookup into the 2 m water raster (value > 0: water; deeper values further from the bank) - was written out six times */
   const wfD = (x, z) => { const f = wfield; if (!f) return 0; const gx = Math.floor((x - f.x0) / f.c), gz = Math.floor((z - f.z0) / f.c); return gx >= 0 && gz >= 0 && gx < f.w && gz < f.h ? f.data[(gz * f.w + gx) * 2] : 0; };
   const hWT = (x, z) => lvField(wfield, x, z); /* Runde 454: the level raster of the water field */
@@ -6451,12 +6451,16 @@ const bedDepth = hxBedDepth; /* Runde 462: gemeinsam.js */
    disagree (Obersee 0.4 m, a steep stream in Freiburg 2.8 m). The tile built later bends its levels within 48 m of a built neighbour
    onto the neighbour's level at the shared border (smoothstep): the water never steps; the neighbour, already shown, stays. */
 const LVC = [];
-function lvStitch(x0, z0, TW, TH, c, w, h, a, val) {
+function lvStitch(x0, z0, TW, TH, c, w, h, a, val, NB, CN) {
   const at = (N, x, z) => { const fx = Math.max(0, Math.min(N.w - 1, (x - N.x0) / N.c)), fz = Math.max(0, Math.min(N.h - 1, (z - N.z0) / N.c)), i = Math.min(N.w - 2, Math.floor(fx)), j = Math.min(N.h - 2, Math.floor(fz)), u = fx - i, v = fz - j;
     let sw = 0, sv = 0; for (const [o, k] of [[j * N.w + i, (1 - u) * (1 - v)], [j * N.w + i + 1, u * (1 - v)], [(j + 1) * N.w + i, (1 - u) * v], [(j + 1) * N.w + i + 1, u * v]]) if (N.val[o] && k > 1e-4) { sw += k; sv += k * N.a[o]; } return sw > .2 ? sv / sw : null; };
   const B = 48, X1 = x0 + TW, Z1 = z0 + TH;
-  for (const N of LVC) { if (Math.abs(N.x0 - x0) < 1 && Math.abs(N.z0 - z0) < 1) continue; const NX1 = N.x0 + N.TW, NZ1 = N.z0 + N.TH, zo = N.z0 < Z1 && NZ1 > z0, xo = N.x0 < X1 && NX1 > x0;
+  for (const N of NB || LVC) { if (Math.abs(N.x0 - x0) < 1 && Math.abs(N.z0 - z0) < 1) continue; const NX1 = N.x0 + N.TW, NZ1 = N.z0 + N.TH, zo = N.z0 < Z1 && NZ1 > z0, xo = N.x0 < X1 && NX1 > x0;
     const side = zo && Math.abs(N.x0 - X1) < 8 ? 0 : zo && Math.abs(NX1 - x0) < 8 ? 1 : xo && Math.abs(N.z0 - Z1) < 8 ? 2 : xo && Math.abs(NZ1 - z0) < 8 ? 3 : -1; if (side < 0) continue;
+    /* Runde 665: such a piece belongs to the wide water beyond the border - it takes that level as a whole (bent over 48 m it became rapids in a still basin) */
+    if (CN) { const S = new Map(), n = side < 2 ? h : w; for (let q = 0; q < n; q++) { const o = side === 0 ? q * w + w - 1 : side === 1 ? q * w : side === 2 ? (h - 1) * w + q : q; if (CN[o] < 0) continue;
+        const e = side < 2 ? at(N, side === 0 ? N.x0 : NX1, z0 + q * c) : at(N, x0 + q * c, side === 2 ? N.z0 : NZ1); if (e === null) continue; let t = S.get(CN[o]); if (!t) S.set(CN[o], t = [0, 0]); t[0] += e; t[1]++; }
+      if (S.size) for (let o = 0; o < CN.length; o++) { const t = S.get(CN[o]); if (!t) continue; const e = t[0] / t[1], X = o % w, Z = (o - X) / w; a[o] = e; for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) if (X + u >= 0 && X + u < w && Z + v >= 0 && Z + v < h && !val[(Z + v) * w + X + u]) a[(Z + v) * w + X + u] = e; } }
     for (let gz = 0; gz < h; gz++) for (let gx = 0; gx < w; gx++) { const px = x0 + gx * c, pz = z0 + gz * c, d = side === 0 ? X1 - px : side === 1 ? px - x0 : side === 2 ? Z1 - pz : pz - z0; if (d >= B) continue;
       const e = side < 2 ? at(N, side === 0 ? N.x0 : NX1, pz) : at(N, px, side === 2 ? N.z0 : NZ1); if (e === null) continue;
       const t = Math.max(0, d / B), k = t * t * (3 - 2 * t), o = gz * w + gx; a[o] = e + (a[o] - e) * k; if (!val[o]) val[o] = 1; } }
@@ -6464,7 +6468,7 @@ function lvStitch(x0, z0, TW, TH, c, w, h, a, val) {
 function lvcPut(e) { for (let i = LVC.length - 1; i >= 0; i--) if (Math.abs(LVC[i].x0 - e.x0) < 1 && Math.abs(LVC[i].z0 - e.z0) < 1) LVC.splice(i, 1);
   LVC.push(e); if (LVC.length > 80) LVC.shift(); }
 
-function waterField(polys, lines, toL, cls, G) {
+function* waterField(polys, lines, toL, cls, G) {
   const c0 = toL(0, 0), c1 = toL(4096, 4096), x0 = Math.min(c0[0], c1[0]), z0 = Math.min(c0[1], c1[1]), C = 2;
   const W = Math.ceil((Math.max(c0[0], c1[0]) - x0) / C), H = Math.ceil((Math.max(c0[1], c1[1]) - z0) / C), N = W * H;
   const m = new Uint8Array(N); // bit 1 water, 2 green/natural land, 4 settlement area, 8 house
@@ -6541,7 +6545,7 @@ function waterField(polys, lines, toL, cls, G) {
      - narrow line water rises towards its banks (Runde 356, below).
      The raster goes to the game as field.lv; worker and game read the same values. */
   const FLIPL = new Uint8Array(lines.length); /* Runde 457: lines the level fit found drawn upstream */
-  const EXC = 8, EW = Math.ceil(W * C / EXC) + 1, EH = Math.ceil(H * C / EXC) + 1, LV = new Float32Array(EW * EH).fill(NaN), FIX = new Float32Array(EW * EH).fill(NaN), VAL = new Uint8Array(EW * EH);
+  const EXC = 8, EW = Math.ceil(W * C / EXC) + 1, EH = Math.ceil(H * C / EXC) + 1, LV = new Float32Array(EW * EH).fill(NaN), FIX = new Float32Array(EW * EH).fill(NaN), VAL = new Uint8Array(EW * EH), CN = new Int32Array(EW * EH).fill(-1); /* Runde 665: nodes of small pieces cut off by the border, without a gauge */
   if (TERRAIN_ON) { const RC = Math.round(30 / C);
     /* a river running along the tile border is cut by it - inside it looks narrow: water along the border for more than 60 m means
        its width is unknown there */
@@ -6618,7 +6622,7 @@ function waterField(polys, lines, toL, cls, G) {
         if (!(sd <= 192)) lv = CM[c]; if (!isNaN(loc) && !(Math.abs(lv - loc) <= 2)) lv = loc; }
       if (isNaN(lv)) continue;
       if (PG.length && (winR(SWD, fx, fz, Math.round(100 / C)) > 0 || cutP(c))) { const G = gaugeLv(c, px, pz); if (G !== null) { if (G[1]) { if (!(Math.abs(lv - G[0]) > 2.5 && still(c, fx, fz, lv))) FIX[gz * EW + gx] = G[0]; } else if (lv < G[0] - 2.5) lv = G[0]; } }
-      LV[gz * EW + gx] = lv; }
+      LV[gz * EW + gx] = lv; if (cutP(c) && isNaN(FIX[gz * EW + gx])) CN[gz * EW + gx] = c; }
     /* Runde 356 (Nutzer, Ornbau: "die Graeben muessen nicht so tief sein, das Wasser kann hoeher sein"): where all water within 30 m is narrow
        line water (ditch, drain, stream up to 4 m) the surface rises to 0.35 m below the lowest bank ground around it (bank of the 12 m
        model, 6 m around the node) - never above the level by more than 1.5 m. Runde 454: on the level raster. */
@@ -6631,7 +6635,8 @@ function waterField(polys, lines, toL, cls, G) {
     for (let pass = 0; pass < 3; pass++) { const T = LV.slice(); for (let gz = 0; gz < EH; gz++) for (let gx = 0; gx < EW; gx++) { const o = gz * EW + gx; if (!isNaN(T[o])) continue; let sm = 0, n = 0;
       for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const X = gx + u, Z = gz + v; if (X < 0 || Z < 0 || X >= EW || Z >= EH) continue; const t = T[Z * EW + X]; if (!isNaN(t)) { sm += t; n++; } } if (n) LV[o] = sm / n; } } }
   { let sm = 0, n = 0; for (let o = 0; o < LV.length; o++) if (!isNaN(LV[o])) { sm += LV[o]; n++; } const mean = n ? sm / n : 0; for (let o = 0; o < LV.length; o++) if (isNaN(LV[o])) LV[o] = mean; } /* nodes 40 m and more from any water: never read */
-  if (TERRAIN_ON) lvStitch(x0, z0, W * C, H * C, EXC, EW, EH, LV, VAL);
+  /* Runde 665 (Hamburg Hammerbrook: a basin stepped 3.6 m at the tile border): tiles built at the same time did not know each other's level. The first to come here sets it, the others take it over */
+  if (TERRAIN_ON) { const e = () => ({ x0, z0, TW: W * C, TH: H * C, c: EXC, w: EW, h: EH, a: LV.slice(), val: VAL.slice() }), cs = [0, 0, 0, 0], NB = (CN.forEach((c, o) => { if (c < 0) return; const X = o % EW, Z = (o - X) / EW; if (X === EW - 1) cs[0] = 1; if (!X) cs[1] = 1; if (Z === EH - 1) cs[2] = 1; if (!Z) cs[3] = 1; }), yield { w: cs.includes(1) ? 2 : 1, e: Object.assign(e(), cs.includes(1) ? { cs, val: new Uint8Array(VAL.length) } : { cs }) }); /* cs: the sides (east, west, south, north) where a small piece is cut off; such a tile waits, its levels are not settled yet - it names none before */ lvStitch(x0, z0, W * C, H * C, EXC, EW, EH, LV, VAL, NB, CN); if (NB && (NB.length || cs.includes(1))) yield { w: 1, e: e(), fin: true }; }
   const LVF = { c: EXC, w: EW, h: EH, a: LV }, hWX = (x, z) => lvField({ x0, z0, lv: LVF }, x, z);
   const WLv = WL();
   /* Runde 452 (Nutzer: Uferkanten; Hamburg Alsterfleet from above: the straight quay was drawn as a saw-tooth - the outline came from the
@@ -7940,7 +7945,7 @@ function capApply(u) { const c0 = CAP, m0 = MAINREC; CAP = null; MAINREC = null;
     for (const [k, t] of Object.entries(u.sets || {})) { const S = PSETS()[k]; for (const v of t) S.add(v); }
     for (const [k, t] of Object.entries(u.maps || {})) { const M = PMAPS()[k]; for (const [kk, x] of t) { M.set(kk, x); if (k === 'BORDH') XB.delete(kk); } }
     if (u.fp) for (const it of u.fp) gAdd(fpgrid, it); if (u.cg) for (const it of u.cg) gridAdd(it); if (u.bg) for (let i = 0; i < u.bg.length; i += 2) bgAdd(u.bg[i], u.bg[i + 1]);
-    if (u.l2clr) { L2HS.clear(); L2T.clear(); } if (u.l2) for (const it of u.l2) l2Put(it); if (u.dips) for (const d of u.dips) addDip(d); if (u.pend) for (const e of u.pend) PENDR.push(e); if (u.lvc) for (const e of u.lvc) lvcPut(e); }
+    if (u.l2clr) { L2HS.clear(); L2T.clear(); } if (u.l2) for (const it of u.l2) l2Put(it); if (u.dips) for (const d of u.dips) addDip(d); if (u.pend) for (const e of u.pend) PENDR.push(e); if (u.lvc) for (const e of u.lvc) { lvcPut(e); WXB.delete(wxk(e)); } }
   finally { CAP = c0; MAINREC = m0; } }
 function poolLight(u) { if (!u.fp) return u; return Object.assign({}, u, { fp: u.fp.map(it => { const o = Object.assign({}, it); delete o.G; return o; }) }); } /* footprints without their geometry bucket */
 function poolUnit(u, from) { if (!POOLW.length) return; if (!u.drop) poolFlushMain(); u.w = from || 0; const L = poolLight(u); for (const W of POOLW) if (!W.dead) W.w.postMessage({ type: 'punit', u: L }); }
@@ -8028,7 +8033,14 @@ function poolBufs(out) { const S = new Set(), add = o => { if (!o) return; for (
   add(out.ground); add(out.glow); add(out.bedg); add(out.poolw); add(out.parts); if (out.water) { add(out.water); add(out.water.field); } return [...S]; }
 let HOLD = null, XWAIT = null; /* Runde 654: what comes in while a build stands still waits until it is done (its stores must not change under it) */
 const XB = new Map(); /* (main worker) edge heights of tiles still being built */
-function edgeAsk(W, m) { const b = m.e.b, L = []; if (!m.fin) { for (const M of [XB, BORDH]) for (const [k, e] of M) { if (k === m.k || (M === BORDH && XB.has(k)) || e.b[0] > b[2] + 2 || e.b[2] < b[0] - 2 || e.b[1] > b[3] + 2 || e.b[3] < b[1] - 2) continue; L.push(e.v); } W.w.postMessage({ type: 'px', v: L }); }
+const WXB = new Map(), wxk = e => Math.round(e.x0) + '/' + Math.round(e.z0); /* (main worker) water levels of tiles still being built */
+function edgeAsk(W, m) { if (m.w) { const e = m.e, k = wxk(e), L = []; if (!m.fin) { const near = N => Math.abs(N.x0 - e.x0) > 1 || Math.abs(N.z0 - e.z0) > 1 ? N.x0 < e.x0 + e.TW + 8 && N.x0 + N.TW > e.x0 - 8 && N.z0 < e.z0 + e.TH + 8 && N.z0 + N.TH > e.z0 - 8 : false;
+      const t0 = performance.now(), known = N => WXB.has(wxk(N)) || LVC.some(q => wxk(q) === wxk(N));
+      /* Runde 665: a tile with a cut-off piece waits for the neighbours being built just now (at most 1.5 s) - the wide water names the level, whichever tile is faster */
+      const go = () => { if (m.w === 2 && !W.dead && performance.now() - t0 < 1500 && POOLW.some(V => { if (V === W || V.dead || !V.busy) return false; const B = tileBoxL(V.busy), N = { x0: B[0], z0: B[1], TW: B[2] - B[0], TH: B[3] - B[1] }; const c = e.cs, sd = Math.abs(N.x0 - e.x0 - e.TW) < 8 ? 0 : Math.abs(N.x0 + N.TW - e.x0) < 8 ? 1 : -1, sz = Math.abs(N.z0 - e.z0 - e.TH) < 8 ? 2 : Math.abs(N.z0 + N.TH - e.z0) < 8 ? 3 : -1; return (sd < 0) !== (sz < 0) && c[sd < 0 ? sz : sd] === 1 && !known(N); })) { setTimeout(go, 40); return; }
+        for (const N of WXB.values()) if (near(N)) L.push(N); for (const N of LVC) if (!WXB.has(wxk(N)) && near(N)) L.push(N); W.w.postMessage({ type: 'px', v: L }); };
+      WXB.set(k, e); go(); return; } WXB.set(k, e); return; }
+  const b = m.e.b, L = []; if (!m.fin) { for (const M of [XB, BORDH]) for (const [k, e] of M) { if (k === m.k || (M === BORDH && XB.has(k)) || e.b[0] > b[2] + 2 || e.b[2] < b[0] - 2 || e.b[1] > b[3] + 2 || e.b[3] < b[1] - 2) continue; L.push(e.v); } W.w.postMessage({ type: 'px', v: L }); }
   XB.set(m.k, m.e); }
 async function poolTask(m) { /* (in a pool worker) one map tile, gathered and built here like loadMVT */
   await quellen(); const rec = { tx: m.tx, ty: m.ty }, key = m.tx + '/' + m.ty;
@@ -8039,7 +8051,7 @@ async function poolTask(m) { /* (in a pool worker) one map tile, gathered and bu
   gRemove(fpgrid, i => i.tile === key); gridRemove(i => i.tile === key); /* Runde 654: a tile built again starts without its own old houses (they stayed, twice after the first rebuild) */
   const c = capStart(); let out, u; const l2seen = [...L2T];
   try { const g = buildMVTg(G.layers, rec.tx, rec.ty, G.l2, G.osm, G.komp ? { komp: G.komp } : null); let r = g.next();
-    while (!r.done) { let a = null; if (go.x) { const q = r.value; if (q.fin) self.postMessage({ pgx: m.pid, k: q.k, e: q.e, fin: true }); else { HOLD = []; a = await new Promise(res => { XWAIT = res; self.postMessage({ pgx: m.pid, k: q.k, e: q.e }); }); } } r = g.next(a); }
+    while (!r.done) { let a = null; if (go.x) { const q = r.value; if (q.fin) self.postMessage({ pgx: m.pid, k: q.k, e: q.e, w: q.w, fin: true }); else { HOLD = HOLD || []; /* Runde 665: asked twice now, what waits stays */ a = await new Promise(res => { XWAIT = res; self.postMessage({ pgx: m.pid, k: q.k, e: q.e, w: q.w }); }); } } r = g.next(a); }
     out = r.value; } finally { u = capEnd(c); u.neu = key; if (HOLD) { const H = HOLD; HOLD = null; setTimeout(() => { for (const e of H) self.onmessage(e); }, 0); } }
   bauZeit(key, 'Packe'); mvtPrep(out); bauZeitEnde(key); self.postMessage({ pid: m.pid, out, u, l2seen }, poolBufs(out));
   if (u.fp) for (const it of u.fp) delete it.G; } /* only the footprints stay here */
