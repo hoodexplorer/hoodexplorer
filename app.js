@@ -370,7 +370,7 @@ function tunMeshes() { // one mesh per tile: floor, walls, lights (+ ceiling apa
     const road = (A, B, Cq, Dq, s, offen) => { const n0 = F.length; if (s.rail || !s.sw || s[6] <= s.w / 2 + .1) quad(A, B, Cq, Dq, s.rail ? TBED : TROAD(s.w), F, FC); else { const e = .5 - s.w / 4 / s[6], mi = (u, v, k) => u.map((c, i) => c + (v[i] - c) * k), a1 = mi(A, Dq, e), a2 = mi(A, Dq, 1 - e), b1 = mi(B, Cq, e), b2 = mi(B, Cq, 1 - e); const k = .25 / (2 * s[6]), c1 = mi(A, Dq, e - k), c2 = mi(A, Dq, 1 - e + k), d1 = mi(B, Cq, e - k), d2 = mi(B, Cq, 1 - e + k); quad(A, B, d1, c1, TWALK, F, FC); quad(c1, d1, b1, a1, TCURB, F, FC); quad(a1, b1, b2, a2, TROAD(s.w), F, FC); quad(a2, b2, d2, c2, TCURB, F, FC); quad(c2, d2, Cq, Dq, TWALK, F, FC); }
       lit(n0, offen); }, lit = (n0, offen) => { for (let i = FI.length * 3; i < F.length; i += 3) FI.push(offen ? 0 : inn(F[i], F[i + 2])); };
     for (const s of l) { const ex = s[2] - s[0], ez = s[3] - s[1], L = Math.hypot(ex, ez) || 1, nx = -ez / L * s[6], nz = ex / L * s[6];
-      const h = s[6], N0 = s.n0, N1 = s.n1, a0 = [s[0] - N0[0] * h, s[4], s[1] - N0[1] * h], a1 = [s[0] + N0[0] * h, s[4], s[1] + N0[1] * h], b0 = [s[2] - N1[0] * h, s[5], s[3] - N1[1] * h], b1 = [s[2] + N1[0] * h, s[5], s[3] + N1[1] * h], up = v => [v[0], v[1] + s.th, v[2]];
+      const h = s[6], N0 = s.n0, N1 = s.n1, a0 = [s[0] - N0[0] * h, s[4], s[1] - N0[1] * h], a1 = [s[0] + N0[0] * h, s[4], s[1] + N0[1] * h], b0 = [s[2] - N1[0] * h, s[5], s[3] - N1[1] * h], b1 = [s[2] + N1[0] * h, s[5], s[3] + N1[1] * h], up = v => [v[0], v[1] + (v.c === undefined ? s.th : v.c), v[2]];
       /* Runde 326 (Nutzer, Köln Hauptbahnhof: "da sieht man Tunnel, die eigentlich drunter durchgehen" - streets under the track viaduct have no
          trough at their ends, the tube lay at street level and its ceiling stood 5 m high in the track field): where the tube does not lie
          under the ground, the structure above is its cover - no walls, ceiling or lights, the road stays */
@@ -393,10 +393,12 @@ function tunMeshes() { // one mesh per tile: floor, walls, lights (+ ceiling apa
         if (!s.rail && s.w >= 7) for (let q = 1.5; q < L; q += 9) { const t = q / L, t2 = Math.min(1, (q + 3) / L); if (!inMouth(s[0] + ex * t, s[1] + ez * t) && gr(t) < s.th) continue; const [a, b] = at(t), [c, d] = at(t2), k = .5 - .08 / (2 * s[6]), mi = (u, v, e) => [u[0] + (v[0] - u[0]) * e, u[1] + .02, u[2] + (v[2] - u[2]) * e]; quad(mi(a, b, k), mi(c, d, k), mi(c, d, 1 - k), mi(a, b, 1 - k), TMARK, F, FC); lit(0, inMouth(s[0] + ex * t, s[1] + ez * t)); } // centre line
         continue; }
       const gM = terrainH((s[0] + s[2]) / 2, (s[1] + s[3]) / 2); { const o = (s[4] + s[5]) / 2 + s.th > gM + .3; road(a0, b0, b1, a1, s, o); if (s.rail) { band(a0, b0, b1, a1); lit(0, o); } /* floor (asphalt), lighter in the open */ if (o) continue; }
+      /* Runde 660 (Essen A 40: the ceiling of a shallow tube lay as black plates on the motorway): under the ground over it, like the tubes with a structure (Runde 647) */
+      const lo = (a, m, b) => Math.max(.8, Math.min(s.th, Math.min(tunGround(a[0], a[2]), tunGround(m[0], m[1]), tunGround(b[0], b[2])) - a[1] - .2)), cA = lo(a0, [s[0], s[1]], a1), cB = lo(b0, [s[2], s[3]], b1); a0.c = a1.c = cA; b0.c = b1.c = cB;
       if (!tunOpen(a0, b0, -nx, -nz, s.rid)) { quad(a0, up(a0), up(b0), b0, [.55, .55, .52]); quad(b0, up(b0), up(a0), a0, [.55, .55, .52]); } // walls, both faces
       if (!tunOpen(a1, b1, nx, nz, s.rid)) { quad(a1, b1, up(b1), up(a1), [.5, .5, .47]); quad(b1, a1, up(a1), up(b1), [.5, .5, .47]); }
       quad(up(a0), up(a1), up(b1), up(b0), [.24, .25, .27], Pc, Cc); quad(up(a0), up(b0), up(b1), up(a1), [.24, .25, .27], Pc, Cc); // ceiling
-      for (let q = 6; q < L; q += 12) { const t = q / L, cx = s[0] + ex * t, cz = s[1] + ez * t, cy = s[4] + (s[5] - s[4]) * t + s.th - .05, ux = ex / L * .7, uz = ez / L * .7, vx = -ez / L * .25, vz = ex / L * .25; // light strips
+      for (let q = 6; q < L; q += 12) { const t = q / L, cx = s[0] + ex * t, cz = s[1] + ez * t, cy = s[4] + (s[5] - s[4]) * t + cA + (cB - cA) * t - .05, ux = ex / L * .7, uz = ez / L * .7, vx = -ez / L * .25, vz = ex / L * .25; // light strips
         quad([cx - ux - vx, cy, cz - uz - vz], [cx + ux - vx, cy, cz + uz - vz], [cx + ux + vx, cy, cz + uz + vz], [cx - ux + vx, cy, cz - uz + vz], [1, .9, .62]);
         quad([cx - ux - vx, cy, cz - uz - vz], [cx - ux + vx, cy, cz - uz + vz], [cx + ux + vx, cy, cz + uz + vz], [cx + ux - vx, cy, cz + uz - vz], [1, .9, .62]); }
       if (!s.rail && s.w >= 7) for (let q = 3; q < L; q += 9) { const t = q / L, t2 = Math.min(1, (q + 3) / L), y1 = s[4] + (s[5] - s[4]) * t + .02, y2 = s[4] + (s[5] - s[4]) * t2 + .02; // dashed middle line
@@ -513,7 +515,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1393' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1394' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1910,7 +1912,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1393" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1394" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }

@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1393'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1394'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1393'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1393'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1394'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1394'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1393')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1394')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -564,11 +564,13 @@ async function dammFor(x0, z0, x1, z1) {
 /* cross-section of one street line from the OSM pieces along it: carriageway width, sidewalk per side (+1 = side of the ribbon normal
    (-dz, dx), -1 = the other), parking. Samples every 4 m; a piece counts when it lies within 8 m and runs the same way (|cos| > .85). */
 const LANEW = [0, 3.5, 3.5, 3.25, 3.25, 3.1, 3, 3, 3, 3, 3];
-function crossSection(line, idx, w0) {
+/* Runde 660 (Bielefeld Ostwestfalendamm: the parking aisle under the dam was as wide as the slip road beside it and reached under it): only pieces of the street's own class count */
+const STRCLS = { motorway: [1], trunk: [2], primary: [3], secondary: [4], tertiary: [5], minor: [6, 7, 8], service: [9] };
+function crossSection(line, idx, w0, own) {
   const ests = [], sws = [], n0 = { s: 0, m: 0 }; let swP = 0, swM = 0, swNo = 0, swSep = 0;
   sampleLineDir(line, 4, (x, z, dx, dz) => { n0.s++;
     const l = idx.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (!l) return; let best = null, bd = 8;
-    for (const [s, i] of l) { const P = s.pts, ex = P[i + 2] - P[i], ez = P[i + 3] - P[i + 1], L2 = ex * ex + ez * ez; if (L2 < .01) continue; const L = Math.sqrt(L2);
+    for (const [s, i] of l) { if (own && !own.includes(s.c)) continue; const P = s.pts, ex = P[i + 2] - P[i], ez = P[i + 3] - P[i + 1], L2 = ex * ex + ez * ez; if (L2 < .01) continue; const L = Math.sqrt(L2);
       if (Math.abs((ex * dx + ez * dz) / L) < .85) continue; const q = Math.max(0, Math.min(1, ((x - P[i]) * ex + (z - P[i + 1]) * ez) / L2)), d = Math.hypot(x - P[i] - ex * q, z - P[i + 1] - ez * q);
       if (d < bd) { bd = d; best = [s, ex / L, ez / L]; } }
     if (!best) return; n0.m++; const [s, ux, uz] = best;
@@ -1077,7 +1079,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1393') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1394') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -3461,7 +3463,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
             if (r <= 4) { /* compact: a spiral, not a folded ramp (those are drawn as they are) */ spirT.push({ x: cx, z: cz, r: Math.max(1.5, r + .4) }); OMITE.push([line[2 * bi], line[2 * bi + 1]], [line[2 * bj], line[2 * bj + 1]]);
             if (bi > 0) GLs.push(line.slice(0, 2 * bi + 2)); if (bj < n - 1) GLs.push(line.slice(2 * bj)); continue; } } }
         let w = w0, walk = walk0, swSide = 0; /* swSide: 0 both, +1 / -1 only on that side of the ribbon normal */
-        if (strIdx.size && !/^(rail|transit|path|track|bridleway|pier)$/.test(cls)) { const xs = crossSection(line, strIdx, w0); STS.lines++;
+        if (strIdx.size && !/^(rail|transit|path|track|bridleway|pier)$/.test(cls)) { const xs = crossSection(line, strIdx, w0, STRCLS[cls]); STS.lines++;
           if (xs.src) { STS.wset++; STS.dw += xs.w - w0; w = xs.w; line.wsrc = xs.wd; } /* Runde 356: a width only estimated from the lane count is no measurement - the house gap may still narrow it */
           if (xs.sideP !== null && !isBr && cls !== 'motorway' && cls !== 'trunk') { STS.swset++; walk = xs.sideP || xs.sideM; swSide = xs.sideP && xs.sideM ? 0 : xs.sideP ? 1 : xs.sideM ? -1 : 0; } }
         if (WELT !== 'heute') walk = false;
@@ -4932,9 +4934,16 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
     let platD = false; const onDeck = line => { if (!tbB || !spanSegs.length) return false; let up = 0, dn = 0; const lim = (w0 / 2 + 5) ** 2; for (let i = 0; i + 3 < line.length; i += 2) { const px = line[i + 2] - line[i], pz = line[i + 3] - line[i + 1], l = Math.hypot(px, pz); if (l < .1) continue; for (let t = 0; t <= l; t += 6) { const x = line[i] + px * t / l, z = line[i + 1] + pz * t / l; let b = 0, g = 0;
         for (let j = 0; j < RS.length; j += 4) { const ex = RS[j + 2] - RS[j], ez = RS[j + 3] - RS[j + 1], l2 = ex * ex + ez * ez || 1; if (Math.abs(ex * px + ez * pz) < .95 * Math.sqrt(l2) * l) continue; const u = ((x - RS[j]) * ex + (z - RS[j + 1]) * ez) / l2; if (u < 0 || u > 1 || (RS[j] + ex * u - x) ** 2 + (RS[j + 1] + ez * u - z) ** 2 > lim) continue; if (RBR[j / 4]) b |= RK[j / 4] === 1 ? 1 : 2; else g |= RK[j / 4] === 1 ? 1 : 2; }
         if (b && (!g || g & b)) up++; else if (b) dn++; } } return up > 0 && dn <= up; }; let w0 = 4; /* its own tracks, running alongside, are on the bridge (a tram stop below a railway is not) */
+    /* Runde 660 (Köln Messe/Deutz: platform 11 of the lower level, without any level tag in the map, lay as a 10 m band across all tracks of the upper one - they were beside it, only
+       crosswise): no track ever runs through a platform. One that two or more tracks on the ground pass through and none runs along (within 20 degrees, half its length) belongs to a level
+       below (Düsseldorf Wehrhahn S: a stop on the street bridge over the railway has its own tracks alongside and stays) */
+    const crossed = (R, closed, line, w) => { { let n = 0, ok = 0; const lim = (w / 2 + 4) ** 2; for (let i = 0; i + 3 < line.length; i += 2) { const px = line[i + 2] - line[i], pz = line[i + 3] - line[i + 1], l = Math.hypot(px, pz); if (l < .1) continue; for (let t = 0; t <= l; t += 8) { const x = line[i] + px * t / l, z = line[i + 1] + pz * t / l; n++;
+          for (let j = 0; j < RS.length; j += 4) { const ex = RS[j + 2] - RS[j], ez = RS[j + 3] - RS[j + 1], l2 = ex * ex + ez * ez || 1; if (Math.abs(ex * px + ez * pz) < .94 * Math.sqrt(l2) * l) continue; const u = Math.max(0, Math.min(1, ((x - RS[j]) * ex + (z - RS[j + 1]) * ez) / l2)); if ((RS[j] + ex * u - x) ** 2 + (RS[j + 1] + ez * u - z) ** 2 < lim) { ok++; break; } } } } if (ok * 2 >= n) return false; }
+      const bb = bbox(R), n = R.length; let c = 0; for (let j = 0; j < RS.length; j += 4) { if (RBR[j / 4]) continue; const ax = RS[j], az = RS[j + 1], bx = RS[j + 2], bz = RS[j + 3]; if (Math.max(ax, bx) < bb.minx || Math.min(ax, bx) > bb.maxx || Math.max(az, bz) < bb.minz || Math.min(az, bz) > bb.maxz) continue;
+        for (let i = 0; i < (closed ? n : n - 2); i += 2) { const px = R[i], pz = R[i + 1], qx = R[(i + 2) % n], qz = R[(i + 3) % n], s1 = (bx - ax) * (pz - az) - (bz - az) * (px - ax), s2 = (bx - ax) * (qz - az) - (bz - az) * (qx - ax); if ((s1 > 0) === (s2 > 0)) continue; const s3 = (qx - px) * (az - pz) - (qz - pz) * (ax - px), s4 = (qx - px) * (bz - pz) - (qz - pz) * (bx - px); if ((s3 > 0) === (s4 > 0)) continue; if (++c >= (closed ? 4 : 2)) return true; } } return false; };
     for (const a of osm.areas || []) { if (a.kind < 3 || a.kind > 6) continue; let line, w;
-      if (a.kind === 3 || a.kind === 5) { const o = obb(a.ring); if (!o || o.w < 15) continue; w = Math.min(12, Math.max(2.5, o.d)); line = [o.cx - o.c * o.w / 2, o.cz - o.s * o.w / 2, o.cx + o.c * o.w / 2, o.cz + o.s * o.w / 2]; if (!trackBeside(line, w)) continue; w0 = w; platD = onDeck(line); (platD ? platBG : platG).flat([a.ring], platH(), PLAT); platWalls(a.ring, platH()); map.plats.push(a.ring.length / 2, platH() + (platD ? 10 : 0), ...a.ring); }
-      else { line = Array.from(a.ring); w = 4; if (!trackBeside(line, w)) continue; w0 = w; platD = onDeck(line); ribbon(platD ? platBG : platG, line, w, platH(), PLAT); for (let i = 0; i + 3 < line.length; i += 2) { const dx = line[i + 2] - line[i], dz = line[i + 3] - line[i + 1], l = Math.hypot(dx, dz); if (l < .01) continue; const nx = -dz / l * 2, nz = dx / l * 2; map.plats.push(4, platH() + (platD ? 10 : 0), line[i] + nx, line[i + 1] + nz, line[i + 2] + nx, line[i + 3] + nz, line[i + 2] - nx, line[i + 3] - nz, line[i] - nx, line[i + 1] - nz); platWalls([line[i] + nx, line[i + 1] + nz, line[i + 2] + nx, line[i + 3] + nz, line[i + 2] - nx, line[i + 3] - nz, line[i] - nx, line[i + 1] - nz], platH()); } }
+      if (a.kind === 3 || a.kind === 5) { const o = obb(a.ring); if (!o || o.w < 15) continue; w = Math.min(12, Math.max(2.5, o.d)); line = [o.cx - o.c * o.w / 2, o.cz - o.s * o.w / 2, o.cx + o.c * o.w / 2, o.cz + o.s * o.w / 2]; if (!trackBeside(line, w) || !tbB && crossed(a.ring, true, line, w)) continue; w0 = w; platD = onDeck(line); (platD ? platBG : platG).flat([a.ring], platH(), PLAT); platWalls(a.ring, platH()); map.plats.push(a.ring.length / 2, platH() + (platD ? 10 : 0), ...a.ring); }
+      else { line = Array.from(a.ring); w = 4; if (!trackBeside(line, w) || !tbB && crossed(line, false, line, w)) continue; w0 = w; platD = onDeck(line); ribbon(platD ? platBG : platG, line, w, platH(), PLAT); for (let i = 0; i + 3 < line.length; i += 2) { const dx = line[i + 2] - line[i], dz = line[i + 3] - line[i + 1], l = Math.hypot(dx, dz); if (l < .01) continue; const nx = -dz / l * 2, nz = dx / l * 2; map.plats.push(4, platH() + (platD ? 10 : 0), line[i] + nx, line[i + 1] + nz, line[i + 2] + nx, line[i + 3] + nz, line[i + 2] - nx, line[i + 3] - nz, line[i] - nx, line[i + 1] - nz); platWalls([line[i] + nx, line[i + 1] + nz, line[i + 2] + nx, line[i + 3] + nz, line[i + 2] - nx, line[i + 3] - nz, line[i] - nx, line[i + 1] - nz], platH()); } }
       let L = 0; const segL = []; for (let i = 0; i + 3 < line.length; i += 2) { const l = Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]); segL.push(l); L += l; } if (L < 20) continue;
       for (let i = 0; i + 3 < line.length; i += 2) { const l = segL[i / 2]; for (let t = 0; t < l; t += 6) { const x = line[i] + (line[i + 2] - line[i]) * t / l, z = line[i + 1] + (line[i + 3] - line[i + 1]) * t / l, k = Math.round(mX(x) / 3) + ',' + Math.round(mY(z) / 3); if (!PLATP.has(k)) PLATP.set(k, { X: mX(x), Y: mY(z) }); } }
       /* Runde 247: a platform beside a railway in a trough sinks with it (lower level of a Kreuzbahnhof) - same depth, its own flat trough */
