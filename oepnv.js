@@ -191,7 +191,7 @@ function place(items, key, p, s, mode, kseed, now) { // the cars of one vehicle 
     if (rail && q[4] === 1) { const sn = snap(q[0], q[1]); if (sn && !sn[2] && Math.hypot(sn[0] - q[0], sn[1] - q[1]) < 1.5) q[4] = 0; } /* Runde 630: the stretch between the last point outside and the first in the tunnel is still outside up to the portal */
     if (rail && q[4] && !(X.railTube && X.railTube(q[0], q[1]))) { hidden++; continue; } // tunnel or no track here
     const ck = key + ':' + k; let c = O.cache.get(ck); if (!c) O.cache.set(ck, c = { y: undefined, hx: 1e9, hz: 1e9 });
-    if (Math.abs(q[0] - c.hx) + Math.abs(q[1] - c.hz) > 1) { c.hx = q[0]; c.hz = q[1]; { const yr = c.y === undefined ? undefined : c.y + 1; c.y = rail ? X.terrainH(q[0], q[1], yr) : (X.laneY(q[0], q[1], Math.atan2(q[2], q[3]), c.y) ?? X.terrainH(q[0], q[1], yr)); } /* Runde 652: a bus in a tunnel drives on the tunnel's floor */ } c.used = now;
+    if (Math.abs(q[0] - c.hx) + Math.abs(q[1] - c.hz) > 1) { c.hx = q[0]; c.hz = q[1]; { const yr = c.y === undefined ? undefined : c.y + 1; c.y = rail ? (q[4] ? null : X.railY(q[0], q[1], Math.atan2(q[2], q[3]), c.y)) ?? X.terrainH(q[0], q[1], yr) : (X.laneY(q[0], q[1], Math.atan2(q[2], q[3]), c.y) ?? X.terrainH(q[0], q[1], yr)); } /* Runde 652: a bus in a tunnel drives on the tunnel's floor */ } c.used = now;
     items.push({ type: I[vid], x: q[0], y: c.y, z: q[1], h: Math.atan2(q[2], q[3]) + (rev ? Math.PI : 0), st: c, key, k, len, rl: rail ? 1 : 0, zl: !rail ? 0 : k === 0 ? 1 : rev && k === cars.length - 1 ? 2 : 0 }); /* zl: 1 head, 2 end of the train (lamps, Runde 616) */ } // st: state of an articulated bus (Runde 140)
   return hidden;
 }
