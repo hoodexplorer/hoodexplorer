@@ -46,7 +46,7 @@ function trRebuild() {
   TR.cell = new Map(); for (let n = 0; n < G.xs.length; n++) { const k = Math.floor(G.xs[n] / 4) * 100003 + Math.floor(G.zs[n] / 4); let l = TR.cell.get(k); if (!l) TR.cell.set(k, l = []); l.push(n); }
   TR.G = G; TR.ver = X.TILEVER;
   // cars keep their place: find their nodes in the new graph, or leave
-  TR.cars = TR.cars.filter(c => { const a = trNode(G, c.ax, c.az), b = trNode(G, c.bx, c.bz); if (a < 0 || b < 0 || trEdge(G, a, b) < 0) return !!c.park; c.a = a; c.b = b;
+  TR.cars = TR.cars.filter(c => { const a = trNode(G, c.ax, c.az), b = trNode(G, c.bx, c.bz); if (a < 0 || b < 0 || trEdge(G, a, b) < 0) return !!c.park; c.a = a; c.b = b; c.pa = -1;
     if (c.dest && !c.park) { const t = trNear(G, c.tx, c.tz), p = t >= 0 && window.HXD ? HXD.aStar(G, b, t) : null; if (p) { c.path = [a].concat(p); c.pi = 1; c.n = p.length > 1 ? p[1] : -1; return true; } c.dest = 0; c.path = null; } // Runde 171: the run goes on in the new graph
     if (!c.park) c.n = trNext(c); return true; });
 }
@@ -73,13 +73,13 @@ TR.dispatch = (x, z, id, hint) => { // Runde 172: hint = {x, z} - start there (a
       P.set(G.xs[a], X.terrainH(G.xs[a], G.zs[a]) + 1, G.zs[a]).project(cam); if (tr < 120 && P.z < 1 && Math.abs(P.x) < 1.1 && Math.abs(P.y) < 1.1) continue; } // fallback: from out of the picture
     tries++; const path = A(G, a, t); if (!path || path.length < 2 || path.length > 120) continue;
     const V = TR_V[type], c = { fromHint: tr < starts.length, a: path[0], b: path[1], path, pi: 1, dest: 1, tx: x, tz: z, t: 0, seed: Math.random(), type, len: V.len, siren: true, v: 0, x: G.xs[a], z: G.zs[a], y: 0, h: 0, col: null };
-    trSetEdge(c); c.v = c.vmax * .6; c.h = Math.atan2(c.bx - c.ax, c.bz - c.az); c.x -= Math.cos(c.h) * c.off; c.z += Math.sin(c.h) * c.off; c.y = X.terrainH(c.x, c.z, undefined, c.h); c.n = path.length > 2 ? path[2] : -1;
+    trSetEdge(c); c.v = c.vmax * .6; c.h = Math.atan2(c.bx - c.ax, c.bz - c.az); c.x -= Math.cos(c.h) * c.off; c.z += Math.sin(c.h) * c.off; c.pa = -1; c.n ??= -1; c.y = trY(c, 0); c.n = path.length > 2 ? path[2] : -1;
     TR.cars.push(c); return c; }
   return null;
 };
 function trRun(type, path, x, z) { // an emergency car starting at path[0], on its way to (x, z)
   const G = TR.G, V = TR_V[type], c = { a: path[0], b: path[1], path, pi: 1, dest: 1, tx: x, tz: z, t: 0, seed: Math.random(), type, len: V.len, siren: true, v: 0, x: G.xs[path[0]], z: G.zs[path[0]], y: 0, h: 0, col: null };
-  trSetEdge(c); c.v = c.vmax * .6; c.h = Math.atan2(c.bx - c.ax, c.bz - c.az); c.x -= Math.cos(c.h) * c.off; c.z += Math.sin(c.h) * c.off; c.y = X.terrainH(c.x, c.z, undefined, c.h); c.n = path.length > 2 ? path[2] : -1;
+  trSetEdge(c); c.v = c.vmax * .6; c.h = Math.atan2(c.bx - c.ax, c.bz - c.az); c.x -= Math.cos(c.h) * c.off; c.z += Math.sin(c.h) * c.off; c.pa = -1; c.n ??= -1; c.y = trY(c, 0); c.n = path.length > 2 ? path[2] : -1;
   TR.cars.push(c); return c;
 }
 TR.release = c => { if (!c || TR.cars.indexOf(c) < 0) return; c.dest = 0; c.path = null; c.park = 0; c.siren = false; c.n = trNext(c); };
@@ -92,7 +92,11 @@ function trNext(c) { // the next node after b: random, straight on preferred, ne
   if (!opts.length) return trEdge(G, c.b, c.a) >= 0 ? c.a : -1; // dead end: turn round if the street is two-way
   let r = Math.random() * sum; for (let i = 0; i < opts.length; i += 2) { r -= opts[i + 1]; if (r <= 0) return opts[i]; } return opts[opts.length - 2];
 }
-function trSetEdge(c) { const G = TR.G, k = trEdge(G, c.a, c.b), w = G.adj[c.a][k + 2], base = trBase(w), two = trEdge(G, c.b, c.a) >= 0;
+/* Runde 653: the height of the street the car drives on (X.edgeY), d metres before or behind its middle - over a junction on the edge it came from or goes to */
+function trY(c, d) { const G = TR.G, t = ((c.x - c.ax) * (c.bx - c.ax) + (c.z - c.az) * (c.bz - c.az)) / c.L + d; let y;
+  if (t < 0 && c.pa >= 0) y = X.edgeY(G, c.pa, c.a, Math.hypot(G.xs[c.a] - G.xs[c.pa], G.zs[c.a] - G.zs[c.pa]) + t); else if (t > c.L && c.n >= 0) y = X.edgeY(G, c.b, c.n, t - c.L); else y = X.edgeY(G, c.a, c.b, t);
+  return y === null ? X.terrainH(c.x, c.z, c.y ? c.y + 1 : undefined) : y; }
+function trSetEdge(c) { const G = TR.G, k = trEdge(G, c.a, c.b), w = G.adj[c.a][k + 2]; const base = trBase(w), two = trEdge(G, c.b, c.a) >= 0;
   c.ax = G.xs[c.a]; c.az = G.zs[c.a]; c.bx = G.xs[c.b]; c.bz = G.zs[c.b]; c.L = Math.hypot(c.bx - c.ax, c.bz - c.az) || .01;
   c.off = two ? Math.min(base / 4, 2.2) : base >= 8 ? (c.seed > .5 ? 1 : -1) * base / 4 : 0; // right-hand traffic; wide one-way carriageways: a lane each side
   c.vmax = (trMw(w) ? (c.len > 7 ? 23 : 30) : base >= 8 ? 14 : 9.5) * (.85 + .25 * c.seed) * (c.siren ? 1.25 : 1); } // lorries and buses slower on the motorway, blue-light runs faster
@@ -103,7 +107,7 @@ function trSpawn(px, pz) {
   const sp = Math.hypot(TR.vx, TR.vz), fast = sp > 10 && !TR.nobias, R = TR_R + (fast ? Math.min(140, sp * 3) : 0);
   for (let tr = 0; tr < 40; tr++) { const a = (Math.random() * N) | 0, ex = G.xs[a] - px, ez = G.zs[a] - pz, d = Math.hypot(ex, ez); if (d < 60 || d > R) continue;
     if (fast && (ex * TR.vx + ez * TR.vz) / (d * sp) < .35) continue;
-    const l = G.adj[a]; if (!l.length) continue; const k = 3 * ((Math.random() * l.length / 3) | 0), b = l[k], w = l[k + 2]; if (w >= 2000 || trBase(w) < 5.5 && trBase(w) !== 10) continue; // not on bridges/in tunnels (height), not on service ways
+    const l = G.adj[a]; if (!l.length) continue; const k = 3 * ((Math.random() * l.length / 3) | 0), b = l[k], w = l[k + 2]; if (trBase(w) < 5.5 && trBase(w) !== 10) continue; // not on service ways
     if (Math.random() > Math.min(1, trBase(w) / 11)) continue; // more cars on the main roads than in side streets
     if (TR.cars.some(c => (c.a === a && c.b === b) || Math.hypot(c.x - G.xs[a], c.z - G.zs[a]) < 12)) continue;
     const main = trBase(w) >= 7 || trMw(w) ? 1 : 0, noBus = window.OEPNV && !window.OEPNV.simBuses(); // lorries and buses only on main roads; no simulated buses where the real ones run
@@ -111,7 +115,7 @@ function trSpawn(px, pz) {
     let r = Math.random() * sum, type = 0; for (let i = 0; i < TR_V.length; i++) { const v = TR_V[i]; if ((v.road && !main) || (noBus && v.bus)) continue; r -= v.w; if (r <= 0) { type = i; break; } }
     const V = TR_V[type], c = { a, b, t: 0, seed: Math.random(), type, len: V.len, siren: V.em && Math.random() < .55, v: 0, x: G.xs[a], z: G.zs[a], y: 0, h: 0 };
     c.col = V.cls === 'car' ? CAR_COLOURS[(Math.random() * 12) | 0] : V.cls === 'sport' ? TR_SPORT[(Math.random() * TR_SPORT.length) | 0] : null;
-    trSetEdge(c); c.v = c.vmax * .6; c.h = Math.atan2(c.bx - c.ax, c.bz - c.az); c.x -= Math.cos(c.h) * c.off; c.z += Math.sin(c.h) * c.off; c.y = X.terrainH(c.x, c.z, undefined, c.h); c.n = trNext(c);
+    trSetEdge(c); c.v = c.vmax * .6; c.h = Math.atan2(c.bx - c.ax, c.bz - c.az); c.x -= Math.cos(c.h) * c.off; c.z += Math.sin(c.h) * c.off; c.pa = -1; c.n ??= -1; c.y = trY(c, 0); c.n = trNext(c);
     TR.cars.push(c); return; }
 }
 /* Runde 174: siren - the German two-tone horn (a1 440 Hz / d2 587 Hz, 0.65 s each) for the nearest emergency vehicle on a run within
@@ -166,14 +170,13 @@ function updateTraffic(dt) {
     if (c.dest && !c.park) { const dd = Math.hypot(c.x - c.tx, c.z - c.tz); c.stk = c.v < .4 ? (c.stk || 0) + dt : 0; if ((dd < 16 && c.v < 1.5) || (dd < 45 && c.stk > 4)) { c.park = 1; c.v = 0; c.off = Math.max(c.off, 0) + 1.3; } } // Runde 171: near the place and held up (the player, a queue): park here
     c.t += c.v * dt;
     while (c.t >= c.L) { if (c.n < 0) { if (c.dest) { c.t = c.L; if (!c.park) { c.park = 1; c.v = 0; c.off = Math.max(c.off, 0) + 1.3; } break; } c.dead = 1; break; } // Runde 171: at the scene: park at the kerb
-      c.t -= c.L; c.a = c.b; c.b = c.n; trSetEdge(c); c.n = c.path ? (++c.pi + 1 < c.path.length ? c.path[c.pi + 1] : -1) : trNext(c); }
+      c.t -= c.L; c.pa = c.a; c.a = c.b; c.b = c.n; trSetEdge(c); c.n = c.path ? (++c.pi + 1 < c.path.length ? c.path[c.pi + 1] : -1) : trNext(c); }
     if (c.dead) continue;
     const ux = (c.bx - c.ax) / c.L, uz = (c.bz - c.az) / c.L, tx = c.ax + ux * c.t - uz * c.off, tz = c.az + uz * c.t + ux * c.off; // right of travel = (-uz, ux)
     const ox = c.x, oz = c.z; c.x += (tx - c.x) * ks; c.z += (tz - c.z) * ks;
     if (Math.hypot(c.x - ox, c.z - oz) > .002) { const hh = Math.atan2(c.x - ox, c.z - oz); let dh = hh - c.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); c.h += dh * Math.min(1, dt * 10); }
     if (c.hx === undefined || Math.abs(c.x - c.hx) + Math.abs(c.z - c.hz) > .8) { // Runde 88: terrainH costs ~0.035 ms (decks, troughs) - height and pitch only every 80 cm
-      c.hx = c.x; c.hz = c.z; c.y = X.terrainH(c.x, c.z, c.y + 1, c.h); const hl = Math.max(1.9, c.len / 2 - .8);
-      c.hF = X.terrainH(c.x + fx * hl, c.z + fz * hl, c.y + 1, c.h); c.hB = X.terrainH(c.x - fx * hl, c.z - fz * hl, c.y + 1, c.h); c.hl = hl; } }
+      c.hx = c.x; c.hz = c.z; c.y = trY(c, 0); const hl = Math.max(1.9, c.len / 2 - .8); c.hF = trY(c, hl); c.hB = trY(c, -hl); c.hl = hl; } }
   TR.cars = cs.filter(c => !c.dead);
   if (window.updateOepnv) try { window.updateOepnv(px, pz, TR.vx, TR.vz, dt); } catch (e) { console.warn('oepnv', e); }
   trDraw(); trSiren(px, pz);
