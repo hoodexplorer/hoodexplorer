@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1389'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1390'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1389'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1389'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1390'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1390'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1389')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1390')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1077,7 +1077,7 @@ async function stueckeTask(tx, ty) { // (in the helper) the bridge pieces of a t
   try { if (TERRAIN_ON) await hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)); } catch (e) { } /* Runde 342 */
   const layers = decodeMVT(buf); await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1389') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1390') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1713,12 +1713,17 @@ function* rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
   for (const r of GR) { const L = r[0], P = PROF.get(L); if (r[4] || r[2] > .04 || !r[5] || !P || !P.jt || L._sq) continue; const q = [false, false]; for (const t of P.jt) { const e = t[0] < .5 ? 0 : t[0] > P.A.T - .5 ? 1 : -1; if (e < 0) continue; const p = ptAt(L, P.A, t[0]); if (Math.abs(profS(P, t[0]) - profS(t[2], projL(t[1], t[2].A, p[0], p[1])[0])) > .15) q[e] = true; } if (q[0] || q[1]) L._sq = q; }
   /* Runde 636: at a sharp angle the square end of kerb and sidewalk left a wedge of meadow open at the corner. Where the street has docked they run on
      along its line up to 8 m, under the carriageway of the higher street (their height: the end's, tilted like that street) */
+  /* the carriageways a line (its corners i0 to i1, h wide on each side) runs under */
+  const CWA = (O, L, N, i0, i1, h) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = i0; i < i1; i += 2) { x0 = Math.min(x0, N[i] - h); x1 = Math.max(x1, N[i] + h); z0 = Math.min(z0, N[i + 1] - h); z1 = Math.max(z1, N[i + 1] + h); }
+    const o = []; for (const q of GR) { const M = q[0]; if (q[4] || q[5] || q[2] <= .055 || q[2] >= .101 || q[1] < 3 || M === L || M._whole === O || isRail(q[3]) || !PROF.has(M)) continue; const w = q[1] / 2; for (let i = 0; i + 3 < M.length; i += 2) if (Math.min(M[i], M[i + 2]) - w < x1 && Math.max(M[i], M[i + 2]) + w > x0 && Math.min(M[i + 1], M[i + 3]) - w < z1 && Math.max(M[i + 1], M[i + 3]) + w > z0) { o.push([M, PROF.get(M), w - .4]); break; } } return o; };
   for (let k = 0; k < GR.length; k++) { const r = GR[k], L = r[0], O = L._whole; if (!O || r[4] || r[2] > .04 || !r[5] || parentOf.has(L)) continue; const P = PROF.get(L); if (!P || !P.tl && !P.xt) continue; const A = lineOf(O); let N = null;
     for (const t of (P.tl || []).concat(P.xt || [])) { const e = t[1] > 0 ? 0 : 1; if (!L._cut || !L._cut[e] || Math.abs(t[0] - (e ? P.A.T : 0)) > .01) continue; const i = e ? L.length - 2 : 0, q = projL(O, A, L[i], L[i + 1]); if (q[3] > .5) continue; const to = e ? Math.min(A.T, q[0] + 8) : Math.max(0, q[0] - 8); if (Math.abs(to - q[0]) < .3) continue;
-      const X = []; for (let j = 0; j < A.cum.length; j++) if (e ? A.cum[j] > q[0] + .3 && A.cum[j] < to - .3 : A.cum[j] < q[0] - .3 && A.cum[j] > to + .3) X.push(O[j * 2], O[j * 2 + 1]); const p = ptAt(O, A, to); if (!N) N = L.slice(); N = e ? N.concat(X, p) : p.concat(X, N); }
+      const X = []; for (let j = 0; j < A.cum.length; j++) if (e ? A.cum[j] > q[0] + .3 && A.cum[j] < to - .3 : A.cum[j] < q[0] - .3 && A.cum[j] > to + .3) X.push(O[j * 2], O[j * 2 + 1]); const p = ptAt(O, A, to); const x0 = N && N._ex; if (!N) N = L.slice(); N = e ? N.concat(X, p) : p.concat(X, N); if (x0) N._ex = x0; (N._ex || (N._ex = [])).push([CWA(O, L, N, e ? N.length - p.length - X.length - 2 : 0, e ? N.length : p.length + X.length + 2, r[1] / 2), t[1], t[0]]); }
     if (N) { N._cut = L._cut; parentOf.set(N, L); GR[k] = r.slice(); GR[k][0] = N; } }
   for (let k = 0; k < GR.length; k++) { const r = GR[k], L = r[0]; if (!PROF.has(parentOf.get(L) || L)) continue; const MK = parentOf.get(L) || L, MT = PROF.get(MK), foot = !parentOf.has(L) && !r[4] && r[1] < 3 && r[2] <= .0455 && !rampOf.has(L);
-    GR[k] = [r[0], r[1], r[2], r[3], r[4], r[5], 0, foot ? (x, z, cx, cz) => Math.min(profH(L, cx, cz), gridH(x, z)) : MT && MT.jt && !r[4] && Math.abs(r[2] - .0345) < .002 ? (x, z, cx, cz) => walkH(MK, MT, r[2], x, z, cx, cz) : MT && MT.tl ? (x, z, cx, cz) => profT(MK, MT, x, z, cx, cz) : (x, z, cx, cz) => profH(L, cx, cz), rampOf.has(parentOf.get(L) || L) || foot ? 0 : 1]; }
+    GR[k] = [r[0], r[1], r[2], r[3], r[4], r[5], 0, foot ? (x, z, cx, cz) => Math.min(profH(L, cx, cz), gridH(x, z)) : MT && MT.jt && !r[4] && Math.abs(r[2] - .0345) < .002 ? (x, z, cx, cz) => walkH(MK, MT, r[2], x, z, cx, cz) : MT && MT.tl ? (x, z, cx, cz) => profT(MK, MT, x, z, cx, cz) : (x, z, cx, cz) => profH(L, cx, cz), rampOf.has(parentOf.get(L) || L) || foot ? 0 : 1];
+    /* Runde 656 (Bielefeld Adenauerplatz: a kerb across the junction): the part that runs on under the higher street kept the height of its end and came through a third, lower one: it stays 10 cm under every carriageway it crosses */
+    if (L._ex) { const f = GR[k][7]; GR[k][7] = (x, z, cx, cz) => { let h = f(x, z, cx, cz); const sv = cenQ(MK, MT, cx, cz)[0]; for (const [C, d, s0] of L._ex) if ((s0 - sv) * d > -.05) for (const [W, Q, b] of C) { const v = projL(W, Q.A, x, z); if (v[3] < b) { const m = profS(Q, v[0]) - .1; if (m < h && h - m < 1.5) h = m; } } return h; }; } }
   /* Runde 437 (vehicles on the line net): the ramps go to the game as segments [x0, z0, o0, x1, z1, o1, half width, embankment] - o is the
      rise over the ground along the centre line; cars, trains and the figure add it (and the embankment beside) to their ground height */
   const RS = []; for (const [L, A] of rampOf) { const hw = (wMax.get(L) || 3) / 2 + RAS_G;

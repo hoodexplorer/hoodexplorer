@@ -506,7 +506,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1389' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1390' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -803,8 +803,8 @@ function rasMat(key, t) {
        grid ground; far away depth precision and the different triangles (4 m grid against the road's own) let the grid show through row by
        row. The grid is pushed back in depth by a constant step of the depth scale - nothing near (1-2 mm at 5 m), more with distance, where
        the precision is coarser too */
-    sh.uniforms.uRasB = RASB; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uRasB;').replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_COLOR\nif (color.r > .996 && color.g < .004 && color.b > .07) gl_Position.z += uRasB * gl_Position.w;\n#endif');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uGTex, uGPal; uniform vec4 uGTB; uniform vec2 uGTS;\n' + (r.capabilities.isWebGL2 ? '' : '#define GRAS_LA\n') + '#define GSD(t, m) (abs(t.x - (m)) < .002 ? t.y : -t.y)\n#define GPHI(m) (w00 * GSD(t00, m) + w10 * GSD(t10, m) + w01 * GSD(t01, m) + w11 * GSD(t11, m))').replace('#include <color_fragment>', `#include <color_fragment>
+    sh.uniforms.uRasB = RASB; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uRasB; varying float vRUp;').replace('#include <project_vertex>', '#include <project_vertex>\nvRUp = normal.y;\n#ifdef USE_COLOR\nif (color.r > .996 && color.g < .004 && color.b > .07) gl_Position.z += uRasB * gl_Position.w;\n#endif');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRUp; uniform sampler2D uGTex, uGPal; uniform vec4 uGTB; uniform vec2 uGTS;\n' + (r.capabilities.isWebGL2 ? '' : '#define GRAS_LA\n') + '#define GSD(t, m) (abs(t.x - (m)) < .002 ? t.y : -t.y)\n#define GPHI(m) (w00 * GSD(t00, m) + w10 * GSD(t10, m) + w01 * GSD(t01, m) + w11 * GSD(t11, m))').replace('#include <color_fragment>', `#include <color_fragment>
     if (vColor.r > .996 && vColor.g < .004 && vColor.b > .07) {
       /* edges from the distance field: each texel knows its colour and its distance to the next edge. For each colour of the four nearest
          texels the distances are interpolated, positive where the texel has that colour, negative where not; the largest sum wins - the
@@ -832,6 +832,9 @@ function rasMat(key, t) {
         if (a < .999) { vec4 tx2 = texture2D(uGPal, vec2((t2 * 255. + .5) / 256., .5)); vec3 hk2 = floor(tx2.rgb * 255.0 + .5);
           /* only between two ordinary surfaces: the codes (fields, river bed, blue 2-4) and markings keep their hard border, the shader reads them by colour */
           if (!(hk.b > 1.5 && hk.b < 4.5) && !(hk2.b > 1.5 && hk2.b < 4.5)) gc = mix(tx2.rgb * hs, gc, a); } }
+      /* Runde 656 (Festung Königstein: the cliff under the rampart was a meadow): green ground from 40 degrees on shows rock in patches, from 52 on only rock (an embankment has 34; the Loreley: ribs of rock among bushes) */
+      float up = vRUp; if (up < .78 && !(hk.b > 1.5 && hk.b < 4.5) && gc.g > gc.r * 1.03 && gc.g > gc.b * 1.2) { float nz = sin(vGW.x * .21 + vGW.y * .37) * .5 + sin(vGW.z * .27 - vGW.y * .19 + 1.7) * .5 + sin((vGW.x + vGW.z) * .61) * .35, ly = fract(vGW.y / 2.6 + sin(vGW.x * .13 + vGW.z * .17) * .5);
+        gc = mix(gc, vec3(.62, .565, .46) * hs * (ly < .12 ? .84 : ly < .55 ? 1. : .94), smoothstep(.0, .05, .70 - up + nz * .075)); } /* with the layers of the stone */
       diffuseColor.rgb = gc; }`); };
   mat.customProgramCacheKey = () => (groundMat.customProgramCacheKey ? groundMat.customProgramCacheKey() : '') + 'ras';
   RASM.set(key, mat); return mat; }
@@ -1900,7 +1903,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1389" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1390" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
