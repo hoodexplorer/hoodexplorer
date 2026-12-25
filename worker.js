@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1397'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1398'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1397'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1397'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1398'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1398'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1397')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1398')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1082,7 +1082,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1397') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1398') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1639,7 +1639,7 @@ function* rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
      through a street (Bremen Breitenweg: a road in its trough beside the ramps up to the deck; Elbbrücken: a slip road 1.6 m over the
      carriageway it leaves); the higher band then stands on a wall (its skirt, see ribBuild). Between two side-cell claims the lower one
      wins if they differ by less than 1 m, else the one whose band edge is nearer (the step lies between them in the slope). Beyond, a slope 1 : 1.5 back to the original ground, the nearest slope wins */
-  let TIEF = null;
+  let TIEF = null, LOWG = null;
   if (PROF.size) { const LOWD = new Float64Array(nI * nJ).fill(NaN), MIDD = new Uint8Array(nI * nJ), best = new Float64Array(nI * nJ).fill(NaN), rank = new Float64Array(nI * nJ).fill(Infinity), edge = new Float64Array(nI * nJ).fill(Infinity);
     let LOWN = null, MIDN = null; for (const [L] of PROF) if (L._low || L._whole && L._whole._low) { LOWN = new Float64Array(nI * nJ).fill(NaN); MIDN = new Uint8Array(nI * nJ); break; }
     for (const [L, Pf] of PROF) { const A = Pf.A, hw = (wMax.get(L) || 3) / 2, core = hw + RAS_G, rl = RAILL.has(L), low = !rl && (L._low || L._whole && L._whole._low) ? 1 : 0; const LO = LIDP.length ? lidOwn(L).map(d => [d, Math.max(0, dipS(d, d.mx, d.mz)) + 1]) : [];
@@ -1671,7 +1671,7 @@ function* rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
     /* Runde 648 (München McGraw-Graben: the ground climbed to the street above within the cell beside the cutting and lay on its carriageway in jags): right beside a street more than 1 m lower the ground
        under the street above is DRAWN low - that street is a band of its own on a wall and covers it; every height asked for (streets, figure, cars) stays */
     for (let o = 0; o < nI * nJ; o++) if (MIDD[o] && best[o] > LOWD[o] + 1) (TIEF || (TIEF = new Map())).set(o, LOWD[o]);
-    for (let o = 0; o < nI * nJ; o++) if (best[o] === best[o]) HN[o] = best[o]; }
+    for (let o = 0; o < nI * nJ; o++) if (best[o] === best[o]) HN[o] = best[o]; LOWG = LOWD; }
   if (deckOwn && g.bribs) for (const r of g.bribs) forEachNode(r[0], r[1] / 2 + RAS_G, (o, x, z, cx, cz) => { const d = deckOwn(cx, cz, r[7]); if (d !== null && HN[o] > d - .12) HN[o] = d - .12; });
   /* Runde 638 (Köln Kostgasse, Berlin Moltkebrücke: the grey of the bridge and the ground cut through each other in patches): where the ground reaches up to the
      slab of a bridge (12 cm under to 35 cm over it) it ends 12 cm under it */
@@ -1692,7 +1692,39 @@ function* rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
   let K2 = 2; while (K2 < Math.max(nI, nJ) - 1) K2 *= 2; const GS = K2 + 1, TT = new Float64Array(GS * GS);
   for (let j = 0; j < GS; j++) for (let i = 0; i < GS; i++) TT[j * GS + i] = HN[Math.min(nJ - 1, j) * nI + Math.min(nI - 1, i)];
   if (TIEF) for (const [o, h] of TIEF) TT[Math.floor(o / nI) * GS + o % nI] = Math.min(h, HN[o]);
+  /* Runde 666 (Wuppertal Bundesallee; Street View: a wall straight along the carriageway): between a corner of the 4 m grid that lies low and one that lies high the ground came up through the edge of
+     the lower street in jags. Such a cell is drawn in metres: under the band and FA beyond it at the street's height, from there an even bank (1 : 1.25) up to the ground as it was (or to the wall of the street above). Only drawn - no height asked for changes */
+  const FN = 4, FA = .9, FK = .8, FD = 4.2, n1 = FN + 1, FC = new Map();
+  if (LOWG) { const FL = new Uint8Array(nI * nJ), TX = new Float32Array(nI * nJ); let any = false; /* 1: ground and street differ here, 2: near a cell to draw anew */
+    for (let j = 0; j < nJ - 1; j++) for (let i = 0; i < nI - 1; i++) { const o = j * nI + i, q = j * GS + i, m = Math.max(TT[q], TT[q + 1], TT[q + GS], TT[q + GS + 1]); TX[o] = m; let lo = Infinity; for (const c of [o, o + 1, o + nI, o + nI + 1]) if (LOWG[c] < lo) lo = LOWG[c]; if (m > lo + .1) FL[o] = 1; }
+    if (LID.size) for (const c of LID.keys()) FL[c] = FL[Math.max(0, c - 1)] = FL[Math.max(0, c - nI)] = FL[Math.max(0, c - nI - 1)] = 0;
+    const TI = (i, j, v, w) => { const q = j * GS + i, h0 = TT[q], h1 = TT[q + 1], h2 = TT[q + GS], h3 = TT[q + GS + 1]; return (i + j) % 2 ? (v + w <= 1 ? h0 + (h1 - h0) * v + (h2 - h0) * w : h3 + (h2 - h3) * (1 - v) + (h1 - h3) * (1 - w)) : v >= w ? h0 + (h1 - h0) * v + (h3 - h1) * w : h0 + (h2 - h0) * w + (h3 - h2) * v; };
+    const WL = [], CORE = new Set(), box = (L, k, r, f) => { const ax = L[k], az = L[k + 1], bx = L[k + 2], bz = L[k + 3], i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r) / RAS_G) - gi0), i1 = Math.min(nI - 2, Math.floor((Math.max(ax, bx) + r) / RAS_G) - gi0), j0 = Math.max(0, Math.floor((Math.min(az, bz) - r) / RAS_G) - gj0), j1 = Math.min(nJ - 2, Math.floor((Math.max(az, bz) + r) / RAS_G) - gj0); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) f(j * nI + i, i, j); };
+    /* first: where would ground show on the carriageway? */
+    for (const [L, Pf] of PROF) { const A = Pf.A, hw = (wMax.get(L) || 3) / 2; if (RAILL.has(L) || hw <= 1.6) continue; const LO = LIDP.length ? lidOwn(L).map(d => [d, Math.max(0, dipS(d, d.mx, d.mz)) + 1]) : []; WL.push([L, Pf, hw, LO]);
+      for (let k = 0; k + 3 < L.length; k += 2) { const ax = L[k], az = L[k + 1], ex = L[k + 2] - ax, ez = L[k + 3] - az, L2 = ex * ex + ez * ez; if (L2 < .01) continue; const sl = Math.sqrt(L2), sg = k >> 1, H = u => profS(Pf, A.cum[sg] + (A.cum[sg + 1] - A.cum[sg]) * u) - .03, Pm = Math.min(H(0), H(1), H(.5));
+        box(L, k, hw, (o, i, j) => { if (!FL[o] || TX[o] <= Pm + .13 || CORE.has(o)) return; const X = (gi0 + i) * RAS_G - ax, Z = (gj0 + j) * RAS_G - az; if (Math.abs((X + 2) * ez - (Z + 2) * ex) / sl > hw + 2.83) return;
+          for (let b = 0; b <= FN; b++) for (let a = 0; a <= FN; a++) { const x = X + a * RAS_G / FN, z = Z + b * RAS_G / FN, u = (x * ex + z * ez) / L2; if (u < 0 || u > 1 || Math.abs(x * ez - z * ex) / sl > hw - .1) continue; const h = TI(i, j, a / FN, b / FN); if (h <= Pm + .13 || h <= H(u) + .13) continue;
+            if (Pf.tl) { const cx = ax + ex * u, cz = az + ez * u; if (h <= H(u) + .13 + tilt(Pf, A.cum[sg] + (A.cum[sg + 1] - A.cum[sg]) * u, ax + x, az + z, cx, cz)) continue; }
+            if (LO.length && LO.some(([D, e]) => dipS(D, ax + x, az + z) > 0 && dipS(D, ax + ex * u, az + ez * u) < e && Math.hypot(ax + x - D.x, az + z - D.z) < 60)) continue;
+            CORE.add(o); any = true; return; } }); } }
+    /* then only there and two cells round it: every point against the nearest piece of each street */
+    if (any) { for (const o of CORE) { const i = o % nI, j = Math.floor(o / nI); for (let b = Math.max(0, j - 2); b <= Math.min(nJ - 2, j + 2); b++) for (let a = Math.max(0, i - 2); a <= Math.min(nI - 2, i + 2); a++) if (FL[b * nI + a]) FL[b * nI + a] = 2; }
+      const SG = new Map(); for (const W of WL) for (let k = 0; k + 3 < W[0].length; k += 2) box(W[0], k, W[2] + FA + FD + .5, o => { if (FL[o] !== 2) return; let l = SG.get(o); if (!l) SG.set(o, l = []); if (l.length && l[l.length - 1][0] === W) l[l.length - 1].push(k); else l.push([W, k]); });
+      const cell = o => { const i = o % nI, j = Math.floor(o / nI), X = (gi0 + i) * RAS_G, Z = (gj0 + j) * RAS_G; let F = null;
+        for (const l of SG.get(o) || []) { const [L, Pf, hw, LO] = l[0], A = Pf.A, rch = hw + FA + FD + .5;
+          for (let b = 0; b <= FN; b++) for (let a = 0; a <= FN; a++) { const x = X + a * RAS_G / FN, z = Z + b * RAS_G / FN; let d = Infinity, k = 0, u = 0, past = false;
+            for (let c = 1; c < l.length; c++) { const q = l[c], ex = L[q + 2] - L[q], ez = L[q + 3] - L[q + 1], ru = ((x - L[q]) * ex + (z - L[q + 1]) * ez) / (ex * ex + ez * ez || 1), t = ru < 0 ? 0 : ru > 1 ? 1 : ru, dx = x - L[q] - ex * t, dz = z - L[q + 1] - ez * t, e = dx * dx + dz * dz; if (e < d) { d = e; k = q; u = t; past = q === 0 && ru < 0 || q + 4 >= L.length && ru > 1; } }
+            d = Math.sqrt(d); if (past || d >= rch) continue; const cx = L[k] + (L[k + 2] - L[k]) * u, cz = L[k + 1] + (L[k + 3] - L[k + 1]) * u, sg = k >> 1; if (LO.length && LO.some(([D, e]) => dipS(D, x, z) > 0 && dipS(D, cx, cz) < e && Math.hypot(x - D.x, z - D.z) < 60)) continue;
+            const sq = A.cum[sg] + (A.cum[sg + 1] - A.cum[sg]) * u, lm = Pf.tl ? Math.min(1, (hw + 1) / (d || 1)) : 0, P = profS(Pf, sq) - .03 + (Pf.tl ? tilt(Pf, sq, cx + (x - cx) * lm, cz + (z - cz) * lm, cx, cz) : 0);
+            if (!F) { if (TX[o] <= P + .05) continue; F = new Float64Array(n1 * n1 + 1); FC.set(o, F); for (let f = 0; f <= FN; f++) for (let e = 0; e <= FN; e++) F[f * n1 + e] = TI(i, j, e / FN, f / FN); }
+            const p = b * n1 + a, h = F[p]; if (h > P) { const e = Math.max(0, d - hw - FA), li = P + FK * Math.min(e, FD); if (h > li) F[p] = li + (h - li) * Math.max(0, Math.min(1, (e - FD) / .5)); } } } return F; };
+      /* and those beside them as far as the bank reaches on; a small step at the last one is closed by a strip */
+      const S = [[-nI, 0, 1, 0, 1], [nI, FN * n1, 1, 2, 3], [-1, 0, n1, 0, 2], [1, FN, n1, 1, 3]], Q = [...CORE], seen = new Set(Q);
+      while (Q.length) { const o = Q.pop(), F = cell(o); if (!F) continue; const q0 = Math.floor(o / nI) * GS + o % nI, H4 = [TT[q0], TT[q0 + 1], TT[q0 + GS], TT[q0 + GS + 1]];
+        for (const [dn, a, st, u, v] of S) { const nb = o + dn; if (seen.has(nb) || FL[nb] !== 2) continue; let m = 0; for (let k = 0; k <= FN; k++) m = Math.max(m, H4[u] + (H4[v] - H4[u]) * k / FN - F[a + k * st]); if (m > .15) { seen.add(nb); Q.push(nb); } } } } }
   const CO = rtinCoords(K2), NT = CO.length / 4, NP = NT - K2 * K2, ER = new Float32Array(GS * GS);
+  for (const o of FC.keys()) { const q = Math.floor(o / nI) * GS + o % nI; ER[q] = ER[q + 1] = ER[q + GS] = ER[q + GS + 1] = 9; } /* these cells stay whole */
   for (let i = NT - 1; i >= 0; i--) { const k = i * 4, ax = CO[k], ay = CO[k + 1], bx = CO[k + 2], by = CO[k + 3], mx = (ax + bx) >> 1, my = (ay + by) >> 1, cx = mx + my - ay, cy = my + ax - mx, mi = my * GS + mx;
     const e = Math.abs((TT[ay * GS + ax] + TT[by * GS + bx]) / 2 - TT[mi]); if (e > ER[mi]) ER[mi] = e;
     if (i < NP) { const l = ((ay + cy) >> 1) * GS + ((ax + cx) >> 1), r = ((by + cy) >> 1) * GS + ((bx + cx) >> 1); if (ER[l] > ER[mi]) ER[mi] = ER[l]; if (ER[r] > ER[mi]) ER[mi] = ER[r]; } }
@@ -1703,6 +1735,16 @@ function* rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
   const gv = (i, j) => { const o = j * GS + i; let v = VI[o]; if (v >= 0) return v; v = VI[o] = gp.length / 3; const q = Math.min(nJ - 1, j) * nI + Math.min(nI - 1, i);
     gp.push((gi0 + i) * RAS_G, TT[o], (gj0 + j) * RAS_G); gn.push(SHD[q * 4 + 1], SHD[q * 4 + 2], SHD[q * 4 + 3]); gc.push(1, 0, sc(SHD[q * 4])); return v; };
   const emitT = (ax, ay, bx, by, cx, cy) => { const X0 = (gi0 + Math.min(ax, bx, cx)) * RAS_G, X1 = (gi0 + Math.max(ax, bx, cx)) * RAS_G, Z0 = (gj0 + Math.min(ay, by, cy)) * RAS_G, Z1 = (gj0 + Math.max(ay, by, cy)) * RAS_G;
+    if (FC.size && Math.abs(ax - cx) + Math.abs(ay - cy) === 1) { const o = Math.min(ay, by, cy) * nI + Math.min(ax, bx, cx), F = Math.min(ax, bx, cx) < nI - 1 ? FC.get(o) : null; if (F) { if (F.done) return; F.done = 1; if (!painted(X0, Z0, X1, Z1)) return; const v0 = gp.length / 3, st = RAS_G / FN;
+        for (let b = 0; b <= FN; b++) for (let a = 0; a <= FN; a++) { const u = a / FN, v = b / FN, S = k => (SHD[o * 4 + k] * (1 - u) + SHD[o * 4 + 4 + k] * u) * (1 - v) + (SHD[(o + nI) * 4 + k] * (1 - u) + SHD[(o + nI) * 4 + 4 + k] * u) * v, p = b * n1 + a;
+          const sx = (F[p + (a < FN ? 1 : 0)] - F[p - (a ? 1 : 0)]) / (a && a < FN ? 2 * st : st), sz = (F[p + (b < FN ? n1 : 0)] - F[p - (b ? n1 : 0)]) / (b && b < FN ? 2 * st : st), l = Math.hypot(sx, 1, sz), t0 = Math.floor(o / nI) * GS + o % nI, steep = Math.abs((TT[t0] * (1 - u) + TT[t0 + 1] * u) * (1 - v) + (TT[t0 + GS] * (1 - u) + TT[t0 + GS + 1] * u) * v - F[p]) > .1; /* light: its own slope where the bank was drawn anew */
+          gp.push(X0 + a * st, F[p], Z0 + b * st); if (steep) gn.push(-sx / l, 1 / l, -sz / l); else gn.push(S(1), S(2), S(3)); gc.push(1, 0, sc(S(0))); }
+        for (let b = 0; b < FN; b++) for (let a = 0; a < FN; a++) { const p = v0 + b * n1 + a; GI.push(p, p + n1, p + 1, p + 1, p + n1, p + n1 + 1); }
+        /* the strip: along a side whose neighbour keeps its straight edge */
+        const q0 = Math.floor(o / nI) * GS + o % nI; for (const [dn, a0, sx, u, v, f] of [[-nI, 0, 1, 0, 1, 0], [nI, FN * n1, 1, GS, GS + 1, 1], [-1, 0, n1, 0, GS, 1], [1, FN, n1, 1, GS + 1, 0]]) { if (FC.has(o + dn)) continue; const g0 = TT[q0 + u], g1 = TT[q0 + v]; let m = 0; for (let k = 0; k <= FN; k++) m = Math.max(m, g0 + (g1 - g0) * k / FN - F[a0 + k * sx]); if (m < .02) continue;
+          const w0 = gp.length / 3; for (let k = 0; k <= FN; k++) { const p = v0 + a0 + k * sx; gp.push(gp[p * 3], g0 + (g1 - g0) * k / FN, gp[p * 3 + 2]); gn.push(gn[p * 3], gn[p * 3 + 1], gn[p * 3 + 2]); gc.push(1, 0, gc[p * 3 + 2]); }
+          for (let k = 0; k < FN; k++) { const a = v0 + a0 + k * sx, b = a + sx, c = w0 + k, d = c + 1; if (f) GI.push(a, c, b, b, c, d); else GI.push(a, b, c, b, d, c); } }
+        return; } }
     if (!painted(X0, Z0, X1, Z1)) return; const a = gv(ax, ay), b = gv(bx, by), c = gv(cx, cy);
     if ((by - ay) * (cx - ax) - (bx - ax) * (cy - ay) < 0) GI.push(a, c, b); else GI.push(a, b, c); }; /* wound to face up (y = +z of the grid) */
   const proc = (ax, ay, bx, by, cx, cy) => { const mx = (ax + bx) >> 1, my = (ay + by) >> 1;
@@ -1715,8 +1757,10 @@ function* rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
     const h00 = HN[o], h10 = HN[o + 1], h01 = HN[o + nI], h11 = HN[o + nI + 1]; /* both diagonals, the higher: the thinned grid may cut the cell either way */
     const d1 = u + v <= 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v), d2 = u >= v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h01 - h00) * v + (h11 - h01) * u;
     return Math.max(d1, d2); };
-  const tiefH = TIEF ? (x, z) => { const i = Math.floor(x / RAS_G) - gi0, j = Math.floor(z / RAS_G) - gj0; if (i < 0 || j < 0 || i > nI - 2 || j > nJ - 2) return null; const o = j * nI + i; if (!TIEF.has(o) && !TIEF.has(o + 1) && !TIEF.has(o + nI) && !TIEF.has(o + nI + 1)) return null;
+  const tiefH0 = TIEF ? (x, z) => { const i = Math.floor(x / RAS_G) - gi0, j = Math.floor(z / RAS_G) - gj0; if (i < 0 || j < 0 || i > nI - 2 || j > nJ - 2) return null; const o = j * nI + i; if (!TIEF.has(o) && !TIEF.has(o + 1) && !TIEF.has(o + nI) && !TIEF.has(o + nI + 1)) return null;
     const T = q => TT[Math.floor(q / nI) * GS + q % nI], u = x / RAS_G - gi0 - i, v = z / RAS_G - gj0 - j, a = T(o), b = T(o + 1), c = T(o + nI), d = T(o + nI + 1); return Math.min(u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v), u >= v ? a + (b - a) * u + (d - b) * v : a + (c - a) * v + (d - c) * u); } : null; /* Runde 648: the drawn ground beside such a wall */
+  const tiefH = FC.size ? (x, z) => { const i = Math.floor(x / RAS_G) - gi0, j = Math.floor(z / RAS_G) - gj0, F = i < 0 || j < 0 || i > nI - 2 || j > nJ - 2 ? null : FC.get(j * nI + i); if (!F) return tiefH0 ? tiefH0(x, z) : null;
+    const u = (x / RAS_G - gi0 - i) * FN, v = (z / RAS_G - gj0 - j) * FN, a = Math.min(FN - 1, Math.floor(u)), b = Math.min(FN - 1, Math.floor(v)), p = b * (FN + 1) + a; return Math.min(F[p], F[p + 1], F[p + FN + 1], F[p + FN + 2]); } : tiefH0;
   RASP(0.81, 'Lege Straßenbänder');
   /* Runde 433: lines on bridges as ribbons on the deck of their own chain (its height profile along the line, asked at the centre of the
      cross section: level across, never the deck of a crossing bridge); where no deck lies under a line it lies on the ground, without the
