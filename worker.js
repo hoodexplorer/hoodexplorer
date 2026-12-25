@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1399'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1400'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1399'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1399'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1400'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1400'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1399')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1400')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1082,7 +1082,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1399') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1400') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1695,11 +1695,16 @@ function* rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
   /* Runde 666 (Wuppertal Bundesallee; Street View: a wall straight along the carriageway): between a corner of the 4 m grid that lies low and one that lies high the ground came up through the edge of
      the lower street in jags. Such a cell is drawn in metres: under the band and FA beyond it at the street's height, from there an even bank (1 : 1.25) up to the ground as it was (or to the wall of the street above). Only drawn - no height asked for changes */
   const FN = 4, FA = .9, FK = .8, FD = 4.2, n1 = FN + 1, FC = new Map();
+  /* Runde 667 (Wuppertal Bundesallee; Street View: level ground above the wall): the corners drawn low under the street above (Runde 648) pulled the ground BEYOND that street down with them - pits up to 4 m deep.
+     They stay up, the cells round them are drawn in metres instead; only beside the lid of a tunnel the old way remains */
+  const TK = [];
+  if (LOWG && TIEF) { for (const o of [...TIEF.keys()]) { const i = o % nI, j = Math.floor(o / nI); if (!i || !j || i > nI - 2 || j > nJ - 2) continue; const c4 = [o, o - 1, o - nI, o - nI - 1]; if (LID.size && c4.some(c => LID.has(c) || LID.has(c + 1) || LID.has(c + nI) || LID.has(c + nI + 1))) continue; TT[j * GS + i] = HN[o]; TIEF.delete(o); TK.push(...c4); } if (!TIEF.size) TIEF = null; }
   if (LOWG) { const FL = new Uint8Array(nI * nJ), TX = new Float32Array(nI * nJ); let any = false; /* 1: ground and street differ here, 2: near a cell to draw anew */
     for (let j = 0; j < nJ - 1; j++) for (let i = 0; i < nI - 1; i++) { const o = j * nI + i, q = j * GS + i, m = Math.max(TT[q], TT[q + 1], TT[q + GS], TT[q + GS + 1]); TX[o] = m; let lo = Infinity; for (const c of [o, o + 1, o + nI, o + nI + 1]) if (LOWG[c] < lo) lo = LOWG[c]; if (m > lo + .1) FL[o] = 1; }
     if (LID.size) for (const c of LID.keys()) FL[c] = FL[Math.max(0, c - 1)] = FL[Math.max(0, c - nI)] = FL[Math.max(0, c - nI - 1)] = 0;
     const TI = (i, j, v, w) => { const q = j * GS + i, h0 = TT[q], h1 = TT[q + 1], h2 = TT[q + GS], h3 = TT[q + GS + 1]; return (i + j) % 2 ? (v + w <= 1 ? h0 + (h1 - h0) * v + (h2 - h0) * w : h3 + (h2 - h3) * (1 - v) + (h1 - h3) * (1 - w)) : v >= w ? h0 + (h1 - h0) * v + (h3 - h1) * w : h0 + (h2 - h0) * w + (h3 - h2) * v; };
     const WL = [], CORE = new Set(), box = (L, k, r, f) => { const ax = L[k], az = L[k + 1], bx = L[k + 2], bz = L[k + 3], i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r) / RAS_G) - gi0), i1 = Math.min(nI - 2, Math.floor((Math.max(ax, bx) + r) / RAS_G) - gi0), j0 = Math.max(0, Math.floor((Math.min(az, bz) - r) / RAS_G) - gj0), j1 = Math.min(nJ - 2, Math.floor((Math.max(az, bz) + r) / RAS_G) - gj0); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) f(j * nI + i, i, j); };
+    for (const o of TK) if (FL[o]) { CORE.add(o); any = true; }
     /* first: where would ground show on the carriageway? */
     for (const [L, Pf] of PROF) { const A = Pf.A, hw = (wMax.get(L) || 3) / 2; if (RAILL.has(L) || hw <= 1.6) continue; const LO = LIDP.length ? lidOwn(L).map(d => [d, Math.max(0, dipS(d, d.mx, d.mz)) + 1]) : []; WL.push([L, Pf, hw, LO]);
       for (let k = 0; k + 3 < L.length; k += 2) { const ax = L[k], az = L[k + 1], ex = L[k + 2] - ax, ez = L[k + 3] - az, L2 = ex * ex + ez * ez; if (L2 < .01) continue; const sl = Math.sqrt(L2), sg = k >> 1, H = u => profS(Pf, A.cum[sg] + (A.cum[sg + 1] - A.cum[sg]) * u) - .03, Pm = Math.min(H(0), H(1), H(.5));
