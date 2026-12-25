@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1405'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1406'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1405'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1405'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1406'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1406'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1405')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1406')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -105,10 +105,18 @@ function db() {
 /* Runde 671: 1 s instead of 3 - a storage that has not answered by then is busy writing (a write blocks every read); fetching from the net is quicker than
    waiting on, and at a place seen for the first time there is nothing stored anyway */
 let CWAIT = 1000; const CLATE = new Set(), CQ = []; let CQB = 0, CQR = false;
+/* Runde 672 (phone logs v1402/v1403, measured in Dresden: 69 reads ran out of time in the bridge helpers alone): up to seven workers write what they just loaded, and
+   every write blocks the reads of all of them - the question "is it here?" waited 0.4-1 s, several in a row, at a place never seen, where the answer is always no. The names
+   of what is kept are read once at the start, new ones are told to the other workers: what is not on the list goes to the net at once */
+let CKEY = null, CKP = null, CKC = null;
+function ckeys() { if (CKP) return CKP; const neu = new Set(); try { CKC = new BroadcastChannel('hxspeicher'); CKC.onmessage = e => (CKEY || neu).add(e.data); } catch (e) { return CKP = Promise.resolve(); } /* without the messages: ask the storage as before */
+  return CKP = Promise.race([db().then(d => d && new Promise(res => { const q = d.transaction('meta').objectStore('meta').getAllKeys(); q.onsuccess = () => { for (const k of q.result) neu.add(k); CKEY = neu; res(); }; q.onerror = () => res(); })).catch(() => { }), new Promise(r => setTimeout(r, 1500))]); }
+function ckNeu(k) { if (CKEY) CKEY.add(k); if (CKC) try { CKC.postMessage(k); } catch (e) { } }
 async function cget(k, ttl) {
+  const kl = ckeys(); if (CKEY && !CKEY.has(k)) return null; /* the first reads do not wait for the list - it only ends their waiting */
   const d = await db(); if (!d) return null; const t0 = performance.now();
   return new Promise(res => {
-    let done = false; const w = CWAIT, end = () => { if (!done) { CWAIT = 400; CLATE.add(k); } res(null); };
+    let done = false; if (!CKEY) kl.then(() => { if (!done && CKEY && !CKEY.has(k)) { done = true; res(null); } }); const w = CWAIT, end = () => { if (!done) { CWAIT = 400; CLATE.add(k); } res(null); };
     setTimeout(() => { if (!done) setTimeout(end, performance.now() - t0 > w + 100 ? 300 : 40); }, w); /* the short extra step: an answer that came while this worker was busy building is taken first */ // Runde 77: phone with a full or stuck storage - fetch it from the net instead of waiting for ever
     try {
       const q = d.transaction('files').objectStore('files').get(k);
@@ -124,7 +132,7 @@ async function cput(k, v) {
   try { while (CQ.length) { const [k1, v1] = CQ.shift(); await Promise.race([cputNow(k1, v1, true), new Promise(r => setTimeout(r, 15000))]); CQB -= v1.byteLength; } } finally { CQR = false; } }
 async function cputNow(k, v, wait) { const d = await db(); if (!d) return; const s = csize(v); let fin = null;
   try { const tx = d.transaction(['files', 'meta'], 'readwrite'); tx.objectStore('files').put({ t: Date.now(), d: v }, k); tx.objectStore('meta').put({ t: Date.now(), s }, k);
-    tx.onerror = e => { if (e.target && e.target.error && e.target.error.name === 'QuotaExceededError') tidy(true); };
+    tx.addEventListener('complete', () => ckNeu(k)); tx.onerror = e => { if (e.target && e.target.error && e.target.error.name === 'QuotaExceededError') tidy(true); };
     if (wait) fin = new Promise(r => { tx.oncomplete = tx.onabort = () => r(); });
     CW += s; if (CW > 25e6) tidy(); } catch (e) { tidy(true); }
   if (fin) await fin; }
@@ -1087,7 +1095,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1405') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1406') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1407,7 +1415,12 @@ function* rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
       const x = (gi0 + i) * RAS_G, z = (gj0 + j) * RAS_G, sd = dipS(d, x, z); if (sd <= 0 || sd > sm || Math.abs(dipT(d, x, z)) > tw) continue; const o = j * nI + i; if (HN[o] < top) HN[o] = top; LID.set(o, Math.max(LID.get(o) || -1e9, top)); } }
   const lidOwn = L => LIDP.filter(d => [0, L.length - 2].some(k => { if (Math.hypot(L[k] - d.mx, L[k + 1] - d.mz) >= 8 && Math.hypot(L[k] - d.x, L[k + 1] - d.z) >= 8) return false;
     /* Runde 641 (Tübingen Neckarhalde: a driveway beside the portal was drawn down to the tunnel's floor): only a street running in the tunnel's direction */
-    const j = k ? k - 2 : 2, vx = L[j] - L[k], vz = L[j + 1] - L[k + 1]; return Math.abs(vx * d.ux + vz * d.uz) > .7 * Math.hypot(vx, vz); }));
+    const j = k ? k - 2 : 2, vx = L[j] - L[k], vz = L[j + 1] - L[k + 1]; if (Math.abs(vx * d.ux + vz * d.uz) <= .7 * Math.hypot(vx, vz)) return false;
+    /* Runde 672 (Dresden Wiener Platz: a turning loop on the roof of the tunnel sank 3.3 m into the approach): a street beginning beside the opening is its approach only if it lies down there -
+       somewhere on its first 16 m the ground is nearer to the tunnel's floor than to the ground over it. One that begins at the opening itself (1.5 m) always is */
+    if (Math.hypot(L[k] - d.mx, L[k + 1] - d.mz) < 1.5 || Math.hypot(L[k] - d.x, L[k + 1] - d.z) < 1.5) return true;
+    for (let i = k, s = 0; s < 16 && i >= 0 && i < L.length;) { if (g0(L[i], L[i + 1]) < d.fl + 2.85) return true; const n = k ? i - 2 : i + 2; if (n < 0 || n >= L.length) break; const l = Math.hypot(L[n] - L[i], L[n + 1] - L[i + 1]); for (let q = 4; q < l && s + q < 16; q += 4) if (g0(L[i] + (L[n] - L[i]) * q / l, L[i + 1] + (L[n + 1] - L[i + 1]) * q / l) < d.fl + 2.85) return true; s += l; i = n; }
+    return false; }));
   RASP(0.7, 'Führe Straßen über Rampen');
   /* Runde 441 (Nutzer, OWD: "die Verbindungen der Straßen sind nicht sauber", "grüne Dinge scheinen durch"; Runde 440 showed that
      single fixes on ramp, embankment band and grid do not add up): deck, ramp and the street beyond are one height line per carriageway
