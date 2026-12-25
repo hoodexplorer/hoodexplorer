@@ -146,7 +146,7 @@ function updateTraffic(dt) {
     trDraw(); return; }
   const t0 = performance.now(); dt = Math.min(dt, .1); TR.t += dt;
   const px = X.DRV.on ? X.DV.x : X.P.x, pz = X.DRV.on ? X.DV.z : X.P.z;
-  if ((X.TILEVER !== TR.ver || Math.hypot(px - TR.gx, pz - TR.gz) > 220) && (TR.t > 2 || !TR.G)) { TR.t = 0; trRebuild(); } // Runde 486: also when the player has left the middle of the built part
+  if (!TR.G || Math.hypot(px - TR.gx, pz - TR.gz) > 220 && TR.t > 2 || X.TILEVER !== TR.ver && TR.t > 5 /* Runde 668: tiles built again come every 1-2 s while driving, each cost a quarter of a second on a phone */) { TR.t = 0; trRebuild(); } // Runde 486: also when the player has left the middle of the built part
   if (!TR.G) return;
   if (TR.lx !== undefined && dt > 0 && Math.hypot(px - TR.lx, pz - TR.lz) < 50) { const k = 1 - Math.exp(-dt * 2); TR.vx += ((px - TR.lx) / dt - TR.vx) * k; TR.vz += ((pz - TR.lz) / dt - TR.vz) * k; } TR.lx = px; TR.lz = pz; // player's velocity, smoothed
   const kill = TR_KILL + Math.min(140, Math.hypot(TR.vx, TR.vz) * 3);

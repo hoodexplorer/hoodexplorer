@@ -524,7 +524,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1400' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1401' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -915,8 +915,8 @@ function aoUpdate(now) {
   if (!AOD.rtH) aoSetup(); const N = AOD.N, W = N * AOD.px;
   /* the drawn ground under the window (8 m grid) is read again before each new picture - spread over frames, 16 rows (~1 ms) a frame */
   if (AOD.tRow === undefined) { if (moved) { AOD.ncx = Math.round(P.x / 8) * 8; AOD.ncz = Math.round(P.z / 8) * 8; AOD.nbase = Math.round(terrainH(P.x, P.z)); } else { AOD.ncx = AOD.cx; AOD.ncz = AOD.cz; AOD.nbase = AOD.base; } AOD.tRow = 0; AOD.tms = 0; }
-  { const t1 = performance.now(), T = AOD.TN, x0 = AOD.ncx - W / 2, z0 = AOD.ncz - W / 2, j1 = Math.min(T, AOD.tRow + 16);
-    for (let j = AOD.tRow; j < j1; j++) for (let i = 0; i < T; i++) { const x = x0 + (i + .5) / T * W, z = z0 + (1 - (j + .5) / T) * W; const e = Math.max(0, Math.min(65535, Math.round((terrainH(x, z) - AOD.nbase + 200) * 50))), o = (j * T + i) * 4; AOD.tData[o] = e >> 8; AOD.tData[o + 1] = e & 255; AOD.tData[o + 3] = 255; }
+  { const t1 = performance.now(), T = AOD.TN, x0 = AOD.ncx - W / 2, z0 = AOD.ncz - W / 2, je = Math.min(T, AOD.tRow + 16); let j1 = AOD.tRow;
+    for (let j = AOD.tRow; j < je && (j < AOD.tRow + 2 || performance.now() - t1 < 2); j++, j1 = j) for (let i = 0; i < T; i++) { /* Runde 668: 2 ms a picture - 16 rows took 15 ms on a phone */ const x = x0 + (i + .5) / T * W, z = z0 + (1 - (j + .5) / T) * W; const e = Math.max(0, Math.min(65535, Math.round((terrainH(x, z) - AOD.nbase + 200) * 50))), o = (j * T + i) * 4; AOD.tData[o] = e >> 8; AOD.tData[o + 1] = e & 255; AOD.tData[o + 3] = 255; }
     AOD.tRow = j1; AOD.tms += performance.now() - t1; if (j1 < T) return; }
   AOD.tRow = undefined; AOD.cx = AOD.ncx; AOD.cz = AOD.ncz; AOD.base = AOD.nbase; AOD.tTex.needsUpdate = true; const t0 = performance.now();
   AOD.dirty = false; AOD.last = now;
@@ -1255,23 +1255,26 @@ function itemGhost(it) {
    2 m height map holds every drawn triangle - the corners as before, and the cells whose centre lies in a roof face at its height there;
    with the shown index only (rebuilt when the block rules hide or show houses) */
 const L2SRC = new Map();
-function addL2H(key, pos, gid, idx) { L2SRC.set(key, { pos, gid }); { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < pos.length; i += 3) { if (pos[i] < a) a = pos[i]; if (pos[i] > b) b = pos[i]; if (pos[i + 2] < c) c = pos[i + 2]; if (pos[i + 2] > d) d = pos[i + 2]; } if (pos.length) L2B.set(key, [a + 20, b - 20, c + 20, d - 20]); L2VER++; }
-  { const og = L2G.get(key); if (og) for (const g of new Set(og.values())) L2GC.delete(g); }
+function addL2H(key, pos, gid, idx) { const src = { pos, gid }; L2SRC.set(key, src); { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < pos.length; i += 3) { if (pos[i] < a) a = pos[i]; if (pos[i] > b) b = pos[i]; if (pos[i + 2] < c) c = pos[i + 2]; if (pos[i + 2] > d) d = pos[i + 2]; } if (pos.length) L2B.set(key, [a + 20, b - 20, c + 20, d - 20]); L2VER++; }
   const m = new Map(), gm = gid ? new Map() : null, put = (k, y, v) => { const o = m.get(k); if (o === undefined || y > o) { m.set(k, y); if (gm) gm.set(k, gid[v]); } };
   if (!idx) for (let i = 0; i < pos.length; i += 3) put(Math.floor(pos[i] / 2) * 100003 + Math.floor(pos[i + 2] / 2), pos[i + 1], i / 3);
-  else for (let t = 0; t < idx.length; t += 3) { const A = idx[t], B = idx[t + 1], C = idx[t + 2], ax = pos[A * 3], ay = pos[A * 3 + 1], az = pos[A * 3 + 2], bx = pos[B * 3], by = pos[B * 3 + 1], bz = pos[B * 3 + 2], cx = pos[C * 3], cy = pos[C * 3 + 1], cz = pos[C * 3 + 2];
+  let t = 0; const cut = worldReady && !document.hidden, part = () => { if (L2SRC.get(key) !== src) return; const t0 = performance.now(); /* Runde 668: while playing in steps of 3 ms (75 ms in one piece on a phone); the old map counts until the new one is complete */
+  if (idx) for (; t < idx.length; t += 3) { if (cut && !(t % 192) && performance.now() - t0 > 3) { JOBQ[1].push(part); return; } /* behind the ground blocks */ const A = idx[t], B = idx[t + 1], C = idx[t + 2], ax = pos[A * 3], ay = pos[A * 3 + 1], az = pos[A * 3 + 2], bx = pos[B * 3], by = pos[B * 3 + 1], bz = pos[B * 3 + 2], cx = pos[C * 3], cy = pos[C * 3 + 1], cz = pos[C * 3 + 2];
     put(Math.floor(ax / 2) * 100003 + Math.floor(az / 2), ay, A); put(Math.floor(bx / 2) * 100003 + Math.floor(bz / 2), by, B); put(Math.floor(cx / 2) * 100003 + Math.floor(cz / 2), cy, C);
     const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(det) < 1) continue; /* walls and slivers: their corners are enough */
     for (let i = Math.floor(Math.min(ax, bx, cx) / 2), i1 = Math.floor(Math.max(ax, bx, cx) / 2); i <= i1; i++) for (let j = Math.floor(Math.min(az, bz, cz) / 2), j1 = Math.floor(Math.max(az, bz, cz) / 2); j <= j1; j++) {
       const px = i * 2 + 1, pz = j * 2 + 1, u = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / det, v = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / det, w = 1 - u - v;
       if (u < -.01 || v < -.01 || w < -.01) continue; put(i * 100003 + j, u * ay + v * by + w * cy, A); } }
-  L2H.set(key, m); if (gm) { L2G.set(key, gm); for (const [k, g] of gm) { let l = L2GC.get(g); if (!l) L2GC.set(g, l = []); l.push(k); } } }
+  { const og = L2G.get(key); if (og) for (const g of new Set(og.values())) L2GC.delete(g); }
+  { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < pos.length; i += 3) { const x = pos[i], z = pos[i + 2]; if (x < a) a = x; if (x > b) b = x; if (z < c) c = z; if (z > d) d = z; } m.bb = [Math.floor(a / 2), Math.floor(b / 2), Math.floor(c / 2), Math.floor(d / 2)]; }
+  if (cut) L2VER++; L2H.set(key, m); if (gm) { L2G.set(key, gm); for (const [k, g] of gm) { let l = L2GC.get(g); if (!l) L2GC.set(g, l = []); l.push(k); } } }; part(); }
+const l2in = (m, i, j) => { const b = m.bb; return i >= b[0] && i <= b[1] && j >= b[2] && j <= b[3]; }; /* Runde 668: only the maps the point lies in */
 const L2GC = new Map(); // building number -> its 2 m cells
 const L2G = new Map(); // 2 m cell -> number of the LoD2 building with the highest point there (Runde 68)
-function lod2At(k) { let t = -Infinity, g = 0; for (const [key, m] of L2H) { const v = m.get(k); if (v !== undefined && v > t) { t = v; const gm = L2G.get(key); g = gm ? gm.get(k) || 0 : 0; } } return [t, g]; }
+function lod2At(k) { const i = Math.round(k / 100003), j = k - i * 100003; let t = -Infinity, g = 0; for (const [key, m] of L2H) { if (!l2in(m, i, j)) continue; const v = m.get(k); if (v !== undefined && v > t) { t = v; const gm = L2G.get(key); g = gm ? gm.get(k) || 0 : 0; } } return [t, g]; }
 const occG = []; let occGKey = '', occGSet = new Set();
-function lod2Gid(k) { let t = -Infinity, g = 0; for (const [key, m] of L2H) { const v = m.get(k); if (v !== undefined && v > t) { const gm = L2G.get(key); if (gm) { t = v; g = gm.get(k) || 0; } } } return g; }
-function lod2Top(x, z) { const k = Math.floor(x / 2) * 100003 + Math.floor(z / 2); let t = -Infinity; for (const m of L2H.values()) { const v = m.get(k); if (v !== undefined && v > t) t = v; } return t; }
+function lod2Gid(k) { const i = Math.round(k / 100003), j = k - i * 100003; let t = -Infinity, g = 0; for (const [key, m] of L2H) { if (!l2in(m, i, j)) continue; const v = m.get(k); if (v !== undefined && v > t) { const gm = L2G.get(key); if (gm) { t = v; g = gm.get(k) || 0; } } } return g; }
+function lod2Top(x, z) { const i = Math.floor(x / 2), j = Math.floor(z / 2), k = i * 100003 + j; let t = -Infinity; for (const m of L2H.values()) { if (!l2in(m, i, j)) continue; const v = m.get(k); if (v !== undefined && v > t) t = v; } return t; }
 let OCC_C = { key: null }; /* Runde 485: the last answer of the rays */
 /* Runde 621: upper building parts (they start 1.5 m or more over the ground) hide the figure too, but are no wall - own list, only read by the rays below */
 const OBEN = new Map();
@@ -1286,7 +1289,7 @@ function updateOccluders(dt) {
   /* Runde 485 (phone, diorama zoomed out, standing still: 18 fps, "CPU"): the rays up the line of sight walked up to 220 m in 1.2 m steps with
      three rays each - some 600 house lookups every frame. While the figure, the camera and the loaded data stay the same, so does the answer */
   const tcK = bldUniforms.uToCam.value, okey = PRUEF === null && ISO === null ? [Math.round(P.x * 20), Math.round(P.y * 20), Math.round(P.z * 20), Math.round(tcK.x * 2000), Math.round(tcK.y * 2000), Math.round(tcK.z * 2000), Math.round(bldUniforms.uCamDist.value * 4), DRV.on ? Math.round(P.yaw * 200) : 0, TILEVER, L2VER, bgrid.size, window.HXNOCUT ? 1 : 0].join() : null;
-  if (okey && okey === OCC_C.key && COVER === OCC_C.cover && COVERG === OCC_C.coverg) { for (const b of OCC_C.f) found.add(b); for (const b of OCC_C.h) hits.add(b); for (const g of OCC_C.g) foundG.add(g); }
+  if (okey && (okey === OCC_C.key || OCC_C.key && DRV.on && frame % 3 && Math.hypot(DV.vx, DV.vz) > 3 /* Runde 668: while driving every third picture; a house found stays see-through 0.6 s anyway */) && COVER === OCC_C.cover && COVERG === OCC_C.coverg) { for (const b of OCC_C.f) found.add(b); for (const b of OCC_C.h) hits.add(b); for (const g of OCC_C.g) foundG.add(g); }
   else if (PRUEF === null && ISO === null) {
     const tc = bldUniforms.uToCam.value, hl = Math.hypot(tc.x, tc.z) || 1e-6, dx = tc.x / hl, dz = tc.z / hl, rise = tc.y / hl;
     // rays from the feet up the line of sight: a house counts as soon as it starts to cut into the figure (roof overhang included)
@@ -1922,7 +1925,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1400" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1401" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2796,10 +2799,19 @@ setRun(running);
 $('bJump').addEventListener('click', e => { if (e.detail === 0) jump(); });
 
 /* ================================================================ data from worker */
-const meshes = new Map(), tiles = new Map(); let MESHV = 0; { const st = meshes.set, de = meshes.delete, cl = meshes.clear; meshes.set = function (k, v) { MESHV++; return st.call(this, k, v); }; meshes.delete = function (k) { MESHV++; return de.call(this, k); }; meshes.clear = function () { MESHV++; return cl.call(this); }; } /* Runde 485: counts every change (a swap keeps the size) */
-const CELL = 20, bgrid = new Map();
+const meshes = new Map(), tiles = new Map(); let MESHV = 0, GNDV = 0; const isGnd = o => !!o && !!o.geometry && (o.material === groundMat || !!(o.material && o.material.userData && o.material.userData.gRas)); /* Runde 668: GNDV counts ground parts only */ { const st = meshes.set, de = meshes.delete, cl = meshes.clear; meshes.set = function (k, v) { MESHV++; if (isGnd(v) || isGnd(this.get(k))) GNDV++; return st.call(this, k, v); }; meshes.delete = function (k) { MESHV++; if (isGnd(this.get(k))) GNDV++; return de.call(this, k); }; meshes.clear = function () { MESHV++; GNDV++; return cl.call(this); }; } /* Runde 485: counts every change (a swap keeps the size) */
+const CELL = 20, bgrid = new Map(), BGK = new Map(); /* Runde 668: tile -> the grid cells holding its outlines; taking a tile out went through all cells of the city each time */
+function bgAdd(k, it) { const arr = bgrid.get(k); if (arr) arr.push(it); else bgrid.set(k, [it]); let c = BGK.get(it.tile); if (!c) BGK.set(it.tile, c = new Set()); c.add(k); }
+function bgDrop(pre, whole, l2) { for (const [t, c] of BGK) { if (whole ? t !== pre : !t.startsWith(pre)) continue; for (const k of c) { const arr = bgrid.get(k); if (!arr) { c.delete(k); continue; } const b = arr.filter(i => !(i.tile === t && (!l2 || i.l2))); if (b.length !== arr.length) { if (b.length) bgrid.set(k, b); else bgrid.delete(k); } if (!b.some(i => i.tile === t)) c.delete(k); } if (!c.size) BGK.delete(t); } }
 const gk = (ix, iz) => ix * 100003 + iz;
-function onData(e) {
+/* Runde 668 (Nutzer: "beim Fahren ruckelt es stark", log v1400: 2-3 s without a picture whenever 3D houses came in): while playing, finished parts wait in a row and go in in their order, 5 ms a picture
+   (at least one part), more only when many wait. While the world loads and in the background all go in at once as before */
+const INQ = [], INQT = /^(ground|bld|trees|roofthings|bedg|poolw|water|lod2idx|lod2|recolour|signs|drop|lights|roofs|stops|arena|sights|terrain|terrainH0)$/;
+function onData(e) { if (INQ.length || worldReady && !document.hidden) { if (INQT.test(e.data.type)) { if (e.data.type !== 'drop') LOADT.last = performance.now(); e.hxT = performance.now(); INQ.push(e); if (!worldReady || document.hidden) inqAll(); return; } } onPart(e); }
+function inqAll() { while (INQ.length) onPart(INQ.shift()); }
+function inqStep() { if (!INQ.length) { inqStep.t = performance.now(); return; } if (!worldReady) return inqAll(); const t0 = performance.now(), age = t0 - INQ[0].hxT, dtF = Math.min(120, t0 - inqStep.t || 16), lim = Math.max(5, dtF * .15) * (age > 800 ? 3 : age > 350 ? 2 : 1); /* a share of the picture's time: at 14 pictures a second 5 ms each fell behind (ground missing for 1.7 s, Hamburg) */ inqStep.t = t0; do onPart(INQ.shift()); while (INQ.length && performance.now() - t0 < lim); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) inqAll(); });
+function onPart(e) {
   const m = e.data;
   if (m.type !== 'status' && m.type !== 'info') LOADT.last = performance.now(); /* Runde 428: last build result (load time in the FPS display) */
   if (window.HXLI) HXLI.msg(m); // Runde 122: loading info panel
@@ -2819,7 +2831,7 @@ function onData(e) {
       const n0 = c[i], n = Math.abs(n0), h = c[i + 1], base = c[i + 2], p = c.subarray(i + 3, i + 3 + n * 2); i += 3 + n * 2; // h: absolute roof height, base: ground level
       let a = Infinity, b = -Infinity, cc = Infinity, d = -Infinity; for (let k = 0; k < p.length; k += 2) { if (p[k] < a) a = p[k]; if (p[k] > b) b = p[k]; if (p[k + 1] < cc) cc = p[k + 1]; if (p[k + 1] > d) d = p[k + 1]; }
       const it = { p, h, base, minx: a, maxx: b, minz: cc, maxz: d, tile: m.key }; t.blds.push(it); if (n0 < 0) it.drawn = true; /* Runde 582 (Mauerprobe Rothenburg: 122 von 170 Mauerproben ohne Kollision): n < 0 - drawn from the map (wall, hedge, monument, fence, tower foot, stilts), no house outline: never a ghost under LoD2 */
-      for (let ix = Math.floor(a / CELL); ix <= Math.floor(b / CELL); ix++) for (let iz = Math.floor(cc / CELL); iz <= Math.floor(d / CELL); iz++) { const k = gk(ix, iz); let arr = bgrid.get(k); if (!arr) bgrid.set(k, arr = []); arr.push(it); }
+      for (let ix = Math.floor(a / CELL); ix <= Math.floor(b / CELL); ix++) for (let iz = Math.floor(cc / CELL); iz <= Math.floor(d / CELL); iz++) bgAdd(gk(ix, iz), it);
     }
     obenSet(m.key, m.map && m.map.ocol); if (m.map && m.map.tcol) addCollide(m.key, Float32Array.from(m.map.tcol), false, 'teil'); /* Runde 621 (Rostock, narrow court: only wall in the picture, no figure): houses drawn from OSM building parts had no outline at all - no wall, no see-through; 'teil': still open in stadiums and station halls */
     if (m.map && m.map.scol) addCollide(m.key, Float32Array.from(m.map.scol), false, true); /* Runde 501: landmark models collide (keep: no ghost over the hidden LoD2) */
@@ -2852,14 +2864,14 @@ function onData(e) {
     for (const k of [m.key + ':spr', m.key + ':sprs']) { const s = meshes.get(k); if (s) { scene.remove(s); s.geometry.dispose(); meshes.delete(k); } }
     addSprites(m.key, m.spr);
     /* Runde 479: hidden LoD2 houses no longer collide - the outlines of the houses still shown replace those of this tile */
-    if (m.collide) { for (const [gkey, arr] of bgrid) { const b = arr.filter(i => !(i.l2 && i.tile === m.key)); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } } addCollide(m.key, m.collide, true, false, m.collideG); L2VER++; }
+    if (m.collide) { bgDrop(m.key, true, true); addCollide(m.key, m.collide, true, false, m.collideG); L2VER++; }
   }
   else if (m.type === 'lod2') { addL2H(m.key, m.pos, m.gid, m.idx); if (m.collide) addCollide(m.key, m.collide, true, false, m.collideG); addMesh(m.key, m, bldMat); addSprites(m.key, m.spr); loaded.bld = true; checkReady(); }
   else if (m.type === 'recolour') { const o = meshes.get(m.key); if (o) { const a = o.geometry.attributes; a.color.array.set(m.col); a.color.needsUpdate = true; if (m.fac && a.aFac) { a.aFac.array.set(m.fac); a.aFac.needsUpdate = true; } if (m.wal && a.aWall) { a.aWall.array.set(m.wal); a.aWall.needsUpdate = true; } } }
   else if (m.type === 'signs') setSigns(m.key, m.list); /* Runde 255 */
   else if (m.type === 'drop') { AOD.dirty = true; for (const k of [...SIGNG.keys()]) if (k.startsWith(m.prefix)) setSigns(k, null); dropRotors(m.prefix); if (window.HXBUE) HXBUE.drop(m.prefix);
     for (const [k, mt] of RASM) if (k.startsWith(m.prefix)) { mt.userData.pal.dispose(); mt.userData.tex.dispose(); mt.dispose(); RASM.delete(k); } /* Runde 429 */
-    if (m.prefix.startsWith('l:') || [...bgrid.values()].some(a => a.some(i => i.l2 && i.tile.startsWith(m.prefix)))) for (const [gkey, arr] of bgrid) { const b = arr.filter(i => !(i.l2 && i.tile.startsWith(m.prefix))); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } }
+    bgDrop(m.prefix, false, true);
     for (const k of [...L2B.keys()]) if (k.startsWith(m.prefix)) { L2B.delete(k); L2VER++; }
     for (const k of [...L2H.keys()]) if (k.startsWith(m.prefix)) { L2H.delete(k); L2SRC.delete(k); const gm = L2G.get(k); if (gm) for (const g of new Set(gm.values())) L2GC.delete(g); L2G.delete(k); }
     for (const k of [...SIGHTS.keys()]) if (k.startsWith(m.prefix)) SIGHTS.delete(k);
@@ -2884,14 +2896,14 @@ function onData(e) {
     for (const k of [...SPAN_APP.keys()]) if (k.startsWith(m.prefix)) SPAN_APP.delete(k); BRV++;
     for (const k of [...RAMP_APP.keys()]) if (k.startsWith(m.prefix)) RAMP_APP.delete(k);
     for (const k of [...CHUNKS.keys()]) if (k.startsWith(m.prefix)) { CHGEN.set(k, (CHGEN.get(k) || 0) + 1); CHUNKS.delete(k); }
-    for (const [k, t] of tiles) if (k.startsWith(m.prefix)) { tiles.delete(k); TILEVER++; for (const [sk, it] of SCUT) if (it.tile === k) SCUT.delete(sk); for (const [gkey, arr] of bgrid) { const b = arr.filter(i => i.tile !== k); if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } }
+    for (const [k, t] of tiles) if (k.startsWith(m.prefix)) { tiles.delete(k); TILEVER++; for (const [sk, it] of SCUT) if (it.tile === k) SCUT.delete(sk); bgDrop(k, true, false); }
   } else if (m.type === 'status') { LOADT.open = m.loading || 0; /* Runde 122: while loading, the info panel shows the open requests */ $('net').hidden = !m.loading || !started || !worldReady; $('netText').textContent = 'Lade Daten (' + m.loading + ')'; }
   else if (m.type === 'lights') addLighthouses(m.key, m.lights); /* Runde 244 */
   else if (m.type === 'roofs') ROOFS.set(m.key, m.roofs); /* Runde 528 */
   else if (m.type === 'stops') STOPS.set(m.key, m.stops); /* Runde 529 */
   else if (m.type === 'farcol') farColours(m); /* Runde 464 */
   else if (m.type === 'pend') { const U = farMat.uniforms; PENDN = Math.min(16, m.r.length); m.r.slice(0, 16).forEach((r, i) => U.uPend.value[i].set(r[0], r[1], r[2], r[3])); } /* Runde 465 */
-  else if (m.type === 'arena') { ARENA_R.set(m.key, m.rects); L2VER++; for (const [gkey, arr] of bgrid) { const b = arr.filter(i => i.tile !== m.key); if (b.length !== arr.length) { if (b.length) bgrid.set(gkey, b); else bgrid.delete(gkey); } } addCollide(m.key, m.collide, true, true); } /* Runde 245 */
+  else if (m.type === 'arena') { ARENA_R.set(m.key, m.rects); L2VER++; bgDrop(m.key, true, false); addCollide(m.key, m.collide, true, true); } /* Runde 245 */
   else if (m.type === 'sights') { SIGHTS.set(m.key, MITTEL ? m.sights.filter(s => s.quiet) : m.sights); } // Runde 154: no sights in the medieval world
   else if (m.type === 'terrain') { if (m.z === TER.z) { TER.tiles.set(m.tx + '_' + m.ty, m.h); carDirty = true; TG_C.clear(); TG_GEN++; /* Runde 292 */ } else TER.far.set(m.tx + '_' + m.ty, m.h); farDirty = true; }
   else if (m.type === 'terrainH0') { TER.h0 = m.h0; carDirty = true; TG_C.clear(); TG_GEN++; }
@@ -2923,7 +2935,7 @@ const SPR_TOK = new Map();
 function addSprites(key, arr, now) { // trees, bushes and props of one tile: one instanced draw for the sprites, one for their shadows
   if (!arr || !arr.length) return;
   if (!now && BLOCKS && /^m:/.test(key)) { const tok = (SPR_TOK.get(key) || 0) + 1; SPR_TOK.set(key, tok); const live = () => tiles.has(key) && SPR_TOK.get(key) === tok; let i0 = 0; // after ground and houses
-    const bank = () => { if (!live()) return; const i1 = Math.min(arr.length, i0 + 1200 * 6); bankSprites(arr, i0, i1); i0 = i1; JOBQ[2].push(i0 < arr.length ? bank : () => { if (live()) addSprites(key, arr, tok); }); };
+    const bank = () => { if (!live()) return; const t0 = performance.now(), i9 = Math.min(arr.length, i0 + 1200 * 6); while (i0 < i9 && performance.now() - t0 < 2) { const i1 = Math.min(i9, i0 + 50 * 6); bankSprites(arr, i0, i1); i0 = i1; } /* Runde 668: by time, not by number */ JOBQ[2].push(i0 < arr.length ? bank : () => { if (live()) addSprites(key, arr, tok); }); };
     JOBQ[2].push(bank); return; }
   if (now === true || !(BLOCKS && /^m:/.test(key))) bankSprites(arr, 0, arr.length);
   // all as sprites (bushes too: they now turn properly from 16 directions, see sprites.js); ground patches for all but ducks and birds
@@ -3103,7 +3115,7 @@ function hxLogText() { const f = (v, d = 1) => (v / 1000).toFixed(d).replace('.'
     '', 'Ablauf:', ...HXLOG.lines].join('\n'); }
 $('bLogCopy').addEventListener('click', () => { const t = hxLogText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Protokoll kopiert', 1800), () => toast('Kopieren nicht möglich – Text markieren', 2500)); });
 const JOBQ = [[], [], []], CHGEN = new Map(), JOBS = { push: f => JOBQ[0].push(f) };
-function runJobs() { const t0 = performance.now(); for (const q of JOBQ) while (q.length && performance.now() - t0 < 3) q.shift()(); }
+function runJobs() { inqStep(); const t0 = performance.now(); for (const q of JOBQ) while (q.length && performance.now() - t0 < 3) q.shift()(); }
 function addChunks(key, g, mat, det, cidx, cinfo) {
   const old = meshes.get(key); if (old) { scene.remove(old); old.geometry.dispose(); meshes.delete(key); }
   if (cinfo) { const gen = (CHGEN.get(key) || 0) + 1; CHGEN.set(key, gen); const keys = []; CHUNKS.set(key, keys);
@@ -3131,16 +3143,21 @@ const LOD_NEAR = 120; // m from the camera to the nearest edge of a block: beyon
 function thinNear(cam) { if (!rt || !cam.isPerspectiveCamera) return LOD_NEAR; return Math.min(LOD_NEAR, .15 * rt.height / Math.tan(cam.fov * Math.PI / 360)); }
 const SPR_FERN = 350; // Runde 615: beyond, only trees and bushes of a block are drawn (benches, lamps, bins are smaller than a pixel) and no ground patches under them; these trees come in fields of 512 m (one draw call instead of 16)
 const FELD = 512;
+const CCC = { cam: null, far: 0, tn: 0, x: 0, z: 0, px: 0, pz: 0, t: 0 }, CCL = []; let CCV = -1, CCN = -1; /* Runde 668: the parts in a row, looked up again only when parts came or went */
 function chunkCull(cam) { // blocks lying entirely in the fog (> 99 %) are not drawn
   const d = scene.fog ? scene.fog.density : 0, far = d > 0 && !(HXDUNST.klar(d) > .001) ? 2.3 / d : Infinity /* Runde 615: in clear air all loaded blocks in the picture */, cp = cam.position, tn = thinNear(cam);
-  for (const l of CHUNKS.values()) for (const k of l) { const o = meshes.get(k); if (!o) continue; const s = o.userData.bs || o.geometry.boundingSphere;
+  /* Runde 668: the picture hardly changes within 4 m; new parts are drawn whole until then, at most 0.15 s */
+  const tnow = performance.now(), neu = CCV !== MESHV || CCN !== CHUNKS.size; if (cam === CCC.cam && far === CCC.far && Math.abs(tn - CCC.tn) < 1 && (cp.x - CCC.x) ** 2 + (cp.z - CCC.z) ** 2 < 16 && (P.x - CCC.px) ** 2 + (P.z - CCC.pz) ** 2 < 16 && tnow - CCC.t < (neu ? 150 : 1000)) return;
+  CCC.cam = cam; CCC.far = far; CCC.tn = tn; CCC.x = cp.x; CCC.z = cp.z; CCC.px = P.x; CCC.pz = P.z; CCC.t = tnow;
+  if (neu) { CCV = MESHV; CCN = CHUNKS.size; CCL.length = 0; for (const l of CHUNKS.values()) for (const k of l) { const o = meshes.get(k); if (o) CCL.push(o); } }
+  for (const o of CCL) { const s = o.userData.bs || o.geometry.boundingSphere;
     const dd = Math.hypot(s.center.x - cp.x, s.center.z - cp.z) - s.radius; o.visible = dd < (o.userData.fernD && cam === camera ? Math.min(far, o.userData.fernD) : far) && (!o.userData.maxD || ((dp => dp < o.userData.maxD && dp + 2 * s.radius >= (o.userData.minD || 0))(Math.hypot(s.center.x - P.x, s.center.z - P.z) - s.radius))); /* Runde 215: graves only near the figure */
     const F = o.userData.feld; if (F) { const fern = cam === camera && Math.hypot(Math.max(F[0] - cp.x, 0, cp.x - F[0] - FELD), Math.max(F[1] - cp.z, 0, cp.z - F[1] - FELD)) > SPR_FERN; if (fern !== o.userData.buendel) o.visible = false; continue; } if (!o.userData.nAll) continue; const n = cam !== camera ? o.userData.nAll : dd > SPR_FERN && o.userData.nFern !== undefined ? o.userData.nFern : dd > LOD_NEAR ? o.userData.nBase : dd > tn && o.userData.nMid !== undefined ? o.userData.nMid : o.userData.nAll; /* isometric view: same scale everywhere, all details */ if (!n) { o.visible = false; continue; } if (o.geometry.drawRange.count !== n) o.geometry.setDrawRange(0, n); } }
 function addCollide(key, c, l2, keep, cg) { // outlines for walls, standing and jumping: [n, roof height, ground, x,z ...]; l2: derived from LoD2 (Runde 75)
   let gi = 0; for (let i = 0; i < c.length;) { const face = c[i] < 0, n = Math.abs(c[i]), h = c[i + 1], base = c[i + 2], p = c.subarray(i + 3, i + 3 + n * 2); i += 3 + n * 2; /* face: a roof face of a stepped LoD2 roof (Runde 479) */
     let a = Infinity, b = -Infinity, cc = Infinity, d = -Infinity; for (let k = 0; k < p.length; k += 2) { if (p[k] < a) a = p[k]; if (p[k] > b) b = p[k]; if (p[k + 1] < cc) cc = p[k + 1]; if (p[k + 1] > d) d = p[k + 1]; }
     const it = { p, h, base, minx: a, maxx: b, minz: cc, maxz: d, tile: key, l2: !!l2, keep: keep || false, face, g: cg ? cg[gi] : undefined }; gi++; /* Runde 501: g = LoD2 building (fire) */
-    for (let ix = Math.floor(a / CELL); ix <= Math.floor(b / CELL); ix++) for (let iz = Math.floor(cc / CELL); iz <= Math.floor(d / CELL); iz++) { const k = gk(ix, iz); let arr = bgrid.get(k); if (!arr) bgrid.set(k, arr = []); arr.push(it); } } }
+    for (let ix = Math.floor(a / CELL); ix <= Math.floor(b / CELL); ix++) for (let iz = Math.floor(cc / CELL); iz <= Math.floor(d / CELL); iz++) bgAdd(gk(ix, iz), it); } }
 /* Runde 248 (Bielefeld Nikolaus-Duerkopp-Strasse): a street or path that runs through a building (as the game holds it, LoD2 included) for
    2-40 m and goes on outside on both sides passes under it - the building lets figure and cars through there. Found again whenever
    tiles or buildings change (at most every 2 s). */
@@ -3255,7 +3272,7 @@ const DG = new Map(), DGray = new THREE.Raycaster(), DGdown = new THREE.Vector3(
    drawnGround went through all ~5000 meshes for every point (bankGround asks it for each tree near water, 20 000 trees a tile there). The ground
    pieces are now kept in 64 m cells, rebuilt when the meshes change */
 const DGI = new Map(); let DGIn = -1;
-function dgIndex() { if (DGIn === MESHV) return; DGIn = MESHV; DGI.clear();
+function dgIndex() { if (DGIn === GNDV) return; DGIn = GNDV; DGI.clear();
   for (const o of meshes.values()) { if (!o.geometry || !(o.material === groundMat || (o.material.userData && o.material.userData.gRas))) continue; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox;
     if (!isFinite(b.min.x)) continue; for (let ix = Math.floor(b.min.x / 64); ix <= Math.floor(b.max.x / 64); ix++) for (let iz = Math.floor(b.min.z / 64); iz <= Math.floor(b.max.z / 64); iz++) { const k = ix * 100003 + iz; let l = DGI.get(k); if (!l) DGI.set(k, l = []); l.push(o); } } }
 /* the triangles of one ground piece in 4 m cells (built once per geometry): a height is a few triangle tests instead of a ray through
@@ -3946,7 +3963,7 @@ function step(now) {
   updateSprites(cam, time, cam === iso, player.position, PRUEF === null && ISO === null); updateCarInstances(P.x, P.z); if (window.updateTiere) try { window.updateTiere(dt, time); } catch (e) { if (!window.TIERERR) { window.TIERERR = 1; console.error('Tiere', e); } } // Runde 82
   if (window.updateTraffic) try { window.updateTraffic(dt); } catch (e) { if (!window.TRERR) { window.TRERR = 1; console.error('Verkehr', e); } } /* a traffic bug never stops the game loop (Runde 81). Runde 464: this was a // comment - the far terrain and the sights card after it never ran */ if (frame % 30 === 0) updateFar(); if (frame % 20 === 0 && P.placed && PRUEF === null && ISO === null) checkSights();
   if (window.WX) try { WX.update(dt, time); } catch (e) { if (!window.WXERR) { window.WXERR = 1; console.error('Wetter', e); } } // Runde 141
-  runJobs(); chunkCull(cam); updateLighthouses(cam); /* Runde 244 */
+  if (!WARM && !worldReady && started && frame > 20) warmLights(); scene.matrixAutoUpdate = false; /* Runde 668: the scene itself never moves - with its own matrix renewed every picture, three.js multiplied those of all 9500 parts again */ runJobs(); chunkCull(cam); updateLighthouses(cam); /* Runde 244 */
   aoUpdate(performance.now()); /* Runde 604 */
   if (post.uniforms.uMx.value > 0.001) { const pu = post.uniforms; cam.updateMatrixWorld(); pu.uInvProj.value.copy(cam.projectionMatrixInverse); pu.uCamWorld.value.copy(cam.matrixWorld); pu.uCamPos.value.setFromMatrixPosition(cam.matrixWorld);
     const fw = new THREE.Vector3(); cam.getWorldDirection(fw); const ax = Math.abs(fw.x) > Math.abs(fw.z); pu.uFlow.value.set(ax ? Math.sign(fw.x) : 0, ax ? 0 : Math.sign(fw.z)); // floor streams: along the main axis nearest to the view (stable while turning)
@@ -4746,6 +4763,13 @@ function beamTex() { if (beamTex.t) return beamTex.t; const c = document.createE
   for (let y = 0; y < 64; y++) for (let x = 0; x < 32; x++) { const v = y / 63, u = Math.abs(x - 15.5) / 15.5, a = Math.max(0, 1 - u / (0.25 + 0.75 * v)) * Math.pow(1 - v, 1.3) * Math.min(1, v * 6);
     const o = (y * 32 + x) * 4; im.data[o] = 255; im.data[o + 1] = 245; im.data[o + 2] = 210; im.data[o + 3] = Math.round(a * 255); }
   g.putImageData(im, 0, 0); return beamTex.t = new THREE.CanvasTexture(c); }
+/* Runde 668: the lamps of the own car were the only things of their kind - their shaders were compiled on getting in (a third of a second on a PC). Drawn once under the ground while the world loads; the materials stay */
+let WARM = null;
+function warmLights() { if (WARM) return; WARM = []; const G = new THREE.Group(), add = o => { o.frustumCulled = false; o.scale.setScalar(.01); WARM.push(o.material); G.add(o); };
+  add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xfff3c8 })));
+  add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: beamTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })));
+  add(new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xfff0c8, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })));
+  G.position.set(P.x, P.y - 300, P.z); scene.add(G); setTimeout(() => scene.remove(G), 1500); }
 function dropCarLights() { if (!CL.g) return; scene.remove(CL.g); CL.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); CL.g = null; CL.parts = null; }
 function makeCarLights() {
   dropCarLights(); if (!DRV.mesh) return;

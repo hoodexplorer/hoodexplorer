@@ -173,16 +173,18 @@ matGlow.onBeforeCompile = sh => { sh.uniforms.uDead = U.uDead; sh.uniforms.uNigh
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = pow(diffuseColor.rgb, mix(vec3(1.0), vec3(1.0, 1.6, 3.0), uNight)) * mix(.62, 1.12, uNight); /* saturated at night: the blue night grading of the post pass would turn pale warm light white (like the windows) */'); };
 
 // ------------------------------------------------------------------ layout on the real square
+let SBOX = null; /* Runde 668: the square's surroundings - only roads and trees there are sorted in (half a second for the whole city on a phone) */
+const inBox = (ax, az, bx, bz, m) => !SBOX || Math.max(ax, bx) > SBOX[0] - m && Math.min(ax, bx) < SBOX[1] + m && Math.max(az, bz) > SBOX[2] - m && Math.min(az, bz) < SBOX[3] + m;
 let TREEG = null, TREEV = -1;   /* trees near the markets in a 4 m grid, rebuilt when tiles change */
 function treeNear(x, z, r) { const T = window.HX_TREES; if (!T) return false; if (!TREEG || TREEV !== T.size) { TREEG = new Map(); TREEV = T.size;
-    for (const [k, a] of T) { if (!X.tiles.has(k)) continue; for (let i = 0; i < a.length; i += 2) { const g = Math.floor(a[i] / 4) + ':' + Math.floor(a[i + 1] / 4); let l = TREEG.get(g); if (!l) TREEG.set(g, l = []); l.push(a[i], a[i + 1]); } } }
+    for (const [k, a] of T) { if (!X.tiles.has(k)) continue; for (let i = 0; i < a.length; i += 2) { if (!inBox(a[i], a[i + 1], a[i], a[i + 1], 12)) continue; const g = Math.floor(a[i] / 4) + ':' + Math.floor(a[i + 1] / 4); let l = TREEG.get(g); if (!l) TREEG.set(g, l = []); l.push(a[i], a[i + 1]); } } }
   for (let gx = Math.floor((x - r) / 4); gx <= Math.floor((x + r) / 4); gx++) for (let gz = Math.floor((z - r) / 4); gz <= Math.floor((z + r) / 4); gz++) { const l = TREEG.get(gx + ':' + gz); if (l) for (let i = 0; i < l.length; i += 2) if (Math.hypot(l[i] - x, l[i + 1] - z) < r) return true; }
   return false; }
 /* roads for cars and trams (the car graph's lines): no stall on a carriageway, e.g. a square that is a roundabout */
 let ROADG = null, ROADV = -1;
 function roadNear(x, z) { if (!ROADG || ROADV !== X.tiles.size) { ROADG = new Map(); ROADV = X.tiles.size;
     for (const t of X.tiles.values()) for (const r of t.roads || []) { if (r.k !== 'm' && r.k !== 'r') continue; const p = r.p, hw = (r.w || 6) / 2 + 1.2;
-      for (let i = 0; i + 3 < p.length; i += 2) { const L = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), n = Math.max(1, Math.ceil(L / 2));
+      for (let i = 0; i + 3 < p.length; i += 2) { if (!inBox(p[i], p[i + 1], p[i + 2], p[i + 3], 24)) continue; const L = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), n = Math.max(1, Math.ceil(L / 2));
         for (let k = 0; k <= n; k++) { const sx = p[i] + (p[i + 2] - p[i]) * k / n, sz = p[i + 1] + (p[i + 3] - p[i + 1]) * k / n, g = Math.floor(sx / 4) + ':' + Math.floor(sz / 4); let l = ROADG.get(g); if (!l) ROADG.set(g, l = []); l.push(sx, sz, hw); } } } }
   for (let gx = Math.floor(x / 4) - 2; gx <= Math.floor(x / 4) + 2; gx++) for (let gz = Math.floor(z / 4) - 2; gz <= Math.floor(z / 4) + 2; gz++) { const l = ROADG.get(gx + ':' + gz); if (l) for (let i = 0; i < l.length; i += 3) if (Math.hypot(l[i] - x, l[i + 1] - z) < l[i + 2]) return true; }
   return false; }
@@ -192,7 +194,7 @@ function inSite(S, x, z) { return S.P ? X.inPoly(x, z, S.P) : Math.hypot(x - S.x
    - stalls along the outline of the square, facing inwards (they follow bends and corners),
    - islands inside: 2-4 stalls in a row or back to back, each island turned its own way (often like a nearby edge),
    - christmas: an arc of huts round the tree at the focus; everything a little turned and shifted, gaps stay as aisles. */
-function layout(S) { const out = [], RM = S.kind === 'x' ? 26 : 28, aisle = S.kind === 'x' ? 4.8 : 4.2;
+function layout(S) { TREEG = ROADG = null; { let a = S.x - (S.r || 0), b = S.x + (S.r || 0), c = S.z - (S.r || 0), d = S.z + (S.r || 0); if (S.P) for (let i = 0; i < S.P.length; i += 2) { a = Math.min(a, S.P[i]); b = Math.max(b, S.P[i]); c = Math.min(c, S.P[i + 1]); d = Math.max(d, S.P[i + 1]); } SBOX = [a, b, c, d]; } const out = [], RM = S.kind === 'x' ? 26 : 28, aisle = S.kind === 'x' ? 4.8 : 4.2;
   const fits = (x, z, a) => { const ca = Math.cos(a), sa = Math.sin(a); let hmin = 1e9, hmax = -1e9;
     for (const [du, dv] of [[-1.7, -1.6], [1.7, -1.6], [-1.7, 1.6], [1.7, 1.6], [0, 0], [0, -3]]) { const px = x + du * ca + dv * sa, pz = z - du * sa + dv * ca; if (!inSite(S, px, pz) || !freeAt(px, pz)) return false; if (du === 0 && dv === 0 && treeNear(px, pz, 2.8)) return false; const h = X.terrainH(px, pz); hmin = Math.min(hmin, h); hmax = Math.max(hmax, h); }
     return hmax - hmin < .9; };
