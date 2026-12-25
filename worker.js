@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1404'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1405'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1404'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1404'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1405'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1405'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1404')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1405')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -102,7 +102,9 @@ function db() {
    not answer cost 3 s for every read, several in a row per tile. After one read ran out of time the next ones wait 0.4 s only, until the
    storage answers quickly again. What ran out of time is not written again (it is most likely there already), files are written one
    after the other (a waiting write blocks every read of all workers), the tidying deletes in small portions */
-let CWAIT = 3000; const CLATE = new Set(), CQ = []; let CQB = 0, CQR = false;
+/* Runde 671: 1 s instead of 3 - a storage that has not answered by then is busy writing (a write blocks every read); fetching from the net is quicker than
+   waiting on, and at a place seen for the first time there is nothing stored anyway */
+let CWAIT = 1000; const CLATE = new Set(), CQ = []; let CQB = 0, CQR = false;
 async function cget(k, ttl) {
   const d = await db(); if (!d) return null; const t0 = performance.now();
   return new Promise(res => {
@@ -110,7 +112,7 @@ async function cget(k, ttl) {
     setTimeout(() => { if (!done) setTimeout(end, performance.now() - t0 > w + 100 ? 300 : 40); }, w); /* the short extra step: an answer that came while this worker was busy building is taken first */ // Runde 77: phone with a full or stuck storage - fetch it from the net instead of waiting for ever
     try {
       const q = d.transaction('files').objectStore('files').get(k);
-      q.onsuccess = () => { done = true; if (performance.now() - t0 < 300) CWAIT = 3000; const v = q.result, ok = v && Date.now() - v.t < (ttl || 14 * 864e5); if (!ok) CLATE.delete(k); res(ok ? v.d : null); if (ok) touch(k); };
+      q.onsuccess = () => { done = true; if (performance.now() - t0 < 300) CWAIT = 1000; const v = q.result, ok = v && Date.now() - v.t < (ttl || 14 * 864e5); if (!ok) CLATE.delete(k); res(ok ? v.d : null); if (ok) touch(k); };
       q.onerror = () => { done = true; res(null); };
     } catch (e) { done = true; res(null); }
   });
@@ -1085,7 +1087,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1404') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1405') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6926,7 +6928,7 @@ function blockGroups(d, prev) {
   // bridge decks: LoD2 sometimes holds a bridge as floating flat surfaces, even inside the same building as the gate house
   // (Sparrenburg gate bridge: 1-3 m above ground, drawn as a white house over the path). Surfaces that never touch the ground,
   // are at most 4 m thick and lie over a bridge road or path of the map are no house.
-  const bids = new Set();
+  const bids = new Set(); let nearB = null;
   /* Runde 570 (Köln Hbf against Google Earth: the whole station hall was missing - its roof lies over the track field, which is mapped as
      bridge decks, so the hall counted as "LoD2 bridge" and gave way to the map's decks): a structure whose roof stands 4 m or more over
      4 or more railway platforms is a station hall, never a bridge (a bridge's top is its deck; platforms do not lie on bridges far from a station) */
@@ -6946,7 +6948,7 @@ function blockGroups(d, prev) {
     const near = (x, z, r) => { const ci = Math.floor(x / 8), cj = Math.floor(z / 8);
       for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const a = bridgeGrid.get(bk(ci + u, cj + v)); if (a) for (let i = 0; i < a.length; i += 2) if ((a[i] - x) ** 2 + (a[i + 1] - z) ** 2 < r * r) return true; }
       return false; };
-    const hitB = new Set(), cand = new Map();
+    nearB = near; const hitB = new Set(), cand = new Map();
     for (let i = 0; i < I.length; i += 3) { const a = I[i], b = d.bid[a]; if (lo[b] < 0.6 || hi[b] - lo[b] > 4 || hi[b] > 12) continue;
       const cx = (P[a * 3] + P[I[i + 1] * 3] + P[I[i + 2] * 3]) / 3, cz = (P[a * 3 + 2] + P[I[i + 1] * 3 + 2] + P[I[i + 2] * 3 + 2]) / 3;
       cand.set(b, [cx, cz]); if (!hitB.has(b) && near(cx, cz, 3)) hitB.add(b); }
@@ -6969,18 +6971,30 @@ function blockGroups(d, prev) {
         const ar = Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2; if (ar < .5) continue; const n = Math.min(6, Math.max(1, Math.ceil(Math.sqrt(ar) / 3)));
         for (let u0 = 0; u0 < n; u0++) for (let v0 = 0; u0 + v0 < n; v0++) { const u = (u0 + 1 / 3) / n, v = (v0 + 1 / 3) / n, w = ar / (n * (n + 1) / 2); an[g] += w; if (near(ax + (bx - ax) * u + (cx - ax) * v, az + (bz - az) * u + (cz - az) * v, 3)) on[g] += w; } }
       for (let g = 0; g < d.ng; g++) if (gt[g] <= 16 && an[g] >= 40 && on[g] / an[g] >= .5 && !set.has(g) && !isHall(g)) { set.add(g); if (!prev || !prev.has(g)) post({ type: 'info', msg: 'LoD2-Brückenbauwerk ausgeblendet: ' + an[g].toFixed(0) + ' m², ' + gt[g].toFixed(1) + ' m' }); } }
+    /* Runde 671 (Düsseldorf Färberstraße, Oberbilker Allee, Mannheim Dammstraße: a wall with windows across the street under the railway bridge): LoD2 holds the
+       parapets and edge strips of some bridges as 'buildings' of their own - 0.3 m thick and 3-40 m2 (the rules above spare what is that small), or 1 m along
+       a whole viaduct, beside the lines the rules above look at. Long and slender (thickness = 2 x area / perimeter, up to 1.3 m; perimeter over 14 times that) and nine tenths
+       of it within 8 m of a bridge line = the edge of the bridge, not a house. Over 40 m2 only where it stands across a carriageway (canopies stay) */
+    { const ar = new Float32Array(d.ng), on = new Float32Array(d.ng), pe = new Float32Array(d.ng), dr = new Uint8Array(d.ng), sl = new Uint8Array(d.ng); let ns = 0; /* first the shape of all (cheap), then the bridge lines for the few slender ones */
+      for (let q = 0; q < 2; q++) {
+        for (let i = 0; i < I.length; i += 3) { const a = I[i], g = d.grp[d.bid[a]]; if (q && !sl[g]) continue; const b = I[i + 1], c = I[i + 2], ax = P[a * 3], az = P[a * 3 + 2], ux = P[b * 3] - ax, uz = P[b * 3 + 2] - az, vx = P[c * 3] - ax, vz = P[c * 3 + 2] - az, w = Math.abs(ux * vz - vx * uz) / 2;
+          const lu = ux * ux + uz * uz, lv = vx * vx + vz * vz, L = Math.sqrt(lu > lv ? lu : lv); if (w < .02 * L) { if (!q) pe[g] += L / 2; else if (!dr[g] && DRVG.size) { const ex = lu > lv ? ux : vx, ez = lu > lv ? uz : vz, n = Math.ceil(L / 3) || 1; for (let k = 0; k <= n; k++) if (DRVG.has(rg4(ax + ex * k / n, az + ez * k / n))) { dr[g] = 1; break; } } continue; }
+          if (!q) { ar[g] += w; continue; } const n = Math.min(5, Math.ceil(L / 8)) || 1; let h = 0, t = 0; for (let u0 = 0; u0 < n; u0++) for (let v0 = 0; u0 + v0 < n; v0++) { const u = (u0 + 1 / 3) / n, v = (v0 + 1 / 3) / n; t++; if (near(ax + ux * u + vx * v, az + uz * u + vz * v, 8)) h++; } on[g] += w * h / t; }
+        if (!q) { for (let g = 0; g < d.ng; g++) if (ar[g] >= 1 && pe[g] >= 8 && ar[g] / pe[g] <= 1.3 /* canopies are 2-3 m wide (Köln Hbf) */ && pe[g] >= 14 * ar[g] / pe[g] && !set.has(g)) { sl[g] = 1; ns++; } if (!ns) break; } }
+      for (let g = 0; g < d.ng; g++) { if (!sl[g]) continue; const A = ar[g] / 2; if (on[g] < (dr[g] ? .1 : .9) * ar[g] || A > 40 && !dr[g] || isHall(g)) continue; /* a free-standing wall across a carriageway: enough that it begins at the bridge */
+        set.add(g); if (!prev || !prev.has(g)) { const k = d.bid.findIndex(b => d.grp[b] === g); post({ type: 'info', msg: 'LoD2-Brückenrand ausgeblendet: ' + A.toFixed(0) + ' m², ' + (2 * A / pe[g]).toFixed(1) + ' m dick, Umfang ' + pe[g].toFixed(0) + ' m bei ' + toLatLon(P[k * 3], P[k * 3 + 2]).map(v => v.toFixed(5)) }); } } }
     if (bids.size && !(prev && prev.bids && prev.bids.size === bids.size)) post({ type: 'info', msg: 'LoD2-Brückenflächen ausgeblendet: ' + bids.size });
   }
   /* Runde 328c (Bielefeld Ostwestfalendamm at Brackwede: a white slab 2 m high across the expressway - LoD2 holds the box of an underpass under
      the road as a 'building' of 1000 m2): a low structure (roof below 3.5 m) standing on a carriageway on the ground is no house - a house over
      a street (a gateway) is taller. Its footprint on the axis of such a road (4 m cells): a tenth or more - or 40 m2 (Runde 670, Nutzer, Bielefeld
      Beckhausstraße: a railway viaduct 170 m long as a 'house' 2.2 m high, its walls stood with windows across the crossing; only 6 % of it lie on the street) */
-  if (DRVG.size) { const on = new Float32Array(d.ng), an = new Float32Array(d.ng), gt = new Float32Array(d.ng).fill(-1e9); /* every face (some hold only 'wall' faces), points spread over its footprint, weighted by area */
+  if (DRVG.size) { const on = new Float32Array(d.ng), an = new Float32Array(d.ng), ob = new Float32Array(d.ng), wq = new Uint8Array(d.ng), gt = new Float32Array(d.ng).fill(-1e9); /* every face (some hold only 'wall' faces), points spread over its footprint, weighted by area */
     for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (P[k * 3 + 1] > gt[g]) gt[g] = P[k * 3 + 1]; }
     for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], g = d.grp[d.bid[a]]; if (gt[g] >= 3.5) continue; const ax = P[a * 3], az = P[a * 3 + 2], bx = P[b * 3], bz = P[b * 3 + 2], cx = P[c * 3], cz = P[c * 3 + 2];
-      const ar = Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2; if (ar < .5) continue; const n = Math.min(6, Math.max(1, Math.ceil(Math.sqrt(ar) / 3)));
-      for (let u0 = 0; u0 < n; u0++) for (let v0 = 0; u0 + v0 < n; v0++) { const u = (u0 + 1 / 3) / n, v = (v0 + 1 / 3) / n, x = ax + (bx - ax) * u + (cx - ax) * v, z = az + (bz - az) * u + (cz - az) * v, w = ar / (n * (n + 1) / 2); an[g] += w; if (DRVG.has(rg4(x, z))) on[g] += w; } }
-    for (let g = 0; g < d.ng; g++) if (gt[g] < 3.5 && an[g] >= 20 && (on[g] / an[g] >= .1 || on[g] >= 40) && !set.has(g)) { set.add(g); if (!prev || !prev.has(g)) { let sx = 0, sz = 0, sn = 0; for (let k = 0; k < P.length / 3; k++) if (d.grp[d.bid[k]] === g) { sx += P[k * 3]; sz += P[k * 3 + 2]; sn++; } post({ type: 'info', msg: 'LoD2 niedrig auf Fahrbahn ausgeblendet: ' + gt[g].toFixed(1) + ' m, ' + an[g].toFixed(0) + ' m2 bei ' + toLatLon(sx / sn, sz / sn).map(v => v.toFixed(5)) }); } } }
+      const ar = Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2; if (ar < .5) { if (nearB && !wq[g]) for (let t = 0; t <= 1; t += .125) if (DRVG.has(rg4(ax + (bx - ax) * t, az + (bz - az) * t))) { wq[g] = 1; break; } continue; } const n = Math.min(6, Math.max(1, Math.ceil(Math.sqrt(ar) / 3)));
+      for (let u0 = 0; u0 < n; u0++) for (let v0 = 0; u0 + v0 < n; v0++) { const u = (u0 + 1 / 3) / n, v = (v0 + 1 / 3) / n, x = ax + (bx - ax) * u + (cx - ax) * v, z = az + (bz - az) * u + (cz - az) * v, w = ar / (n * (n + 1) / 2); an[g] += w; if (nearB && nearB(x, z, 8)) ob[g] += w; if (DRVG.has(rg4(x, z))) on[g] += w; } }
+    for (let g = 0; g < d.ng; g++) if (gt[g] < 3.5 && an[g] >= 20 && (on[g] / an[g] >= .1 || on[g] >= 40 || wq[g] && ob[g] >= .5 * an[g] /* Runde 671 (Duisburg): a wall of it across the carriageway and half of it along a bridge - the bridge's own box */) && !set.has(g)) { set.add(g); if (!prev || !prev.has(g)) { let sx = 0, sz = 0, sn = 0; for (let k = 0; k < P.length / 3; k++) if (d.grp[d.bid[k]] === g) { sx += P[k * 3]; sz += P[k * 3 + 2]; sn++; } post({ type: 'info', msg: 'LoD2 niedrig auf Fahrbahn ausgeblendet: ' + gt[g].toFixed(1) + ' m, ' + an[g].toFixed(0) + ' m2 bei ' + toLatLon(sx / sn, sz / sn).map(v => v.toFixed(5)) }); } } }
   // castle and town walls: LoD2 models bastions of hill fortresses as solid cylinders up to the height of the whole complex
   // (Sparrenburg: Kiekstattrondell 47 m). Where OSM maps the wall, it is drawn from OSM (retaining wall up to the courtyard).
   { const wn = new Uint32Array(d.ng), an = new Uint32Array(d.ng);
