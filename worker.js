@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1403'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1404'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1403'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1403'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1404'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1404'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1403')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1404')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -960,7 +960,10 @@ function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : '
 /* Runde 426 (Münster Hbf: a 2.8 m hole in the tracks at a tile edge): the bridge pieces of the neighbours came from the store with the key of
    v988 - worked out by rules 90 versions old (70 pieces instead of 84, the tracks at the edge missing), so each tile had its own idea of the
    deck there. Pieces worked out by the game's rules are kept under the game's version - every new version works them out afresh */
-const BRP_VER = (() => { try { return new URLSearchParams(self.location.search).get('v') || '0'; } catch (e) { return '0'; } })();
+/* Runde 670 (Handy-Protokolle v1402 and v1403: "Brückenstücke nach neuen Regeln" after every release though no rule had changed - the heights are read from a
+   raster that hangs on the start point, so the same rules give slightly other pieces from another start, and finished tiles were built again): the pieces are kept
+   under the number of the bridge RULES, not of the game. werkzeuge/brregel.py tells when their code changed; then this number goes up */
+const BRP_VER = '1403';
 const BRP = new Map(), brpPend = new Map(), sthWait = new Map(); let STH = null, sthOk = null, sthSeq = 0;
 /* Runde 512 (Nutzer-Protokolle Handy v1173/v1176, Berlin: die ersten Kacheln erst nach 22-28 s; Bauzeiten am PC: 3,7 von 8,4 s "Warte auf
    das Brückennetz"): the Spree bridges join 15 tiles into one structure. One helper worked out their pieces one tile after the other, and
@@ -1082,7 +1085,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1403') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1404') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6970,13 +6973,14 @@ function blockGroups(d, prev) {
   }
   /* Runde 328c (Bielefeld Ostwestfalendamm at Brackwede: a white slab 2 m high across the expressway - LoD2 holds the box of an underpass under
      the road as a 'building' of 1000 m2): a low structure (roof below 3.5 m) standing on a carriageway on the ground is no house - a house over
-     a street (a gateway) is taller. Its footprint on the axis of such a road (4 m cells): a tenth or more */
+     a street (a gateway) is taller. Its footprint on the axis of such a road (4 m cells): a tenth or more - or 40 m2 (Runde 670, Nutzer, Bielefeld
+     Beckhausstraße: a railway viaduct 170 m long as a 'house' 2.2 m high, its walls stood with windows across the crossing; only 6 % of it lie on the street) */
   if (DRVG.size) { const on = new Float32Array(d.ng), an = new Float32Array(d.ng), gt = new Float32Array(d.ng).fill(-1e9); /* every face (some hold only 'wall' faces), points spread over its footprint, weighted by area */
     for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (P[k * 3 + 1] > gt[g]) gt[g] = P[k * 3 + 1]; }
     for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], g = d.grp[d.bid[a]]; if (gt[g] >= 3.5) continue; const ax = P[a * 3], az = P[a * 3 + 2], bx = P[b * 3], bz = P[b * 3 + 2], cx = P[c * 3], cz = P[c * 3 + 2];
       const ar = Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2; if (ar < .5) continue; const n = Math.min(6, Math.max(1, Math.ceil(Math.sqrt(ar) / 3)));
       for (let u0 = 0; u0 < n; u0++) for (let v0 = 0; u0 + v0 < n; v0++) { const u = (u0 + 1 / 3) / n, v = (v0 + 1 / 3) / n, x = ax + (bx - ax) * u + (cx - ax) * v, z = az + (bz - az) * u + (cz - az) * v, w = ar / (n * (n + 1) / 2); an[g] += w; if (DRVG.has(rg4(x, z))) on[g] += w; } }
-    for (let g = 0; g < d.ng; g++) if (gt[g] < 3.5 && an[g] >= 20 && on[g] / an[g] >= .1 && !set.has(g)) { set.add(g); if (!prev || !prev.has(g)) { let sx = 0, sz = 0, sn = 0; for (let k = 0; k < P.length / 3; k++) if (d.grp[d.bid[k]] === g) { sx += P[k * 3]; sz += P[k * 3 + 2]; sn++; } post({ type: 'info', msg: 'LoD2 niedrig auf Fahrbahn ausgeblendet: ' + gt[g].toFixed(1) + ' m, ' + an[g].toFixed(0) + ' m2 bei ' + toLatLon(sx / sn, sz / sn).map(v => v.toFixed(5)) }); } } }
+    for (let g = 0; g < d.ng; g++) if (gt[g] < 3.5 && an[g] >= 20 && (on[g] / an[g] >= .1 || on[g] >= 40) && !set.has(g)) { set.add(g); if (!prev || !prev.has(g)) { let sx = 0, sz = 0, sn = 0; for (let k = 0; k < P.length / 3; k++) if (d.grp[d.bid[k]] === g) { sx += P[k * 3]; sz += P[k * 3 + 2]; sn++; } post({ type: 'info', msg: 'LoD2 niedrig auf Fahrbahn ausgeblendet: ' + gt[g].toFixed(1) + ' m, ' + an[g].toFixed(0) + ' m2 bei ' + toLatLon(sx / sn, sz / sn).map(v => v.toFixed(5)) }); } } }
   // castle and town walls: LoD2 models bastions of hill fortresses as solid cylinders up to the height of the whole complex
   // (Sparrenburg: Kiekstattrondell 47 m). Where OSM maps the wall, it is drawn from OSM (retaining wall up to the courtyard).
   { const wn = new Uint32Array(d.ng), an = new Uint32Array(d.ng);
@@ -8075,7 +8079,10 @@ function buildKick() { /* tiles still gathering on a worker rank too: a nearer o
    only once the LoD2 tiles overlapping it are in, waiting at most 6 s (a slow or failing download must not hold the ground back) */
 let L2KT = 0, UPDN = 0, L2PASS = 0;
 function l2Hold(q) { if (self.GASSEN === false || WELT !== 'heute' || !q.t0) return false; const w = 6000 - (performance.now() - q.t0); if (w <= 0) return false;
-  const n = 1 << Z, h = WORLD / n / 2 + 1100, cx = (q.tx + .5) / n * WORLD - HALF, cy = HALF - (q.ty + .5) / n * WORLD; const mr = mvt.get(q.tx + '/' + q.ty); let wait = !!(mr && mr.pass > L2PASS);
+  const n = 1 << Z, h = WORLD / n / 2 + 1100, cx = (q.tx + .5) / n * WORLD - HALF, cy = HALF - (q.ty + .5) / n * WORLD;
+  /* Runde 670 (Handy-Protokolle v1402/v1403: "Warte auf Bauplatz 6.0" on the tiles the player was waiting for): while the world is not free yet, the tiles it hangs on
+     (ground within 150 m) do not wait - since Runde 669 a late house rebuilds a tile only where a street really runs into it, which is rare */
+  if (PAR && pos && jobDist({ at: [cx, cy], hs: WORLD / n / 2 }, pos.X, pos.Y, pos.X, pos.Y) * O.c < 150) return false; const mr = mvt.get(q.tx + '/' + q.ty); let wait = !!(mr && mr.pass > L2PASS);
   if (!wait) for (const l of lod2.values()) if (!l.l2fertig && l.state !== 'failed' && Math.abs(l.tile.cx - cx) < h && Math.abs(l.tile.cy - cy) < h) { wait = true; break; }
   if (wait && !L2KT) L2KT = setTimeout(() => { L2KT = 0; buildKick(); }, Math.min(w, 1000) + 5); return wait; }
 function poolRelease(W) { PBUSY.delete(W.busy); W.busy = null; for (let i = BWAIT.length - 1; i >= 0; i--) if (BWAIT[i].W === W) BWAIT.splice(i, 1); buildKick(); poolKick(); }
