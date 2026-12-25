@@ -81,11 +81,14 @@ function dzA(F, A, x, z) { const fx = (x - F.x0) / F.c, fz = (z - F.z0) / F.c, i
 let POROFF = false; function dzPor(x, z) { let bi = -1, F = null; for (const f of DZ_APP.values()) { const fx = (x - f.x0) / f.c, fz = (z - f.z0) / f.c, ins = Math.min(fx, fz, f.nx - 1 - fx, f.nz - 1 - fz); if (ins > bi) { bi = ins; F = f; } } if (!F || !F.por || POROFF) return null;
   const fx = (x - F.x0) / F.c, fz = (z - F.z0) / F.c, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, o = j * F.nx + i, P = F.por, b = P.get(o + 1), c = P.get(o + F.nx); if (b === undefined || c === undefined) return null;
   if (u + v <= 1) { const a = P.get(o); return a === undefined ? null : a + (b - a) * u + (c - a) * v; } const d = P.get(o + F.nx + 1); return d === undefined ? null : d + (c - d) * (1 - u) + (b - d) * (1 - v); }
-function dzH(x, z) { const h = terrainGrid(x, z); if (!DZ_APP.size) return h; let bw = 0, bf = null;
+/* Runde 666: the cells beside a lower street that are drawn in metres (worker, FC), 25 heights of the top and 25 of the ground under it - who stands there stands on what is drawn, who drives well below an upper street on the ground there */
+let DZB_ = null; function dzFein(x, z, yRef) { const F = DZB_; if (!F || !F.fein) return null; const fx = (x - F.x0) / F.c, fz = (z - F.z0) / F.c, i = Math.floor(fx), j = Math.floor(fz), q = F.fein.get(j * F.nx + i); if (q === undefined) return null;
+  const A = F.feinA, a = (fx - i) * 4, b = (fz - j) * 4, k = Math.min(3, Math.floor(a)), l = Math.min(3, Math.floor(b)), u = a - k, v = b - l, p = q + l * 5 + k, at = p => u + v <= 1 ? A[p] + (A[p + 1] - A[p]) * u + (A[p + 5] - A[p]) * v : A[p + 6] + (A[p + 5] - A[p + 6]) * (1 - u) + (A[p + 1] - A[p + 6]) * (1 - v), t = at(p); return yRef !== undefined && yRef < t - 2 ? at(p + 25) : t; }
+function dzH(x, z) { DZB_ = null; const h = terrainGrid(x, z); if (!DZ_APP.size) return h; let bw = 0, bf = null;
   /* Runde 583 (Nutzer, Westhofen: Strasse unter der A1): the rasters of neighbouring tiles overlap by ~42 m; the ground there is drawn by the
      tile that owns the point (the raster it lies deepest inside) - that raster counts, now that it carries the drawn street heights */
   let bi = -1; for (const F of DZ_APP.values()) { const fx = (x - F.x0) / F.c, fz = (z - F.z0) / F.c, ins = Math.min(fx, fz, F.nx - 1 - fx, F.nz - 1 - fz); if (ins > bi) { bi = ins; bf = F; } }
-  if (bf) bw = dzA(bf, bf.W, x, z); if (!(bw > 0)) return h;
+  DZB_ = bf; if (bf) bw = dzA(bf, bf.W, x, z); if (!(bw > 0)) return h;
   if (!bf) return h; /* Runde 350: as the worker lays it - per 4 m node the lift W * (T - ground at the node), between the nodes on triangles */
   if (bf.dg !== TG_GEN) { bf.dg = TG_GEN; bf.dc = new Float32Array(bf.W.length).fill(NaN); }
   const dc = bf.dc, nd = o => { let v = dc[o]; if (v !== v) { const w = bf.W[o]; if (!w) v = 0; else { const i = o % bf.nx, j = (o - i) / bf.nx; v = bf.WT[o] - w * terrainGrid(bf.x0 + i * bf.c, bf.z0 + j * bf.c); if (Math.abs(v) < .01) v = 0; } dc[o] = v; } return v; };
@@ -431,10 +434,10 @@ function terrainH(x, z, yRef) {
   /* Runde 570 (Nutzer, Hamburg Elbbrücken: a car on the road under the bridge approach was lifted onto the approach's ramp and stood on end):
      who is well below a ramp (1.5 m) is on the road under it - the ramp lifts only who comes along it */
   let ro = RAMP_APP.size ? rampOff(x, z, h0) : 0; if (ro > 1 && yRef !== undefined && h0 + ro > yRef + 1) ro = 0; /* Runde 585 (OWD: cars on the street under the ramp 1.3 m up): 1 m - a ramp's edge that high stands on a wall, no one steps onto it */
-  const h = h0 + ro; if (!DIPS_APP.size || ro !== 0) return h; /* Runde 581: on a ramp its own height (absolute) - a trough under it is already in it */
-  const di = dipInfo(x, z, h); if (!di) return h;
+  const h = h0 + ro; if (ro !== 0) return h; const fe = DZ_APP.size ? dzFein(x, z, yRef) : null; if (!DIPS_APP.size) return fe !== null ? fe : h; /* Runde 581: on a ramp its own height (absolute) - a trough under it is already in it */
+  const di = dipInfo(x, z, h); if (!di) return fe !== null ? fe : h;
   if (yRef !== undefined && yRef > h - di.d * .5 && onBridgeLine(x, z)) return h; // Runde 79: on any bridge over a trough (also beside its flat middle)
-  if (di.flat && yRef !== undefined && yRef > h - di.d * .5) return h; const g = dzPor(x, z); return g !== null ? g : h - di.d;
+  if (di.flat && yRef !== undefined && yRef > h - di.d * .5) return h; if (fe !== null) return fe; const g = dzPor(x, z); return g !== null ? g : h - di.d;
 }
 function terrainRaw(x, z) {
   if (!TERRAIN || TER.h0 === null || !O) return 0;
@@ -521,7 +524,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1398' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1399' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1918,7 +1921,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1398" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1399" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2826,7 +2829,7 @@ function onData(e) {
     if (m.pools && m.pools.length) { m.pools.f = m.poolF; POOLS_APP.set(m.key, m.pools); } else POOLS_APP.delete(m.key);
     if (m.einr && m.einr.length) EINR.set(m.key, m.einr); else EINR.delete(m.key); /* Runde 252 */
     if (m.rails && m.rails.length) RAILS.set(m.key, m.rails); else RAILS.delete(m.key);
-    if (m.dz) { if (m.dz.por) { const p = m.dz.por, M = m.dz.por = new Map(); for (let i = 0; i < p.length; i += 2) M.set(p[i], p[i + 1]); } DZ_APP.set(m.key, m.dz); } else DZ_APP.delete(m.key);
+    if (m.dz) { if (m.dz.por) { const p = m.dz.por, M = m.dz.por = new Map(); for (let i = 0; i < p.length; i += 2) M.set(p[i], p[i + 1]); } if (m.dz.fein) { const p = m.dz.feinA = m.dz.fein, M = m.dz.fein = new Map(); for (let i = 0; i < p.length; i += 51) M.set(p[i], i + 1); } DZ_APP.set(m.key, m.dz); } else DZ_APP.delete(m.key);
     if (m.elev && m.elev.length) ELEV_APP.set(m.key, m.elev); else ELEV_APP.delete(m.key); BRV++;
     if (m.span && m.span.length) SPAN_APP.set(m.key, m.span); else SPAN_APP.delete(m.key);
     rampSet(m.key, m.ramp);
