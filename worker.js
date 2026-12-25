@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1402'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1403'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1402'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1402'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1403'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1403'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1402')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1403')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1082,7 +1082,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1402') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1403') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -7957,7 +7957,7 @@ function l2Put(it) { if (it.t != null) L2T.add(it.t); for (let x = Math.floor(it
 function l2In(x, z, tid, minTop) { for (const it of (L2HS.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)) || [])) if (!it.rf && (tid == null || it.t === tid) && !(minTop !== undefined && it.top < minTop) && x >= it.a && x <= it.b && z >= it.c && z <= it.d && inPoly(x, z, it.p)) return true; return false; }
 /* edge samples of a street ribbon (every 2 m, both edges 0.3 m inside) that lie in a LoD2 house */
 function l2Hits(line, w, tid) { let h = 0; for (let i = 0; i + 3 < line.length; i += 2) { const x0 = line[i], z0 = line[i + 1], L = Math.hypot(line[i + 2] - x0, line[i + 3] - z0); if (L < .1) continue; const ux = (line[i + 2] - x0) / L, uz = (line[i + 3] - z0) / L, o = w / 2 - .3;
-    for (let t = 1; t < L; t += 2) { const x = x0 + ux * t, z = z0 + uz * t; for (const sg of [-1, 1]) { const px = x + uz * o * sg, pz = z - ux * o * sg; if (l2In(px, pz, tid) && !fpAt(px, pz)) h++; } } } return h; } /* Runde 654: a house the map has too was known to the build (HSG) - only houses missing in the map count */
+    for (let t = 1; t < L; t += 2) { const x = x0 + ux * t, z = z0 + uz * t; if (l2In(x, z)) continue; /* Runde 669: its middle in a house (a passage, a lane in a hall): fitLocal finds no room there and leaves it - a second build changes nothing */ for (const sg of [-1, 1]) { const px = x + uz * o * sg, pz = z - ux * o * sg; if (l2In(px, pz, tid) && !fpAt(px, pz)) h++; } } } return h; } /* Runde 654: a house the map has too was known to the build (HSG) - only houses missing in the map count */
 /* Runde 423 (Ladezeiten gemessen: 5 map tiles were built 12 times in 15 s, all 7 extra builds from here): when the LoD2 tiles around a
    map tile arrive one after the other, the tile was built again for each of them. Now the rebuild waits while another LoD2 tile that
    touches the map tile is still on its way, and is done once for all of them (at the latest after 20 s) */
@@ -7968,8 +7968,10 @@ function gassenRebuild(tid, flush, only) { for (const [k, C] of GASSC) { if (onl
       /* Runde 481 (Ladezeit, Köln: the first tile was built a second time 5 s after the start - 4 s of work for nothing): only the houses of
          the LoD2 tile that just came count. A street that still touched houses known at its build (the fit could not avoid them) made every
          later LoD2 tile, wherever it lay, rebuild the map tile */
-      let hit = 0; for (const [line, w] of C) if (l2Hits(line, w, tid) >= 3 || l2Hits(line, w + 8, tid) >= 6) hit++;
-      if (!hit) continue; /* Runde 361: houses along the front strip too (paving) */
+      let hit = false; for (const [line, w] of C) if (l2Hits(line, w, tid) >= 10) { hit = true; break; }
+      if (!hit) continue; /* Runde 669 (Handy-Protokoll v1402: the same tiles built three times in two minutes, new ones waited 36 s): 20 rebuilds in
+         three cities, each 30-60 km of streets built again for 1-9 streets, half of them with no house on the roadway at all (only within the 4 m beside
+         it). Only a street that really runs into a house (10 edge points, 2 m each) is worth a second build */
       r.l2Re.add(tid); }
     if (!flush && l2Pending(k, tid)) { if (!r.l2Wait) { r.l2Wait = true; setTimeout(() => gassenRebuild(null, true), 20000); } continue; }
     r.l2Wait = false; r.state = 'loading'; post({ type: 'info', msg: 'Nachbau ' + k + ': 3D-Häuser ' + (tid != null ? 'l:' + tid : 'nach Wartezeit') }); /* Runde 518: every rebuild names its reason in the log */ const [tx, ty] = k.split('/').map(Number), n = 1 << Z, hs = WORLD / n / 2, at = [(tx + .5) / n * WORLD - HALF, HALF - (ty + .5) / n * WORLD];
