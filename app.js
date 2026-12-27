@@ -524,7 +524,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1407' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1408' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -865,7 +865,7 @@ const AOD = { trees: true, N: 768, px: 2, TN: 192, cx: 1e9, cz: 1e9, base: 0, di
 const hxAOG = { value: null }, hxAOW = { value: (() => { try { const v = localStorage.getItem('hx.aow'); return v === null ? 1 : Math.max(0, Math.min(2, +v)); } catch (e) { return 1; } })() }, hxAOT = { value: null }, hxAOH = { value: null }, hxAOB = { value: new THREE.Vector4(0, 0, 1, 1) }, hxAOY = { value: 0 }, hxAOS = { value: 0 };
 const hxAOU = { v: (() => { try { const v = localStorage.getItem('hx.ao'); return v === null ? 1 : Math.max(0, Math.min(2, +v)); } catch (e) { return 1; } })() };
 const AO_GLSL_DEC = 'uniform sampler2D uAOT, uAOH; uniform vec4 uAOB; uniform float uAOY, uAOS;';
-const AO_GLSL = `float aSteil = smoothstep(.35, .6, abs(normalize(cross(dFdx(vGW), dFdy(vGW))).y)); /* Runde 614 (cooling towers, chimneys: black stripes): the wall of a tower lies under the tower's own top in the height picture - lying faces only */
+const AO_GLSL = `float aSteil = smoothstep(.35, .6, normalize(cross(dFdx(vGW), dFdy(vGW))).y); /* Runde 674: not on undersides (dark patches under a bridge deck) */ /* Runde 614 (cooling towers, chimneys: black stripes): the wall of a tower lies under the tower's own top in the height picture - lying faces only */
     if (uAOS > 0.001) { vec2 auv = vec2((vGW.x - uAOB.x) / uAOB.z, 1.0 - (vGW.z - uAOB.y) / uAOB.z);
       if (auv.x > 0. && auv.y > 0. && auv.x < 1. && auv.y < 1.) { vec4 aq = texture2D(uAOH, auv); float atop = (aq.g * 65280. + aq.b * 255.) / 50. - 200. + uAOY;
         if (aq.a < .5 ? vGW.y < atop + 2.0 : vGW.y < atop - 1.5) diffuseColor.rgb *= mix(1.0, texture2D(uAOT, auv).r, min(uAOS, 2.0) * aSteil); } } /* Runde 604: not on the top of the thing itself (deck, roof, platform), nor on thin raised pieces the 2 m picture missed (gantries) */`;
@@ -1925,7 +1925,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1407" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1408" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3459,7 +3459,7 @@ function hereText() {
 }
 setInterval(() => { if (!$('bigmap').hidden && P.placed) hereText(); }, 1000);
 function openBig(search) {
-  bm.drive = DRV.on; $('bmGo').textContent = DRV.on ? 'Hinfahren' : 'Hierhin'; // Runde 78: in the car the map picks the destination (no extra button) bm.cx = P.x; bm.cz = P.z; bm.s = 0.6; bm.sel = null; bm.moved = 0; bm.ptr.clear(); $('bmGo').disabled = true; $('bmInfo').textContent = DRV.on ? 'Ziel suchen oder auf die Karte tippen' : 'Tippe auf einen Punkt der Karte'; $('bmRes').textContent = '';
+  bm.drive = DRV.on; $('bmGo').textContent = DRV.on ? 'Hinfahren' : 'Hierhin'; /* Runde 78: in the car the map picks the destination (no extra button) */ bm.cx = P.x; bm.cz = P.z; bm.s = 0.6; bm.sel = null; bm.moved = 0; ZW.used = false; ZW.z = null; clearTimeout(ZW.t); bm.ptr.clear(); $('bmGo').disabled = true; $('bmInfo').textContent = DRV.on ? 'Ziel suchen oder auf die Karte tippen' : 'Tippe auf einen Punkt der Karte'; $('bmRes').textContent = '';
   $('bigmap').hidden = false; sizeBig(); drawBig(); if (P.placed) hereText();
   if (search) setTimeout(() => $('bmQuery').focus(), 50);
 }
@@ -3531,8 +3531,12 @@ function bigTilesFor(W, H) {
   const cx = (t0[0] + t1[0]) / 2, cy = (t0[1] + t1[1]) / 2; need.sort((p, q) => Math.hypot(p[0] - cx, p[1] - cy) - Math.hypot(q[0] - cx, q[1] - cy)); // middle first
   for (const [x, y, key] of need) { if (BIG.pending.size >= 6) break; BIG.pending.add(key); worker.postMessage({ type: 'maptile', z, x, y }); }
 }
+/* Runde 674 (Nutzer: the picked place may switch to and fro - not loading ahead each time): only a place that stayed picked for 2 s, and one per opened map
+   (on foot, at rest, within the 30 km the world reaches); picking another one takes it back */
+let sendPos = () => { }; const ZW = { t: 0, z: null, used: false }; const zielWahl = () => ZW.z && worldReady && !$('bigmap').hidden && ZW.z === bm.sel ? [bm.sel.x, bm.sel.z] : null;
+function zielMerk() { clearTimeout(ZW.t); if (ZW.z) { ZW.z = null; sendPos(); } if (ZW.used) return; ZW.t = setTimeout(() => { const s = bm.sel; if (!s || !worldReady || $('bigmap').hidden || DRV.on || RIDE.on || DRONE.on || Math.hypot(s.x, s.z) > 30000 || Math.hypot(s.x - P.x, s.z - P.z) < 1500) return; ZW.z = s; ZW.used = true; sendPos(); }, 2000); }
 function selectAt(x, z, label) {
-  bm.sel = { x, z };
+  bm.sel = { x, z }; zielMerk();
   const near = streetAt(x, z, 60), dist = Math.hypot(x - P.x, z - P.z);
   $('bmInfo').textContent = (label || near || 'Gewählter Punkt') + ' · ' + (dist < 1000 ? Math.round(dist) + ' m' : (dist / 1000).toFixed(1) + ' km') + ' entfernt';
   $('bmGo').disabled = false; if (!label && window.HXORT && HXORT.tap) HXORT.tap(x, z); /* Runde 140: route editor */ drawBig();
@@ -3681,7 +3685,7 @@ function start() {
   $('whoami').textContent = (profile.name || 'Ohne Name') + ' · ' + (profile.label || '');
   $('loader').hidden = true; mxAtlas(); readyTimer = Date.now(); checkReady();
   setInterval(checkReady, 1000);
-  setInterval(() => { if (worker) worker.postMessage({ type: 'pos', x: DRONE.on ? DRONE.x : P.x, z: DRONE.on ? DRONE.z : P.z, vx: DRONE.on ? DRONE.vx : DRV.on ? DV.vx : RIDE.on && RIDE.pose ? RIDE.pose.dx * RIDE.pose.v : Math.sin(P.yaw) * P.speed, vz: DRONE.on ? DRONE.vz : DRV.on ? DV.vz : RIDE.on && RIDE.pose ? RIDE.pose.dz * RIDE.pose.v : Math.cos(P.yaw) * P.speed, ah: RIDE.on && RIDE.key && window.OEPNV && OEPNV.ahead ? OEPNV.ahead(RIDE.key, [15, 30, 45, 60, 75, 90]) : null }); /* Runde 551: riding - where the vehicle will be in 15-90 s, along its line */ /* Runde 546: riding sent speed 0 - no loading ahead; now the vehicle's speed along its line */ }, 1200);
+  sendPos = () => { if (worker) worker.postMessage({ type: 'pos', x: DRONE.on ? DRONE.x : P.x, z: DRONE.on ? DRONE.z : P.z, vx: DRONE.on ? DRONE.vx : DRV.on ? DV.vx : RIDE.on && RIDE.pose ? RIDE.pose.dx * RIDE.pose.v : Math.sin(P.yaw) * P.speed, vz: DRONE.on ? DRONE.vz : DRV.on ? DV.vz : RIDE.on && RIDE.pose ? RIDE.pose.dz * RIDE.pose.v : Math.cos(P.yaw) * P.speed, ah: RIDE.on && RIDE.key && window.OEPNV && OEPNV.ahead ? OEPNV.ahead(RIDE.key, [15, 30, 45, 60, 75, 90]) : null, zl: zielWahl() }); /* Runde 551: riding - where the vehicle will be in 15-90 s, along its line */ /* Runde 546: riding sent speed 0 - no loading ahead; now the vehicle's speed along its line */ }; setInterval(sendPos, 1200);
   /* Runde 553 (Nutzer nach der Fahrt Bielefeld - Herford: "wo genau etwas gefehlt hat, weiß ich nicht mehr"): while riding or driving, the
      load log notes where the map tile under the figure had no ground yet, and for how long - so a log after the ride shows every gap */
   { let gap = null; setInterval(() => { if (!O || !(RIDE.on || DRV.on)) { gap = null; return; } const ll = toLatLon(P.x, P.z), n = 16384, lr = ll[0] * Math.PI / 180;
