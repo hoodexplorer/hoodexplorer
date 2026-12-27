@@ -95,7 +95,9 @@ function trNext(c) { // the next node after b: random, straight on preferred, ne
 /* Runde 653: the height of the street the car drives on (X.edgeY), d metres before or behind its middle - over a junction on the edge it came from or goes to */
 function trY(c, d) { const G = TR.G, t = ((c.x - c.ax) * (c.bx - c.ax) + (c.z - c.az) * (c.bz - c.az)) / c.L + d; let y;
   if (t < 0 && c.pa >= 0) y = X.edgeY(G, c.pa, c.a, Math.hypot(G.xs[c.a] - G.xs[c.pa], G.zs[c.a] - G.zs[c.pa]) + t); else if (t > c.L && c.n >= 0) y = X.edgeY(G, c.b, c.n, t - c.L); else y = X.edgeY(G, c.a, c.b, t);
-  return y === null ? X.terrainH(c.x, c.z, c.y ? c.y + 1 : undefined) : y; }
+  if (y === null) return X.terrainH(c.x, c.z, c.y ? c.y + 1 : undefined);
+  /* Runde 673 (Dresden, junction beside the main station: cars 0.4 m deep in the asphalt): in a junction the carriageway drawn on top can be the crossing street's, a little higher - the car drives on what is seen */
+  const h = X.terrainH(c.x + (c.bx - c.ax) / c.L * d, c.z + (c.bz - c.az) / c.L * d, y + .6); return h > y + .06 && h < y + .6 ? h : y; }
 function trSetEdge(c) { const G = TR.G, k = trEdge(G, c.a, c.b), w = G.adj[c.a][k + 2]; const base = trBase(w), two = trEdge(G, c.b, c.a) >= 0;
   c.ax = G.xs[c.a]; c.az = G.zs[c.a]; c.bx = G.xs[c.b]; c.bz = G.zs[c.b]; c.L = Math.hypot(c.bx - c.ax, c.bz - c.az) || .01;
   c.off = two ? Math.min(base / 4, 2.2) : base >= 8 ? (c.seed > .5 ? 1 : -1) * base / 4 : 0; // right-hand traffic; wide one-way carriageways: a lane each side
