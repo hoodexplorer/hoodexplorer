@@ -36,6 +36,8 @@
     S.fig.polizist = L.length; L.push(Object.assign(FS.beruf('Polizei', r, { weib: 0 }), A)); S.fig.polizistin = L.length; L.push(Object.assign(FS.beruf('Polizei', r, { weib: 1 }), A));
     S.fig.notaerztin = L.length; L.push(Object.assign(FS.beruf('Sanitäter', r, { weib: 1 }), A));
     S.fig.feuerwehr = L.length; L.push(Object.assign(FS.beruf('Feuerwehr', r, { weib: 0 }), A)); /* Runde 374: fire brigade (feuer.js) */
+    { const m = (n, kl, id) => { const f = Object.assign(FS.beruf(n, r, { weib: 0 }), A); Object.assign(f.kl, kl); S.fig[id] = L.length; L.push(f); }; /* Runde 685: people at work (leben.js) */
+      m('Bauarbeiter', { kopf: 'bauhelm' }, 'bau'); m('Bauarbeiter', { oberteil: 'uniform', oben: '#e8731c', hose: '#e8731c', streifen: '#dfe0d8', weste: undefined, kopf: 'kappe', kopfFarbe: '#e8731c' }, 'muell'); m('Handwerker', { oberteil: 'uniform', oben: '#2f4f86', hose: '#2a2e3a', latz: undefined, tasche: undefined, werkzeug: undefined, kopf: 'kappe', kopfFarbe: '#2f4f86' }, 'paket'); }
     S.sprite = FS.crowd(L, MAXN + 40, X.scene); S.cols = S.sprite.cols; }
   function build() {
     S.built = true; if (window.HXFS && (W === 'heute' || POOL.length)) return buildSprites(); if (!POOL.length) return;
@@ -55,6 +57,7 @@
 
   // ---- where people walk: sidewalks beside streets (both sides) and footways
   function spawn(px, pz) {
+    if (window.HXLEBEN && rnd() < .4) { const o = HXLEBEN.start(px, pz); if (o) { const x = o.ax + o.dx * o.u - o.dz * o.side, z = o.az + o.dz * o.u + o.dx * o.side; if (Math.hypot(x - px, z - pz) > 30 && !X.buildingAt(x, z)) { S.list.push({ r: o.r, i: o.i, u: o.u, L: o.L, side: o.side, dir: o.dir, v: 1.25 + rnd() * .5, x, z, y: X.terrainH(x, z), h: 0, var: (rnd() * (S.nv || S.meshes.length)) | 0, step: rnd() * 4, wait: 0, willq: 1 }); return; } } }
     const tiles = [...X.tiles.values()]; if (!tiles.length) return;
     for (let tr = 0; tr < 30; tr++) {
       const t = pick(tiles), rs = t.roads; if (!rs || !rs.length) continue; const r = pick(rs); if (r.k === 'r' || r.k === 't' || r.a || r.p.length < 4) continue;
@@ -67,6 +70,7 @@
     }
   }
   function advance(p, dt) {
+    if (p.lb) { p.lb(p, dt); return; } /* Runde 685: a little scene of its own (leben.js) */
     if (p.wait > 0) { p.wait -= dt; return; }
     if (p.free) { // Runde 170: a walker off the sidewalk net (gore ambush) - straight ahead, stops after p.stop metres
       const nx = p.x + Math.sin(p.h) * p.v * dt, nz = p.z + Math.cos(p.h) * p.v * dt; if (X.buildingAt(nx, nz)) { p.v = 0; p.wait = 1e9; return; }
@@ -80,12 +84,15 @@
     const x = ax + dx * s - dz * p.side, z = az + dz * s + dx * p.side;
     if (X.buildingAt(x, z)) { p.dir = -p.dir; return; } // a house on the sidewalk line: turn round
     p.step += Math.hypot(x - p.x, z - p.z) / .45; p.u = s; p.x = x; p.z = z;
+    if (window.HXLEBEN && r.k !== 'p') HXLEBEN.quer(p, ax + dx * s, az + dz * s, dx, dz);
     const hh = Math.atan2(dx * p.dir, dz * p.dir); let dh = hh - p.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); p.h += dh * Math.min(1, dt * 8);
     if (!p.hy || Math.abs(x - p.hx) + Math.abs(z - p.hz) > 1) { p.hx = x; p.hz = z; p.y = X.terrainH(x, z, p.y + 1); p.hy = 1; }
   }
   const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V3 = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
   function draw() {
-    if (S.sprite) { for (const p of S.list) p.stand = p.wait > 0 || !p.v; S.sprite.draw(S.list, X.camera.position, 1.9); return; } /* step: one per .45 m; a walk cycle of 6 frames is ~1.4 m */
+    if (S.sprite) { for (const p of S.list) p.stand = p.wait > 0 || !p.v; let L = S.list;
+      if (L.length > MAXN + 40) { /* Runde 685: the people of a market far away took the places of those nearby (Jahnplatz: 150 in the list, 85 drawn) - the nearest first */ const c = X.camera.position; for (const p of L) p.dk = (p.x - c.x) ** 2 + (p.z - c.z) ** 2; L = L.filter(p => p.dk < 4e4).sort((a, b) => a.dk - b.dk); }
+      S.sprite.draw(L, X.camera.position, 1.9); return; } /* step: one per .45 m; a walk cycle of 6 frames is ~1.4 m */
     const cnt = S.meshes.map(() => new Array(FR).fill(0));
     for (const p of S.list) { const f = p.wait > 0 ? 0 : (p.step | 0) % FR, m = S.meshes[p.var][f]; Q.setFromEuler(E.set(0, p.h, 0)); M4.compose(V3.set(p.x, p.y, p.z), Q, ONE); m.setMatrixAt(cnt[p.var][f]++, M4); }
     S.meshes.forEach((fr, v) => fr.forEach((m, f) => { m.count = cnt[v][f]; m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }));
@@ -104,7 +111,7 @@
     if (!S.built) { if (X.tiles.size) build(); return; }
     const P = X.P; if (!S.on || !P.placed || X.ISO !== null || X.PRUEF !== null) { if (S.list.length) { S.list = []; draw(); } return; }
     const px = P.x, pz = P.z; S.list = S.list.filter(p => p.unit || p.stat || (Math.hypot(p.x - px, p.z - pz) < 190 && !(p.free && (p.life = (p.life || 0) + dt) > 40)));
-    if (S.list.length < MAXN && now > S.next) { spawn(px, pz); S.next = now + 120; }
+    if ((S.list.length < MAXN || S.list.reduce((n, p) => n + (p.stat ? 0 : 1), 0) < MAXN * .75) && now > S.next) { spawn(px, pz); S.next = now + 120; }
     if (S.sprite && window.HX_STATIC && now > (S.statT || 0)) { S.statT = now + 500; statics(px, pz); }
     for (const p of S.list) advance(p, dt);
     draw();

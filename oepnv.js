@@ -112,6 +112,8 @@ function at(p, s) { // point and direction on the path at length s (straight on 
   const sl = c[i] - c[i - 1] || 1, f = (s - c[i - 1]) / sl, dx = (p.x[i] - p.x[i - 1]) / sl, dz = (p.z[i] - p.z[i - 1]) / sl;
   return [p.x[i - 1] + (p.x[i] - p.x[i - 1]) * f, p.z[i - 1] + (p.z[i] - p.z[i - 1]) * f, dx, dz, p.f ? (p.f[i - 1] || p.f[i]) : 0];
 }
+/* Runde 685: the line has sharp bends, the bus beside it jumped up to 2.6 m at each - its place and direction are taken over 8 m of the line */
+function atB(p, s) { const q = at(p, s), a = at(p, s - 4), b = at(p, s + 4), dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); q[0] = (a[0] + 2 * q[0] + b[0]) / 4; q[1] = (a[1] + 2 * q[1] + b[1]) / 4; if (l > .3) { q[2] = dx / l; q[3] = dz / l; } const e = 1.7 * (1 - Math.min(1, l / 6)); q[0] += q[3] * e; q[1] -= q[2] * e; /* turning round: across the middle, not from one side to the other at once */ return q; }
 const ease = f => f * f * (3 - 2 * f);
 function headS(p, t) { // front of the vehicle along the path at time t, or null when not under way here
   const st = p.st; if (!st.length) return null;
@@ -122,6 +124,25 @@ function headS(p, t) { // front of the vehicle along the path at time t, or null
     if (i + 1 < st.length && t < st[i + 1].dep) return q.s1; }               // waiting at the stop
   return st[st.length - 1].s1;
 }
+/* Runde 685 (Nutzer: Haltestellen mit Ein- und Aussteigen, Ampeln): buses and trams stand 9 s at every stop, buses also wait at red lights and
+   behind cars; then they catch up with their timetable. The place shown = timetable minus a delay that is worked off by driving faster */
+O.hold = new Map();
+function hold(id, tr, p, s, now, dt) { let H = O.hold.get(id); const st = p.st;
+  if (H && H.p === p && Math.abs(s - H.s) > 320) { const q = at(p, H.s), P = X.P; if (Math.hypot(q[0] - P.x, q[1] - P.z) < 350 && s > H.s) s = H.s + 320; } /* far behind its timetable: near the player it hurries, it does not jump */
+  if (!H || H.p !== p || Math.abs(s - H.s) > 320.5) { /* new timetable data bring a new way, its metres count from another point: the same place is searched on it, or the bus jumped */
+    let s9 = s, d9 = 100; if (H && H.p !== p) { const a = at(H.p, H.s); for (let u = Math.max(0, s - 320); u <= Math.min(p.L, s + 60); u += 3) { const b = at(p, u), d = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + (b[2] * a[2] + b[3] * a[3] < 0 ? 200 : 0); if (d < d9) { d9 = d; s9 = u; } }
+      if (d9 < 100) for (let u = Math.max(0, s9 - 3), m = u + 6; u <= m; u += .25) { const b = at(p, Math.min(p.L, u)), d = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2; if (d < d9) { d9 = d; s9 = Math.min(p.L, u); } } }
+    const i = st.findIndex(q => q.s1 > s9 + 1); O.hold.set(id, H = { p, s: s9, v: H && d9 < 100 ? H.v : 0, i: i < 0 ? st.length : i, bis: H && d9 < 100 && H.bis && i >= 0 && Math.abs(st[i].s1 - s9) < 25 ? H.bis : 0, neu: d9 >= 100 }); }
+  H.now = now; const L = CARS[tr.mode].reduce((a, c) => a + c[1], 0); let ziel = s;
+  if (H.i < st.length) { let e = st[H.i].s1; if (H.k !== H.i && window.HXLEBEN) { const q = at(p, e); H.k = H.i; H.hs = HXLEBEN.schild(q[0], q[1], q[2], q[3], CAT(tr.mode) !== 'bus'); } if (H.hs) e = Math.max(0, Math.min(p.L, e + H.hs[0] + (CAT(tr.mode) === 'bus' ? 2 : L / 2))); if (H.s >= e - .4) { if (!H.bis) { H.bis = now + 9000; const q = at(p, e - L / 2), r = CAT(tr.mode) === 'bus' ? 1.7 : 0; if (window.HXLEBEN) HXLEBEN.ankunft(q[0] - q[3] * r, q[1] + q[2] * r, q[2], q[3], L); } if (now < H.bis) ziel = Math.min(ziel, e); else { H.i++; H.bis = 0; } } else ziel = Math.min(Math.max(ziel, H.hs && s > st[H.i].s1 - 1 ? e : 0), e); }
+  if (CAT(tr.mode) === 'bus' && window.HXLEBEN && s - H.s < 250) { const q = at(p, H.s), bx = q[0] - q[3] * 1.7, bz = q[1] + q[2] * 1.7; let f = HXLEBEN.frei(bx, bz, q[2], q[3], 0, H.v);
+    /* along its own way, not straight ahead: behind a bend it drove into the queue */ const W = [1, 5, 9, 14, 20, 27].map(k => [k, ...atB(p, Math.min(p.L, H.s + k))]);
+    let fq = 99; const seh = (x, z, h, l) => { const X0 = x - bx, Z0 = z - bz; if (X0 * X0 + Z0 * Z0 > 1300) return; const sh = Math.sin(h), ch = Math.cos(h); for (const w of W) { const rx = x - w[1] + w[4] * 1.7, rz = z - w[2] - w[3] * 1.7, al = rx * w[3] + rz * w[4]; if (Math.abs(al) > l / 2 + 2.5 || Math.abs(rx * w[4] - rz * w[3]) > 1.9 || w[0] + al + l / 2 < .6 /* its front behind the own one: that one waits */) continue; const g = sh * w[3] + ch * w[4]; if (g < -.85) continue; if (g < .3) fq = Math.min(fq, w[0] + al - l / 2); else f = Math.min(f, w[0] + al - l / 2); break; } };
+    if (window.TR && TR.on) for (const c of TR.cars) if (!c.halt) seh(c.x, c.z, c.h, c.len); for (const o of O.items) if (!o.rl && o.key !== id) seh(o.x, o.z, o.h, o.len);
+    /* one standing across its way at the junction: waits for it, but only 5 s */ if (fq > 12) H.q = 0; else if (H.v < .4) H.q = (H.q || 0) + dt; if (!(H.q > 5)) f = Math.min(f, fq);
+    ziel = Math.min(ziel, H.s + Math.max(0, f - 2.5)); }
+  const rest = Math.max(0, ziel - H.s), soll = Math.min(rest * 1.1, Math.max(H.soll || 0, CAT(tr.mode) === 'bus' ? 13 : 16) * (s - H.s > 25 ? 1.3 : 1)); H.v += Math.max(-7 * dt, Math.min(1.8 * dt, soll - H.v)); H.s = Math.min(Math.max(ziel, H.s), H.s + H.v * dt); if (rest < .05) H.v = 0; return H.s; }
+const haelt = mode => /BUS|COACH|TRAM/.test(mode);
 function railRebuild() { // tracks of the loaded tiles in a 16 m grid: [x0, z0, x1, z1, 0 surface | 1 tunnel]
   O.rail.clear(); O.railVer = X.TILEVER;
   for (const t of X.tiles.values()) for (const r of t.roads || []) { const tun = r.k === 't' && r.rail; if (r.k !== 'r' && !tun) continue; const p = r.p;
@@ -179,15 +200,16 @@ function place(items, key, p, s, mode, kseed, now) { // the cars of one vehicle 
   const I = idx(), cars = CARS[mode], rail = RAILM.test(mode); let off = 0, hidden = 0;
   /* Runde 94 (phone test Jahnplatz: two buses of different lines at the same stop stood inside each other): a bus whose body would
      overlap a bus already placed this frame in the same direction queues behind it (12 m steps, at most 72 m back) */
-  if (!rail) for (let t = 0; t < 6; t++) { let hit = false; const tot = cars.reduce((a, c) => a + c[1], 0) + (cars[0][0] === 'stadtbus' && kseed % 3 === 0 ? 6 : 0);
+  const H9 = O.hold.get(key); /* Runde 685: only where it appears - on the way it sees the bus ahead itself (hold); the 12 m steps were jumps */
+  if (!rail && !(H9 && !H9.neu)) for (let t = 0; t < 6; t++) { let hit = false; const tot = cars.reduce((a, c) => a + c[1], 0) + (cars[0][0] === 'stadtbus' && kseed % 3 === 0 ? 6 : 0);
     for (let u = 0; u <= tot; u += 4) { const q = at(p, s - u), x = q[0] - q[3] * 1.7, z = q[1] + q[2] * 1.7;
       if (OCC.some(o => Math.hypot(o[0] - x, o[1] - z) < 3.2 && o[2] * q[2] + o[3] * q[3] > .3)) { hit = true; break; } }
-    if (!hit) break; s -= 12; }
+    if (!hit) break; s -= 12; } if (H9 && H9.neu) { H9.neu = false; H9.s = s; }
   if (!rail) { const tot = cars.reduce((a, c) => a + c[1], 0) + 6; for (let u = 0; u <= tot; u += 2) { const q = at(p, s - u); OCC.push([q[0] - q[3] * 1.7, q[1] + q[2] * 1.7, q[2], q[3]]); } }
   for (let k = 0; k < cars.length; k++) { let [vid, len, rev] = cars[k]; if (vid === 'stadtbus' && kseed % 3 === 0) { vid = 'gelenkbus'; len = 18; }
-    const sc = s - off - len / 2, q = at(p, sc); off += len + (rail ? .6 : 0);
+    const sc = s - off - len / 2, q = rail ? at(p, sc) : atB(p, sc); off += len + (rail ? .6 : 0);
     if (rail && p.f && (sc < 0 || sc > p.L)) { const sn = snap(q[0], q[1]); if (!sn || sn[2]) q[4] = 1; else { q[0] = sn[0]; q[1] = sn[1]; } } // cars still in the terminus behind the line's start: onto the nearest track
-    if (!rail) { q[0] -= q[3] * 1.7; q[1] += q[2] * 1.7; } // buses keep right like the simulated cars (the timetable line runs on the street's centre)
+    if (!rail) { const r9 = 1.7 - (window.HXLEBEN ? HXLEBEN.schwenk(q[0] - q[3] * 1.7, q[1] + q[2] * 1.7, q[2], q[3]) : 0); q[0] -= q[3] * r9; q[1] += q[2] * r9; } // buses keep right like the simulated cars (the timetable line runs on the street's centre)
     if (rail && q[4] === 1) { const sn = snap(q[0], q[1]); if (sn && !sn[2] && Math.hypot(sn[0] - q[0], sn[1] - q[1]) < 1.5) q[4] = 0; } /* Runde 630: the stretch between the last point outside and the first in the tunnel is still outside up to the portal */
     if (rail && q[4] && !(X.railTube && X.railTube(q[0], q[1]))) { hidden++; continue; } // tunnel or no track here
     const ck = key + ':' + k; let c = O.cache.get(ck); if (!c) O.cache.set(ck, c = { y: undefined, hx: 1e9, hz: 1e9 });
@@ -210,8 +232,8 @@ function update(px, pz, vx, vz, dt) {
     for (const [id, tr] of O.trips) {
       if (!tr.segs.length || now > tr.segs.reduce((m, q) => Math.max(m, q.arr), 0) + 120000) { O.trips.delete(id); continue; }
       if (!want(tr.mode) && id !== O.riding) continue; if (CAT(tr.mode) === 'bus') liveBus = true;
-      if (!tr.path || (RAILM.test(tr.mode) && tr.path.ver !== O.railVer)) { if (np++ < 3) path(tr); else if (!tr.path) continue; } const p = tr.path, s = headS(p, now); if (s === null) continue;
-      const h = at(p, s); if (Math.hypot(h[0] - px, h[1] - pz) > 600) continue;
+      if (!tr.path || (RAILM.test(tr.mode) && tr.path.ver !== O.railVer)) { if (np++ < 3) path(tr); else if (!tr.path) continue; } const p = tr.path; let s = headS(p, now); if (s === null) { O.hold.delete(id); continue; }
+      const h = at(p, s); if (Math.hypot(h[0] - px, h[1] - pz) > 600) { O.hold.delete(id); continue; } if (haelt(tr.mode)) s = hold(id, tr, p, s, now, Math.min(dt || .016, .1));
       hidden += place(items, id, p, s, tr.mode, tr.k, now); }
     O.live = liveBus;
   }
@@ -237,12 +259,12 @@ function resolve(key) { // path, head position now and in 0.5 s, mode, name, see
   if (sim) return { p: sim.p, s: sim.s, s2: sim.s + sim.v * .5, mode: sim.mode, name: '', kseed: sim.id.length };
   const tr = O.trips.get(key); if (!tr || !tr.segs.length) return null;
   if (!tr.path || (RAILM.test(tr.mode) && tr.path.ver !== O.railVer)) path(tr); /* new data dropped the path: build it now, the ride goes on */
-  const p = tr.path, s = headS(p, now); if (s === null) return null; let s2 = headS(p, now + 500); if (s2 === null) s2 = s;
+  const p = tr.path; let s = headS(p, now); if (s === null) return null; let s2 = headS(p, now + 500); if (s2 === null) s2 = s; { const H = O.hold.get(key); if (H && H.p === p && now - H.now < 1500) { s = H.s; s2 = s + H.v * .5; } } /* Runde 685 */
   return { p, s, s2, mode: tr.mode, name: tr.name, kseed: tr.k }; }
 /* Runde 536: every car of the ridden vehicle (also in a tunnel) and its line ahead and behind - drawn as a ghost under the ground */
 O.cars = key => { const r = resolve(key); if (!r) return null; const I = idx(), rail = RAILM.test(r.mode), out = []; let off = 0;
   for (const c of CARS[r.mode] || []) { let [vid, len, rev] = c; if (vid === 'stadtbus' && r.kseed % 3 === 0) { vid = 'gelenkbus'; len = 18; }
-    const q = at(r.p, r.s - off - len / 2); off += len + (rail ? .6 : 0); if (!rail) { q[0] -= q[3] * 1.7; q[1] += q[2] * 1.7; }
+    const q = (rail ? at : atB)(r.p, r.s - off - len / 2); off += len + (rail ? .6 : 0); if (!rail) { q[0] -= q[3] * 1.7; q[1] += q[2] * 1.7; }
     out.push({ type: I[vid], x: q[0], z: q[1], h: Math.atan2(q[2], q[3]) + (rev ? Math.PI : 0), len, tun: rail && !!q[4] }); }
   return out; };
 O.track = (key, back, ahead, step) => { const r = resolve(key); if (!r) return null; const pts = [];
@@ -250,9 +272,9 @@ O.track = (key, back, ahead, step) => { const r = resolve(key); if (!r) return n
   return pts; };
 O.pose = key => {
   const r = resolve(key); if (!r) return null; const { p, s, s2, mode, name } = r;
-  const len = (CARS[mode] && CARS[mode][0][1]) || 12, q = at(p, s - len / 2), rail = RAILM.test(mode);
+  const len = (CARS[mode] && CARS[mode][0][1]) || 12, rail = RAILM.test(mode), q = (rail ? at : atB)(p, s - len / 2);
   let x = q[0], z = q[1]; if (!rail) { x -= q[3] * 1.7; z += q[2] * 1.7; }
-  return { x, z, dx: q[2], dz: q[3], tun: rail && !!q[4], v: Math.abs(s2 - s) * 2, mode, name, cat: CAT(mode), end: p.L - s < 5 };
+  return { x, z, dx: q[2], dz: q[3], tun: rail && !!q[4], v: Math.abs(s2 - s) * 2, mode, name, cat: CAT(mode), steht: !(O.hold.get(key) && O.hold.get(key).p === p && Date.now() - O.hold.get(key).now < 1500) || O.hold.get(key).bis > 0, end: p.L - s < 5 };
 };
 /* Runde 551 (Nutzer, RB nach Herford auf dem Handy: "Abschnitte, wo nichts geladen ist"): where the vehicle will be in secs[] seconds,
    along its line and by its timetable (stops included) - the tiles there are loaded ahead. Timetable trips only */

@@ -534,7 +534,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1420' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1421' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1935,7 +1935,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1420" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1421" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2830,7 +2830,7 @@ function onPart(e) {
     farDirty = true;
     addMesh(m.key, m, m.gtex ? rasMat(m.key, m.gtex) : groundMat);
     if (m.glow && m.glow.pos.length) addMesh(m.key + ':glow', m.glow, lampMat);
-    addBeacons(m.key, m.bea); addRotors(m.key, m.rot); if (window.HXBUE) HXBUE.add(scene, m.key, m.bue); /* Runde 567: level crossings */
+    addBeacons(m.key, m.bea); addRotors(m.key, m.rot); if (window.HXBUE) HXBUE.add(scene, m.key, m.bue); if (window.HXLEBEN) HXLEBEN.add(scene, m.key, m.amp); /* Runde 567: level crossings */
     addSprites(m.key, m.spr);
     if (m.refl && m.refl.length) { const k = m.key + ':sprr', old = meshes.get(k); if (old) { scene.remove(old); old.geometry.dispose(); } const rm = makeSpriteMesh(m.refl, false); rm.renderOrder = 1; scene.add(rm); meshes.set(k, rm); } // tree reflections on the water
     setCarTile(m.key, m.cars);
@@ -2879,7 +2879,7 @@ function onPart(e) {
   else if (m.type === 'lod2') { addL2H(m.key, m.pos, m.gid, m.idx); if (m.collide) addCollide(m.key, m.collide, true, false, m.collideG); addMesh(m.key, m, bldMat); addSprites(m.key, m.spr); loaded.bld = true; checkReady(); }
   else if (m.type === 'recolour') { const o = meshes.get(m.key); if (o) { const a = o.geometry.attributes; a.color.array.set(m.col); a.color.needsUpdate = true; if (m.fac && a.aFac) { a.aFac.array.set(m.fac); a.aFac.needsUpdate = true; } if (m.wal && a.aWall) { a.aWall.array.set(m.wal); a.aWall.needsUpdate = true; } } }
   else if (m.type === 'signs') setSigns(m.key, m.list); /* Runde 255 */
-  else if (m.type === 'drop') { AOD.dirty = true; for (const k of [...SIGNG.keys()]) if (k.startsWith(m.prefix)) setSigns(k, null); dropRotors(m.prefix); if (window.HXBUE) HXBUE.drop(m.prefix);
+  else if (m.type === 'drop') { AOD.dirty = true; for (const k of [...SIGNG.keys()]) if (k.startsWith(m.prefix)) setSigns(k, null); dropRotors(m.prefix); if (window.HXBUE) HXBUE.drop(m.prefix); if (window.HXLEBEN) HXLEBEN.drop(m.prefix);
     for (const [k, mt] of RASM) if (k.startsWith(m.prefix)) { mt.userData.pal.dispose(); mt.userData.tex.dispose(); mt.dispose(); RASM.delete(k); } /* Runde 429 */
     bgDrop(m.prefix, false, true);
     for (const k of [...L2B.keys()]) if (k.startsWith(m.prefix)) { L2B.delete(k); L2VER++; }
@@ -3800,7 +3800,7 @@ farMat.uniforms.tGlyph.value = mxTex; farMat.uniforms.uMxA = post.uniforms.uMxA;
 function step(now) {
   requestAnimationFrame(step);
   if (CAP30 && now - last < 1000 / 30 - 4) return;
-  let dt = Math.min(.05, (now - last) / 1000); last = now; time += dt; frame++; waterTime.value = time; if (window.HXLICHT) HXLICHT.takt(renderer.getPixelRatio()); if (window.HXFERNLI) HXFERNLI.tick(scene, worker, workerOrigin, P.x, P.z, started && worldReady, camMode !== 'dio', HXDUNST.klar(scene.fog.density), rotT, renderer.domElement); /* Runde 684 */ if (ROTS.size) rotTick(dt); if (window.HXBUE) HXBUE.tick(dt, window.OEPNV && OEPNV.items); farMat.uniforms.uT.value = time; waterRain.value = window.WX && WX.state ? WX.state.rain || 0 : 0;
+  let dt = Math.min(.05, (now - last) / 1000); last = now; time += dt; frame++; waterTime.value = time; if (window.HXLEBEN) try { HXLEBEN.tick(dt); } catch (e) { if (!window.LBERR) { window.LBERR = 1; console.error('Leben', e); } } if (window.HXLICHT) HXLICHT.takt(renderer.getPixelRatio()); if (window.HXFERNLI) HXFERNLI.tick(scene, worker, workerOrigin, P.x, P.z, started && worldReady, camMode !== 'dio', HXDUNST.klar(scene.fog.density), rotT, renderer.domElement); /* Runde 684 */ if (ROTS.size) rotTick(dt); if (window.HXBUE) HXBUE.tick(dt, window.OEPNV && OEPNV.items); farMat.uniforms.uT.value = time; waterRain.value = window.WX && WX.state ? WX.state.rain || 0 : 0;
   updateWrecks(dt);
   if (!rt) makeRT();
   if (started && P.placed && $('profile').hidden) {
@@ -4286,7 +4286,7 @@ function rideStep(dt) {
   const O = window.OEPNV, ps = O && RIDE.key ? O.pose(RIDE.key) : null;
   if (!ps) { rideExit('Endstation – ausgestiegen'); return; }
   rnxDraw(); RIDE.pose = ps; P.x = ps.x; P.z = ps.z; P.y = terrainH(ps.x, ps.z); P.yaw = Math.atan2(ps.dx, ps.dz); P.speed = 0; P.vy = 0; P.ground = true; rideGlow(ps);
-  if (ps.v < .5 && (RIDE.out || ps.end)) rideExit(ps.end && !RIDE.out ? 'Endstation – ausgestiegen' : 'Ausgestiegen'); }
+  if (ps.v < .5 && (RIDE.out && ps.steht || ps.end)) rideExit(ps.end && !RIDE.out ? 'Endstation – ausgestiegen' : 'Ausgestiegen'); }
 /* Runde 541 (Nutzer: "wenn man drinsitzt, das nach Fahrplan fährt, sollen die nächsten Haltestellen angezeigt werden"): on boarding a
    real-timetable trip the whole trip is fetched once (Transitous v5/trip: every stop with arrival/departure, real time where known);
    a small board at the top lists the next four stops with clock time and minutes; passed stops drop off by the clock */
@@ -5234,6 +5234,7 @@ function autoPilot(dt) {
   if (!DRV.route) return [0, 0];
   const Rt = DRV.route, n = Rt.length / 2;
   // stuck (wall, other car): after 1.5 s without moving, put the car back on the route a little further on, facing along it
+  const rotF = A.cruise && window.HXLEBEN ? HXLEBEN.frei(DV.x, DV.z, Math.sin(DV.h), Math.cos(DV.h), 2.2, Math.hypot(DV.vx, DV.vz)) : 99; if (rotF < 7) { A.slow = -1; A.bestT = A.clock; } /* Runde 685: waits at a red light */
   A.slow = Math.hypot(DV.vx, DV.vz) < 1.5 ? (A.slow || 0) + dt : 0;
   A.squeeze = Math.max(0, (A.squeeze || 0) - dt); if (A.slow > 1.2 && !A.squeeze) A.squeeze = 3; // standing in front of a parked car: squeeze past for 3 s instead of waiting forever
   // parked cars near the car (refreshed twice a second): obstacles on the line
@@ -5286,6 +5287,7 @@ function autoPilot(dt) {
   { let d = 0; for (let j = A.idx; j < n - 1 && d < 25 + sp * sp / (2 * BRAKE); j++) { const x = Rt[j * 2], z = Rt[j * 2 + 1];
       /* Runde 57: the autopilot may ram parked cars - no stopping, no slowing for them */
       d += Math.hypot(Rt[j * 2 + 2] - x, Rt[j * 2 + 3] - z); } }
+  if (rotF < 99) vt = Math.min(vt, Math.sqrt(2 * BRAKE * .5 * Math.max(0, rotF - 1)));
   vt = Math.min(vt, Math.sqrt(2 * BRAKE * .6 * Math.max(0, endD - 8)) + 2); // stop at the address
   const lastD = Math.hypot(Rt[n * 2 - 2] - DV.x, Rt[n * 2 - 1] - DV.z); vt = Math.min(vt, Math.sqrt(2 * BRAKE * .6 * Math.max(0, lastD - 4)) + 3); // also before the end of the line (route may stop short of the goal, e.g. at a dead end)
   if (HT) vt = Math.max(12, Math.min(vt, 20)); // aimed at a pedestrian: fast enough to hit, not so fast it misses the turn
@@ -5430,7 +5432,7 @@ window.HXZ_API = { scene, P, DRV, tiles, LAYERS, clearCars(x, z, r) { let n = 0;
 /* Runde 141: what the weather module (wetter.js) needs */
 window.HXWX_API = { scene, groundMat, bldMat, P, DV, DRV, store, get cam() { return cam; }, get iso() { return cam === iso; }, get isoZoom() { return isoZoom; }, get started() { return started; },
   terrainH: (x, z, y, hd) => terrainH(x, z, y, hd), underground: (x, z, y) => !!(TUN.segs.length && underground(x, z, y)), water: (x, z) => !!waterFloor(x, z), waterProbe, waterSurf: (x, z) => waterSurf(x, z), /* = the drawn water surface (measured: ray onto the water mesh) */ waterFloor: (x, z) => waterFloor(x, z), get camera() { return camera; }, remood: () => applyMood(cur), waterIce, get fogColor() { return scene.fog.color; } };
-window.HXTR = { edgeY: (G, a, b, t) => edgeY(G, a, b, t), laneY: (x, z, hd, y) => laneY(x, z, hd, y), railY: (x, z, hd, y) => railY(x, z, hd, y), railTube: (x, z) => railTube(x, z), inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
+window.HXTR = { edgeY: (G, a, b, t) => edgeY(G, a, b, t), laneY: (x, z, hd, y) => laneY(x, z, hd, y), railY: (x, z, hd, y) => railY(x, z, hd, y), railTube: (x, z) => railTube(x, z), inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, get STOPS() { return STOPS; }, get PARK() { return carTiles; }, get PARKV() { return carVer; }, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
 window.HXD = { tunnelFloor: (x, z) => tunnelFloor(x, z), get TUN() { return TUN; }, AOD, hxAOS, hxAOW, post, platTop: (x, z) => platTop(x, z), terrainHP: (x, z, y) => terrainH(x, z, y), get h0() { return TER.h0; }, hallAt: (x, z) => hallAt(x, z), get ARENA_R() { return ARENA_R; }, get COVER() { return COVER; }, rampOff: (x, z) => rampOff(x, z), get RAMP_APP() { return RAMP_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
 // route on the mini and big map
 function drawRouteMini(ctx, ms) {

@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1420'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1421'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1420'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1420'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1421'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1421'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1420')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1421')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1156,7 +1156,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1420') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1421') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -4641,6 +4641,9 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
   const stops = []; /* Runde 529: x, z, away from the road x, z, type, shelter per 6 */
   const roofPosts = []; /* Runde 596: x, z, roof number per 3 */
   const roofs = []; /* Runde 528: platform roofs as volumes for the app (centre x, z, direction x, z, half length, half width, roof number per 7) - the whole roof goes when the figure stands under it */
+  const AMP = [], SIGP = osm.pts.filter(p => p.t === 2), aH = (x, z) => TERRAIN_ON ? dzLift(x, z, hAt(x, z)) : 0; /* Runde 685: traffic lights and crossings for leben.js */
+  const ampel = (x, z, dx, dz, w, sicher) => { const nx = -dz, nz = dx, f = kerbFree(x + nx * (w / 2 + .7) - dx, z + nz * (w / 2 + .7) - dz, nx, nz); if (!f || fpAt(f[0], f[1])) return; AMP.push(1, x, z, aH(x, z), dx, dz, w, sicher, f[0], f[1], aH(f[0], f[1]), 0);
+    const r = roadAt(x, z); if (sicher && ribG && r && r[6] && Math.abs(r[2] * dx + r[3] * dz) > .9) ribG.push([[x + nx * .25, z + nz * .25, x + nx * (w / 2 - .2), z + nz * (w / 2 - .2)], .5, r[5] + .012, MARK, 2, 0, 0, undefined, r[6]]); }; /* stop line */
   // street furniture from own OSM tiles
   for (const p of osm.pts) {
     if (p.t >= 9) continue; /* Runde 245: water towers, windmills, stations are drawn elsewhere */
@@ -4666,13 +4669,16 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
       // the poles go to the kerb on both sides, a little before the stop line
       const r = roadAt(x, z), spots = [];
       if (r) { const [rx, rz, dx, dz, w] = r, nx = -dz, nz = dx, off = w / 2 + 0.7;
-        for (const sg of [1, -1]) { const f = kerbFree(rx + nx * off * sg - dx * 1.5 * sg, rz + nz * off * sg - dz * 1.5 * sg, nx * sg, nz * sg); if (f) spots.push(f); } }
-      else if (!onRoad(x, z)) spots.push([x, z]);
-      for (const [sx, sz] of spots) {
-        if (fpAt(sx, sz)) continue;
-        ground.box(sx, 0, sz, .14, 3.4, .14, POLE); ground.box(sx, 2.4, sz, .34, 1.0, .3, hex('#2a2c30'));
-        glow.box(sx, 3.15, sz, .2, .2, .34, [1, .25, .2]); glow.box(sx, 2.85, sz, .2, .2, .34, [1, .8, .2]); glow.box(sx, 2.55, sz, .2, .2, .34, [.3, 1, .4]);
-      }
+        /* Runde 685 (Nutzer: Ampelanlagen an grossen Kreuzungen): masts and lamps stand in the game (leben.js), here only the places: one per
+           direction of travel. OSM puts the node on the stop line of an approach (the junction lies on one side: only that direction has a
+           light), in the middle of a small junction (one light per street leading in) or at a crossing (both directions) */
+        const quer = (qx, qz) => { const ix = Math.floor(qx / 8), iz = Math.floor(qz / 8); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const s of rdir.get((ix + a) * 100003 + iz + b) || []) if (s[4] >= 5 && Math.abs(s[2] * dx + s[3] * dz) < .75 && Math.hypot(s[0] - qx, s[1] - qz) < 3.5) return s[4]; return 0; };
+        let vor = 99, rueck = 99; for (let k = 0; k <= 28; k += 2) { if (vor > 90 && quer(rx + dx * k, rz + dz * k)) vor = k; if (rueck > 90 && quer(rx - dx * k, rz - dz * k)) rueck = k; }
+        if (Math.min(vor, rueck) === 0) { const L = []; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const s of rdir.get((Math.floor(x / 8) + a) * 100003 + Math.floor(z / 8) + b) || []) { if (s[4] < 5) continue; const ex = s[0] - x, ez = s[1] - z, e = Math.hypot(ex, ez); if (e < 9 || e > 13 || Math.abs(s[2] * ex + s[3] * ez) / e < .9) continue; const o = L.find(q => (q[0] * ex + q[1] * ez) / e > .85); if (!o) L.push([ex / e, ez / e, s[4]]); else if (s[4] > o[2]) o[2] = s[4]; }
+          for (const [ux, uz, lw] of L) { let q = 0; for (const o of L) if (Math.abs(o[0] * ux + o[1] * uz) < .7) q = Math.max(q, o[2]); const h = Math.min(12, q / 2 + 3.5), cx = x + ux * h, cz = z + uz * h;
+            if (SIGP.some(o => { const ex = o.x - x, ez = o.z - z, l = ex * ux + ez * uz; return o !== p && l > 6 && l < 24 && Math.abs(ex * uz - ez * ux) < 5; })) continue; /* inside a wide junction or the stop line has its own node */
+            ampel(cx, cz, -ux, -uz, lw, 1); } }
+        else for (const sg of [1, -1]) if (!(vor !== rueck && (vor < rueck) !== (sg > 0))) ampel(rx, rz, dx * sg, dz * sg, w, vor !== rueck ? 1 : 0); }
     } else if (p.t === 3) { // pedestrian crossing across the nearest road
       /* Runde 576 (Nutzer: "Zebrastreifen teilweise in die falsche Richtung gedreht"): near a junction the nearest road sample (2 m apart) was
          often one of the street meeting there - the stripes lay along the wrong street. The crossing lies ON the street it crosses: the
@@ -4680,6 +4686,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
          crosses that street at a right angle - a street along the footway is not the one */
       const r = crossRoad(x, z); if (!r) continue;
       const [rx, rz, dx, dz, w, y, Lp] = r, nx = -dz, nz = dx, hw = w / 2;
+      if (p.v && w >= 4.5) { const m = g => { const qx = rx + nx * (hw + .8) * g, qz = rz + nz * (hw + .8) * g; return onRoad(qx, qz) || fpAt(qx, qz) ? 0 : 1; }; AMP.push(3, rx, rz, aH(rx, rz), dx, dz, w, m(1) + 2 * m(-1), 0, 0, 0, p.v); if (p.v === 2 && !SIGP.some(o => Math.hypot(o.x - x, o.z - z) < 32)) for (const sg of [1, -1]) ampel(rx - dx * 3 * sg, rz - dz * 3 * sg, dx * sg, dz * sg, w, 0); }
       /* Runde 599 (Nutzer: "teilweise fliegen die zebrastreifen leicht"): the bars lay 11.5 cm over the ground grid - the street band 6-45 cm over
          it (its class height, its profile on a slope): they floated over a low street and sank into a profiled one. Now short bands of their
          street (kind 2, parent = the street line): the band's own height line, 1.2 cm over it like the painted lines */
@@ -4766,7 +4773,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
               if (Math.abs(ex * q[2] + ez * q[3]) < 1.3 && Math.abs(-ex * q[3] + ez * q[2]) < q[4] / 2 + 2.2) { cross = true; break; } }
             if (cross) continue; }
           // baked car sprites (cars.js): type and colour by rough German frequencies; cars face the driving direction of their side
-          const off = w / 2 - 1.05, cx = x + nx * off, cz = z + nz * off, h1 = hashStr('t' + hsh), h2 = hashStr('k' + hsh);
+          /* Runde 685: in narrow streets half on the pavement, as usual - at least 2.7 m from the middle, or the traffic drove through them */ const off = Math.max(w / 2 - 1.05, 2.7); if (off > w / 2 - 1 && fpAt(x + nx * (off + 1), z + nz * (off + 1))) continue; const cx = x + nx * off, cz = z + nz * off, h1 = hashStr('t' + hsh), h2 = hashStr('k' + hsh);
           const type = h1 < .1 ? 0 : h1 < .36 ? 1 : h1 < .48 ? 2 : h1 < .66 ? 3 : h1 < .82 ? 4 : h1 < .93 ? 5 : h1 < .96 ? 6 : 7;
           let colour = CARCOL.findIndex(c => (h2 < c)); if (colour < 0) colour = 0;
           if (type === 6) colour = 12; else if ((type === 5 || type === 7) && h2 < .55) colour = 3; // taxis ivory, vans mostly white
@@ -4839,7 +4846,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
         for (const sd of [-1, 1]) {
           const ox = -dz * sd, oz = dx * sd, off = w / 2 + 1.1 + rnd() * 0.9, px = x + ox * off, pz = z + oz * off;
           let shop = false; for (let d = 2; d < 12 && !shop; d += 2.5) { const f = fpAt(px + ox * d, pz + oz * d); if (f) { shop = !!f.shop; break; } }
-          if (rnd() > (shop ? 0.4 : 0.05) || fpAt(px, pz)) continue;
+          if (rnd() > (shop ? 0.4 : 0.05) || fpAt(px, pz) || onRoad(px, pz)) continue; /* Runde 685: beside a turning lane or slip road the pavement of one street lies on the carriageway of the other */
           pushP(px, pz, 1.9, 1.9, rnd() < .5 ? 18 : 20); nppl++;
         }
       });
@@ -6013,7 +6020,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
     if (LHS) for (const Lh of LHS) add('L', lx(Lh.X), lz(Lh.Y), ''); /* Runde 253: lighthouses (own list; names from the map where it has one) */
     for (const a of (osm && osm.areas) || []) { if (a.kind !== 7 && a.kind !== 8) continue; let x = 0, z = 0; const n = a.ring.length / 2; for (let i = 0; i < a.ring.length; i += 2) { x += a.ring[i]; z += a.ring[i + 1]; } add(a.kind === 7 ? 'S' : 'W', x / n, z / n, ''); } }
   const finG = () => { deckClamp(); for (const f of gTail) f(); const r = Object.assign(ground.out(), { det: detOut(ground, ground.p.length / 9), lat: ground.lt || null, pw: ground.pw || null, mf: ground.mf || null }); return RAS ? RAS.merge(r) : r; }; /* Runde 338: the laid ground, then the bridge pieces; Runde 429: + the grid */
-  return { halls: HALLS.length ? HALLS : null, bue: BUE.length ? new Float32Array(BUE) : null, bea: BEA.length ? new Float32Array(BEA) : null, rot: ROT.length ? new Float32Array(ROT) : null, pools: [...poolRings].map(r => Array.from(r, v => Math.round(v * 10) / 10)), poolF: [...poolRings].map(r => freiRings.has(r) ? 1 : 0), facs, einr, roofs, roofPosts, stops, pass: new Float32Array(passSegs), span: new Float32Array(spanSegs), ramp: RAS && RAS.RS ? RAS.RS : null, elev: new Float32Array(elevSegs), dz: dzOut, waterS: waterG.S || 16, rails: new Float32Array(railSegs), dips: new Float32Array(dipsOut), refl: new Float32Array(refl), water: waterG.p.length ? Object.assign(waterG.out(), { field: wfield }) : null, poolw: poolG.p.length ? poolG.out() : null, bedg: bedG.p.length ? bedG.out() : null, welt: WOUT, items: fpItems, parts: partsGeo.p.length ? partsGeo.out() : null, sights, lights, cars: new Float32Array(WELT === 'west' || WELT === 'mittel' ? [] : cars), spr: new Float32Array(ground.spr), gtex: RAS ? { img: RAS.img, pal: RAS.pal, W: RAS.W, H: RAS.H, px: RAS.px, x0: RAS.x0, z0: RAS.z0 } : null, ground: gJob ? null : finG(), groundJob: gJob ? gJob.then(finG) : null, glow: Object.assign(glow.out(), { det: detOut(glow, glow.p.length / 9) }), buckets, collide: new Float32Array(collide), names, samples: new Float32Array(samples), sqNames: new Float32Array(sqNames), pedNames: [...pedNames], spawn: new Float32Array(spawn), start: new Float32Array(start), map };
+  return { halls: HALLS.length ? HALLS : null, bue: BUE.length ? new Float32Array(BUE) : null, amp: AMP.length ? new Float32Array(AMP) : null, bea: BEA.length ? new Float32Array(BEA) : null, rot: ROT.length ? new Float32Array(ROT) : null, pools: [...poolRings].map(r => Array.from(r, v => Math.round(v * 10) / 10)), poolF: [...poolRings].map(r => freiRings.has(r) ? 1 : 0), facs, einr, roofs, roofPosts, stops, pass: new Float32Array(passSegs), span: new Float32Array(spanSegs), ramp: RAS && RAS.RS ? RAS.RS : null, elev: new Float32Array(elevSegs), dz: dzOut, waterS: waterG.S || 16, rails: new Float32Array(railSegs), dips: new Float32Array(dipsOut), refl: new Float32Array(refl), water: waterG.p.length ? Object.assign(waterG.out(), { field: wfield }) : null, poolw: poolG.p.length ? poolG.out() : null, bedg: bedG.p.length ? bedG.out() : null, welt: WOUT, items: fpItems, parts: partsGeo.p.length ? partsGeo.out() : null, sights, lights, cars: new Float32Array(WELT === 'west' || WELT === 'mittel' ? [] : cars), spr: new Float32Array(ground.spr), gtex: RAS ? { img: RAS.img, pal: RAS.pal, W: RAS.W, H: RAS.H, px: RAS.px, x0: RAS.x0, z0: RAS.z0 } : null, ground: gJob ? null : finG(), groundJob: gJob ? gJob.then(finG) : null, glow: Object.assign(glow.out(), { det: detOut(glow, glow.p.length / 9) }), buckets, collide: new Float32Array(collide), names, samples: new Float32Array(samples), sqNames: new Float32Array(sqNames), pedNames: [...pedNames], spawn: new Float32Array(spawn), start: new Float32Array(start), map };
 }
 /* Runde 204: an oriented box whose sides face outwards (obox below winds them inwards - seen from outside they were culled) and with a lid */
 /* Runde 286 (smoother far view): a thin face - one side of a long box under 0.2 m thick (rail, wire, post, lath, kerb side). Its short
@@ -8430,7 +8437,7 @@ const DACHT = new Set();
 function mvtFinish(rec, key, out, pn0) {
   rec.state = 'ready'; rec.ever = 1; /* Runde 547 */ if (STALEB.delete(key)) setTimeout(() => { if (rec.state !== 'ready' || mvt.get(key) !== rec) return; rec.state = 'loading'; post({ type: 'info', msg: 'Nachbau ' + key + ': Brückenstücke veraltet' }); enqueue(reJob(rec, key)); }, 0); /* Runde 514: built with pieces found outdated meanwhile */ if (PENDR.length > pn0) pendRebuild(key, pn0); rec.buckets = out.buckets; rec.items = out.items;
   const g = out.ground, gl = out.glow;
-  post({ type: 'ground', key: 'm:' + key, pos: g.pos, nor: g.nor, col: g.col, idx: g.idx || null, det: g.det, thin: g.thin || null, cidx: g.cidx, cinfo: g.cinfo, glow: gl, bea: out.bea, bue: out.bue, rot: out.rot, collide: out.collide, names: out.names, samples: out.samples, sqNames: out.sqNames, pedNames: out.pedNames, spawn: out.spawn, start: out.start, welt: out.welt, map: out.map, spr: out.spr, refl: out.refl, cars: out.cars, dips: out.dips, pass: out.pass, einr: out.einr, pools: out.pools, poolF: out.poolF, rails: out.rails, dz: out.dz, span: out.span, ramp: out.ramp, elev: out.elev, gtex: out.gtex }, [...(out.gtex ? [out.gtex.img.buffer] : []), ...(g.idx ? [g.idx.buffer] : []), g.pos.buffer, g.nor.buffer, g.col.buffer, g.cidx.buffer, g.cinfo.buffer, gl.pos.buffer, gl.nor.buffer, gl.col.buffer, gl.cidx.buffer, gl.cinfo.buffer, out.spr.buffer, out.refl.buffer, out.cars.buffer]);
+  post({ type: 'ground', key: 'm:' + key, pos: g.pos, nor: g.nor, col: g.col, idx: g.idx || null, det: g.det, thin: g.thin || null, cidx: g.cidx, cinfo: g.cinfo, glow: gl, bea: out.bea, bue: out.bue, amp: out.amp, rot: out.rot, collide: out.collide, names: out.names, samples: out.samples, sqNames: out.sqNames, pedNames: out.pedNames, spawn: out.spawn, start: out.start, welt: out.welt, map: out.map, spr: out.spr, refl: out.refl, cars: out.cars, dips: out.dips, pass: out.pass, einr: out.einr, pools: out.pools, poolF: out.poolF, rails: out.rails, dz: out.dz, span: out.span, ramp: out.ramp, elev: out.elev, gtex: out.gtex }, [...(out.gtex ? [out.gtex.img.buffer] : []), ...(g.idx ? [g.idx.buffer] : []), g.pos.buffer, g.nor.buffer, g.col.buffer, g.cidx.buffer, g.cinfo.buffer, gl.pos.buffer, gl.nor.buffer, gl.col.buffer, gl.cidx.buffer, gl.cinfo.buffer, out.spr.buffer, out.refl.buffer, out.cars.buffer]);
   if (out.water) { const w = out.water, f = w.field; if (f) f.S = out.waterS;
     { const tr = [w.pos.buffer, w.nor.buffer, w.col.buffer]; if (f) { tr.push(f.data.buffer); if (f.bed) tr.push(f.bed.buffer); if (f.flow) tr.push(f.flow.buffer); if (f.dry) tr.push(f.dry.buffer); }
     post({ type: 'water', key: 'm:' + key + ':water', pos: w.pos, nor: w.nor, col: w.col, field: f }, tr); } }

@@ -43,10 +43,17 @@ function trNode(G, x, z) { // node of the (new) graph at a point, within 2 m
 function trRebuild() {
   const px = X.DRV.on ? X.DV.x : X.P.x, pz = X.DRV.on ? X.DV.z : X.P.z; TR.gx = px; TR.gz = pz; /* Runde 486: only the roads within 650 m (cars live within 400 m, rebuilt after 220 m) */
   const keep = new Set(X.ONEW), G = X.buildGraph([px, pz, 650]); X.ONEW.clear(); keep.forEach(k => X.ONEW.add(k)); // the autopilot's one-way set stays as it was
-  TR.cell = new Map(); for (let n = 0; n < G.xs.length; n++) { const k = Math.floor(G.xs[n] / 4) * 100003 + Math.floor(G.zs[n] / 4); let l = TR.cell.get(k); if (!l) TR.cell.set(k, l = []); l.push(n); }
-  TR.G = G; TR.ver = X.TILEVER;
+  /* Runde 685: corners lying on one another (pieces of length nought) become one: over such a piece there is no curve, the car made a loop there */
+  const rep = G.xs.map((q, n) => n), wer = n => { while (rep[n] !== n) n = rep[n]; return n; }; let zus = 0;
+  for (let a = 0; a < G.adj.length; a++) for (let k = 0, l = G.adj[a]; k < l.length; k += 3) { const b = l[k]; if ((G.xs[a] - G.xs[b]) ** 2 + (G.zs[a] - G.zs[b]) ** 2 > 1 || G.ny && Math.abs(G.ny[a] - G.ny[b]) > .6) continue; const p = wer(a), q = wer(b); if (p !== q) { rep[Math.max(p, q)] = Math.min(p, q); zus++; } }
+  if (zus) { const alt = G.adj; G.adj = alt.map(() => []); for (let a = 0; a < alt.length; a++) for (let k = 0, l = alt[a], p = wer(a); k < l.length; k += 3) { const q = wer(l[k]); if (p === q || trEdge(G, p, q) >= 0) continue; G.adj[p].push(q, Math.hypot(G.xs[p] - G.xs[q], G.zs[p] - G.zs[q]), l[k + 2]); if (G.hp && (p !== a || q !== l[k]) && !G.hp.has(p * 1e7 + q) && G.hp.has(a * 1e7 + l[k])) G.hp.set(p * 1e7 + q, G.hp.get(a * 1e7 + l[k])); } }
+  TR.cell = new Map(); for (let n = 0; n < G.xs.length; n++) { if (rep[n] !== n) continue; const k = Math.floor(G.xs[n] / 4) * 100003 + Math.floor(G.zs[n] / 4); let l = TR.cell.get(k); if (!l) TR.cell.set(k, l = []); l.push(n); }
+  /* Runde 685: the same street twice - once straight through, once by a point in between: cars circled on the thin triangle. The straight one goes */
+  for (let a = 0; a < G.adj.length; a++) { const l = G.adj[a]; for (let k = l.length - 3; k >= 0; k -= 3) { const b = l[k], ex = G.xs[b] - G.xs[a], ez = G.zs[b] - G.zs[a], L = Math.hypot(ex, ez); if (L < 6) continue;
+    for (let j = 0; j < l.length; j += 3) { const m = l[j]; if (m === b) continue; const rx = G.xs[m] - G.xs[a], rz = G.zs[m] - G.zs[a], t = (rx * ex + rz * ez) / L; if (t < 1 || t > L - 1 || Math.abs(rx * ez - rz * ex) / L > 2 || trEdge(G, m, b) < 0) continue; l.splice(k, 3); break; } } }
+  TR.G = G; TR.ver = X.TILEVER; RES.clear();
   // cars keep their place: find their nodes in the new graph, or leave
-  TR.cars = TR.cars.filter(c => { const a = trNode(G, c.ax, c.az), b = trNode(G, c.bx, c.bz); if (a < 0 || b < 0 || trEdge(G, a, b) < 0) return !!c.park; c.a = a; c.b = b; c.pa = -1;
+  TR.cars = TR.cars.filter(c => { const a = trNode(G, c.ax, c.az), b = trNode(G, c.bx, c.bz); if (a < 0 || b < 0 || trEdge(G, a, b) < 0) return !!c.park; c.a = a; c.b = b; c.pa = -1; c.vn = null; c.gk = -1; c.kb = -9;
     if (c.dest && !c.park) { const t = trNear(G, c.tx, c.tz), p = t >= 0 && window.HXD ? HXD.aStar(G, b, t) : null; if (p) { c.path = [a].concat(p); c.pi = 1; c.n = p.length > 1 ? p[1] : -1; return true; } c.dest = 0; c.path = null; } // Runde 171: the run goes on in the new graph
     if (!c.park) c.n = trNext(c); return true; });
 }
@@ -83,13 +90,54 @@ function trRun(type, path, x, z) { // an emergency car starting at path[0], on i
   TR.cars.push(c); return c;
 }
 TR.release = c => { if (!c || TR.cars.indexOf(c) < 0) return; c.dest = 0; c.path = null; c.park = 0; c.siren = false; c.n = trNext(c); };
+/* Runde 685 (Nutzer: cars turning on the spot in the middle of a junction): a stub of a few metres with nothing behind it - the car turned round
+   at both its ends for ever. Such stubs are not entered; one that is on it already leaves by any street, also a sharp one, before it turns round */
+/* turning lanes: at a corner the lane of the next street begins beside, on the inner side even behind the end of this one - the car drove back and
+   made a loop. Now a curve (quadratic Bezier) joins the two lanes, r metres before to r metres after the corner; its middle is where the lanes cross */
+function trOff(G, a, b, c) { const base = trBase(G.adj[a][trEdge(G, a, b) + 2]); return trEdge(G, b, a) >= 0 ? Math.min(base / 4, 2.2) : base >= 7 ? (c.seed > .7 && c.len <= 7 ? -1 : 1) * base / 4 : 0; }
+function trKurve(G, c) { const { a, b, n } = c; if (n < 0 || n === a || trEdge(G, b, n) < 0) return null; const X0 = G.xs[b], Z0 = G.zs[b], L2 = Math.hypot(G.xs[n] - X0, G.zs[n] - Z0) || .01, ux = (X0 - c.ax) / c.L, uz = (Z0 - c.az) / c.L, vx = (G.xs[n] - X0) / L2, vz = (G.zs[n] - Z0) / L2;
+  const o1 = c.off, o2 = trOff(G, b, n, c), co = ux * vx + uz * vz, si = ux * vz - uz * vx, r = Math.min(c.L / 2, L2 / 2, Math.max(Math.abs(o1), Math.abs(o2)) * Math.sqrt((1 - co) / Math.max(.05, 1 + co)) + 3), K = { r, x0: X0 - ux * r - uz * o1, z0: Z0 - uz * r + ux * o1, x2: X0 + vx * r - vz * o2, z2: Z0 + vz * r + vx * o2 };
+  K.x1 = (K.x0 + K.x2) / 2; K.z1 = (K.z0 + K.z2) / 2; if (Math.abs(si) > .2) { const w = ((K.x2 - K.x0) * vz - (K.z2 - K.z0) * vx) / si, e = ((K.x2 - K.x0) * uz - (K.z2 - K.z0) * ux) / si; if (w > 0 && e < 0) { K.x1 = K.x0 + ux * w; K.z1 = K.z0 + uz * w; } } return K; }
+const _pos = [0, 0];
+function trPos(c, ux, uz, q) { if (c.ka !== c.a || c.kb !== c.b || c.kn !== c.n) { c.k0 = c.kb === c.a && c.kn === c.b ? c.k1 : null; c.ka = c.a; c.kb = c.b; c.kn = c.n; c.k1 = trKurve(TR.G, c); }
+  const A = c.k0 && c.t < c.k0.r ? c.k0 : null, K = A || (c.k1 && !c.park && c.t > c.L - c.k1.r ? c.k1 : null); if (!K) { q += c.off; _pos[0] = c.ax + ux * c.t - uz * q; _pos[1] = c.az + uz * c.t + ux * q; return _pos; }
+  const u = A ? .5 + c.t / K.r / 2 : (c.t - c.L + K.r) / K.r / 2, w = 1 - u; _pos[0] = w * w * K.x0 + 2 * u * w * K.x1 + u * u * K.x2 - uz * q; _pos[1] = w * w * K.z0 + 2 * u * w * K.z1 + u * u * K.z2 + ux * q; return _pos; }
+/* the junction gives way (as in Midtown Madness, SUMO): a car takes the junction before it drives in, a car whose way crosses waits; and nobody drives
+   in while there is no room behind it. First come, first served; after 5 s of standing it edges in, so nothing can block for ever */
+const RES = new Map();
+function trGrad(G, n) { const l = G.adj[n], q = new Set(); for (let k = 0; k < l.length; k += 3) if (trBase(l[k + 2]) >= 5.5 || trBase(l[k + 2]) === 10) q.add(l[k]); return q.size; }
+function trKreuzt(G, b, a1, n1, a2, n2) { if (a1 === a2) return false; if (n1 === n2) return true; const P = (m, ein) => { let x = G.xs[m] - G.xs[b], z = G.zs[m] - G.zs[b]; const l = Math.hypot(x, z) || 1; x /= l; z /= l; return ein ? [x * 8 + z * 2, z * 8 - x * 2] : [x * 8 - z * 2, z * 8 + x * 2]; };
+  const A = P(a1, 1), B = P(n1, 0), C = P(a2, 1), D = P(n2, 0), s = (p, q, w) => (q[0] - p[0]) * (w[1] - p[1]) - (q[1] - p[1]) * (w[0] - p[0]); return s(A, B, C) * s(A, B, D) < 0 && s(C, D, A) * s(C, D, B) < 0; }
+/* the next real junction on the way: many streets have a corner every 4 m, asked only at the last one the car stood in the junction already. Between them
+   there is no choice; the turn at the junction is drawn now and kept (c.vn) */
+function trVor(G, c) { const D = c.L - c.t; if (D > 30 || c.n < 0) return null; const gr = G.gr || (G.gr = new Int8Array(G.xs.length).fill(-1)), g = n => gr[n] < 0 ? gr[n] = trGrad(G, n) : gr[n]; if (g(c.b) > 2) return { a: c.a, b: c.b, n: c.n, d: 0 };
+  if (c.path) return null; let a = c.b, b = c.n, d = Math.hypot(G.xs[b] - G.xs[a], G.zs[b] - G.zs[a]); for (let k = 0; k < 7 && D + d < 26; k++) { if (g(b) > 2) { if (!c.vn || c.vn.a !== a || c.vn.b !== b) c.vn = { a, b, n: trNext({ a, b, pa: -1 }) }; return c.vn.n < 0 ? null : { a, b, n: c.vn.n, d }; }
+    let m = -1; const l = G.adj[b]; for (let q = 0; q < l.length; q += 3) if (l[q] !== a && (trBase(l[q + 2]) >= 5.5 || trBase(l[q + 2]) === 10)) m = l[q]; if (m < 0) return null; d += Math.hypot(G.xs[m] - G.xs[b], G.zs[m] - G.zs[b]); a = b; b = m; } return null; }
+function trFrei(G, c, gap, dt, cs) { if (c.n < 0 || c.siren) return gap; const V = trVor(G, c); if (!V) return gap; if (c.gk !== V.b) { c.gk = V.b; c.wa = 0; }
+  const e = c.L - c.t + V.d - c.len / 2 - 2; if (e < -2 || e > 6 + c.v * 1.3) return gap; let l = RES.get(V.b); if (!l) RES.set(V.b, l = []);
+  let hab = false, zu = false; for (let i = l.length - 1; i >= 0; i--) { const q = l[i], o = q.c; if (o.dead || !cs.includes(o) || !(o.b === V.b || o.vn && o.vn.b === V.b && o.a !== V.b || o.a === V.b && o.t < o.len / 2 + 3 || o.pa === V.b && o.t + 4 < o.len / 2 + 3)) { l.splice(i, 1); continue; } if (o === c) { hab = true; q.n = V.n; } else if (trKreuzt(G, V.b, V.a, V.n, q.a, q.n)) zu = true; }
+  if (hab) return gap; if (gap < e + 1.5) return gap; /* something stands before the junction already (queue, red light): do not take it */
+  if (!zu && window.OEPNV) { const nx = G.xs[V.b], nz = G.zs[V.b], ux = (c.bx - c.ax) / c.L, uz = (c.bz - c.az) / c.L; for (const o of OEPNV.items) { const rx = nx - o.x, rz = nz - o.z; if (Math.abs(rx) > 30 || Math.abs(rz) > 30 || Math.abs((o.y || 0) - (c.y || 0)) > 2) continue; const s = Math.sin(o.h), k = Math.cos(o.h), al = rx * s + rz * k; if (Math.abs(rx * k - rz * s) > 4.5 || al < -o.len / 2 - 3 || al > o.len / 2 + 9 || ux * s + uz * k > .8) continue; zu = true; break; } } /* buses and trams go first */
+  if (!zu) for (const o of cs) if (o !== c && o.a === V.b && o.b === V.n && o.v < 1 && !o.halt && o.t - o.len / 2 < c.len + 1.5) { zu = true; break; } /* no room behind it: keep the junction clear */
+  if (zu && c.v < .4) c.wa += dt; if (!zu || c.wa > 5) { l.push({ c, a: V.a, n: V.n }); return gap; } return Math.min(gap, e); }
+/* parked cars at the right kerb: drive round them, but keep to the own half */
+const PKG = { v: -1, g: new Map() };
+function trPark(c, ux, uz) { if (PKG.v !== X.PARKV) { PKG.v = X.PARKV; PKG.g.clear(); for (const a of X.PARK.values()) for (let i = 0; i < a.length; i += 6) { if (a[i + 3] < 0 || a[i + 3] >= 8) continue; const k = Math.floor(a[i] / 8) * 100003 + Math.floor(a[i + 1] / 8); let l = PKG.g.get(k); if (!l) PKG.g.set(k, l = []); l.push(a[i], a[i + 1]); } }
+  let m = 0; const vor = c.len / 2 + 8, seen = new Set(); for (let d = -c.len / 2; d <= vor; d += 5) { const px = c.ax + ux * (c.t + d) - uz * 2.5, pz = c.az + uz * (c.t + d) + ux * 2.5, i0 = Math.floor(px / 8), k0 = Math.floor(pz / 8); for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) { const key = (i0 + i) * 100003 + k0 + k; if (seen.has(key)) continue; seen.add(key); const l = PKG.g.get(key); if (!l) continue;
+    for (let j = 0; j < l.length; j += 2) { const rx = l[j] - c.ax, rz = l[j + 1] - c.az, al = rx * ux + rz * uz - c.t, q = -rx * uz + rz * ux; if (al < -c.len / 2 - 2.5 || al > vor + 2 || q < c.off - .6 || q > c.off + 2.4) continue; m = Math.max(m, c.off - (q - 1.9)); } } }
+  return Math.max(0, Math.min(m, c.off - .85)); }
+/* do the two lanes of a one-way street become one within 45 m? Then the cars of both count, one after the other (zip) */
+function trSpur(G, c) { if (c.sa === c.a && c.sb === c.b && c.sn === c.n) return c.sx; c.sa = c.a; c.sb = c.b; c.sn = c.n; let a = c.a, b = c.b, n = c.n, d = 0; for (let k = 0; k < 14 && d < 45; k++) { const q = trEdge(G, a, b); if (q < 0) return c.sx = true; if (trBase(G.adj[a][q + 2]) < 7 || trEdge(G, b, a) >= 0) return c.sx = true; d += G.adj[a][q + 1];
+    if (n < 0) { const l = G.adj[b]; let m = -1, z = 0; for (let j = 0; j < l.length; j += 3) if (l[j] !== a && l[j] !== m) { m = l[j]; z++; } if (z !== 1) return c.sx = z === 0; n = m; } a = b; b = n; n = -1; } return c.sx = false; }
+function trStub(G, a, b, L) { if (L > 25) return false; const l = G.adj[b]; for (let k = 0; k < l.length; k += 3) if (l[k] !== a && (trBase(l[k + 2]) >= 5.5 || trBase(l[k + 2]) === 10)) return false; return true; }
 function trNext(c) { // the next node after b: random, straight on preferred, never back unless it is a dead end
+  if (c.vn && c.vn.a === c.a && c.vn.b === c.b) { const n = c.vn.n; c.vn = null; return n; }
   const G = TR.G, l = G.adj[c.b], dx = G.xs[c.b] - G.xs[c.a], dz = G.zs[c.b] - G.zs[c.a], dl = Math.hypot(dx, dz) || 1, opts = [];
-  let sum = 0;
+  let sum = 0, sharp = -1, bestS = -2;
   for (let k = 0; k < l.length; k += 3) { const m = l[k]; if (m === c.a || trBase(l[k + 2]) < 5.5 && trBase(l[k + 2]) !== 10) continue;
-    const ex = G.xs[m] - G.xs[c.b], ez = G.zs[m] - G.zs[c.b], co = (ex * dx + ez * dz) / ((Math.hypot(ex, ez) || 1) * dl); if (co < -.6) continue; // no sharp U-turns
+    const ex = G.xs[m] - G.xs[c.b], ez = G.zs[m] - G.zs[c.b], co = (ex * dx + ez * dz) / ((Math.hypot(ex, ez) || 1) * dl); if (trStub(G, c.b, m, Math.hypot(ex, ez))) continue; if (co < -.6) { if (co > bestS) { bestS = co; sharp = m; } continue; } // no sharp U-turns
     const wgt = (1.2 + co) ** 2 * (trMw(l[k + 2]) === trMw(G.adj[c.a][trEdge(G, c.a, c.b) + 2] || 0) ? 1 : .35); opts.push(m, wgt); sum += wgt; }
-  if (!opts.length) return trEdge(G, c.b, c.a) >= 0 ? c.a : -1; // dead end: turn round if the street is two-way
+  if (!opts.length && sharp >= 0) return sharp; if (!opts.length) return trEdge(G, c.b, c.a) >= 0 && !(c.pa === c.b || dl < 25) ? c.a : -1; // dead end: turn round if the street is two-way
   let r = Math.random() * sum; for (let i = 0; i < opts.length; i += 2) { r -= opts[i + 1]; if (r <= 0) return opts[i]; } return opts[opts.length - 2];
 }
 /* Runde 653: the height of the street the car drives on (X.edgeY), d metres before or behind its middle - over a junction on the edge it came from or goes to */
@@ -155,26 +203,43 @@ function updateTraffic(dt) {
   TR.cars = TR.cars.filter(c => c.dest || Math.hypot(c.x - px, c.z - pz) < kill);
   if (window.OEPNV && !(OEPNV.on && OEPNV.bus)) TR.cars = TR.cars.filter(c => !TR_V[c.type].bus); // buses switched off (Runde 91)
   for (let k = 0; k < 2 && TR.cars.length < TR.max; k++) trSpawn(px, pz);
-  const G = TR.G, cs = TR.cars, ks = 1 - Math.exp(-dt * 6);
+  TR.fr = (TR.fr || 0) + 1; const G = TR.G, cs = TR.cars, ks = 1 - Math.exp(-dt * 6);
   for (let i = 0; i < cs.length; i++) { const c = cs[i], fx = Math.sin(c.h), fz = Math.cos(c.h);
     // gap to whatever is ahead in the lane: other cars, the player
     // gap = free road between the bumpers (vehicles are 3.9-18 m long)
-    let gap = 99; const look = (ox, oz, lat, j, half) => { const rx = ox - c.x, rz = oz - c.z, al = rx * fx + rz * fz; if (al <= 0 || al > 40) return; if (Math.abs(rx * fz - rz * fx) > lat) return; if (j >= 0) { const o = cs[j], co = Math.sin(o.h) * fx + Math.cos(o.h) * fz; if (co < -.5) return; if (Math.abs(co) < .5 && j > i) return; } const free = al - c.len / 2 - half; if (free < gap) gap = free; };
+    let gap = 99, vj = 99, ovw = 0; if (!c.job && c.gp !== undefined && (i + TR.fr) % 2 && c.ga === c.a) { gap = c.gp - c.v * dt; vj = c.gv; ovw = c.go; } else { const dt9 = c.job ? dt : 2 * dt; /* Runde 685: every car looks round every second frame - half the cost */ const look = (ox, oz, lat, j, half) => { const rx = ox - c.x, rz = oz - c.z, al = rx * fx + rz * fz; if (al <= 0 || al > 40) return; if (Math.abs(rx * fz - rz * fx) > lat) return; if (j >= 0) { const o = cs[j], co = Math.sin(o.h) * fx + Math.cos(o.h) * fz; if (o.halt || co < -.5 && !(o.ov > .8 && !(c.ov > .3))) return; /* Runde 685: standing vans are passed on the left (below); a car coming out towards us counts */ if (Math.abs(co) < .5 && j > i) return; } const free = al - c.len / 2 - half; if (free < gap) gap = free; };
     for (let j = 0; j < cs.length; j++) if (j !== i) look(cs[j].x, cs[j].z, 1.6, j, cs[j].len / 2);
     look(px, pz, 2.2, -1, .5);
+    /* Runde 685: the look above is a straight strip - a queue behind a bend was not seen, the cars drove into each other. So also along the
+       own way: the same edge and the next one (o.t = metres along it); of two cars at the same place the later in the list waits */
+    const eng9 = trSpur(G, c); let gapH = 99; /* to a van standing at the kerb: counts unless it is being passed (below) */
+    for (let j = 0; j < cs.length; j++) { const o = cs[j]; if (j === i || !eng9 && Math.abs(o.off - c.off) > 2.4 /* the other lane */) continue; let al = o.a === c.a && o.b === c.b ? o.t - c.t : c.n >= 0 && o.a === c.b && (o.b === c.n || o.b !== c.a && o.t < o.len / 2 + .5 /* its tail is still on the junction */) ? c.L - c.t + o.t : c.n >= 0 && o.a === c.n && o.b !== c.b && o.t < 20 && c.L - c.t < 30 ? c.L - c.t + Math.hypot(G.xs[c.n] - c.bx, G.zs[c.n] - c.bz) + o.t /* short pieces: one farther */ : -1; if (al < 0 || al > 40 || al === 0 && j > i) continue; al -= (c.len + o.len) / 2; if (o.halt) { if (al < gapH) gapH = al; } else if (al < gap) gap = al; }
+    if (window.HXLEBEN) { /* Runde 685: red lights, people on a crossing, buses at a stop, vans and road works in the lane */
+      const V = TR_V[c.type]; if (!c.siren) { gap = Math.min(gap, HXLEBEN.frei(c.x, c.z, fx, fz, c.len / 2, c.v)); if (V.bus) gap = Math.min(gap, HXLEBEN.bus(c, fx, fz, dt9)); }
+      if (window.OEPNV) for (const o of OEPNV.items) { if (o.rl || Math.sin(o.h) * fx + Math.cos(o.h) * fz < .3) continue; look(o.x, o.z, 1.7, -1, o.len / 2); if (o.len > 8) look(o.x - Math.sin(o.h) * (o.len / 2 - 1), o.z - Math.cos(o.h) * (o.len / 2 - 1), 1.9, -1, 1); /* its tail: in a bend the middle lies beside the own strip */ }
+      if (c.job) vj = HXLEBEN.job(c, dt);
+      for (const e of HXLEBEN.eng) { if (e.wagen === c || e.fx * fx + e.fz * fz < .7) continue; const rx = e.x - c.x, rz = e.z - c.z, al = rx * fx + rz * fz, r = e.halb + c.len / 2; if (al < -r - 1 || al > 34 + r || Math.abs(-rx * fz + rz * fx - (c.ov || 0)) > 2.3) continue;
+        if (!(c.ov > .8) && al > r + 13) continue; let da = false; if (!(c.ov > .8)) for (const o of cs) { if (o === c || o.halt || Math.sin(o.h) * fx + Math.cos(o.h) * fz > -.5) continue; const qx = o.x - c.x, qz = o.z - c.z, a2 = qx * fx + qz * fz; if (o.v < .4 && a2 > al + r + 5) continue; if (a2 > -4 && a2 < al + r + 32 && Math.abs(qx * fz - qz * fx) < 7) { da = true; break; } }
+        if (da) gap = Math.min(gap, al - r - 2.5); else { ovw = HXLEBEN.VOR; vj = Math.min(vj, 7); } } }
+    if (gapH < gap && !ovw && !(c.ov > .8)) gap = gapH;
+    gap = trFrei(G, c, gap, dt9, cs);
+    if (c.pt === undefined || Math.abs(c.t - c.pt) > 2.5 || c.pe !== c.b) { c.pt = c.t; c.pe = c.b; c.pz = trPark(c, (c.bx - c.ax) / c.L, (c.bz - c.az) / c.L); } c.pk = (c.pk || 0) + Math.max(-1.2 * dt9, Math.min(1.2 * dt9, (c.halt ? 0 : c.pz) - (c.pk || 0))) * Math.min(1, c.v / 4);
+    c.ov = c.ov || ovw ? (c.ov || 0) + Math.max(-1.7 * dt9, Math.min(1.7 * dt9, ovw - (c.ov || 0))) * Math.min(1, c.v / 3) : 0; c.ra = c.ra || c.rand ? (c.ra || 0) + Math.max(-dt9, Math.min(dt9, (c.rand || 0) - (c.ra || 0))) * Math.min(1, c.v / 2) : 0;
     /* Runde 567: a level crossing with its lights on - stop at the boom (a car already past it drives on) */
     if (window.HXBUE) for (const s of HXBUE.stops) { const rx = s[0] - c.x, rz = s[1] - c.z, al = rx * fx + rz * fz; if (al <= 0 || al > 70 || Math.abs(rx * fz - rz * fx) > 4.5) continue; const free = al - c.len / 2 - s[2]; if (free > -.5 && free < gap) gap = free; }
-    let vt = Math.min(c.vmax, Math.max(0, (gap - 2.5) * 1.1)); if (c.park) vt = 0; else if (c.dest && c.n < 0) vt = Math.min(vt, 2 + (c.L - c.t) * .6); // parked at the scene / slowing down to it
+    c.gp = gap; c.gv = vj; c.go = ovw; c.ga = c.a; }
+    let vt = Math.min(c.vmax, Math.max(0, (gap - 2.5) * 1.1)); vt = Math.min(vt, vj); if (c.park) vt = 0; else if (c.dest && c.n < 0) vt = Math.min(vt, 2 + (c.L - c.t) * .6); // parked at the scene / slowing down to it
     if (c.n >= 0) { const nx = G.xs[c.n] - c.bx, nz = G.zs[c.n] - c.bz, co = (nx * (c.bx - c.ax) + nz * (c.bz - c.az)) / ((Math.hypot(nx, nz) || 1) * c.L); if (co < .75) vt = Math.min(vt, 4.5 + (c.L - c.t) * .55); } // slow down before turning
     c.brk = vt < c.v - .4 || (c.v < .6 && vt < 1); // Runde 95: brake lights when slowing down or standing in the queue
     c.sig = 0; if (c.n >= 0 && c.L - c.t < 30) { const nx = G.xs[c.n] - c.bx, nz = G.zs[c.n] - c.bz; let dh = Math.atan2(nx, nz) - Math.atan2(c.bx - c.ax, c.bz - c.az); dh = Math.atan2(Math.sin(dh), Math.cos(dh)); if (Math.abs(dh) > .5) c.sig = dh > 0 ? 1 : 2; } // indicator before a turn (heading grows towards the car's left)
+    if (c.halt) c.sig = 3; else if (c.ov > .1 && ovw && c.ov < ovw - .3) c.sig = 1;
     c.v += Math.max(-10 * dt, Math.min(3 * dt, vt - c.v)); if (c.v < 0) c.v = 0;
     if (c.dest && !c.park) { const dd = Math.hypot(c.x - c.tx, c.z - c.tz); c.stk = c.v < .4 ? (c.stk || 0) + dt : 0; if ((dd < 16 && c.v < 1.5) || (dd < 45 && c.stk > 4)) { c.park = 1; c.v = 0; c.off = Math.max(c.off, 0) + 1.3; } } // Runde 171: near the place and held up (the player, a queue): park here
     c.t += c.v * dt;
     while (c.t >= c.L) { if (c.n < 0) { if (c.dest) { c.t = c.L; if (!c.park) { c.park = 1; c.v = 0; c.off = Math.max(c.off, 0) + 1.3; } break; } c.dead = 1; break; } // Runde 171: at the scene: park at the kerb
       c.t -= c.L; c.pa = c.a; c.a = c.b; c.b = c.n; trSetEdge(c); c.n = c.path ? (++c.pi + 1 < c.path.length ? c.path[c.pi + 1] : -1) : trNext(c); }
     if (c.dead) continue;
-    const ux = (c.bx - c.ax) / c.L, uz = (c.bz - c.az) / c.L, tx = c.ax + ux * c.t - uz * c.off, tz = c.az + uz * c.t + ux * c.off; // right of travel = (-uz, ux)
+    const ux = (c.bx - c.ax) / c.L, uz = (c.bz - c.az) / c.L, q9 = trPos(c, ux, uz, (c.ra || 0) - Math.max(c.ov || 0, c.pk || 0)), tx = q9[0], tz = q9[1]; // right of travel = (-uz, ux)
     const ox = c.x, oz = c.z; c.x += (tx - c.x) * ks; c.z += (tz - c.z) * ks;
     if (Math.hypot(c.x - ox, c.z - oz) > .002) { const hh = Math.atan2(c.x - ox, c.z - oz); let dh = hh - c.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); c.h += dh * Math.min(1, dt * 10); }
     if (c.hx === undefined || Math.abs(c.x - c.hx) + Math.abs(c.z - c.hz) > .8) { // Runde 88: terrainH costs ~0.035 ms (decks, troughs) - height and pitch only every 80 cm
@@ -236,7 +301,7 @@ function trDraw() {
     const hF = c.hF !== undefined ? c.hF : c.y, hB = c.hB !== undefined ? c.hB : c.y;
     _te.set(-Math.atan2(hF - hB, 2 * hl), c.h, 0, 'YXZ'); _tq.setFromEuler(_te); _tp.set(c.x, (hF + hB) / 2, c.z); _tm.compose(_tp, _tq, _ts); m.setMatrixAt(cnt[c.type], _tm);
     lights(TR_V[c.type], c.v > .3, c.brk); if (c.siren) pools(TR_V[c.type], Math.min(c.seed, .999), false);
-    const iv = Math.min(c.seed, .999) + (c.siren ? 2 : 0) + (c.sig === 1 ? 4 : c.sig === 2 ? 8 : 0) + (c.brk ? 16 : 0); m.geometry.attributes.iVar.setX(cnt[c.type], iv); const col = c.col; if (col) m.geometry.attributes.iCol.setXYZ(cnt[c.type], col.r, col.g, col.b); else m.geometry.attributes.iCol.setXYZ(cnt[c.type], -1, 0, 0);
+    const iv = Math.min(c.seed, .999) + (c.siren || c.job && c.job.art === 'muell' ? 2 : 0) + (c.sig === 1 ? 4 : c.sig === 2 ? 8 : c.sig === 3 ? 12 : 0) + (c.brk ? 16 : 0); m.geometry.attributes.iVar.setX(cnt[c.type], iv); const col = c.col; if (col) m.geometry.attributes.iCol.setXYZ(cnt[c.type], col.r, col.g, col.b); else m.geometry.attributes.iCol.setXYZ(cnt[c.type], -1, 0, 0);
     (c.art || (c.art = {})).hd = c.h; parts(TR_V[c.type], c.art, cnt[c.type], iv, col, c.v > .3, c.brk); cnt[c.type]++; }
   { const D = X.DRV; if (D && D.on && D.mesh && D.car && D.car.fz !== undefined && TR_V[D.car.fz] && TR_V[D.car.fz].em) { D.mesh.getMatrixAt(0, _tm); pools(TR_V[D.car.fz], .5, true); } }
   TR.pool.count = np; TR.pool.visible = np > 0; TR.pool.instanceMatrix.needsUpdate = true; TR.pool.instanceColor.needsUpdate = true;
