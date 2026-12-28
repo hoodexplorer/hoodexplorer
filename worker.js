@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1413'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1414'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1413'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1413'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1414'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1414'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1413')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1414')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1111,7 +1111,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1413') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1414') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1331,6 +1331,14 @@ function* rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
          texels empty, and an empty texel shows the sky. They fill what stayed empty after the painting (fillSliv) */
       if (sl) sliv.push(i); } }
   if (!tri.length) return null;
+  /* Runde 679 (Nutzer, Berlin Spree): areas on the painted ground ended at the 2 m water raster - small teeth over the quay wall - and paving (layer .022) did not end at the shore at all.
+     In raster cells beside the shore the meadow decides, which is cut along the smooth outline: an area lies only where meadow lies. Triangles per 8 m block, collected when first asked */
+  const LM = []; if (g.shore) for (let i = 0; i < P.length; i += 9) if (P[i + 1] < -.05 && P[i + 1] > -1 && N[i + 1] > .9 && Math.abs(P[i + 4] - P[i + 1]) < 1e-6 && Math.abs(P[i + 7] - P[i + 1]) < 1e-6) LM.push(i);
+  const LMB = new Map(), landAt = (x, z) => { const bx = Math.floor(x / 8), bz = Math.floor(z / 8), k = bx * 100003 + bz; let l = LMB.get(k);
+    if (!l) { l = []; const X0 = bx * 8 - .1, X1 = X0 + 8.2, Z0 = bz * 8 - .1, Z1 = Z0 + 8.2; for (const i of LM) if (Math.min(P[i], P[i + 3], P[i + 6]) <= X1 && Math.max(P[i], P[i + 3], P[i + 6]) >= X0 && Math.min(P[i + 2], P[i + 5], P[i + 8]) <= Z1 && Math.max(P[i + 2], P[i + 5], P[i + 8]) >= Z0) l.push(i); LMB.set(k, l); }
+    for (const i of l) { const ax = P[i], az = P[i + 2], ux = P[i + 3], uz = P[i + 5], vx = P[i + 6], vz = P[i + 8], d1 = (ux - ax) * (z - az) - (uz - az) * (x - ax), d2 = (vx - ux) * (z - uz) - (vz - uz) * (x - ux), d3 = (ax - vx) * (z - vz) - (az - vz) * (x - vx);
+      if ((d1 >= 0 && d2 >= 0 && d3 >= 0) || (d1 <= 0 && d2 <= 0 && d3 <= 0)) return true; }
+    return false; }, wetAt = (x, z) => { const w = g.shore.at(x, z); return w === 2 ? !landAt(x, z) : w === 1; };
   const PR = drapeGrid(P, hf, g.forceS); g.forceS = PR.S; /* the rest is laid on the same terrain grid as before */
   g.p = kp; g.n = kn; g.c = kc;
   RASP(0.61, 'Male die Bodenfarben');
@@ -1341,16 +1349,16 @@ function* rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
   const SH = g.shore, nT = tri.length, TX = new Float64Array(nT * 6), TC = new Uint8Array(nT), TS = new Uint8Array(nT);
   for (let t = 0; t < nT; t++) { const i = tri[t], y = P[i + 1], r = Math.round(Math.max(0, Math.min(1, C[i])) * 255), gg = Math.round(Math.max(0, Math.min(1, C[i + 1])) * 255), bb = Math.round(Math.max(0, Math.min(1, C[i + 2])) * 255), ck = r * 65536 + gg * 256 + bb;
     let ci = PI.get(ck); if (ci === undefined) { if (PI.size >= 255) { let bd = Infinity; for (const [k2, v] of PI) { const d = Math.abs((k2 >> 16) - r) + Math.abs(((k2 >> 8) & 255) - gg) + Math.abs((k2 & 255) - bb); if (d < bd) { bd = d; ci = v; } } } else { ci = PI.size + 1; PI.set(ck, ci); pal.set([r, gg, bb, 255], ci * 4); } }
-    TC[t] = ci; TS[t] = SH && y <= .02 && y > -.05 ? 1 : 0;
+    TC[t] = ci; TS[t] = SH && y < .0225 && y > -.05 ? 1 : 0;
     for (let k = 0; k < 3; k++) { TX[t * 6 + k * 2] = (P[i + k * 3] - TB[0]) / px; TX[t * 6 + k * 2 + 1] = (P[i + k * 3 + 2] - TB[1]) / px; } }
   /* Runde 468 (Nutzer: Linien quer über die Straße zum Horizont hin): side streets and driveways end on the axis of the street they join, and
      their lighter asphalt was painted over it (they lie on a lower layer only where the main road is of a lower class or tram bed) - seen
      from afar each joint became a light line across the road. Where asphalt meets asphalt the darker one (the higher class, see ROAD) wins */
   const ASPH = new Uint8Array(256), ALUM = new Float32Array(256);
   for (const [k2, v] of PI) { if (ASPHC.has(k2)) ASPH[v] = 1; ALUM[v] = (k2 >> 16) * .3 + ((k2 >> 8) & 255) * .59 + (k2 & 255) * .11; }
-  const wetT = (x, z) => SH.wet(TB[0] + x * px, TB[1] + z * px);
+  const wetT = (x, z) => wetAt(TB[0] + x * px, TB[1] + z * px);
   paintTris(nT, TX, TC, TS, ASPH, ALUM, img, W, H, wetT);
-  if (sliv.length) fillSliv(sliv, P, C, TB, px, W, H, img, PI, pal, SH);
+  if (sliv.length) fillSliv(sliv, P, C, TB, px, W, H, img, PI, pal, SH && { wet: wetAt });
   RASP(0.63, 'Glätte die Kanten');
   /* ---- edge distance (Runde 429): where two neighbouring texels differ, the exact edge between their centres is looked up in the
      triangles (topmost wins, as painted) and each texel keeps its distance to it (0..1 texel). The shader interpolates these signed
@@ -4380,6 +4388,16 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
   const millsHere = []; /* Runde 245 */
   // buildings: first all footprints (needed for party walls and shops), then geometry
   bauP(0.4, 'Setze Grundrisse');
+  /* Runde 679 (Nutzer, Bielefeld Sieker Mitte: "ist da ein Gebäude auf einem Bahnsteig?"): a mapped roof (building=roof and the like, up to 6.5 m) whose length lies on a platform was a
+     house with walls until the LoD2 tile was there, and nothing at all afterwards. It never becomes a house: its outline is cut into pieces every 6 m along, which are drawn as an open
+     roof on posts (drawPD) where no measured roof lies */
+  const MAPR = []; let PLR = null; const platRoof = (R, H, bb) => { const wx = bb.maxx - bb.minx, wz = bb.maxz - bb.minz; if (H > 6.5 || Math.max(wx, wz) < 6 || WELT !== 'heute') return false;
+    if (!PLR) PLR = (osm.areas || []).filter(a => a.kind >= 3 && a.kind <= 6).map(a => Object.assign({ r: a.ring, l: a.kind === 4 || a.kind === 6 }, bbox(a.ring)));
+    const N = PLR.filter(a => a.minx < bb.maxx + 3 && a.maxx > bb.minx - 3 && a.minz < bb.maxz + 3 && a.maxz > bb.minz - 3); if (!N.length || !osm.blds.some(b => b.util && b.x > bb.minx && b.x < bb.maxx && b.z > bb.minz && b.z < bb.maxz && inPoly(b.x, b.z, R))) return false;
+    const o = obb(R); if (!o || o.w < 6 || o.d > 22) return false; const n = Math.max(1, Math.round(o.w / 6)), C = []; let on = 0;
+    for (let i = 0; i < n; i++) { const u = ((i + .5) / n - .5) * o.w; let a = Infinity, b = -Infinity; for (let v = -o.d / 2 + .15; v < o.d / 2; v += .3) if (inPoly(o.cx + o.c * u - o.s * v, o.cz + o.s * u + o.c * v, R)) { a = Math.min(a, v); b = Math.max(b, v); } if (b < a) continue;
+      const v = (a + b) / 2, x = o.cx + o.c * u - o.s * v, z = o.cz + o.s * u + o.c * v; C.push([x, z, (b - a) / 2 + .15]); if (N.some(q => q.l ? nearRing(x, z, q.r, 3) : inPoly(x, z, q.r))) on++; }
+    if (!C.length || on < C.length * .6) return false; MAPR.push({ C, o, l: o.w / n }); return true; };
   { const L = layers.building; if (L) { const toL = mk(L.extent || ext0), tkey = tx + '/' + ty;
     const feats0 = L.feats.map(r => readFeature(L, r)).filter(f => f.type === 3), feats = feats0.filter(f => !f.props.hide_3d);
     /* Runde 479 (Bielefeld Niederwall: a 32 m office block mapped in OSM as parts - its outline is in the map tile with hide_3d; the LoD2 block
@@ -4399,6 +4417,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
            of a bus or tram stop is that shelter: no block - the stop gets the shelter model instead */
         { const w = bb.maxx - bb.minx, d = bb.maxz - bb.minz; if (H <= 4.5 && minH < 1 && Math.max(w, d) < 8 && w * d < 30) { const cx = (bb.minx + bb.maxx) / 2, cz = (bb.minz + bb.maxz) / 2;
           const st = osm.pts.find(q => (q.t === 4 || q.t === 5) && Math.hypot(q.x - cx, q.z - cz) < 8); if (st) { st.v = 1; continue; } } }
+        if (platRoof(outer, H, bb)) continue; /* Runde 679 */
         const it = Object.assign({ p: outer, h: H, minH, tile: tkey, shop: false, poly, wallTag }, bb);
         { let cx = 0, cz = 0; const n = outer.length / 2; for (let i = 0; i < outer.length; i += 2) { cx += outer[i]; cz += outer[i + 1]; } if (H <= 6 && (bb.maxx - bb.minx) * (bb.maxz - bb.minz) > 300 && plazaPolys.some(q => inPoly(cx / n, cz / n, q))) it.sq = true; } /* Runde 318: a low, large map building in the middle of a square (see rescueFor) */
         if (minH < 2) gAdd(fpgrid, it);
@@ -5102,6 +5121,9 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
          an OSM outline, then the measured LoD2 roof, then this guess): the guessed roof pieces and their posts are no longer drawn into the
          ground - they go to the main worker as data (roofs, roofPosts), which draws them where nothing better covers the place (drawPD) */
       for (let t = t0 + 2; t <= t1 - 2; t += 9) { const [x0, z0] = at(t); if (!roofs.some((v, j) => j % 7 === 6 && v === rid && Math.hypot(roofs[j - 6] - x0, roofs[j - 5] - z0) < roofs[j - 2] + .5)) continue; roofPosts.push(+x0.toFixed(2), +z0.toFixed(2), rid); } } }
+  /* Runde 679: the mapped roofs; a number ending in .5 marks them (they count as known roofs for the guessed ones) */
+  for (const { C, o, l } of MAPR) { const rid = ++ROOFID + .5; C.forEach(([x, z, b], i) => { const p = C[Math.max(0, i - 1)], q = C[Math.min(C.length - 1, i + 1)], e = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, dx = C.length > 1 ? (q[0] - p[0]) / e : o.c, dz = C.length > 1 ? (q[1] - p[1]) / e : o.s;
+    roofs.push(+x.toFixed(2), +z.toFixed(2), +dx.toFixed(4), +dz.toFixed(4), +(l / 2 + .33).toFixed(2), +(b + .3).toFixed(2), rid); if (C.length < 2) roofPosts.push(+(x - dx * l * .35).toFixed(2), +(z - dz * l * .35).toFixed(2), rid, +(x + dx * l * .35).toFixed(2), +(z + dz * l * .35).toFixed(2), rid); else roofPosts.push(+x.toFixed(2), +z.toFixed(2), rid); }); }
   /* Runde 570 (Hamburg Hbf, Frankfurt Hbf against Google Earth: their halls come from OSM building parts or map outlines, not from LoD2 -
      the figure under them stayed hidden in the view from above): a map building or building part 6 m or higher with 400 m2 or more whose
      outline holds 4 or more railway platform points (Runde 248) is a station hall like a LoD2 one - the figure walks through it and,
@@ -5644,13 +5666,19 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
     const f = wfield, grid = new Map(), K = 24;
     for (const { ring: r } of f.loops) for (let a = 0, n = r.length / 2; a < n; a++) { const b = (a + 1) % n, ax = r[a * 2], az = r[a * 2 + 1], bx = r[b * 2], bz = r[b * 2 + 1];
       for (let i = Math.floor(Math.min(ax, bx) / K); i <= Math.floor(Math.max(ax, bx) / K); i++) for (let j = Math.floor(Math.min(az, bz) / K); j <= Math.floor(Math.max(az, bz) / K); j++) { const k = i * 100003 + j; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(ax, az, bx, bz); } }
-    ground.shore = { grid, K, nw: f.nw, wet: (x, z) => { const n = nwTest(f.nw, x, z); return n !== null ? n : wfD(x, z) > 0; } }; }
+    ground.shore = { grid, K, nw: f.nw, wet: (x, z) => { const n = nwTest(f.nw, x, z); return n !== null ? n : wfD(x, z) > 0; } };
+    /* Runde 679: 0 land, 1 water, 2 beside the shore - cells within 2 of the outline, marked along the outline (a pass over the whole raster cost 40 ms per tile) */
+    const w = f.w, h = f.h, MX = new Uint8Array(w * h);
+    for (const { ring: r } of f.loops) for (let a = 0, n = r.length / 2; a < n; a++) { const b = (a + 1) % n, ax = r[a * 2], az = r[a * 2 + 1], ex = r[b * 2] - ax, ez = r[b * 2 + 1] - az, m = Math.max(1, Math.ceil(Math.hypot(ex, ez) / f.c));
+      for (let q = 0; q < m; q++) { const i = Math.floor((ax + ex * q / m - f.x0) / f.c), j = Math.floor((az + ez * q / m - f.z0) / f.c); for (let v = Math.max(0, j - 2); v <= Math.min(h - 1, j + 2); v++) MX.fill(1, v * w + Math.max(0, i - 2), v * w + Math.min(w, i + 3)); } }
+    ground.shore.at = (x, z) => { const n = nwTest(f.nw, x, z); if (n !== null) return n ? 1 : 0; const gx = Math.floor((x - f.x0) / f.c), gz = Math.floor((z - f.z0) / f.c); return gx >= 0 && gz >= 0 && gx < w && gz < h ? MX[gz * w + gx] ? 2 : f.data[(gz * w + gx) * 2] > 0 ? 1 : 0 : 0; }; }
   if (wfield && WL() > 0) { const f = wfield; ground.sinkAt = (x, z) => wfD(x, z) > 4 ? Math.max(0, Math.min(12, hAt(x, z) - lvField(f, x, z) + WL() + .05)) /* Runde 454 */ : 0; ground.sinkAt.depth = WL() + .05; }
   if (wfield) { const f = wfield; for (let z = 0; z < f.h; z += 2) for (let x = 0; x < f.w; x += 2) if (f.m[z * f.w + x] & 1) wetCells.add(wk(f.x0 + (x + .5) * f.c, f.z0 + (z + .5) * f.c)); delete wfield.m; }
   // boats: along both sides of jetties and at quays with open water in front (harbours, marinas, city rivers)
   { const BCOL = [3, 3, 3, 3, 4, 6, 1, 12]; let nb = 0;
     const PL = [...poolRings], nearPool = (x, z) => PL.some(r => nearRing(x, z, r, POOLM.boat)), boatType = r => r < .45 ? 8 : r < .85 ? 9 : 10, isWater = (x, z) => wfD(x, z) > 6;
     const isWet = (x, z) => wfD(x, z) > 0;
+    const MOOR = [];
     const onDeck = (px, pz) => { for (let q = 0; q < pierLines.length; q += 2) { const l = pierLines[q], ww = pierLines[q + 1];
         if (!(ww > 0)) { if (inPoly(px, pz, l)) return true; continue; }
         for (let i = 0; i + 3 < l.length; i += 2) { const ax = l[i], az = l[i + 1], ex = l[i + 2] - ax, ez = l[i + 3] - az, qq = Math.max(0, Math.min(1, ((px - ax) * ex + (pz - az) * ez) / (ex * ex + ez * ez || 1))); if (Math.hypot(ax + ex * qq - px, az + ez * qq - pz) < ww / 2 + .1) return true; } }
@@ -5660,11 +5688,10 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
         if (!isWater(bx, bz) || nearPool(bx, bz)) continue; /* Runde 259: no boats in pools */
         { // the whole hull on open water: off every deck (lines and areas, also the other arms of a T- or E-shaped jetty) and clear of
           // the boats already moored (phone test: boats lying across the jetty and in each other)
-          const L2 = t === 8 ? 2.8 : t === 10 ? 7 : 3.8, ex = dx * L2, ez = dz * L2, o2 = t === 8 ? .8 : t === 10 ? 1.6 : 1.0; let bad = false;
+          const L2 = HULL[t - 8][0], ex = dx * L2, ez = dz * L2, o2 = t === 8 ? .8 : t === 10 ? 1.6 : 1.0; let bad = false;
           for (const [px, pz] of [[bx, bz], [bx + ex, bz + ez], [bx - ex, bz - ez], [bx + dz * o2, bz - dx * o2], [bx - dz * o2, bz + dx * o2], [bx + ex * .5 + dz * o2, bz + ez * .5 - dx * o2], [bx - ex * .5 - dz * o2, bz - ez * .5 + dx * o2]])
             if (!isWet(px, pz) || onDeck(px, pz)) { bad = true; break; }
-          if (!bad) for (let q = cars.length - 6; q >= 0; q -= 6) { if (cars[q + 3] < 8) continue; const lq = cars[q + 3] === 10 ? 7 : 3.4; if (Math.hypot(cars[q] - bx, cars[q + 1] - bz) < (L2 + lq) * .55 + 1.2) { bad = true; break; } }
-          if (bad) continue; }
+          if (bad || !boatFree(MOOR, bx, bz, Math.atan2(dx, dz), t)) continue; }
         cars.push(bx, bz, Math.atan2(dx, dz) + (rnd() < .5 ? Math.PI : 0), t, BCOL[Math.floor(rnd() * BCOL.length)], rnd()); nb++; } }); }
     if (wfield) { const f = wfield;
       for (let z = 1; z < f.h - 1; z++) for (let x = 1; x < f.w - 1; x++) { const i = z * f.w + x; if (f.data[i * 2] !== 0 || f.data[i * 2 + 1] !== 255) continue; // hard shore cell (land)
@@ -5672,8 +5699,8 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
         for (const [ux, uz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const j = (z + uz * 4) * f.w + x + ux * 4, j2 = (z + uz * 8) * f.w + x + ux * 8;
           if (z + uz * 8 < 0 || z + uz * 8 >= f.h || x + ux * 8 < 0 || x + ux * 8 >= f.w || f.data[j * 2] < 12 || f.data[j2 * 2] < 28) continue;
           const t = boatType(hashStr('bt' + i)), off = t === 10 ? 4 : 2.6, wx = f.x0 + (x + .5) * f.c + ux * off, wz = f.z0 + (z + .5) * f.c + uz * off; if (nearPool(wx, wz)) continue; /* Runde 259; Runde 262: also beside the basin (Gadderbaum: boats at its edge) */
-          if (cars.length) { let close = false; for (let q = cars.length - 6; q >= Math.max(0, cars.length - 60); q -= 6) if (cars[q + 3] >= 8 && Math.hypot(cars[q] - wx, cars[q + 1] - wz) < 14) { close = true; break; } if (close) break; }
-          cars.push(wx, wz, Math.atan2(uz, -ux) * 0 + (ux !== 0 ? 0 : Math.PI / 2), t, t === 10 ? 3 : BCOL[Math.floor(hashStr('bc' + i) * BCOL.length)], hashStr('bs' + i)); nb++; break; } } } }
+          const hd = ux !== 0 ? 0 : Math.PI / 2; if (boatNear(MOOR, wx, wz) || !boatFree(MOOR, wx, wz, hd, t)) break;
+          cars.push(wx, wz, hd, t, t === 10 ? 3 : BCOL[Math.floor(hashStr('bc' + i) * BCOL.length)], hashStr('bs' + i)); nb++; break; } } } }
   bauP(0.57, 'Spanne Brückendecks');
   { // underpass troughs of this tile and its neighbours (found before the build, see detectDips)
     const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0), bx0 = Math.min(c0[0], c1[0]) - 80, bx1 = Math.max(c0[0], c1[0]) + 80, bz0 = Math.min(c0[1], c1[1]) - 80, bz1 = Math.max(c0[1], c1[1]) + 80;
@@ -6530,6 +6557,13 @@ function rasterFill(m, W, H, x0, z0, C, polys, bit) { // scanline fill, even-odd
 /* Shore outline (phone test: the banks were 2 m stairs - many zigzags and triangles): marching squares over the land/water raster
    (diagonals instead of steps), loops closed along the tile edge (outside counts as water), then simplified (Douglas-Peucker, 1 m).
    Returns loops [x, z, ...] with land: true when the loop encloses land (else it encloses a lake inside land). */
+/* Runde 679 (Nutzer, Berlin: boats standing in each other): hulls are boxes of their real size [half length, half width]; a new boat needs .7 m of water round
+   it to every boat of this tile, whatever the heading (separating axes of the two boxes). Out here on purpose: as a closure inside the big build function it cost 0.5 s of loading */
+const HULL = [[2.9, 1.15], [4.2, 1.35], [7.6, 2]], boatFree = (MOOR, x, z, h, t) => { const [l, b] = HULL[t - 8], s = Math.sin(h), c = Math.cos(h);
+  for (const [x2, z2, h2, l2, b2] of MOOR) { const dx = x2 - x, dz = z2 - z; if (dx * dx + dz * dz > 300) continue; const s2 = Math.sin(h2), c2 = Math.cos(h2), k = Math.abs(s * s2 + c * c2), q = Math.abs(s * c2 - c * s2);
+    if (Math.abs(dx * s + dz * c) < l + l2 * k + b2 * q + .7 && Math.abs(dx * c - dz * s) < b + l2 * q + b2 * k + .7 && Math.abs(dx * s2 + dz * c2) < l2 + l * k + b * q + .7 && Math.abs(dx * c2 - dz * s2) < b2 + l * q + b * k + .7) return false; }
+  MOOR.push([x, z, h, l, b]); return true; };
+const boatNear = (MOOR, x, z) => { for (const q of MOOR) if (Math.hypot(q[0] - x, q[1] - z) < 14) return true; return false; };
 function shoreLoops(land, W, H, x0, z0, C, snapRing) {
   /* Runde 461 (load time): land asked once per cell (was four times per corner), the marching-squares table built once (was per cell) */
   const LA = new Uint8Array(W * H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) LA[j * W + i] = land(i, j) ? 1 : 0;
@@ -6616,14 +6650,20 @@ function* waterField(polys, lines, toL, cls, G) {
      laser's water) is dry bank - land. Flat water stays water, also above a weir (flat behind it); line water (streams) is stamped after this */
   if (TERRAIN_ON && LASER() && polys.length) { const B = 8, BW = Math.ceil(W / B), BH = Math.ceil(H / B), bmin = new Float32Array(BW * BH).fill(Infinity);
     for (let gz = 0; gz < H; gz += 2) for (let gx = 0; gx < W; gx += 2) { const i = gz * W + gx; if (!(m[i] & 1)) continue; const h = hAt(x0 + (gx + .5) * C, z0 + (gz + .5) * C), b = Math.floor(gz / B) * BW + Math.floor(gx / B); if (h < bmin[b]) bmin[b] = h; }
-    let nDryB = 0;
+    let nDryB = 0; const DRY = [], DB = new Uint8Array(N);
     /* Runde 481 (Ladezeit): the lowest water within 3 blocks, once per block (was asked again for every water cell: 49 looks each) */
     const LO = new Float32Array(BW * BH); for (let bz = 0; bz < BH; bz++) for (let bx = 0; bx < BW; bx++) { let lo = Infinity; for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) { const X = bx + u, Z = bz + v; if (X >= 0 && Z >= 0 && X < BW && Z < BH && bmin[Z * BW + X] < lo) lo = bmin[Z * BW + X]; } LO[bz * BW + bx] = lo; }
     for (let gz = 0; gz < H; gz++) for (let gx = 0; gx < W; gx++) { const i = gz * W + gx; if (!(m[i] & 1) || (KB[i] & 64)) continue; const lo = LO[Math.floor(gz / B) * BW + Math.floor(gx / B)];
       const x = x0 + (gx + .5) * C, z = z0 + (gz + .5) * C, h = hAt(x, z); if (!(h > lo + .8)) continue;
       const gr = Math.hypot(hAt(x + 2, z) - hAt(x - 2, z), hAt(x, z + 2) - hAt(x, z - 2)) / 4; if (gr < .06) continue;
-      m[i] &= ~1; nDryB++; }
-    if (nDryB) G && G.info && G.info('Ufer: ' + nDryB + ' Zellen Böschung statt Wasser'); }
+      DRY.push(i); DB[i] = 255; }
+    /* Runde 679 (Nutzer, Berlin Spree: "was ist das" - a jagged shore, water behind the quay wall): the laser grid blurs an upright quay wall over 2-4 m; that strip inside the map's
+       water passed for a bank and pushed the wall out in steps. A bank is wider: dry cells count only within 5 cells of one that lies 3 cells or more off the map's shore */
+    if (DRY.length) { const nb = [-1, 1, -W, W, -W - 1, -W + 1, W - 1, W + 1], step = (Q, f) => { const o = []; for (const i of Q) { const x = i % W; for (let k = 0; k < 8; k++) { const j = i + nb[k]; if (j < 0 || j >= N || Math.abs(j % W - x) > 1) continue; if (f(j)) o.push(j); } } return o; };
+      let Q = DRY.filter(i => { const x = i % W; for (let k = 0; k < 4; k++) { const j = i + nb[k]; if (j >= 0 && j < N && Math.abs(j % W - x) <= 1 && !(m[j] & 1)) return true; } return false; }); for (const i of Q) DB[i] = 1;
+      for (let d = 2; d <= 3 && Q.length; d++) Q = step(Q, j => DB[j] === 255 ? (DB[j] = d, true) : false);
+      Q = DRY.filter(i => DB[i] >= 3); for (const i of Q) DB[i] = 100; for (let d = 0; d < 5 && Q.length; d++) Q = step(Q, j => DB[j] > 0 && DB[j] < 3 ? (DB[j] = 100, true) : false);
+      for (const i of DRY) if (DB[i] === 100) { m[i] &= ~1; nDryB++; } } }
   const NARROW = TERRAIN_ON; /* Runde 439: narrow line water is stamped 1.2 m wider than its smooth cut (below) - the land covers the rest, no raster step shows inside the cut */
   for (let k = 0; k < lines.length; k += 2) { const l = lines[k], lw = lines[k + 1], r = NARROW && lw <= 2.6 ? Math.max(1.2, lw / 2 + .5) + 1.2 : lines[k + 1] / 2, rc0 = Math.ceil(r / C); // rivers and streams drawn as lines
     for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.ceil(L) + 1;
@@ -8319,12 +8359,13 @@ function mvtPrep(out) { if (out.prepped) return; out.prepped = true;
 const PDACH = new Map(), L2ROOFV = new Map();
 const underL2Roof = (x, z) => { for (const C of L2ROOFV.values()) for (let i = 0; i < C.length; i += 7) { const ux = x - C[i], uz = z - C[i + 1];
   if (Math.abs(ux * C[i + 2] + uz * C[i + 3]) < C[i + 4] / 2 + 1 && Math.abs(-ux * C[i + 3] + uz * C[i + 2]) < C[i + 5] / 2 + 1) return true; } return false; };
+const underMapRoof = (x, z) => { for (const D of PDACH.values()) { const C = D.roofs; for (let i = 0; i < C.length; i += 7) { if (C[i + 6] % 1 === 0) continue; const ux = x - C[i], uz = z - C[i + 1]; if (Math.abs(ux * C[i + 2] + uz * C[i + 3]) < C[i + 4] && Math.abs(-ux * C[i + 3] + uz * C[i + 2]) < C[i + 5]) return true; } } return false; }; /* Runde 679 */
 function drawPD(key) { const D = PDACH.get(key); if (!D) return; const R = D.roofs, keep = [], G = new Geo(false), RO = hex('#8d9398'), PO = hex('#5d6266');
   const n = 1 << Z, [tx, ty] = key.split('/').map(Number), own = (x, z) => Math.floor((x / O.c + O.X0 + HALF) / WORLD * n) === tx && Math.floor((HALF - (-z / O.c + O.Y0)) / WORLD * n) === ty; /* a platform reaching over the tile edge comes with both tiles: each draws the pieces on its own ground */
   /* a platform whose roof is known somewhere (an outline or a measured roof over one of its pieces - middle, ends or sides) gets no guessed
      roof at all: the data says where its roof is (Herford: roofs at the station building, the south ends open - the guess had roofed them) */
   const known = new Set(), hitN = []; for (let j = 0; j < R.length; j += 7) { const x = R[j], z = R[j + 1], a = (R[j + 4] - .3) * .9, b = (R[j + 5] - .3) * .9;
-    const n = [[0, 0], [a, 0], [-a, 0], [0, b], [0, -b]].filter(([u, v]) => { const px = x + R[j + 2] * u - R[j + 3] * v, pz = z + R[j + 3] * u + R[j + 2] * v; return fpAt(px, pz, null, true) || underL2Roof(px, pz); }).length;
+    const n = [[0, 0], [a, 0], [-a, 0], [0, b], [0, -b]].filter(([u, v]) => { const px = x + R[j + 2] * u - R[j + 3] * v, pz = z + R[j + 3] * u + R[j + 2] * v; return R[j + 6] % 1 ? underL2Roof(px, pz) : fpAt(px, pz, null, true) || underL2Roof(px, pz) || underMapRoof(px, pz); }).length;
     hitN.push(n); if (n >= 3) known.add(R[j + 6]); } /* 3 of 5: a piece really under a roof - a kiosk or a lift on the platform touches one or two points */
   const P = D.posts || [], cand = []; for (let j = 0; j < R.length; j += 7) if (!known.has(R[j + 6]) && !hitN[j / 7]) cand.push(j); /* any point under a better roof: this piece would reach under it */
   const inPc = (j, x, z) => Math.hypot(R[j] - x, R[j + 1] - z) < R[j + 4] + .5, run = new Map(cand.map(j => [j, j])), top = j => { while (run.get(j) !== j) j = run.get(j); return j; };
@@ -8338,7 +8379,7 @@ function drawPD(key) { const D = PDACH.get(key); if (!D) return; const R = D.roo
   post({ type: 'roofs', key: 'm:' + key, roofs: keep }); /* Runde 528: the see-through boxes - only the drawn pieces */
   if (!G.p.length) { if (D.shown) { D.shown = false; post({ type: 'roofthings', key: 'pd:' + key, pos: null }); } return; }
   const o = G.out(); D.shown = true; post({ type: 'roofthings', key: 'pd:' + key, pos: o.pos, nor: o.nor, col: o.col }, [o.pos.buffer, o.nor.buffer, o.col.buffer]); }
-function pdNear(C) { for (const [k, D] of PDACH) { const R = D.roofs; let hit = false; for (let j = 0; j < R.length && !hit; j += 7) for (let i = 0; i < C.length; i += 7) if (Math.hypot(R[j] - C[i], R[j + 1] - C[i + 1]) < C[i + 4] / 2 + 10) { hit = true; break; } if (hit) drawPD(k); } }
+function pdNear(C, not) { for (const [k, D] of PDACH) { if (k === not) continue; const R = D.roofs; let hit = false; for (let j = 0; j < R.length && !hit; j += 7) for (let i = 0; i < C.length; i += 7) if (Math.hypot(R[j] - C[i], R[j + 1] - C[i + 1]) < C[i + 4] / 2 + 10) { hit = true; break; } if (hit) drawPD(k); } }
 const DACHT = new Set();
 function mvtFinish(rec, key, out, pn0) {
   rec.state = 'ready'; rec.ever = 1; /* Runde 547 */ if (STALEB.delete(key)) setTimeout(() => { if (rec.state !== 'ready' || mvt.get(key) !== rec) return; rec.state = 'loading'; post({ type: 'info', msg: 'Nachbau ' + key + ': Brückenstücke veraltet' }); enqueue(reJob(rec, key)); }, 0); /* Runde 514: built with pieces found outdated meanwhile */ if (PENDR.length > pn0) pendRebuild(key, pn0); rec.buckets = out.buckets; rec.items = out.items;
@@ -8353,7 +8394,7 @@ function mvtFinish(rec, key, out, pn0) {
   if (out.sights.length) post({ type: 'sights', key: 'm:' + key, sights: out.sights });
   if (out.facs && out.facs.length) { FACS.set(key, out.facs); postFac(key); } else FACS.delete(key); /* Runde 254 */
   if (out.lights && out.lights.length) post({ type: 'lights', key: 'm:' + key, lights: out.lights }); /* Runde 244 */
-  { const had = PDACH.get(key); if (out.roofs && out.roofs.length) { PDACH.set(key, { roofs: out.roofs, posts: out.roofPosts, shown: had ? had.shown : false }); drawPD(key); }
+  { const had = PDACH.get(key); if (out.roofs && out.roofs.length) { PDACH.set(key, { roofs: out.roofs, posts: out.roofPosts, shown: had ? had.shown : false }); drawPD(key); if (out.roofs.some((v, i) => i % 7 === 6 && v % 1)) pdNear(out.roofs, key); }
     else if (had) { PDACH.delete(key); if (had.shown) post({ type: 'roofthings', key: 'pd:' + key, pos: null }); post({ type: 'roofs', key: 'm:' + key, roofs: [] }); } } /* Runde 596 */
   if (out.halls) post({ type: 'arena', key: 'm:' + key + ':halle', rects: out.halls, collide: new Float32Array(0) }); /* Runde 570 */
   if (out.stops && out.stops.length) post({ type: 'stops', key: 'm:' + key, stops: out.stops }); /* Runde 529 */

@@ -2,7 +2,7 @@
    ein durchgehender Rumpf je Fahrzeug, alles Weitere (Scheiben, Türen, Lampen, Aufdrucke) liegt als Pixeltextur darauf. Alle Fahrzeuge teilen
    sich EINE Textur und EIN Material und werden mit Instancing gezeichnet: ein Draw-Call je Variante, die gerade unterwegs ist.
    Die Textur trägt je Bildpunkt eine Art (Alphakanal): 0 fest, 1 Lack (Helligkeit, 128 = Lackfarbe), 2 Blaulicht, 3 Warnleuchte,
-   6 Scheinwerfer, 7 Rücklicht, 8 Innenlicht, 9 oberes Zuglicht, 10 leuchtet nachts in eigener Farbe.
+   6 Scheinwerfer, 7 Rücklicht, 8 Innenlicht, 9 oberes Zuglicht, 10 leuchtet nachts in eigener Farbe, 11 Glas (auf 8 und 11 liegen die Glanzstreifen).
    Schnittstelle: window.HXFZ = { build, geparkt, material, artic, tick, index } */
 (() => {
 'use strict';
@@ -18,18 +18,21 @@ const material = new THREE.MeshLambertMaterial({ map: tex }); material.extension
 const U = { uTime: { value: 0 }, uNight: { value: 0 } };
 material.onBeforeCompile = sh => {
   sh.uniforms.uTime = U.uTime; sh.uniforms.uNight = U.uNight;
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 iCol; attribute float iVar; varying vec3 vLack; varying float vVar; varying float vLX;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLX = position.x; vLack = iCol; vVar = iVar;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uNight; varying vec3 vLack; varying float vVar; varying float vLX;')
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 iCol; attribute float iVar; varying vec3 vLack; varying float vVar; varying float vLX; varying float vGl;')
+    /* Runde 679 (Nutzer: "sind die Spiegelstreifen in den Fenstern jetzt treppiger?"): schräge Lichtstreifen im Weltraum statt in der Textur - glatt, und sie wandern beim Fahren über die Scheiben */
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLX = position.x; vLack = iCol; vVar = iVar;\n{ vec4 g = vec4(position, 1.0);\n#ifdef USE_INSTANCING\n g = instanceMatrix * g;\n#endif\n g = modelMatrix * g; vGl = (g.x * 0.8 - g.z * 0.8 + g.y * 1.6) * 0.42; }');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uNight; varying vec3 vLack; varying float vVar; varying float vLX; varying float vGl;')
     .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nvec3 hxTex(vec2 p) { vec4 t = texture2D(map, p); float k = t.a * 255.0; if (k < 0.5 || k > 1.5) return t.rgb; float q = t.r * 255.0 / 128.0; vec3 l = vLack.r < 0.0 ? vec3(0.66) : vLack; return q < 1.0 ? l * q : mix(l, vec3(1.0), q - 1.0); }')
     /* in der Ferne deckt ein Bildpunkt mehrere Texturpunkte ab: Mittelwert über seine Fläche (2x2 bis 4x4 Proben), sonst flimmern Kanten und Streifen */
     .replace('#include <map_fragment>', `float vK = floor(texture2D(map, vUv).a * 255.0 + 0.5); vec2 hxDx = dFdx(vUv), hxDy = dFdy(vUv); float hxF = max(length(hxDx * vec2(${D.w}.0, ${D.h}.0)), length(hxDy * vec2(${D.w}.0, ${D.h}.0))); vec3 hxC;
       if (hxF < 0.6) hxC = hxTex(vUv); else { float n = hxF < 1.5 ? 2.0 : hxF < 3.0 ? 3.0 : 4.0; hxC = vec3(0.0);
         for (int i = 0; i < 16; i++) { float a = float(i); if (a >= n * n) break; vec2 o = (vec2(mod(a, n), floor(a / n)) + 0.5) / n - 0.5; hxC += hxTex(vUv + hxDx * o.x + hxDy * o.y); } hxC /= n * n; }
+      if (vK > 10.5 || (vK > 7.5 && vK < 8.5)) { float w = fwidth(vGl) * 0.6 + 0.0005, t = fract(vGl) , st = smoothstep(0.1 - w, 0.1 + w, t) - smoothstep(0.17 - w, 0.17 + w, t) + smoothstep(0.23 - w, 0.23 + w, t) - smoothstep(0.26 - w, 0.26 + w, t); // in der Ferne laufen die Streifen in einen gleichmäßigen Ton aus
+        hxC = mix(hxC, vec3(0.78, 0.93, 0.98), 0.75 * mix(clamp(st, 0.0, 1.0), 0.1, smoothstep(0.03, 0.09, w))); }
       diffuseColor.rgb = hxC;`)
     .replace('#include <dithering_fragment>', `#include <dithering_fragment>
       if (vK > 1.5 && (vVar > -0.5 || vK > 7.5)) { float hxB = floor(vVar), hxSir = mod(floor(hxB / 2.0), 2.0), hxL = mod(floor(hxB / 4.0), 2.0), hxR = mod(floor(hxB / 8.0), 2.0), hxBrk = mod(floor(hxB / 16.0), 2.0), hxZ = floor(hxB / 32.0);
-      if (vK > 9.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, hxC, uNight);
+      if (vK > 10.5) {} else if (vK > 9.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, hxC, uNight);
       else if (vK > 7.5 && vK < 8.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.85, 0.56) * (0.35 + 0.9 * hxC.g), uNight * 0.8); // windows of buses and trains lit from inside
       else if (vK < 3.5) { if (hxSir > 0.5) { float on = step(0.5, fract(uTime * 2.4 + fract(vVar) + step(0.0, vLX) * 0.5)); // blue lights flash left/right in turn
         gl_FragColor.rgb = mix(gl_FragColor.rgb, vK < 2.5 ? vec3(0.62, 0.8, 1.0) : vec3(1.0, 0.86, 0.45), on);
