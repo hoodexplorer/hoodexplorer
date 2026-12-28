@@ -206,7 +206,7 @@
 
   /* ---------------- status badge, map ---------------- */
   const badge = document.createElement('div'); badge.id = 'ausbruchStatus';
-  badge.style.cssText = 'position:fixed;left:10px;top:100px;z-index:5;padding:4px 10px;border-radius:12px;background:rgba(40,12,12,.86);color:#ffd0c0;font:600 12px/1.45 sans-serif;pointer-events:none;display:none;max-width:70vw';
+  badge.style.cssText = 'position:fixed;left:calc(14px + env(safe-area-inset-left,0px));top:calc(132px + env(safe-area-inset-top,0px));z-index:5;padding:4px 10px;border-radius:12px;background:rgba(40,12,12,.86);color:#ffd0c0;font:600 12px/1.45 sans-serif;pointer-events:none;display:none;max-width:70vw';
   document.body.appendChild(badge);
   function showStatus() { if (!A.on) { badge.style.display = 'none'; return; } badge.style.display = 'block';
     const pol = A.units.filter(u => u.kind === 'pol').length, so = A.units.length - pol;

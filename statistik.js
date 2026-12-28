@@ -29,7 +29,7 @@ setInterval(() => { if (dirty) { dirty = false; try { localStorage.setItem('hx.s
 
 // ------------------------------------------------------------------ the small pill (replaces the old "Zombies erledigt: n" badge)
 const el = document.createElement('button'); el.type = 'button'; el.id = 'statPill'; el.setAttribute('aria-label', 'Statistik öffnen');
-el.style.cssText = 'position:fixed;left:10px;top:76px;z-index:6;padding:3px 9px 3px 7px;border-radius:12px;border:0;background:rgba(20,28,18,.82);color:#e8ecd8;font:600 13px/1.4 sans-serif;display:none;gap:5px;align-items:center;cursor:pointer';
+el.style.cssText = 'position:fixed;left:calc(14px + env(safe-area-inset-left,0px));top:calc(102px + env(safe-area-inset-top,0px));z-index:6;padding:3px 9px 3px 7px;border-radius:12px;border:0;background:rgba(20,28,18,.82);color:#e8ecd8;font:600 13px/1.4 sans-serif;display:none;gap:5px;align-items:center;cursor:pointer';
 document.body.appendChild(el);
 function value(k) { if (k === 'gold') { const g = document.getElementById('gold'); return g ? +g.textContent || 0 : 0; } return ses[k] || 0; }
 function zombieTime() { return (window.HXZOMBIES && HXZOMBIES.on) || (window.HXAUSBRUCH && HXAUSBRUCH.on); }
