@@ -533,7 +533,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1412' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1413' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1934,7 +1934,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1412" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1413" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -4545,7 +4545,7 @@ function knock(arr, i, vF, src) { /* Runde 193: src = what hit it (a flying wrec
   for (let v = 0; v < pos.count; v++) { const x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v), side = (x * lx + z * lz) / (Math.hypot(x, z) || 1);
     const dent = side > .3 ? (side - .3) * .55 * sev : 0; pos.setXYZ(v, x - lx * dent + (Math.random() - .5) * .08 * sev, y * (y > 1 ? 1 - .25 * sev : 1) + (Math.random() - .5) * .05 * sev, z - lz * dent + (Math.random() - .5) * .08 * sev); }
   pos.needsUpdate = true; geo.computeVertexNormals();
-  geo.setAttribute('iCol', new THREE.InstancedBufferAttribute(new Float32Array(3), 3)); geo.setAttribute('iVar', new THREE.InstancedBufferAttribute(new Float32Array([.5]), 1));
+  geo.setAttribute('iCol', new THREE.InstancedBufferAttribute(new Float32Array(3), 3)); geo.setAttribute('iVar', new THREE.InstancedBufferAttribute(new Float32Array([-1]), 1));
   const c = CAR_COLOURS[colour] || CAR_COLOURS[0]; geo.attributes.iCol.setXYZ(0, c.r * .72, c.g * .72, c.b * .72);
   const m = new THREE.InstancedMesh(geo, carMat, 1); m.frustumCulled = false; scene.add(m);
   if (WRECKS.length >= WRECK_MAX) killWreck(WRECKS.shift());
@@ -4786,20 +4786,14 @@ function warmLights() { if (WARM) return; WARM = []; const G = new THREE.Group()
 function dropCarLights() { if (!CL.g) return; scene.remove(CL.g); CL.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); CL.g = null; CL.parts = null; }
 function makeCarLights() {
   dropCarLights(); if (!DRV.mesh) return;
-  const ga = DRV.mesh.geometry.attributes, P = ga.position, C = ga.color, AK = ga.aK, box = {};
-  for (let i = 0; i < P.count; i++) { const r = C.getX(i), g = C.getY(i), b = C.getZ(i); const k = AK ? (AK.getX(i) === 6 ? 'h' : AK.getX(i) === 7 ? 't' : null) : Math.abs(r - .98) < .01 && Math.abs(g - .95) < .01 ? 'h' : Math.abs(r - .8) < .01 && Math.abs(g - .1) < .01 && Math.abs(b - .1) < .01 ? 't' : null; if (!k) continue;
+  const ga = DRV.mesh.geometry.attributes, P = ga.position, AK = ga.aK, box = {};
+  for (let i = 0; i < P.count; i++) { const k = AK.getX(i) === 6 ? 'h' : AK.getX(i) === 7 ? 't' : null; if (!k) continue;
     const key = k + (P.getX(i) < 0 ? 'L' : 'R'); const bb = box[key] || (box[key] = new THREE.Box3()); bb.expandByPoint(new THREE.Vector3(P.getX(i), P.getY(i), P.getZ(i))); }
-  const G = new THREE.Group(); G.matrixAutoUpdate = false; const parts = { head: [], tail: [], ind: { L: [], R: [] }, beams: [], halo: [] };
-  const lamp = (bb, col, grow) => { const sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
-    const m = new THREE.Mesh(new THREE.BoxGeometry(sz.x + grow, sz.y + grow, sz.z + .02), new THREE.MeshBasicMaterial({ color: col })); m.position.copy(c); G.add(m); return m; };
+  const G = new THREE.Group(); G.matrixAutoUpdate = false; const parts = { head: [], tail: [], beams: [], halo: [] };
+  /* Runde 678: lamps, brake light and indicators are drawn by the vehicle texture (iVar, fahrzeuge.js); here only the glow points and the cones */
   for (const side of ['L', 'R']) {
-    const h = box['h' + side], t = box['t' + side], sx = side === 'L' ? -1 : 1; // x < 0 is the car's right side (front = +z)
-    if (h) { parts.head.push(lamp(h, 0xfff3c8, .02));
-      const ib = h.clone(); ib.min.y = ib.max.y - .05; ib.max.y += .02; const w = ib.max.x - ib.min.x; ib.translate(new THREE.Vector3(0, 0, 0)); if (sx < 0) ib.max.x = ib.min.x + w * .4; else ib.min.x = ib.max.x - w * .4; // amber strip on the outer top of the headlight
-      parts.ind[sx > 0 ? 'L' : 'R'].push(lamp(ib, 0xffa020, .02)); }
-    if (t) { parts.tail.push(lamp(t, 0xff2a1e, .02));
-      const ib = t.clone(); ib.max.y = ib.min.y + .05; ib.min.y -= .02; const w = ib.max.x - ib.min.x; if (sx < 0) ib.max.x = ib.min.x + w * .45; else ib.min.x = ib.max.x - w * .45;
-      parts.ind[sx > 0 ? 'L' : 'R'].push(lamp(ib, 0xffa020, .02)); }
+    const h = box['h' + side], t = box['t' + side];
+    if (h) parts.head.push(h.getCenter(new THREE.Vector3())); if (t) parts.tail.push(t.getCenter(new THREE.Vector3()));
   }
   // night: light cones on the road in front, a red glow behind
   const front = Math.max(...['hL', 'hR'].filter(k => box[k]).map(k => box[k].max.z), 2), back = Math.min(...['tL', 'tR'].filter(k => box[k]).map(k => box[k].min.z), -2);
@@ -4808,7 +4802,7 @@ function makeCarLights() {
   // a glow point on every head and tail lamp (sprites: seen from behind and from above alike)
   for (const [list, col, sz, dz] of [[parts.head, 0xfff0c8, 1.3, .12], [parts.tail, 0xff2414, 1.0, -.12]]) for (const m of list) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
-    sp.position.copy(m.position); sp.position.z += dz; sp.scale.set(sz, sz, 1); sp.userData.tail = dz < 0; sp.userData.sz = sz; G.add(sp); parts.halo.push(sp); }
+    sp.position.copy(m); sp.position.z += dz; sp.scale.set(sz, sz, 1); sp.userData.tail = dz < 0; sp.userData.sz = sz; G.add(sp); parts.halo.push(sp); }
   CL.g = G; CL.parts = parts; scene.add(G);
 }
 // which way the car is about to turn: from the stick, or from the autopilot's route ahead
@@ -4824,13 +4818,8 @@ function updateCarLights(dt, vF) {
   if (!DRV.mesh) return; if (!CL.g) makeCarLights(); if (!CL.parts) return;
   CL.g.matrix.copy(_dm); CL.g.matrixWorldNeedsUpdate = true;
   const night = Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)), moving = Math.abs(vF) > .3 || DRV.auto, side = indicatorSide(dt, vF);
-  CL.blink = (CL.blink + dt) % .8; const on = CL.blink < .45;
-  const lv = (base, k) => base + (1 - base) * k;
-  // headlights: model colour by day (a hint lighter), bright at night
-  for (const m of CL.parts.head) m.material.color.setRGB(1, .96, .8).multiplyScalar(lv(.86, night));
-  // tail lights: dark red when off, a little brighter while driving, bright when braking
-  for (const m of CL.parts.tail) { const k = DV.brk ? 1 : moving ? lv(.62, night * .75) : .5; m.material.color.setRGB(k, .1 * k + (DV.brk ? .06 : 0), .08 * k); }
-  for (const s of ['L', 'R']) for (const m of CL.parts.ind[s]) { const lit = on && ((s === 'L' && side > 0) || (s === 'R' && side < 0)); m.visible = lit; m.material.color.setRGB(1, .62, .12); }
+  { const kit = DRV.car && DRV.car.fz !== undefined ? HXFZ.build()[DRV.car.fz] : null, iv = .5 + (kit && kit.em ? 2 : 0) + (side > 0 ? 4 : side < 0 ? 8 : 0) + (DV.brk ? 16 : 0);
+    if (iv !== CL.iv || CL.ivM !== DRV.mesh) { CL.iv = iv; CL.ivM = DRV.mesh; for (const q of [DRV.mesh].concat(DRV.mesh.userData.pm || [])) { q.geometry.attributes.iVar.setX(0, iv); q.geometry.attributes.iVar.needsUpdate = true; } } }
   for (const b of CL.parts.beams) b.material.opacity = night * .9 * (moving ? 1 : .7);
   for (const h of CL.parts.halo) { if (h.userData.tail) { h.material.opacity = night * (DV.brk ? 1 : moving ? .55 : .3) + (DV.brk ? .25 : 0); const k = h.userData.sz * (DV.brk ? 1.35 : 1); h.scale.set(k, k, 1); }
     else h.material.opacity = night * .85; }

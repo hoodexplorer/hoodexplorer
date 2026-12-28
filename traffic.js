@@ -209,7 +209,7 @@ function trDraw() {
       const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2);
       TR.pool = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 64);
       TR.pool.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(64 * 3), 3); TR.pool.frustumCulled = false; TR.pool.count = 0; X.scene.add(TR.pool);
-      TR.siren = { position: new THREE.Vector3(), intensity: 0 }; if (X.withLamp) X.withLamp(window.HXFZ.material); } } // Runde 102: the blue light is lamp 1 of the per-pixel lamps (app.js hxLamp)
+      TR.siren = { position: new THREE.Vector3(), intensity: 0 }; } } // Runde 102: the blue light is lamp 1 of the per-pixel lamps (app.js hxLamp)
   const tNow = performance.now() / 1000; let np = 0, sirenAt = null;
   const pools = (v, seed, own) => { if (night < .05 || !v.beacons || !v.beacons.length) return;
     for (const b of v.beacons) { if (np >= 64) break; const on = ((tNow * 2.4 + seed + b.ph) % 1) >= .5 ? 1 : 0;
