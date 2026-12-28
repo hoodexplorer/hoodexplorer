@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1419'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1420'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1419'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1419'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1420'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1420'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1419')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1420')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -349,6 +349,51 @@ async function farPaint() {
       g.strokeStyle = rail ? FARC.rail2 : FARC.road; g.lineWidth = rail ? .8 : Math.max(.9, ((ROAD[c] || [8])[0]) / S * 1.3);
       for (const line of geomLines(f, toL)) { g.beginPath(); for (let i = 0; i < line.length; i += 2) { const u = (line[i] - x0) / S, v = (line[i + 1] - z0) / S; if (i) g.lineTo(u, v); else g.moveTo(u, v); } g.stroke(); } } }
   const img = g.getImageData(0, 0, N, N).data; post({ type: 'farcol', x0, z0, size: N * S, N, data: new Uint8Array(img.buffer) }, [img.buffer]); }
+/* Runde 684 (Nutzer, view from a hill over a town at night): the lights of the far land. The app asks for them only at night and when the place is
+   loaded. Out to 4.6 km from the coarse map the far colours use (zoom 12, already in the cache), out to 13 km from zoom 10 (a few tiles):
+   a light per ~450 m² of built-up area, street lamps along main roads in towns, cars as pairs of head and tail lights that run along the
+   roads (moved in the shader), a few farms. Out there also a coarse ground (700 m cells, heights from zoom 9) so that the plain goes on
+   behind the hills. Points only, no houses: 1 draw call for the lights, 1 for the cars */
+async function fernLicht(nacht) {
+  if (HELFER || !pos || !O || !tilesUrl || !TERRAIN_ON || H0 === null || WELT !== 'heute' || typeof OffscreenCanvas === 'undefined') return;
+  const cx = Math.round(lx(pos.X) / 72) * 72, cz = Math.round(lz(pos.Y) / 72) * 72, hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
+  const at = (x, z, n) => [((x / O.c + O.X0) + HALF) / WORLD * n, (HALF - (-z / O.c + O.Y0)) / WORLD * n], q = QUELLEN && QUELLEN.basis && QUELLEN.basis.gelaende, HT = new Map();
+  if (q) { const u = q.kachel === 512 && q.ersatz ? q.ersatz : q.url, a = at(cx - 14000, cz - 14000, 512), b = at(cx + 14000, cz + 14000, 512), J = [];
+    for (let i = Math.floor(Math.min(a[0], b[0])); i <= Math.floor(Math.max(a[0], b[0])); i++) for (let j = Math.floor(Math.min(a[1], b[1])); j <= Math.floor(Math.max(a[1], b[1])); j++) J.push(terrFetch(u.replace('{z}', 9).replace('{x}', i).replace('{y}', j)).then(f => terrDecode(f, 'image/png')).then(t => HT.set(i + '_' + j, t)).catch(() => 0)); await Promise.all(J); }
+  const hh = (x, z) => { const [a, b] = at(x, z, 512), t = HT.get(Math.floor(a) + '_' + Math.floor(b)); return t ? t.h[Math.min(t.w - 1, (b - Math.floor(b)) * t.w | 0) * t.w + Math.min(t.w - 1, (a - Math.floor(a)) * t.w | 0)] - H0 : 0; };
+  const L = [], C = [];
+  const ring = async (zz, half, S, inner, cap, roads, lampen) => { const n = 1 << zz, N = Math.round(2 * half / S), x0 = cx - half, z0 = cz - half, a = at(x0, z0, n), b = at(cx + half, cz + half, n), T = [], J = [];
+    for (let tx = Math.floor(Math.min(a[0], b[0])); tx <= Math.floor(Math.max(a[0], b[0])); tx++) for (let ty = Math.floor(Math.min(a[1], b[1])); ty <= Math.floor(Math.max(a[1], b[1])); ty++) J.push((async () => { const url = tilesUrl.replace('{z}', zz).replace('{x}', tx).replace('{y}', ty);
+      try { let f = await cget(url); if (!f) { f = await (await fetchOk(url)).arrayBuffer(); cput(url, f); } T.push({ tx, ty, layers: decodeMVT(f) }); } catch (e) { } })()); await Promise.all(J);
+    const cv = new OffscreenCanvas(N, N), g = cv.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#000'; g.fillRect(0, 0, N, N);
+    const mk = (t, ext) => (px, py) => [lx((t.tx + px / ext) / n * WORLD - HALF), lz(HALF - (t.ty + py / ext) / n * WORLD)];
+    for (const ln of ['landuse', 'water']) for (const t of T) { const Y = t.layers[ln]; if (!Y) continue; const toL = mk(t, Y.extent || 4096);
+      for (const rng of Y.feats) { const f = readFeature(Y, rng), c = f.props.class; if (f.type !== 3) continue; const k = ln === 'water' ? '#000' : /^(residential|suburb|neighbourhood|quarter|commercial|retail)$/.test(c) ? '#f00' : /^(industrial|railway|hospital|school|university)$/.test(c) ? '#700' : null; if (!k) continue;
+        const P = new Path2D(); for (const r of geomLines(f, toL)) { for (let i = 0; i < r.length; i += 2) { const u = (r[i] - x0) / S, v = (r[i + 1] - z0) / S; if (i) P.lineTo(u, v); else P.moveTo(u, v); } P.closePath(); } g.fillStyle = k; g.fill(P, 'evenodd'); } }
+    const img = g.getImageData(0, 0, N, N).data, red = (x, z) => { const i = Math.floor((x - x0) / S), j = Math.floor((z - z0) / S); return i >= 0 && j >= 0 && i < N && j < N ? img[(j * N + i) * 4] : 0; }, out = (x, z) => Math.max(Math.abs(x - cx), Math.abs(z - cz)) >= inner && Math.max(Math.abs(x - cx), Math.abs(z - cz)) <= half;
+    let sum = 0; for (let k = 0; k < N * N; k++) sum += img[k * 4] > 180 ? 1 : img[k * 4] > 60 ? .15 : .0006; const p = Math.min(S * S / 450, cap / sum), m = Math.max(1, Math.ceil(p));
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const r = img[(j * N + i) * 4], gx = Math.round((x0 + i * S) / S), gz = Math.round((z0 + j * S) / S), w = p * (r > 180 ? 1 : r > 60 ? .15 : .0006) / m;
+      for (let k = 0; k < m; k++) { const h = hash(gx + k * 17.3, gz); if (h >= w) continue; const x = x0 + (i + hash(gx, gz + 31 + k)) * S, z = z0 + (j + hash(gx + 57 + k, gz)) * S; if (!out(x, z)) continue; const q = hash(gx + 5 + k, gz + 9); L.push(x, hh(x, z) + 5, z, r > 60 && r <= 180 ? 2 + q * .9 : q < .72 ? q / .72 * .9 : q < .97 ? 1 + (q - .72) / .25 * .9 : 3.5); } }
+    for (const t of T) { const Y = t.layers.transportation; if (!Y) continue; const toL = mk(t, Y.extent || 4096), lim = v => v < -64 || v > (Y.extent || 4096) + 64;
+      for (const rng of Y.feats) { const f = readFeature(Y, rng), c = f.props.class; if (f.type !== 2 || f.props.brunnel === 'tunnel' || !roads.test(c)) continue; const big = /^(motorway|trunk)$/.test(c), v = c === 'motorway' ? 31 : c === 'trunk' ? 25 : 15;
+        for (const line of geomLines(f, toL)) { let s = 0, next = 20; const M = line.length / 2, tot = []; for (let i = 0; i < M; i++) tot.push(i ? tot[i - 1] + Math.hypot(line[i * 2] - line[i * 2 - 2], line[i * 2 + 1] - line[i * 2 - 1]) : 0);
+          for (let i = 1; i < M; i++) { const ax = line[i * 2 - 2], az = line[i * 2 - 1], bx = line[i * 2], bz = line[i * 2 + 1], l = tot[i] - tot[i - 1]; if (l < .5 || !out((ax + bx) / 2, (az + bz) / 2)) continue; const ay = hh(ax, az) + 2, by = hh(bx, bz) + 2;
+            if (lampen && !big) for (let u = Math.max(0, Math.ceil(tot[i - 1] / 48) * 48 - tot[i - 1]); u < l; u += 48) { const x = ax + (bx - ax) * u / l, z = az + (bz - az) * u / l; if (red(x, z) > 60 && L.length < 26000 * 4) L.push(x, hh(x, z) + 8, z, 1.95); }
+            if (C.length < 9000 * 10) for (const [D, ph] of big ? [[410, 0], [640, 150]] : [[900, 0]]) for (const dir of f.props.oneway ? [1] : [1, -1]) for (let k = 0; k < Math.ceil(l / D); k++) C.push(...(dir > 0 ? [ax, ay, az, bx - ax, by - ay, bz - az, tot[i - 1] + ph - k * D] : [bx, by, bz, ax - bx, ay - by, az - bz, tot[M - 1] - tot[i] + ph * 1.7 - k * D]), l, D, v); } } } } };
+  if (nacht) await ring(12, 4600, 18, 0, 15000, /^(motorway|trunk|primary|secondary|tertiary)$/, true);
+  if (nacht) await ring(10, 13000, 60, 4600, 9000, /^(motorway|trunk|primary)$/, false);
+  /* landmarks: wind turbines, towers, chimneys, cooling towers, high-rises, church towers (werkzeuge/fernblick_daten.py: 100 km cells, 8 bytes each) */
+  const M = []; { const K = new Set(); for (const a of [-13500, 13500]) for (const b of [-13500, 13500]) { const l = toLatLon(cx + a, cz + b), e = LAEA(l[0], l[1]); K.add(Math.floor(e[0] / 1e5) + '_' + Math.floor(e[1] / 1e5)); }
+    const P = (E, N) => { const l = LAEA_INV(E, N), m = merc(l[0], l[1]); return [lx(m.X), lz(m.Y)]; }, l0 = toLatLon(cx, cz), e0 = LAEA(l0[0], l0[1]);
+    for (const k of K) { let f = await cget('fern1:' + k, 30 * 864e5).catch(() => null); if (!f) { try { const r = await fetch('daten/fern/' + k + '.bin?v=1'); if (r.ok) { f = await r.arrayBuffer(); cput('fern1:' + k, f); } } catch (e) { } } if (!f) continue;
+      const [kx, ky] = k.split('_').map(Number), v = new DataView(f); for (let i = 0; i + 8 <= f.byteLength; i += 8) { const E = kx * 1e5 + v.getUint16(i, true) * 2 + 1, N = ky * 1e5 + v.getUint16(i + 2, true) * 2 + 1; if (Math.abs(E - e0[0]) > 13500 || Math.abs(N - e0[1]) > 13500) continue;
+        const [x, z] = P(E, N), art = v.getUint8(i + 4), a = v.getUint8(i + 5), h = v.getUint16(i + 6, true) / 10, y = hh(x, z), ph = hashStr('wp' + Math.floor(mX(x) / 2000) + ',' + Math.floor(mY(z) / 2000)), pa = ph < .6 ? 0 : (ph - .6) / .4 * 4;
+        M.push(x, y, z, art, a, h, hash(Math.round(E), Math.round(N))); if (nacht) { if (art === 2 && h + a / 2 > 100) L.push(x, y + h + 3, z, 4 + pa / 4 * .99); else if (art === 3 && h >= 100) L.push(x, y + h, z, h > 150 ? 4 : 3.5); else if (art === 20) for (let n = 0, m = Math.min(16, h / 9); n < m; n++) { const q = hash(E + n * 7.7, N - n * 3.1); L.push(x + (hash(E - n, N + n * 5.3) - .5) * 26, y + 6 + q * (h - 8), z + (hash(E + n * 2.9, N) - .5) * 26, 5 + q * .9); } } } } }
+  const G = 41, GS = 700, H = new Float32Array(G * G); for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) H[j * G + i] = hh(cx + (i - 20) * GS, cz + (j - 20) * GS);
+  const l = Float32Array.from(L), c = Float32Array.from(C); const LP = [], LC = [], wx = mX(0) % 1e6, wz = -mY(0) % 1e6, at2 = (i, j) => { const x = cx + (i - 20) * GS, z = cz + (j - 20) * GS, d = Math.max(Math.abs(x - cx), Math.abs(z - cz)); return [x, H[j * G + i] - (d < 5200 ? 40 : 6), z]; };
+  for (let j = 0; j < G - 1; j++) for (let i = 0; i < G - 1; i++) { const A = at2(i, j), B = at2(i, j + 1), C = at2(i + 1, j), E = at2(i + 1, j + 1); if (Math.max(Math.abs(A[0] - cx), Math.abs(A[2] - cz), Math.abs(E[0] - cx), Math.abs(E[2] - cz)) < 2900) continue; for (const T of [[A, B, C], [C, B, E]]) { const n = 4, V = (u, v) => [0, 1, 2].map(k => T[0][k] + (T[1][k] - T[0][k]) * u + (T[2][k] - T[0][k]) * v), nx = (T[1][1] - T[0][1]) / GS, sh = Math.max(.7, Math.min(1.25, 1 + (T[2][1] - T[0][1]) / GS * 2 - nx * 2)); /* fields, meadows and woods as patches of ~175 m, darker on the far side of a hill */
+          for (let a = 0; a < n; a++) for (let b = 0; a + b < n; b++) for (let o = 0; o < 2; o++) { if (o && a + b + 1 >= n) continue; const q = o ? [V((a + 1) / n, b / n), V((a + 1) / n, (b + 1) / n), V(a / n, (b + 1) / n)] : [V(a / n, b / n), V((a + 1) / n, b / n), V(a / n, (b + 1) / n)]; const s0 = Math.sin((q[0][0] + wx) * .0021) + Math.sin((q[0][2] + wz) * .0027 + 1.3), h0 = Math.sin(Math.round((q[0][0] + wx) / 175) * 12.9898 + Math.round((q[0][2] + wz) / 175) * 78.233) * 43758.5453, r = h0 - Math.floor(h0), c = s0 > .75 ? [.2, .33, .2] : r < .3 ? [.44, .55, .28] : r < .6 ? [.36, .49, .25] : r < .82 ? [.62, .6, .36] : [.52, .47, .34]; for (const v of q) { LP.push(v[0], v[1], v[2]); LC.push(c[0] * sh, c[1] * sh, c[2] * sh); } } } } const lp = Float32Array.from(LP), lc = Float32Array.from(LC);
+  const mm = Float32Array.from(M); post({ type: 'fernlicht', cx, cz, l, c, lp, lc, mm, nacht }, [l.buffer, c.buffer, lp.buffer, lc.buffer, mm.buffer]); }
 /* Runde 465: the tiles still being built, as rectangles in local metres - the app shows Matrix code there (the coarse land is not the world yet) */
 let pendLast = '';
 if (!HELFER) setInterval(() => { if (!O || !pos) return; const n = 1 << Z, R = [];
@@ -1111,7 +1156,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1419') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1420') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -8719,6 +8764,7 @@ self.onmessage = e => { if (HOLD) { if (e.data && e.data.type === 'px') { const 
   if (m.type === 'dbg') { (async () => { let r; try { r = await eval(m.code); } catch (er) { r = String(er); } post({ type: 'dbg', r: JSON.stringify(r) }); })(); return; } // debug hook for test tools (werkzeuge/)
   if (m.type === 'route') { planRoute(m.via).then(r => post({ type: 'route', id: m.id, r }), er => post({ type: 'route', id: m.id, r: { err: 'fehler', msg: String(er), leg: 0 } })); return; }
   if (m.type === 'wo') { whereAmI(m.x, m.z).then(r => post({ type: 'wo', id: m.id, r }), () => post({ type: 'wo', id: m.id, r: null })); return; }
+  if (m.type === 'fernlicht') { fernLicht(m.nacht).catch(e => post({ type: 'warn', msg: 'Fernlicht: ' + e.message })); return; }
   if (m.type === 'maptile') { mapTile(m.z, m.x, m.y).catch(err => post({ type: 'maptile', key: m.z + '/' + m.x + '/' + m.y, z: m.z, map: null })); return; }
   if (m.type === 'init') { INITMSG = m; m.dk = Math.random().toString(36).slice(2); applyInit(m); update(); }
   else if (m.type === 'frei') parSet(!m.on); /* Runde 505: world free -> neighbours one after another again, blind builds again */

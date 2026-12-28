@@ -59,21 +59,50 @@ function sitesFor(els) { const out = [], d = new Date(), km = (a, b) => Math.hyp
   return out; }
 
 // ------------------------------------------------------------------ geometry builder (one market = arrays, then one mesh)
-function Geo() { this.L = []; this.p = []; this.n = []; this.c = []; this.s = []; this.f = []; this.gp = []; this.gc = []; this.gs = []; }
+function Geo() { this.L = []; this.p = []; this.n = []; this.c = []; this.s = []; this.f = []; this.gp = []; this.gc = []; this.gs = []; this.gu = []; }
 Geo.prototype.tri = function (a, b, c, k, F, glow) { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
   let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-  if (glow) { for (const v of [a, b, c]) { this.gp.push(v[0], v[1], v[2]); this.gc.push(k[0], k[1], k[2]); this.gs.push(this.si); } return; }
-  for (const v of [a, b, c]) { this.p.push(v[0], v[1], v[2]); this.n.push(nx, ny, nz); this.c.push(k[0], k[1], k[2]); this.s.push(this.si); if (F) this.f.push(F[0], F[1], F[2], F[3]); else this.f.push(0, 0, 0, 0); } };
+  if (glow) { for (const v of [a, b, c]) { this.gp.push(v[0], v[1], v[2]); this.gc.push(k[0], k[1], k[2]); this.gs.push(this.si); } if (F) this.gu.push(...F[0], ...F[1], ...F[2]); else this.gu.push(-1, -1, -1, -1, -1, -1); return; }
+  const T = F && F[0].length ? F : null; /* one entry per corner: metres on the surface + kind of texture */
+  let vi = 0; for (const v of [a, b, c]) { if (T) F = T[vi++]; this.p.push(v[0], v[1], v[2]); this.n.push(nx, ny, nz); this.c.push(k[0], k[1], k[2]); this.s.push(this.si); if (F) this.f.push(F[0], F[1], F[2], F[3]); else this.f.push(0, 0, 0, 0); } };
 /* a local frame per piece: origin (x, y, z), angle a; local u = right, v = back (customer side is -v), h = up */
 function Frame(G, x, y, z, a) { this.G = G; this.x = x; this.y = y; this.z = z; this.ca = Math.cos(a); this.sa = Math.sin(a); }
 Frame.prototype.w = function (u, v, h) { return [this.x + u * this.ca + v * this.sa, this.y + h, this.z - u * this.sa + v * this.ca]; };
-Frame.prototype.quad = function (A, B, C, D, k, F, glow) { const a = this.w(...A), b = this.w(...B), c = this.w(...C), d = this.w(...D); this.G.tri(a, b, c, k, F, glow); this.G.tri(a, c, d, k, F, glow); };
+Frame.prototype.quad = function (A, B, C, D, k, F, glow) { const a = this.w(...A), b = this.w(...B), c = this.w(...C), d = this.w(...D); const T = F && F[0].length; this.G.tri(a, b, c, k, T ? [F[0], F[1], F[2]] : F, glow); this.G.tri(a, c, d, k, T ? [F[0], F[2], F[3]] : F, glow); };
+/* Runde 684: surfaces painted in the shader (matBody): -1 upright boards, -2 shingles, -3 boards lying; corners A B C D = left bottom, right bottom, right top, left top */
+Frame.prototype.tex = function (A, B, C, D, k, m) { const d = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), w = d(A, B), h = d(A, D), s = (this.x * 7.3 + this.z * 3.1) % 9; this.quad(A, B, C, D, k, [[0, 0, s, m], [w, 0, s, m], [w, h, s, m], [0, h, s, m]]); };
+Frame.prototype.wall = function (u0, u1, v0, v1, h0, h1, k, m) { this.tex([u0, v0, h0], [u1, v0, h0], [u1, v0, h1], [u0, v0, h1], k, m); this.tex([u1, v0, h0], [u1, v1, h0], [u1, v1, h1], [u1, v0, h1], k, m); this.tex([u1, v1, h0], [u0, v1, h0], [u0, v1, h1], [u1, v1, h1], k, m); this.tex([u0, v1, h0], [u0, v0, h0], [u0, v0, h1], [u0, v1, h1], k, m); };
+/* a picture of the sheet (signs, insides) on an upright face looking to the customers */
+Frame.prototype.pic = function (u0, u1, v, h0, h1, n) { const [x, y, w, h] = CELL[n], a = x / AW, b = (x + w) / AW, c = 1 - (y + h) / AH, d = 1 - y / AH; this.quad([u0, v, h0], [u1, v, h0], [u1, v, h1], [u0, v, h1], [1, 1, 1], [[b, c], [a, c], [a, d], [b, d]], true); };
 Frame.prototype.box = function (u0, u1, v0, v1, h0, h1, k, F, glow) { const q = (A, B, C, D) => this.quad(A, B, C, D, k, F, glow);
   q([u0, v0, h1], [u1, v0, h1], [u1, v1, h1], [u0, v1, h1]); q([u0, v0, h0], [u0, v0, h1], [u0, v1, h1], [u0, v1, h0]); q([u1, v1, h0], [u1, v1, h1], [u1, v0, h1], [u1, v0, h0]);
   q([u0, v0, h0], [u1, v0, h0], [u1, v0, h1], [u0, v0, h1]); q([u1, v1, h0], [u0, v1, h0], [u0, v1, h1], [u1, v1, h1]); };
 Frame.prototype.poly = function (P, k, glow) { const W = P.map(p => this.w(...p)); for (let i = 1; i < W.length - 1; i++) this.G.tri(W[0], W[i], W[i + 1], k, null, glow); };
 const BOX = (f, cu, cv, h0, w, d, h, k, F, glow) => f.box(cu - w / 2, cu + w / 2, cv - d / 2, cv + d / 2, h0, h0 + h, k, F, glow);
 
+/* Runde 684 (Nutzer: stalls and huts once more): one small sheet drawn at the first market - signs with words, insides of the huts with goods and a seller */
+const AW = 256, AH = 512, CELL = {}, SIGNS = { obst: ['OBST', '#3f8a3a'], gemuese: ['GEMÜSE', '#2f7a3a'], gemischt: ['OBST+GEMÜSE', '#c0392b'], brot: ['BROT', '#8a4f22'], kaese: ['KÄSE', '#b07a10'], blumen: ['BLUMEN', '#b03a7a'], fisch: ['FISCH', '#2f5fa8'], imbiss: ['IMBISS', '#c0392b'], haehnchen: ['HÄHNCHEN', '#a8501e'], kaffee: ['KAFFEE', '#5a3a28'],
+  gluehwein: ['GLÜHWEIN', '#ffe9b0', '#8a1f1f'], punsch: ['PUNSCH', '#ffe9b0', '#6a2040'], lebkuchen: ['LEBKUCHEN', '#ffe9b0', '#6a3a1a'], mandeln: ['MANDELN', '#ffe9b0', '#8a4a1a'], wurst: ['BRATWURST', '#ffe9b0', '#7a2a1a'], crepes: ['CRÊPES', '#ffe9b0', '#2f4a7a'], kerzen: ['KERZEN', '#ffe9b0', '#4a2f6a'], sterne: ['STERNE', '#ffe9b0', '#1f3a6a'], kugeln: ['KUGELN', '#ffe9b0', '#1f5a3a'], spielzeug: ['SPIELZEUG', '#ffe9b0', '#a03a1a'] };
+const XART = ['gluehwein', 'lebkuchen', 'sterne', 'wurst', 'kugeln', 'mandeln', 'punsch', 'kerzen', 'crepes', 'spielzeug'];
+const uAt = { value: null };
+{ let i = 0; for (const k in SIGNS) { CELL['s_' + k] = [i % 2 * 128, (i >> 1) * 24, 128, 24]; i++; } i = 0; for (const k of XART) { CELL['i_' + k] = [i % 4 * 64, 256 + (i >> 2) * 28, 64, 28]; i++; } }
+const PX = { herz: ['.#.#.', '#####', '#####', '.###.', '..#..'], becher: ['####.', '#####', '#####', '####.'], stern: ['..#..', '.###.', '#####', '.###.', '.#.#.'], kerze: ['.o.', '.#.', '.#.', '.#.', '.#.'], kugel: ['.o..', '####', '####', '.##.'], tuete: ['.oo.', '####', '####', '.##.'], wurst: ['.####.', '######'], teller: ['.oooo.', '######'], puppe: ['.oo.', '.oo.', '####', '####', '#..#'] };
+const WAREX = { gluehwein: ['becher', '#d8382e', '#2f5fa8'], punsch: ['becher', '#8a2a5a', '#e0a030'], lebkuchen: ['herz', '#9a4f1e', '#c0392b'], mandeln: ['tuete', '#c0392b', '#e8d8b0'], wurst: ['wurst', '#a6522a', '#c87a3a'], crepes: ['teller', '#f0e0b0', '#e0a850'], kerzen: ['kerze', '#f2e6c8', '#c0392b'], sterne: ['stern', '#fff2a0', '#ff7a4a'], kugeln: ['kugel', '#d8382e', '#e0b040'], spielzeug: ['puppe', '#2f7a4a', '#d8382e'] };
+function sheet() { if (uAt.value) return; const cv = document.createElement('canvas'); cv.width = AW; cv.height = AH; const g = cv.getContext('2d', { willReadFrequently: true }), H = h => self.HXPAL ? HXPAL.hex(h) : h;
+  const px = (P, x, y, c, o) => P.forEach((r, j) => [...r].forEach((q, i) => { if (q === '.') return; g.fillStyle = H(q === 'o' ? o : c); g.fillRect(x + i, y + j, 1, 1); }));
+  g.textAlign = 'center'; g.textBaseline = 'middle'; for (const k in SIGNS) { const [t, c, bg] = SIGNS[k], [x, y, w, h] = CELL['s_' + k], b = H(bg || '#f6efe0'); g.font = '900 ' + (t.length > 9 ? 15 : 18) + 'px "Arial Black", Arial, sans-serif'; g.fillStyle = H(c); g.fillText(t, x + w / 2, y + h / 2 + 1, w - 10);
+    const im = g.getImageData(x, y, w, h), d = im.data, hx = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)), A = hx(new THREE.Color(H(c)).getHexString().replace(/^/, '#')), B = hx('#' + new THREE.Color(b).getHexString()); /* hard letter edges like all the other pixels */
+    for (let i = 0; i < d.length; i += 4) { const qx = i / 4 % w, qy = i / 4 / w | 0, rim = qx < 2 || qy < 2 || qx > w - 3 || qy > h - 3, C = d[i + 3] > 120 || rim ? A : B; d[i] = C[0]; d[i + 1] = C[1]; d[i + 2] = C[2]; d[i + 3] = 255; } g.putImageData(im, x, y); }
+  XART.forEach((k, n) => { const [x, y, w, h] = CELL['i_' + k], [form, c1, c2] = WAREX[k], P = PX[form], pw = P[0].length + 2; let s = n * 7 + 3; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+    for (let i = 0; i < w; i++) { g.fillStyle = H(i % 8 === 0 ? '#a8641e' : (i >> 3) % 2 ? '#d99a3e' : '#e0a548'); g.fillRect(x + i, y, 1, h); } g.fillStyle = H('#f6c868'); g.fillRect(x + 4, y + 1, w - 8, 2);
+    const mx = x + 22 + (r() * 14 | 0); /* the seller stands in the middle, the goods left and right of them */
+    for (const sy of [10, 19]) { g.fillStyle = H('#6a3a16'); g.fillRect(x, y + sy, w, 1); for (let i = x + 2; i + pw < x + w; i += pw) if ((i + pw < mx - 1 || i > mx + 13) && r() > .08) px(P, i, y + sy - P.length, r() < .6 ? c1 : c2, '#fff2c0'); }
+    if (form === 'herz' || form === 'stern' || form === 'kugel') for (let i = x + 3; i + pw < x + w; i += pw + 3) { if (i + pw > mx && i < mx + 12) continue; px(P, i, y + 21, c2, '#fff2c0'); }
+    const skin = ['#e8b48a', '#c98a5a', '#8a5a3a'][n % 3]; g.fillStyle = H(['#2f5a3a', '#8a2a22', '#2f4a7a', '#5a3a6a'][n % 4]); g.fillRect(mx, y + 15, 12, 13); g.fillStyle = H('#f2ece0'); g.fillRect(mx + 3, y + 17, 6, 11); g.fillStyle = H(skin); g.fillRect(mx + 3, y + 8, 6, 7); g.fillStyle = H('#2a1a12'); g.fillRect(mx + 4, y + 11, 1, 1); g.fillRect(mx + 7, y + 11, 1, 1);
+    if (n % 2) { g.fillStyle = H('#c8302a'); g.fillRect(mx + 3, y + 5, 6, 2); g.fillRect(mx + 5, y + 4, 5, 1); g.fillStyle = H('#ffffff'); g.fillRect(mx + 2, y + 7, 8, 1); g.fillRect(mx + 10, y + 4, 2, 2); } else { g.fillStyle = H('#4a2a16'); g.fillRect(mx + 2, y + 6, 8, 3); } });
+  const t = new THREE.CanvasTexture(cv); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; uAt.value = t; }
+
+const BAUM = false;
 const FRUIT = { tomate: '#e0362c', apfel: '#8fd14f', apfelrot: '#c92a2a', orange: '#f39a1e', kartoffel: '#d9b36a', zitrone: '#f6d63a', salat: '#3f9a3a', kohl: '#7ac25a', moehre: '#f07a1e', traube: '#6a2a7a', brot: '#c88a48', kaese: '#f2c84a', blume: '#e04f9a', fisch: '#aab8c4', wurst: '#a6522a', haehnchen: '#c27a32', pflaume: '#5a2a6a', birne: '#c9d45a' };
 const SIZE = { salat: 3.2, kohl: 3, brot: 4.2, kaese: 2.6, haehnchen: 3.4, fisch: 5, wurst: 6, blume: 8, kartoffel: 8, traube: 9 };
 const WAREN = { gemischt: ['tomate', 'apfel', 'kartoffel', 'moehre', 'salat', 'orange', 'kohl', 'zitrone'], obst: ['apfel', 'apfelrot', 'orange', 'zitrone', 'traube', 'birne', 'pflaume'],
@@ -106,15 +135,23 @@ function lantern(f, u, h, side, glow) { f.box(u, u + side * .32, -.79, -.71, h -
 function stall(f, rnd, kind) { /* wooden stall, 3 m wide: posts, plank counter, two rows of crates, crates on the ground, awning or board roof, sign, lanterns */
   const w = 3, H = 2.35, [pf, br, dk] = pick(HOLZ).map(col), [c1, c2] = pick(MARKISE), ware = kind || pick(['gemischt', 'gemischt', 'obst', 'gemuese', 'brot', 'kaese', 'blumen']), S = WAREN[ware];
   for (const sx of [-w / 2, w / 2]) { BOX(f, sx, -.75, 0, .12, .12, H + .2, pf); BOX(f, sx, .6, 0, .12, .12, H + .7, pf); }
-  BOX(f, 0, -.1, 0, w, 1.1, .78, br); for (let i = 1; i < 7; i++) BOX(f, -w / 2 + i * w / 7, -.66, .02, .03, .02, .72, pf);
+  f.wall(-w / 2, w / 2, -.65, .45, 0, .78, br, -1);
   BOX(f, 0, -.1, .78, w + .1, 1.2, .06, dk); BOX(f, 0, .2, .84, w, .5, .25, dk);
   for (let i = 0; i < 5; i++) { const u = -w / 2 + .32 + i * (w - .64) / 4; crate(f, u, -.45, .84, pick(S), rr(-.06, .06)); crate(f, u, .2, 1.09, pick(S), rr(-.06, .06)); }
   const gx = (R() < .5 ? -1 : 1) * (w / 2 - .25); crate(f, gx, -1.15, 0, pick(S), rr(-.4, .4)); crate(f, gx, -1.13, .18, pick(S), rr(-.3, .3)); crate(f, gx - Math.sign(gx) * .65, -1.2, 0, pick(S), rr(-.4, .4));
   if (R() < .8) { const form = pick(['schraeg', 'schraeg', 'gewoelbt', 'flach']); awning(f, w, 1.5, H, c1, c2, pick(['rund', 'rund', 'zacken', 'glatt', 'wellen', 'doppelt']), form, pick(['breit', 'breit', 'schmal', 'uni'])); }
   else { const k = dk; f.quad([-w / 2 - .25, -1.05, H + .1], [w / 2 + .25, -1.05, H + .1], [w / 2 + .25, -.1, H + .85], [-w / 2 - .25, -.1, H + .85], k); f.quad([w / 2 + .25, .85, H + .1], [-w / 2 - .25, .85, H + .1], [-w / 2 - .25, -.1, H + .85], [w / 2 + .25, -.1, H + .85], k); BOX(f, 0, -1.06, H - .02, w + .5, .05, .2, col(c1)); }
-  BOX(f, 0, .7, H + .62, w * .62, .06, .55, col('#5a3a1e')); BOX(f, 0, .66, H + .67, w * .58, .04, .45, col('#f6efe0'), null, true); BOX(f, 0, .63, H + .84, w * .4, .02, .1, col(c1), null, true); light(f, 0, .55, H + .9, '#fff2c0', .9, 0); /* the sign is lit at night */ /* sign: board, a line of "text" */
+  BOX(f, 0, .7, H + .62, w * .62, .06, .55, col('#5a3a1e')); f.pic(-w * .29, w * .29, .66, H + .73, H + 1.06, 's_' + ware); light(f, 0, .55, H + .9, '#fff2c0', .9, 0); /* the sign is lit at night */
   if (R() < .75) { lantern(f, -w / 2, H + .05, -1); lantern(f, w / 2, H + .05, 1); }
   return { w: 3.3, d: 2.9, boom: R() < .15 }; }
+/* a market umbrella over a trestle table with a cloth: lower and lighter than the wooden stall, seen from above a pointed star of eight panels */
+function schirm(f) { const [c1, c2] = pick(MARKISE), A = col(c1), B = col(R() < .4 ? c1 : c2), ware = pick(['obst', 'gemuese', 'blumen', 'blumen', 'gemischt', 'brot']), S = WAREN[ware], H = 2.25, T = [0, .15, 3.05], pt = i => { const a = (i + .5) / 8 * 6.283; return [Math.cos(a) * 1.8, Math.sin(a) * 1.65 + .15, H]; };
+  BOX(f, 0, .15, 0, .08, .08, 3.1, col('#e8e0d0')); BOX(f, 0, .15, 0, .5, .5, .12, col('#5d636b'));
+  for (let i = 0; i < 8; i++) { const p = pt(i), q = pt(i + 1), k = i % 2 ? A : B; f.poly([p, q, T], k); f.poly([p, q, [q[0], q[1], H - .22], [p[0], p[1], H - .22]], k); }
+  BOX(f, 0, -.35, .72, 2.9, .95, .06, col('#a8703a')); f.quad([-1.45, -.83, .1], [1.45, -.83, .1], [1.45, -.83, .76], [-1.45, -.83, .76], A); for (const s of [-1.45, 1.45]) f.quad([s, -.83, .1], [s, .12, .1], [s, .12, .76], [s, -.83, .76], A);
+  for (let i = 0; i < 4; i++) for (const v of [-.58, -.12]) crate(f, -1.05 + i * .7, v, .78, pick(S), rr(-.08, .08)); for (const u of [-1.2, -.6, 1.15]) crate(f, u, -1.15, 0, pick(S), rr(-.4, .4));
+  f.pic(-.8, .8, -.845, .3, .6, 's_' + ware); BOX(f, 0, .15, 2.02, .16, .16, .2, col('#ffd27a'), null, true); light(f, 0, 0, 2.05, '#ffd27a', 1.4, 3.4);
+  return { w: 3.3, d: 2.9, boom: false }; }
 const WAGEN = { fisch: ['#f2f4f6', '#2f6fc8', 'fisch'], imbiss: ['#d8382e', '#f6d63a', 'wurst'], haehnchen: ['#f0a020', '#8a3a1e', 'haehnchen'], kaese: ['#f6e08a', '#8a5a2a', 'kaese'], kaffee: ['#5a3a28', '#e9dfc8', null], obst: ['#5f8a55', '#f6efe0', 'apfel'] };
 function wagon(f, art) { const [kc, zc, sorte] = WAGEN[art], K = col(kc), Z = col(zc), L = art === 'kaffee' ? 3.2 : 5.4, H = 2.6, [c1, c2] = pick(MARKISE);
   for (const sx of L > 4 ? [-L / 2 + .9, L / 2 - .9] : [0]) for (const sv of [-1.05, 1.05]) BOX(f, sx, sv, 0, .7, .22, .72, col('#26282c'));
@@ -123,37 +160,47 @@ function wagon(f, art) { const [kc, zc, sorte] = WAGEN[art], K = col(kc), Z = co
   for (const sx of [-L / 2 + .05, L / 2 - .05]) BOX(f, sx, 0, 1.3, .1, 2.2, H - 1.3, K);
   BOX(f, 0, -.05, 1.3, L - .2, .05, H - 1.35, col('#3a3028')); BOX(f, 0, -1.25, 1.25, L - .1, .6, .07, col('#a8703a'));
   const g = new Frame(f.G, ...f.w(0, -1.4, 0), Math.atan2(f.sa, f.ca)); awning(g, L, .6, H - .35, c1, c2, pick(['rund', 'zacken', 'glatt', 'wellen', 'doppelt']), pick(['schraeg', 'gewoelbt']), pick(['breit', 'schmal']));
-  BOX(f, 0, .6, H + .45, L * .62, .08, .55, Z); BOX(f, 0, .56, H + .5, L * .58, .05, .45, col('#f6efe0'), null, true); BOX(f, 0, .53, H + .68, L * .4, .02, .1, Z, null, true); light(f, 0, .45, H + .72, '#fff2c0', 1.1, 0);
+  BOX(f, 0, .6, H + .45, L * .62, .08, .55, Z); { const sw = Math.min(L * .29, 1.25); f.pic(-sw, sw, .555, H + .49, H + .96, 's_' + art); } light(f, 0, .45, H + .72, '#fff2c0', 1.1, 0);
   lantern(f, -L / 2 + .05, H + .05, -1); lantern(f, L / 2 - .05, H + .05, 1);
   if (sorte) for (let i = 0; i < Math.floor((L - .6) / .6); i++) crate(f, -L / 2 + .6 + i * .6, -1.25, 1.3, sorte, rr(-.05, .05));
   if (art === 'imbiss') { BOX(f, -1.2, .1, 1.3, 1.4, .6, .5, col('#5d636b')); BOX(f, -2.1, .6, H + .35, .2, .2, 1, col('#9aa1a8')); }
   if (art === 'kaffee') { BOX(f, -.6, -.6, 1.32, .6, .45, .65, col('#9aa1a8')); BOX(f, -.6, -.6, 1.97, .25, .25, .2, col('#d8382e')); }
   if (art === 'imbiss' || art === 'kaffee' || art === 'haehnchen') for (const u of [-1, 1]) { BOX(f, u, -3, 0, .08, .08, 1.05, col('#5d636b')); BOX(f, u, -3, 1.05, .7, .7, .05, col('#a8703a')); }
   return { w: L + .4, d: 3.2, boom: art === 'imbiss' || art === 'haehnchen' || art === 'kaffee' }; }
-/* christmas: a wooden hut (Bude) with a snowy gable roof, a fir garland, a lit inside, chains of lights along the eaves, a star */
-const BUDE = ['#7a4a22', '#5a3a22', '#8a2a22', '#2f5a3a', '#8a6a42'], LICHT = ['#ffd27a', '#ff7a5a', '#fff2c0', '#7ad0ff', '#ffb04a'];
-function bude(f, glueh) { const w = 3, H = 2.3, wood = col(pick(BUDE)), dk = col('#3a2416'), snow = col('#f2f6fa'), roof = col(pick(['#a8342a', '#8a2a22', '#2f6a3a', '#6a4a2a', '#3a4a6a', '#b0583a']));
-  BOX(f, 0, .35, 0, w, 1.5, H, wood); BOX(f, 0, -.42, 0, w, .1, .95, wood); BOX(f, 0, -.55, .95, w + .1, .4, .07, dk);   /* walls, counter */
-  for (const sx of [-w / 2 + .06, w / 2 - .06]) BOX(f, sx, -.45, .95, .12, .12, H - .95, wood);
-  BOX(f, 0, -.43, 1.02, w - .25, .02, H - 1.1, col('#ffcf7a'), null, true); BOX(f, 0, -.445, 1.02, w - .25, .01, .12, col('#ff9a4a'), null, true); light(f, 0, -.9, 1.5, '#ffcf7a', 0, 3.4); light(f, 0, -.6, H - .35, '#ffd27a', 1.3, 0); /* lit inside (night): in front of the body's front face at -.40 (Runde 383c: it sat behind it and stayed dark) */
-  for (let i = 0; i < 3; i++) BOX(f, -w / 2 + .6 + i * .9, -.47, 1.02 + rr(.25, .55), .35, .02, .22, col(pick(['#8a5a2a', '#c88a48', '#6a3a22'])));   /* goods on shelves, dark against the light */
-  f.quad([-w / 2 - .3, -.85, H], [w / 2 + .3, -.85, H], [w / 2 + .3, .35, H + .95], [-w / 2 - .3, .35, H + .95], roof); f.quad([w / 2 + .3, 1.55, H], [-w / 2 - .3, 1.55, H], [-w / 2 - .3, .35, H + .95], [w / 2 + .3, .35, H + .95], roof);
-  const sn = R() < .3 ? 0 : .3 + R() * .5; /* Runde 383b: snow only on part of the roof (from the ridge down), some roofs without; the roof colour shows */
-  if (sn) for (const sd of [-1, 1]) { const e = sd < 0 ? -.85 : 1.55, vr = .35, ve = vr + (e - vr) * sn, he = H + .95 - .95 * sn;
-    f.quad([-w / 2 - .3, ve, he + .06], [w / 2 + .3, ve, he + .06], [w / 2 + .3, vr, H + 1.02], [-w / 2 - .3, vr, H + 1.02], snow);
-    for (let k = 0; k < 6; k++) { const u = -w / 2 + R() * w, l = .2 + R() * .35; BOX(f, u, ve + (sd < 0 ? -.04 : .04), he - .02, l, .06, .08, snow); } }   /* ragged lower edge */
-  f.poly([[-w / 2, -.85, H], [-w / 2, 1.55, H], [-w / 2, .35, H + .95]], wood); f.poly([[w / 2, 1.55, H], [w / 2, -.85, H], [w / 2, .35, H + .95]], wood);
-  for (let i = 0; i < 9; i++) BOX(f, -w / 2 + .15 + i * (w - .3) / 8, -.82, H - .22 - (i % 2) * .05, .24, .16, .2, col(i % 3 ? '#2f6a34' : '#3f7a3a'));     /* fir garland */
-  const lc = pick(LICHT); for (let i = 0; i < 13; i++) BOX(f, -w / 2 - .25 + i * (w + .5) / 12, -.9, H - .08 - Math.sin(i / 12 * Math.PI) * .12, .07, .07, .07, col(R() < .3 ? pick(LICHT) : lc), null, true); light(f, 0, -.9, H - .1, lc, 0, 4.2); for (const u of [-w / 2, 0, w / 2]) light(f, u, -.9, H - .15, lc, .7, 0);
-  for (let i = 0; i < 9; i++) { const u = -w / 2 - .2 + i * (w + .4) / 8; BOX(f, u, .35, H + 1.06, .09, .09, .09, col(lc), null, true); if (i % 4 === 0) light(f, u, .35, H + 1.12, lc, .5, 0); } /* a second chain along the ridge (seen from above) */ /* chain of lights: one pool, three halos */
-  BOX(f, 0, -.86, H + .25, w * .55, .06, .4, dk); BOX(f, 0, -.9, H + .29, w * .5, .03, .32, col(glueh ? '#d8382e' : '#f6efe0'), null, true); BOX(f, 0, -.92, H + .4, w * .34, .02, .08, col(glueh ? '#f6d63a' : '#8a2a22'), null, true); light(f, 0, -1, H + .45, glueh ? '#ff7a5a' : '#fff2c0', 1, 0); /* sign, lit */
-  if (R() < .5) { const sc = pick(['#fff2c0', '#ff6a4a', '#ffd27a']); BOX(f, 0, -.75, H - .7, .28, .28, .28, col(sc), null, true); light(f, 0, -.75, H - .56, sc, 1.6, 0); }   /* star (Herrnhuter) */
-  for (let i = 0; i < 4; i++) BOX(f, -w / 2 + .4 + i * .7, -.55, 1.02, .14, .14, .16, col(glueh ? '#c8302a' : pick(['#e0b040', '#c88a48', '#d8382e', '#3f9a4a'])));     /* goods / mugs */
-  if (glueh) for (const u of [-1, 1]) { BOX(f, u, -2.6, 0, .08, .08, 1.05, col('#5d636b')); BOX(f, u, -2.6, 1.05, .7, .7, .05, wood); }
-  return { w: 3.6, d: 2.6 + (glueh ? 1.6 : 0), boom: glueh && R() < .5 }; }
-function tree(f, h) { const g = col('#2a6a34'), g2 = col('#3a7a3a'); BOX(f, 0, 0, 0, .4, .4, 1.2, col('#5a3a22'));
-  for (let k = 0; k < 6; k++) { const r = (1 - k / 6) * h * .32 + .3, z = 1 + k * h * .14; f.box(-r, r, -r, r, z, z + h * .16, k % 2 ? g : g2); for (let j = 0; j < 8; j++) { const a = j / 8 * 6.283 + k, lc = pick(LICHT); BOX(f, Math.cos(a) * r, Math.sin(a) * r, z + .05, .26, .26, .26, col(lc), null, true); light(f, Math.cos(a) * r, Math.sin(a) * r, z + .18, lc, .75, 0); } }
-  BOX(f, 0, 0, 1 + h * .86, .5, .12, .5, col('#ffe27a'), null, true); light(f, 0, 0, 1 + h * .9, '#ffe27a', 2.4, 0); light(f, 0, 0, 3, '#ffd27a', 0, 6); }
+/* christmas (Runde 684): wooden huts of boards with a shingle roof, in two shapes - eaves or gable to the lane -, inside a picture of goods and a seller,
+   a lit sign with a word, a fir garland, a chain of lights along the roof edge */
+const BUDE = ['#9a5f2e', '#7a4a22', '#b07a40', '#6a3f20', '#8a3a28'], DACH = ['#6a4a2a', '#5a3a26', '#7a4a34', '#8a3028', '#3f5a40', '#4a4e58'], LICHT = ['#ffd27a', '#ff7a5a', '#fff2c0', '#7ad0ff', '#ffb04a'];
+function girlande(f, A, B, lc, n) { const g1 = col('#2f6a34'), g2 = col('#3f8a3f'); /* from A to B: hanging fir twigs, lights between them */
+  for (let i = 0; i < n; i++) { const p = t => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t - Math.sin(t * Math.PI * 3) ** 2 * .1], a = p(i / n), b = p((i + 1) / n), m = p((i + .5) / n); f.poly([[a[0], a[1], a[2] + .05], [b[0], b[1], b[2] + .05], [m[0], m[1], m[2] - .16 - (i * 7 % 3) * .05]], i % 2 ? g1 : g2);
+    f.poly([[a[0], a[1] - .02, a[2] + .1], [b[0], b[1] - .02, b[2] + .1], [b[0], b[1] - .02, b[2] - .08], [a[0], a[1] - .02, a[2] - .08]], i % 2 ? g2 : g1); BOX(f, m[0], m[1] - .06, m[2] - .04, .08, .05, .08, col(i % 4 === 3 ? pick(LICHT) : lc), null, true); if (i % 3 === 1) light(f, m[0], m[1] - .08, m[2], lc, .7, 0); } }
+function bude(f, art) { const w = 3, H = 2.25, wood = col(pick(BUDE)), dk = col('#4a2c18'), snow = col('#f2f6fa'), roof = col(pick(DACH)), W = w / 2, lc = R() < .75 ? '#ffd27a' : pick(LICHT), trink = art === 'gluehwein' || art === 'punsch', giebel = R() < .5, v0 = -.5, v1 = 1.1;
+  f.wall(-W, W, v0, v1, 0, .95, wood, -1); f.tex([W, v0, .95], [W, v1, .95], [W, v1, H], [W, v0, H], wood, -1); f.tex([-W, v1, .95], [-W, v0, .95], [-W, v0, H], [-W, v1, H], wood, -1); f.tex([W, v1, .95], [-W, v1, .95], [-W, v1, H], [W, v1, H], wood, -1);
+  BOX(f, 0, -.62, .95, w + .1, .5, .07, dk); for (const s of [-1, 1]) BOX(f, s * (W - .07), v0 + .06, .95, .14, .12, H - .95, dk); f.pic(-W + .14, W - .14, v0 + .1, 1.02, H - .02, 'i_' + art);
+  light(f, 0, -.9, 1.5, '#ffcf7a', 0, 3.4); light(f, 0, -.6, H - .3, '#ffd27a', 1.3, 0);
+  const u1 = W + .3, sn = R() < .3 ? 0 : .35 + R() * .4;
+  if (giebel) { const R0 = H + 1.25, e = -.95, b = v1 + .2, z = u => H - .1 + (R0 - H + .1) * (1 - Math.abs(u) / u1);
+    for (const s of [-1, 1]) { f.tex(s < 0 ? [-u1, b, H - .1] : [u1, e, H - .1], s < 0 ? [-u1, e, H - .1] : [u1, b, H - .1], s < 0 ? [0, e, R0] : [0, b, R0], s < 0 ? [0, b, R0] : [0, e, R0], roof, -2);
+      if (sn) { const us = s * u1 * sn, zs = z(us) + .05; f.quad([us, e - .01, zs], [us, b + .01, zs], [0, b + .01, R0 + .06], [0, e - .01, R0 + .06], snow); for (let k = 0; k < 4; k++) { const a = e + (k + .1 + R() * .3) * (b - e) / 4, c = a + .25 + R() * .25, un = us + s * (.15 + R() * .25); f.poly([[us, a, zs], [us, c, zs], [un, (a + c) / 2, z(un) + .04]], snow); } }
+      f.poly([[s * u1, e, H - .1], [0, e, R0], [0, e, R0 - .2], [s * u1, e, H - .3]], dk); girlande(f, [s * (u1 - .05), e - .02, H - .22], [0, e - .02, R0 - .14], lc, 7); }
+    f.quad([-W, v0, H], [W, v0, H], [0, v0, R0 - .12], [0, v0, R0 - .12], wood, [[0, 0, 1, -1], [w, 0, 1, -1], [W, 1.1, 1, -1], [W, 1.1, 1, -1]]); f.poly([[W, v1, H], [-W, v1, H], [0, v1, R0 - .12]], wood);
+    f.pic(-.95, .95, v0 - .04, H + .02, H + .38, 's_' + art); light(f, 0, -.7, H + .2, '#fff2c0', 1, 0); if (R() < .6) { star(f, 0, e - .08, R0 + .16, .3); light(f, 0, e - .1, R0 + .16, '#ffe27a', 1.4, 0); } }
+  else { const e = -.95, b = v1 + .35, m = (e + b) / 2, R0 = H + .95; f.tex([-u1, e, H], [u1, e, H], [u1, m, R0], [-u1, m, R0], roof, -2); f.tex([u1, b, H], [-u1, b, H], [-u1, m, R0], [u1, m, R0], roof, -2);
+    if (sn) for (const s of [e, b]) { const t = v => R0 - .95 * Math.abs(v - m) / (b - m) + .05, vs = m + (s - m) * sn; f.quad([-u1 - .01, vs, t(vs)], [u1 + .01, vs, t(vs)], [u1 + .01, m, R0 + .07], [-u1 - .01, m, R0 + .07], snow); for (let k = 0; k < 6; k++) { const a = -u1 + (k + .1 + R() * .3) * u1 / 3, c = a + .25 + R() * .3, vn = vs + Math.sign(s - m) * (.12 + R() * .25); f.poly([[a, vs, t(vs)], [c, vs, t(vs)], [(a + c) / 2, vn, t(vn)]], snow); } }
+    for (const s of [-1, 1]) f.poly([[s * W, v0, H], [s * W, v1, H], [s * W, m, R0 - .1]], wood); f.quad([-u1, e - .01, H - .14], [u1, e - .01, H - .14], [u1, e - .01, H + .04], [-u1, e - .01, H + .04], dk); girlande(f, [-u1, e - .03, H - .1], [u1, e - .03, H - .1], lc, 13);
+    BOX(f, 0, e - .02, H + .1, 2.1, .06, .46, dk); f.pic(-.99, .99, e - .06, H + .14, H + .52, 's_' + art); light(f, 0, e - .1, H + .35, '#fff2c0', 1, 0); for (let i = 0; i < 9; i++) BOX(f, -u1 + .1 + i * (u1 * 2 - .2) / 8, m, R0 + .06, .08, .08, .08, col(lc), null, true); }
+  light(f, 0, -.95, H - .1, lc, 0, 4.2);
+  if (trink) for (const u of [-1.05, 1.05]) { BOX(f, u, -2.6, 0, .09, .09, 1.05, dk); f.poly([0, 1, 2, 3, 4, 5, 6, 7].map(i => [u + Math.cos(i / 8 * 6.283) * .4, -2.6 + Math.sin(i / 8 * 6.283) * .4, 1.08]), wood); BOX(f, u + .12, -2.65, 1.08, .1, .1, .14, col('#c8302a')); BOX(f, u - .15, -2.5, 1.08, .1, .1, .14, col('#2f5fa8')); }
+  return { w: 3.6, d: 2.6 + (trink ? 1.6 : 0), boom: trink && R() < .5 }; }
+function star(f, u, v, h, r) { const c = col('#ffe27a'), c2 = col('#ffc040'); for (let i = 0; i < 5; i++) { const a = Math.PI / 2 + i * 1.2566, p = (t, q) => [u + Math.cos(t) * q, v, h + Math.sin(t) * q]; f.poly([[u, v, h], p(a, r), p(a + .628, r * .42)], c, true); f.poly([[u, v, h], p(a, r), p(a - .628, r * .42)], c2, true); } }
+/* Runde 684 (Nutzer: "dieser quadratische Weihnachtsbaum gefällt mir nicht"): a spruce of jagged hanging tiers - every tier a ring of twigs, light and dark by turns, snow on some tips -,
+   lights wound round it in a spiral, a five-pointed star seen from all sides */
+function tree(f, h) { const G = ['#1f5a30', '#2a6e38', '#38843f', '#4a9a48'].map(col), sn = col('#eef4fa'), N = 9, Rr = h * .29; BOX(f, 0, 0, 0, .5, .5, 1.3, col('#5a3a22')); f.poly([0, 1, 2, 3, 4, 5, 6, 7].map(i => [Math.cos(i / 8 * 6.283) * 1.1, Math.sin(i / 8 * 6.283) * 1.1, .32]), col('#a8322a')); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283, b = (i + 1) / 8 * 6.283; f.quad([Math.cos(a) * 1.1, Math.sin(a) * 1.1, 0], [Math.cos(b) * 1.1, Math.sin(b) * 1.1, 0], [Math.cos(b) * 1.1, Math.sin(b) * 1.1, .32], [Math.cos(a) * 1.1, Math.sin(a) * 1.1, .32], col(i % 2 ? '#8a2a22' : '#a8322a')); }
+  const rad = z => Rr * Math.pow(Math.max(0, 1 - (z - .9) / (h - .9)), .85) + .1;
+  for (let k = 0; k < N; k++) { const z = .9 + (h - 1.3) * k / N, top = z + (h - 1.3) / N * 2.1, r = rad(z), n = Math.max(7, 15 - k), a0 = k * .37;
+    for (let i = 0; i < n; i++) { const a = a0 + i / n * 6.283, d = 3.1416 / n, q = r * (.86 + .28 * ((i * 7 + k * 5) % 4) / 3), tip = [Math.cos(a) * q, Math.sin(a) * q, z - .16 - .12 * ((i * 5 + k) % 3)], L = [Math.cos(a - d) * r * .66, Math.sin(a - d) * r * .66, z + .22], Rt = [Math.cos(a + d) * r * .66, Math.sin(a + d) * r * .66, z + .22], T = [0, 0, Math.min(h, top)], c = (i + k) % 3;
+      f.poly([L, tip, T], G[c]); f.poly([tip, Rt, T], G[c + 1]); if ((i * 3 + k * 2) % 5 === 0) { const m = (p, t, y) => [p[0] * t, p[1] * t, p[2] + (T[2] - p[2]) * (1 - t) + y]; f.poly([m(tip, 1, .02), m(Rt, .86, .05), m(tip, .72, .04), m(L, .86, .05)], sn); } } }
+  for (let i = 0; i < 64; i++) { const t = Math.sqrt((i + .5) / 64), z = h - .7 - t * (h - 1.7), a = i * 2.4, r = rad(z) * .93 + .06, lc = i % 4 ? '#ffd27a' : LICHT[(i >> 2) % 5]; BOX(f, Math.cos(a) * r, Math.sin(a) * r, z - .1, .15, .15, .15, col(lc), null, true); if (i % 2) light(f, Math.cos(a) * r, Math.sin(a) * r, z, lc, .75, 0); }
+  star(f, 0, 0, h + .3, .55); star(new Frame(f.G, f.x, f.y, f.z, Math.atan2(f.sa, f.ca) + 1.571), 0, 0, h + .3, .55); light(f, 0, 0, h + .3, '#ffe27a', 2.4, 0); light(f, 0, 0, 3, '#ffd27a', 0, 6); }
 
 // ------------------------------------------------------------------ materials: fruit shader, per-stall "gone" flag, night glow
 const U = { uDead: { value: new Array(240).fill(0) }, uNight: { value: 0 } };
@@ -166,11 +213,16 @@ matBody.onBeforeCompile = sh => { sh.uniforms.uDead = U.uDead;
   if (vF.w > 0.0) { /* fruit: round fruits in a grid, each a little different, a highlight, dark gaps between */
     vec2 q = vWp.xz * vF.w + vec2(vWp.y * vF.w * .7, 0.0); vec2 id = floor(q), c = fract(q) - .5; float hh = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5);
     c += (vec2(hh, fract(hh * 7.3)) - .5) * .12; float d = length(c); vec3 fc = vF.rgb * (.82 + .32 * hh);
-    diffuseColor.rgb = d < .43 ? fc * (1.08 - d * .7) + (length(c + vec2(.14, .14)) < .1 ? vec3(.22) : vec3(0.0)) : fc * .38; }`); };
+    diffuseColor.rgb = d < .43 ? fc * (1.08 - d * .7) + (length(c + vec2(.14, .14)) < .1 ? vec3(.22) : vec3(0.0)) : fc * .38; }
+  else if (vF.w < -.5) { /* boards and shingles in 7 cm pixels, plain from 45 m on (no flicker) */
+    float fd = clamp(1.8 - length(cameraPosition - vWp) / 25.0, 0.0, 1.0); vec2 q = floor(vF.xy * 14.0 + .01); if (vF.w > -1.5) { } else if (vF.w < -2.5) q = q.yx;
+    float br = vF.w > -1.5 || vF.w < -2.5 ? 3.0 : 4.0, row = floor(q.y / 4.0), cx = vF.w > -1.5 || vF.w < -2.5 ? q.x : q.x + mod(row, 2.0) * 2.0, id = floor(cx / br), gap = mod(cx, br) < .5 ? 1.0 : 0.0;
+    float h = fract(sin(dot(vec2(id, vF.w < -1.5 && vF.w > -2.5 ? row : 1.0) + floor(vF.z), vec2(12.9898, 78.233))) * 43758.5); float s = .86 + .26 * h; if (vF.w < -1.5 && vF.w > -2.5) { gap *= .6; if (mod(q.y, 4.0) < .5) gap = 1.0; }
+    diffuseColor.rgb *= mix(.93, s * (1.0 - .34 * gap), fd); }`); };
 const matGlow = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-matGlow.onBeforeCompile = sh => { sh.uniforms.uDead = U.uDead; sh.uniforms.uNight = U.uNight;
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aS;\nuniform float uDead[240];').replace('#include <begin_vertex>', '#include <begin_vertex>\nif (uDead[int(aS + .5)] > .5) transformed = vec3(0.0, -9999.0, 0.0);');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = pow(diffuseColor.rgb, mix(vec3(1.0), vec3(1.0, 1.6, 3.0), uNight)) * mix(.62, 1.12, uNight); /* saturated at night: the blue night grading of the post pass would turn pale warm light white (like the windows) */'); };
+matGlow.onBeforeCompile = sh => { sh.uniforms.uDead = U.uDead; sh.uniforms.uNight = U.uNight; sh.uniforms.uAt = uAt;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aS;\nattribute vec2 aU;\nvarying vec2 vU;\nuniform float uDead[240];').replace('#include <begin_vertex>', '#include <begin_vertex>\nvU = aU;\nif (uDead[int(aS + .5)] > .5) transformed = vec3(0.0, -9999.0, 0.0);');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;\nuniform sampler2D uAt;\nvarying vec2 vU;').replace('#include <color_fragment>', '#include <color_fragment>\nif (vU.x >= 0.0) diffuseColor.rgb = pow(texture2D(uAt, vU).rgb, mix(vec3(1.0), vec3(1.0, 1.25, 1.7), uNight)) * mix(.96, 1.12, uNight); else diffuseColor.rgb = pow(diffuseColor.rgb, mix(vec3(1.0), vec3(1.0, 1.6, 3.0), uNight)) * mix(.9, 1.12, uNight); /* saturated at night: the blue night grading of the post pass would turn pale warm light white (like the windows) */'); };
 
 // ------------------------------------------------------------------ layout on the real square
 let SBOX = null; /* Runde 668: the square's surroundings - only roads and trees there are sorted in (half a second for the whole city on a phone) */
@@ -189,74 +241,102 @@ function roadNear(x, z) { if (!ROADG || ROADV !== X.tiles.size) { ROADG = new Ma
   for (let gx = Math.floor(x / 4) - 2; gx <= Math.floor(x / 4) + 2; gx++) for (let gz = Math.floor(z / 4) - 2; gz <= Math.floor(z / 4) + 2; gz++) { const l = ROADG.get(gx + ':' + gz); if (l) for (let i = 0; i < l.length; i += 3) if (Math.hypot(l[i] - x, l[i + 1] - z) < l[i + 2]) return true; }
   return false; }
 function freeAt(x, z) { return !X.buildingAt(x, z) && !(X.waterAt && X.waterAt(x, z)) && !roadNear(x, z); }
-function inSite(S, x, z) { return S.P ? X.inPoly(x, z, S.P) : Math.hypot(x - S.x, z - S.z) < S.r; }
-/* Runde 383b (Nutzer: organischer, nach der Form des Platzes statt nur paralleler Reihen): a focus point on the square, around it
-   - stalls along the outline of the square, facing inwards (they follow bends and corners),
-   - islands inside: 2-4 stalls in a row or back to back, each island turned its own way (often like a nearby edge),
-   - christmas: an arc of huts round the tree at the focus; everything a little turned and shifted, gaps stay as aisles. */
-function layout(S) { TREEG = ROADG = null; { let a = S.x - (S.r || 0), b = S.x + (S.r || 0), c = S.z - (S.r || 0), d = S.z + (S.r || 0); if (S.P) for (let i = 0; i < S.P.length; i += 2) { a = Math.min(a, S.P[i]); b = Math.max(b, S.P[i]); c = Math.min(c, S.P[i + 1]); d = Math.max(d, S.P[i + 1]); } SBOX = [a, b, c, d]; } const out = [], RM = S.kind === 'x' ? 26 : 28, aisle = S.kind === 'x' ? 4.8 : 4.2;
-  const fits = (x, z, a) => { const ca = Math.cos(a), sa = Math.sin(a); let hmin = 1e9, hmax = -1e9;
-    for (const [du, dv] of [[-1.7, -1.6], [1.7, -1.6], [-1.7, 1.6], [1.7, 1.6], [0, 0], [0, -3]]) { const px = x + du * ca + dv * sa, pz = z - du * sa + dv * ca; if (!inSite(S, px, pz) || !freeAt(px, pz)) return false; if (du === 0 && dv === 0 && treeNear(px, pz, 2.8)) return false; const h = X.terrainH(px, pz); hmin = Math.min(hmin, h); hmax = Math.max(hmax, h); }
+/* Runde 684 (Nutzer: "Märkte bauen sich teilweise einfach im Kreis auf und passen sich nicht an die Plätze an ... Splines über die Plätze legen"):
+   three of four weekly markets are only a point in the map data; they got a circle of 26 m with a ring of stalls. Now every market reads the ground:
+   1. area(): the free ground round the point (no house, carriageway, water; inside the outline where there is one) on a 1.25 m grid; from a point the
+      connected open space is taken, passages narrower than ~6 m do not count.
+   2. sweep(): cuts across the square every 1.5 m along its main direction (the direction of its edges, or its long axis) give two edge lines, smoothed;
+      the lanes run between them and bend, widen and narrow with the square. Stalls stand on both sides of each lane, with a cross passage every ~24 m.
+   3. an L-shaped or branching square: what the first sweep left over gets its own sweep.
+   A market smaller than its square is a scaled copy of the square's shape (m), not a disc round its middle. */
+const GC = 1.25;
+function area(S) { const R0 = S.P ? 75 : 45; let ax = S.x - R0, bx = S.x + R0, az = S.z - R0, bz = S.z + R0; if (S.P) { ax = Math.max(ax, SBOX[0]); bx = Math.min(bx, SBOX[1]); az = Math.max(az, SBOX[2]); bz = Math.min(bz, SBOX[3]); }
+  const nx = Math.max(1, Math.ceil((bx - ax) / GC)) + 2, nz = Math.max(1, Math.ceil((bz - az) / GC)) + 2, M = new Uint8Array(nx * nz), D = new Float32Array(nx * nz); ax -= GC; az -= GC;
+  for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) { const x = ax + (i + .5) * GC, z = az + (j + .5) * GC; if ((S.P ? X.inPoly(x, z, S.P) : Math.hypot(x - S.x, z - S.z) < R0) && freeAt(x, z)) M[j * nx + i] = 1; }
+  const A = { nx, nz, ax, az, M, D }; dist(A);
+  if (!S.P) { let ok = false; for (const w of [3.2, 2]) { /* the open space the point lies in (or the nearest one) */ let best = -1, bd = 30; for (let k = 0; k < M.length; k++) if (M[k] && D[k] >= w) { const d = Math.hypot(ax + (k % nx + .5) * GC - S.x, az + ((k / nx | 0) + .5) * GC - S.z); if (d < bd) { bd = d; best = k; } }
+      if (best < 0) continue; const on = new Uint8Array(M.length); let q = [best]; on[best] = 1; while (q.length) { const k = q.pop(); for (const o of [1, -1, nx, -nx]) if (!on[k + o] && M[k + o] && D[k + o] >= w) { on[k + o] = 1; q.push(k + o); } }
+      q = []; for (let k = 0; k < on.length; k++) if (on[k]) q.push(k); for (let r = Math.ceil(w / GC) + 1; r > 0; r--) { const q2 = []; for (const k of q) for (const o of [1, -1, nx, -nx]) if (!on[k + o] && M[k + o]) { on[k + o] = 1; q2.push(k + o); } q = q2; }
+      A.M = on; ok = true; break; }
+    if (!ok) return null; dist(A); }
+  return A; }
+function dist(A) { const { nx, nz, M, D } = A, g = GC * 1.414; for (let k = 0; k < M.length; k++) D[k] = M[k] ? 1e3 : 0; /* distance to the edge (two passes) */
+  for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) { const k = j * nx + i; if (M[k]) D[k] = Math.min(D[k], D[k - 1] + GC, D[k - nx] + GC, D[k - nx - 1] + g, D[k - nx + 1] + g); }
+  for (let j = nz - 2; j > 0; j--) for (let i = nx - 2; i > 0; i--) { const k = j * nx + i; if (M[k]) D[k] = Math.min(D[k], D[k + 1] + GC, D[k + nx] + GC, D[k + nx + 1] + g, D[k + nx - 1] + g); } }
+/* the directions worth trying: along and across the edges of the square, and its long axis when it is clearly long */
+function dirsOf(A) { const { nx, M, D } = A, H = new Float32Array(45); let n = 0, sx = 0, sz = 0, xx = 0, zz = 0, xz = 0;
+  for (let k = nx; k < M.length - nx; k++) if (M[k]) { const x = k % nx, z = k / nx | 0; n++; sx += x; sz += z; xx += x * x; zz += z * z; xz += x * z;
+    if (D[k] > 1.5 && D[k] < 5) { const gx = D[k + 1] - D[k - 1], gz = D[k + nx] - D[k - nx]; if (Math.hypot(gx, gz) > 1) H[Math.floor((Math.atan2(gx, gz) + 7) % (Math.PI / 2) / (Math.PI / 2) * 45) % 45]++; } }
+  let b = 0, bs = -1; for (let i = 0; i < 45; i++) { let s = 0; for (let o = -3; o <= 3; o++) s += H[(i + o + 45) % 45] * (4 - Math.abs(o)); if (s > bs) { bs = s; b = i; } }
+  let t = 0, tw = 0; for (let o = -3; o <= 3; o++) { const w = H[(b + o + 45) % 45]; t += w * o; tw += w; } const a = ((b + .5 + (tw ? t / tw : 0)) / 45) * Math.PI / 2 - 7 % (Math.PI / 2), out = [a, a + Math.PI / 2];
+  xx = xx / n - (sx / n) ** 2; zz = zz / n - (sz / n) ** 2; xz = xz / n - sx / n * sz / n; const q = Math.hypot((xx - zz) / 2, xz), m = (xx + zz) / 2; if ((m + q) / Math.max(.1, m - q) > 3) out.push(Math.PI / 2 - .5 * Math.atan2(2 * xz, xx - zz));
+  return out; }
+/* cut lines across direction a, starting at F: the two edges of the square along it, smoothed */
+function sweep(A, F, a) { const { nx, nz, ax, az, M } = A, us = Math.sin(a), uc = Math.cos(a), DS = 1.5;
+  const at = (s, v) => { const i = Math.floor((F[0] + us * s + uc * v - ax) / GC), j = Math.floor((F[1] + uc * s - us * v - az) / GC); return i >= 0 && j >= 0 && i < nx && j < nz && M[j * nx + i]; };
+  const cut = (s, p) => { let l = null, best = null, bo = p ? 5 : -1e9; const end = () => { if (!l) return; const o = p ? Math.min(l[1], p[1]) - Math.max(l[0], p[0]) : -Math.max(l[0], -l[1], 0) * 10 + (l[1] - l[0]) * .1; if (o > bo) { bo = o; best = l; } l = null; };
+    for (let v = -100; v <= 100; v += GC) if (at(s, v)) { if (l && v - l[1] <= 6) l[1] = v; else { end(); l = [v, v]; } } end(); return best && best[1] - best[0] >= 5 ? best : null; };
+  const c0 = cut(0, null); if (!c0) return null; const L = [c0]; let i0 = 0; for (let p = c0, k = 1; k < 70 && (p = cut(k * DS, p)); k++) L.push(p); for (let p = c0, k = 1; k < 70 && (p = cut(-k * DS, p)); k++) { L.unshift(p); i0++; }
+  const sm = e => { const v = L.map(q => q[e]), n = v.length, md = v.map((_, i) => { const w = Math.min(7, i, n - 1 - i), t = v.slice(i - w, i + w + 1).sort((p, q) => p - q); return t[t.length >> 1]; }); return md.map((_, i) => { const w = Math.min(4, i, n - 1 - i); let s = 0; for (let k = i - w; k <= i + w; k++) s += md[k]; return s / (2 * w + 1); }); };
+  const lo = sm(0), hi = sm(1), w = hi.map((h, i) => h - lo[i]).sort((p, q) => p - q);
+  return { lo, hi, i0, DS, F, us, uc, len: (L.length - 1) * DS, w: w[w.length >> 1], pt: (s, v) => [F[0] + us * s + uc * v, F[1] + uc * s - us * v] }; }
+function layout(S) { TREEG = ROADG = null; { let a = S.x - (S.r || 0), b = S.x + (S.r || 0), c = S.z - (S.r || 0), d = S.z + (S.r || 0); if (S.P) for (let i = 0; i < S.P.length; i += 2) { a = Math.min(a, S.P[i]); b = Math.max(b, S.P[i]); c = Math.min(c, S.P[i + 1]); d = Math.max(d, S.P[i + 1]); } else { a = S.x - 45; b = S.x + 45; c = S.z - 45; d = S.z + 45; } SBOX = [a, b, c, d]; }
+  const A = area(S); if (!A) return []; const cap = S.kind === 'x' ? 26 : 28, aisle = S.kind === 'x' ? 4.8 : 4.2, MOD = aisle + 6.6, cell = k => [A.ax + (k % A.nx + .5) * GC, A.az + ((k / A.nx | 0) + .5) * GC];
+  const inA = (x, z) => { const i = Math.floor((x - A.ax) / GC), j = Math.floor((z - A.az) / GC); return i >= 0 && j >= 0 && i < A.nx && j < A.nz && A.M[j * A.nx + i]; }, M0 = A.M.slice();
+  const inM = (x, z) => { const i = Math.floor((x - A.ax) / GC), j = Math.floor((z - A.az) / GC); return i >= 0 && j >= 0 && i < A.nx && j < A.nz && M0[j * A.nx + i]; };
+  let T = null; const fits = (x, z, a) => { const ca = Math.cos(a), sa = Math.sin(a); let hmin = 1e9, hmax = -1e9; if (T && Math.hypot(x - T[0], z - T[1]) < 5.4) return false;
+    for (const [du, dv] of [[-1.7, -1.6], [1.7, -1.6], [-1.7, 1.6], [1.7, 1.6], [0, 0], [0, -3]]) { const px = x + du * ca + dv * sa, pz = z - du * sa + dv * ca; if (!inM(px, pz) || !freeAt(px, pz)) return false; if (du === 0 && dv === 0 && treeNear(px, pz, 2.8)) return false; const h = X.terrainH(px, pz); hmin = Math.min(hmin, h); hmax = Math.max(hmax, h); }
     return hmax - hmin < .9; };
-  const front = (x, z, a, d) => [x - Math.sin(a) * d, z - Math.cos(a) * d];
-  const clear = (L, x, z, a, g) => { const [fx, fz] = front(x, z, a, 2.6);
-    const fx0 = -Math.sin(a), fz0 = -Math.cos(a);
-    for (const o of L) { const d = Math.hypot(o.x - x, o.z - z); if (d < 3.1) return false;
+  const clear = (L, x, z, a, g) => { const fx0 = -Math.sin(a), fz0 = -Math.cos(a), fx = x + fx0 * 2.6, fz = z + fz0 * 2.6;
+    for (const o of L) { const d = Math.hypot(o.x - x, o.z - z); if (d < 3.1) return false; if (d > 9) continue;
       const b2b = fx0 * -Math.sin(o.a) + fz0 * -Math.cos(o.a) < -.8 && (o.x - x) * fx0 + (o.z - z) * fz0 < -2.5; /* back to back: the other stands behind me */
-      if (d < (o.g === g ? 3.4 : 5.6) && !b2b) return false; const [ox, oz] = front(o.x, o.z, o.a, 2.6);
+      if (d < (o.g === g ? 3.4 : 5.6) && !b2b) return false; const ox = o.x - Math.sin(o.a) * 2.6, oz = o.z - Math.cos(o.a) * 2.6;
       if (Math.hypot(ox - x, oz - z) < 2.9 || Math.hypot(fx - o.x, fz - o.z) < 2.9) return false; } return true; };
-  const face = (x, z, tx, tz) => Math.atan2(-(tx - x), -(tz - z));
-  const J = () => (R() - .5) * .14;
-  function grow(F) { const L = [], add = (x, z, a, g, u) => { if (Math.hypot(x - F[0], z - F[1]) > RM || !fits(x, z, a) || !clear(L, x, z, a, g)) return false; L.push({ x, z, a, g, row: g, side: 0, u }); return true; };
-    if (S.kind === 'x') { const r0 = 9 + R() * 3, n = Math.floor(2 * Math.PI * r0 / 4.1), a0 = R() * 6.28; /* arc round the tree */
-      for (let k = 0; k < n; k++) { const t = a0 + k / n * 6.283, x = F[0] + Math.sin(t) * r0, z = F[1] + Math.cos(t) * r0; add(x, z, face(x, z, F[0], F[1]) + J(), 'arc', k * 4.1); } }
-    if (S.P) { const P = S.P; let ar = 0; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) ar += P[j] * P[i + 1] - P[i] * P[j + 1]; const sg = ar > 0 ? 1 : -1;
-      for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) { const dx = P[i] - P[j], dz = P[i + 1] - P[j + 1], l = Math.hypot(dx, dz); if (l < 4) continue;
-        const ux = dx / l, uz = dz / l, nx = -uz * sg, nz = ux * sg, a = Math.atan2(-nx, -nz), off = 2.9 + R() * 1.2;   /* inward normal, stall front faces inwards */
-        for (let t = 2 + R() * 1.5; t < l - 1.5; t += 3.45 + (R() < .08 ? 3.5 : 0)) { const w = off + (R() - .5) * .2; add(P[j] + ux * t + nx * w, P[j + 1] + uz * t + nz * w, a + J() * .3, 'e' + i, t); }
-        /* lanes: one or two double rows (back to back) parallel to this edge, an aisle further in - they bend with the outline */
-        for (let k = 1; k <= 2; k++) { const mid = off + 1.6 + k * (aisle + 3.2) + (k - 1) * 3.2 + 1.6;
-          for (const sd of [-1, 1]) { const w = mid + sd * 1.6, aa = sd < 0 ? a + Math.PI : a;
-            for (let t = 3.5; t < l - 3; t += 3.45) add(P[j] + ux * t + nx * w, P[j + 1] + uz * t + nz * w, aa + J() * .3, 'l' + i + '_' + k + sd, t); } } } }
-    else { const r0 = Math.min(S.r * .7, 15), n = Math.floor(2 * Math.PI * r0 / 3.9); for (let k = 0; k < n; k++) { const t = k / n * 6.283, x = S.x + Math.sin(t) * r0, z = S.z + Math.cos(t) * r0; add(x, z, face(x, z, S.x, S.z) + J(), 'ring', k * 3.9); } }
-    const dirs = [R() * 3.14]; if (S.P) for (let i = 0, j = S.P.length - 2; i < S.P.length; j = i, i += 2) dirs.push(Math.atan2(S.P[i] - S.P[j], S.P[i + 1] - S.P[j + 1]));
-    for (let k = 0; k < 40 && L.length < 30; k++) { const cx = F[0] + (R() - .5) * RM * 1.6, cz = F[1] + (R() - .5) * RM * 1.6, b = pick(dirs) + (R() < .3 ? (R() - .5) * .9 : 0), n = 4 + (R() * 6 | 0), two = R() < .75, g = 'i' + k;
-      const ub = Math.cos(b), vb = Math.sin(b); /* row direction (along b) */
-      for (let m = 0; m < n; m++) for (const sd of two ? [1, -1] : [1]) { const t = (m - (n - 1) / 2) * 3.45, x = cx + Math.sin(b) * t + Math.cos(b) * sd * 1.75 * (two ? 1 : 0), z = cz + Math.cos(b) * t - Math.sin(b) * sd * 1.75 * (two ? 1 : 0);
-        const a = Math.atan2(-Math.cos(b) * sd, Math.sin(b) * sd) + J(); /* back to back: each faces outwards */ add(x, z, two ? a : a + (R() < .5 ? Math.PI : 0), g + sd, t); } }
-    return L; }
-  /* the focus: the middle of the square or a few random free points on it; the one with the most stalls (plus a little luck) */
-  const cand = [[S.x, S.z]]; for (let k = 0; k < 30 && cand.length < 5; k++) { const x = S.x + (R() - .5) * S.r * 1.6, z = S.z + (R() - .5) * S.r * 1.6; if (inSite(S, x, z) && freeAt(x, z)) cand.push([x, z]); }
-  let best = [], bs = -1; for (const F of cand) { const L = grow(F); const sc = L.length * (.8 + R() * .4); if (sc > bs) { bs = sc; best = L; best.F = F; } }
-  return best; }
+  /* the stalls along the lanes of one sweep */
+  const rows = (W, old, no) => { const L = old.slice(), n = W.lo.length, at = (A, s) => { const q = Math.max(0, Math.min(n - 1.001, s / W.DS)), i = q | 0; return A[i] + (A[Math.min(n - 1, i + 1)] - A[i]) * (q - i); };
+    const N = Math.max(1, Math.floor((W.w - 1.5) / MOD)), one = W.w < aisle + 7.4, s0 = -W.i0 * W.DS, mid = Math.max(Math.min(-s0, W.len - 14), Math.min(14, W.len / 2)); /* the middle of the market: the widest place, not the middle of a long arm */
+    for (let j = 0; j < N; j++) for (const sd of one ? [-1] : [-1, 1]) { const g = no + ':' + j + ':' + sd;
+      const vAt = s => { const lo = at(W.lo, s), hi = at(W.hi, s); if (one) return lo + 2.3; const p = Math.max(MOD - .2, Math.min(MOD + 2.5, (hi - lo - 1.5) / N)); return (lo + hi) / 2 + (j - (N - 1) / 2) * p + sd * (aisle / 2 + 1.6); };
+      let u = 0, next = 1.9 + R() * .6, pv = vAt(0); for (let s = .25; s < W.len; s += .25) { const v = vAt(s); u += Math.hypot(.25, v - pv); pv = v; if (u < next) continue;
+        if (!one && Math.abs(((s - mid) % 24 + 36) % 24 - 12) > 10.4 && W.len > 30) continue; /* cross passage through all lanes */
+        const dv = (vAt(s + 1) - vAt(s - 1)) / 2, l = Math.hypot(1, dv), k = one ? 1 : -sd; /* the front looks into the lane, square to its line */
+        const nx = (W.uc - W.us * dv) / l * k, nz = (-W.us - W.uc * dv) / l * k, [x, z] = W.pt(s0 + s, v), a = Math.atan2(-nx, -nz) + (R() - .5) * .06;
+        if (fits(x, z, a) && clear(L, x, z, a, g)) { const lo = at(W.lo, s), hi = at(W.hi, s); L.push({ x, z, a, g, row: g, side: 0, u, m: no + Math.max(Math.abs(s - mid) / (W.len / 2 + 1), Math.abs(v - Math.max(lo + 9, Math.min(hi - 9, 0)) * (hi - lo > 18) - (hi - lo > 18 ? 0 : (lo + hi) / 2)) / ((hi - lo) / 2 + 1)) }); next = u + 3.45 + (R() < .06 ? 1.8 : 0); } } }
+    return L; };
+  let L = [], F = null; for (let no = 0; no < 3 && L.length < cap; no++) { let b = -1, bs = no ? 4 : 1.5, cnt = 0, cx = 0, cz = 0; for (let k = 0; k < A.M.length; k++) if (A.M[k]) { const c = cell(k); cx += c[0]; cz += c[1]; cnt++; } if (cnt * GC * GC < 90) break; cx /= cnt; cz /= cnt;
+    for (let k = 0; k < A.M.length; k++) if (A.D[k] > 1.5) { const c = cell(k), v = Math.min(A.D[k], 30) - Math.hypot(c[0] - cx, c[1] - cz) * .15 + (no ? 6 : 40) - (!no && S.kind === 'x' && treeNear(c[0], c[1], 5) ? 12 : 0); /* where the square is widest; the fir stands clear of other trees */ if (v > bs) { bs = v; b = k; } } if (b < 0) break;
+    const f = cell(b); if (!no) { F = f; if (S.kind === 'x' && BAUM) T = f; }
+    let best = null, sc = -1; for (const a of dirsOf(A)) { const W = sweep(A, f, a); if (!W) continue; const n = rows(W, L, no), q = Math.min(cap, n.length) + Math.min(4, W.len / Math.max(8, W.w) * 1.5); if (q > sc) { sc = q; best = [W, n]; } }
+    if (!best) break; const W = best[0]; L = best[1];
+    for (let k = 0; k < A.M.length; k++) if (A.M[k]) { const c = cell(k), dx = c[0] - W.F[0], dz = c[1] - W.F[1], s = dx * W.us + dz * W.uc, v = dx * W.uc - dz * W.us, i = Math.round(s / W.DS) + W.i0; if (i >= 0 && i < W.lo.length && v > W.lo[i] - 2 && v < W.hi[i] + 2) A.M[k] = 0; } dist(A); }
+  L.F = F; return L; }
 
 function buildMarket(S, base) { const G = new Geo(), slots = layout(S), items = []; if (slots.length < 3) return null;
-  const cap = S.kind === 'x' ? 26 : 28; let wag = 0;
-  /* a compact market: the slots nearest to the middle of all free slots, then in row order (wagons need two neighbours in a row) */
-  let mx = 0, mz = 0; if (slots.F) [mx, mz] = slots.F; else for (const q of slots) { mx += q.x / slots.length; mz += q.z / slots.length; }
-  const used = slots.slice().sort((a, b) => Math.hypot(a.x - mx, a.z - mz) - Math.hypot(b.x - mx, b.z - mz)).slice(0, cap).sort((a, b) => (a.row < b.row ? -1 : a.row > b.row ? 1 : 0) || a.u - b.u);
+  sheet(); const cap = S.kind === 'x' ? 26 : 28, i0 = R() * 10 | 0, ART = XART.map((_, i) => XART[(i + i0) % 10]); let wag = 0;
+  /* a market smaller than its square: the inner part of its shape, then in row order (wagons need two neighbours in a row) */
+  const used = slots.slice().sort((a, b) => a.m - b.m).slice(0, cap).sort((a, b) => (a.row < b.row ? -1 : a.row > b.row ? 1 : 0) || a.u - b.u);
   for (let i = 0; i < used.length; i++) { let sl = used[i]; G.si = base + items.length; let info, f;
     const nx = used[i + 1], pair = S.kind !== 'x' && wag < 3 && i % 7 === 3 && nx && nx.row === sl.row && nx.side === sl.side && Math.abs(nx.u - sl.u) < 4;
     if (pair) { sl = Object.assign({}, sl, { x: (sl.x + nx.x) / 2, z: (sl.z + nx.z) / 2 }); i++; }   /* a wagon takes two places and stands between them */
     const y = X.terrainH(sl.x, sl.z); f = new Frame(G, sl.x, y, sl.z, sl.a);
-    if (S.kind === 'x') info = bude(f, i % 5 === 2); else if (pair) { info = wagon(f, pick(Object.keys(WAGEN))); wag++; } else info = stall(f, R);
+    if (S.kind === 'x') info = bude(f, ART[i % ART.length]); else if (pair) { info = wagon(f, pick(Object.keys(WAGEN))); wag++; } else info = R() < .22 ? schirm(f) : stall(f, R);
     items.push(Object.assign({ x: sl.x, z: sl.z, y, a: sl.a, dead: 0, people: [] }, info)); }
-  if (S.kind === 'x') { G.si = base + items.length; let tx = slots.F ? slots.F[0] : S.x, tz = slots.F ? slots.F[1] : S.z; if (!freeAt(tx, tz) || used.some(s => Math.hypot(s.x - tx, s.z - tz) < 5.5)) { for (const s of used) { const px = s.x - Math.sin(s.a) * 3.5, pz = s.z - Math.cos(s.a) * 3.5; if (freeAt(px, pz) && !used.some(o => Math.hypot(o.x - px, o.z - pz) < 3.2)) { tx = px; tz = pz; break; } } }
-    tree(new Frame(G, tx, X.terrainH(tx, tz), tz, 0), 9); items.push({ x: tx, z: tz, y: X.terrainH(tx, tz), a: 0, w: 4, d: 4, boom: false, dead: 0, people: [], tree: 1 });
+  if (S.kind === 'x') { let tx = 1e9, tz = 1e9; if (BAUM) { G.si = base + items.length; tx = slots.F ? slots.F[0] : S.x, tz = slots.F ? slots.F[1] : S.z; if (!freeAt(tx, tz) || used.some(s => Math.hypot(s.x - tx, s.z - tz) < 4.6)) { for (const s of used) { const px = s.x - Math.sin(s.a) * 3.5, pz = s.z - Math.cos(s.a) * 3.5; if (freeAt(px, pz) && !used.some(o => Math.hypot(o.x - px, o.z - pz) < 3.2)) { tx = px; tz = pz; break; } } }
+    tree(new Frame(G, tx, X.terrainH(tx, tz), tz, 0), 9); items.push({ x: tx, z: tz, y: X.terrainH(tx, tz), a: 0, w: 4, d: 4, boom: false, dead: 0, people: [], tree: 1 }); }
     const chain = (ax, ay, az, bx, by, bz, c, sag) => { for (let k = 0; k <= 14; k++) { const t = k / 14, x = ax + (bx - ax) * t, z = az + (bz - az) * t, yy = ay + (by - ay) * t - Math.sin(t * Math.PI) * sag;
-      G.tri([x - .06, yy, z], [x + .06, yy, z], [x, yy + .12, z], c, null, true); G.tri([x, yy - .06, z - .06], [x, yy - .06, z + .06], [x, yy + .08, z], c, null, true); } };
+      for (const [p, q] of [[.06, 0], [0, .06]]) { G.tri([x - p, yy, z - q], [x, yy - .06, z], [x + p, yy, z + q], c, null, true); G.tri([x - p, yy, z - q], [x + p, yy, z + q], [x, yy + .06, z], c, null, true); } } };
     /* chains of lights: across the aisles between huts facing each other, and like a star from the tree top to every third hut */
     used.forEach((a, i) => { const fa = [-Math.sin(a.a), -Math.cos(a.a)]; G.si = base + i;
       const b = used.find(o => { if (o === a) return false; const d = Math.hypot(o.x - a.x, o.z - a.z); return d > 4.5 && d < 11 && fa[0] * -Math.sin(o.a) + fa[1] * -Math.cos(o.a) < -.6 && ((o.x - a.x) * fa[0] + (o.z - a.z) * fa[1]) > 3; });
       if (b && i % 2 === 0) chain(a.x, X.terrainH(a.x, a.z) + 3.4, a.z, b.x, X.terrainH(b.x, b.z) + 3.4, b.z, col(pick(LICHT)), .7);
-      if (a.g === 'arc' && i % 3 === 0) { const ty = X.terrainH(tx, tz); chain(tx, ty + 8, tz, a.x - fa[0] * .9, X.terrainH(a.x, a.z) + 3.2, a.z - fa[1] * .9, col(pick(LICHT)), .4); } }); }
-  const mk = (p, n, c, s, f, mat) => { if (!p.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); if (n) g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(s, 1)); if (f) g.setAttribute('aF', new THREE.Float32BufferAttribute(f, 4)); g.computeBoundingSphere();
+      if (i % 2 === 0 && Math.hypot(a.x - tx, a.z - tz) < 15) { const ty = X.terrainH(tx, tz); chain(tx, ty + 8, tz, a.x - fa[0] * .9, X.terrainH(a.x, a.z) + 3.2, a.z - fa[1] * .9, col(pick(LICHT)), .4); } }); }
+  const mk = (p, n, c, s, f, mat, uv) => { if (!p.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); if (n) g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(s, 1)); if (f) g.setAttribute('aF', new THREE.Float32BufferAttribute(f, 4)); if (uv) g.setAttribute('aU', new THREE.Float32BufferAttribute(uv, 2)); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat); m.frustumCulled = true; X.scene.add(m); return m; };
-  const body = mk(G.p, G.n, G.c, G.s, G.f, matBody), glow = mk(G.gp, null, G.gc, G.gs, null, matGlow);
+  const body = mk(G.p, G.n, G.c, G.s, G.f, matBody), glow = mk(G.gp, null, G.gc, G.gs, null, matGlow, G.gu);
   const lights = mkLights(G.L);
   const PS = window.HXPASS; if (PS && PS.add) for (const it of items) { if (it.tree) continue; const bx = it.x + Math.sin(it.a) * .75, bz = it.z + Math.cos(it.a) * .75; /* merchant behind, customers in front */
-    const m = PS.add({ x: bx, z: bz, h: it.a + Math.PI, v: 0, stat: true, markt: 1 }); if (m) it.people.push(m);
+    const m = S.kind === 'x' ? null : PS.add({ x: bx, z: bz, h: it.a + Math.PI, v: 0, stat: true, markt: 1 }); /* the huts have a painted seller */ if (m) it.people.push(m);
     for (let k = 0; k < (R() < .6 ? 1 : 2); k++) { const cx = it.x - Math.sin(it.a) * rr(1.8, 2.4) + Math.cos(it.a) * rr(-1, 1), cz = it.z - Math.cos(it.a) * rr(1.8, 2.4) - Math.sin(it.a) * rr(-1, 1); const p = PS.add({ x: cx, z: cz, h: it.a, v: 0, stat: true, markt: 1 }); if (p) it.people.push(p); } }
   return { S, base, items, body, glow, lights, tris: (G.p.length + G.gp.length) / 9 }; }
 function dropMarket(M) { for (const m of [M.body, M.glow, ...(M.lights || [])]) if (m) { X.scene.remove(m); m.geometry.dispose(); } const PS = window.HXPASS; if (PS && PS.list) for (const it of M.items) for (const p of it.people) { const j = PS.list.indexOf(p); if (j >= 0) PS.list.splice(j, 1); } }
@@ -334,8 +414,9 @@ async function refresh() { if (busy || Date.now() < offUntil || !(MK.on || MK.xm
     /* Runde 488 (Nutzer: Ruckler beim Fahren; long-animation-frame: this loop 50-85 ms every 8 s): the markets of the whole degree cells were
        worked out anew each time, though nothing had changed - now only when the cells or the map origin change */
     { const o = HXGO.toLocal(51, 10), sig = [...keys].sort().join() + '|' + cells.size + '|' + Math.round(o.x) + ',' + Math.round(o.z) + '|' + MK.on + MK.xmas + (window.HXSAISON || ''); if (sig === MK.sig) return; MK.sig = sig; }
-    const all = []; for (const els of cells.values()) all.push(...sitesFor(els)); const seen = new Set();
-    MK.sites = all.filter(s => !seen.has(s.id) && seen.add(s.id)).map(s => { const L = HXGO.toLocal(s.lat, s.lon); let P = null, r = 26;
+    const all = [], sq = []; for (const els of cells.values()) { all.push(...sitesFor(els)); for (const e of els) if (e.sq && e.poly) sq.push(e); }
+    const squareAt = (la, lo) => sq.find(e => Math.abs(e.lat - la) < .004 && Math.abs(e.lon - lo) < .006 && X.inPoly(la, lo, e.poly)); /* a market mapped as a point on a named square takes its outline */ const seen = new Set();
+    MK.sites = all.filter(s => !seen.has(s.id) && seen.add(s.id)).map(s => { const L = HXGO.toLocal(s.lat, s.lon); let P = null, r = 26; if (!s.poly) { const q = squareAt(s.lat, s.lon); if (q) s = Object.assign({}, s, { poly: q.poly }); }
       if (s.poly) { P = []; let mx = 0; for (let i = 0; i < s.poly.length; i += 2) { const q = HXGO.toLocal(s.poly[i], s.poly[i + 1]); P.push(q.x, q.z); mx = Math.max(mx, Math.hypot(q.x - L.x, q.z - L.z)); } r = Math.min(70, mx); }
       if (P) { let ar = 0; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) ar += P[j] * P[i + 1] - P[i] * P[j + 1]; if (Math.abs(ar) / 2 < 250) { P = null; r = 26; } } /* a single stall mapped as a marketplace: only a point */
       return Object.assign({}, s, { x: L.x, z: L.z, P, r }); });

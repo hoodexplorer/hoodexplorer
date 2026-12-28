@@ -56,15 +56,15 @@
     const legT = un === 'hose' ? kl.hose : un === 'shorts' ? kl.hose : (kl.bein || kl.haut), legS = un === 'hose' ? kl.hose : (kl.bein || kl.haut), rockC = un === 'kleid' ? kl.oben : kl.rock;
     J.root = piv(grp, 0, 0, 0); J.hips = piv(J.root, 0, .92, 0); J.hipH = g.bein;
     /* pelvis */
-    lathe(J.hips, [[g.huefte * .55, -.14 * g.H / 1.78], [g.huefte * .92, -.09], [g.huefte, -.02], [g.taille * 1.02, .06]], un === 'kleid' || un === 'rock' ? rockC : kl.hose, sg, g.tiefe * 1.05);
-    if (un === 'rock' || un === 'kleid' || ob === 'mantel') { const mt = ob === 'mantel', c = mt ? kl.jacke : rockC, L = mt ? tl + sl * .3 : .06 + tl * (kl.kurz ? .75 : 1.0) + (un === 'kleid' ? sl * .12 : 0), fl = mt ? 1.18 : un === 'kleid' ? 1.24 : 1.26, hb = g.huefte * 1.04;
+    lathe(J.hips, [[g.huefte * .55, -.14 * g.H / 1.78], [g.huefte * .92, -.09], [g.huefte, -.02], [g.taille * 1.02, .06]], ob === 'mantel' ? kl.jacke : un === 'kleid' || un === 'rock' ? rockC : kl.hose, sg, g.tiefe * 1.05); /* Runde 684: under a coat the hips take its colour - the trousers showed between the two swinging halves */
+    if (un === 'rock' || un === 'kleid' || ob === 'mantel') { const mt = ob === 'mantel', c = mt ? kl.jacke : rockC, L = mt ? tl + sl * .3 : .06 + tl * (kl.kurz ? .75 : 1.0) + (un === 'kleid' ? sl * .12 : 0), fl = mt ? 1.18 : un === 'kleid' ? 1.24 : 1.26, hb = Math.max(g.huefte * 1.04, mt ? g.huefte * .52 + gl * 1.5 : 0); /* Runde 684: a coat is wider than the thighs in it */
       /* A-line: snug at the hips, flaring smoothly, a straight hem; many segments so the hem pixels stay even */
       const sk = [[g.taille * 1.03 + g.bauch * .3, .07], [hb, -.05], [hb * (1 + (fl - 1) * .3), -L * .4], [hb * (1 + (fl - 1) * .7), -L * .75], [hb * fl, -L]];
       J.rockT = { sk, c, L, mt, hb, fl }; } /* built with the legs: each half swings with its thigh */
     J.chest = piv(J.hips, 0, .06, 0); const R = g.rumpf - .06;
     /* torso: waist -> belly -> chest -> shoulders -> neck */
     const TP = [[g.taille, 0], [g.taille + g.bauch * .3, R * .18], [g.taille * .98 + g.bauch * .25 + (g.schulter - g.taille) * .25, R * .4], [g.schulter * .9, R * .68], [g.schulter, R * .86], [g.schulter * .62, R * .97], [g.hals * .25 + .045, R]];
-    if (jk) { lathe(J.chest, TP.map(([r, y]) => [r * .96, y]), kl.oben, sg, g.tiefe); lathe(J.chest, TP.map(([r, y]) => [r * 1.01, y]), top, 12, g.tiefe, 0, 0, 0, .75); } /* open jacket: a gap at the front shows the top */
+    if (jk) { lathe(J.chest, TP.map(([r, y], i) => [r * .96, i > 5 ? R * .975 : y]), kl.oben, sg, g.tiefe); /* Runde 684: its rim stood above the collar */ lathe(J.chest, TP.map(([r, y]) => [r * 1.01, y]), top, 12, g.tiefe, 0, 0, 0, .75); } /* open jacket: a gap at the front shows the top */
     else if (kl.unterFarbe) { lathe(J.chest, TP.slice(0, 3), kl.unterFarbe, sg, g.tiefe); lathe(J.chest, TP.slice(2), top, sg, g.tiefe); } /* two-tone jacket: split, no overlap */
     else lathe(J.chest, TP, top, sg, g.tiefe);
     if (g.bauch > .01) ball(J.chest, g.taille * 1.0, 0, R * .17, g.taille * .3 * g.tiefe, kl.unterFarbe || top, 1 + g.bauch * 1.2, .78 + g.bauch, .55 + g.bauch * 5); /* belly: forward and a little sideways, low */
@@ -166,6 +166,7 @@
       const hp = piv(J.hips, s * g.huefte * .52, -.06, 0);
       if (un === 'shorts') { const sw = Math.max(gl * 1.7, g.huefte * .58); lathe(hp, [[sw, .04], [sw * 1.02, -tl * .15], [sw * .96, -tl * .6]], kl.hose, sg); lathe(hp, [[gl * 1.3, -tl * .55], [gl * 1.1, -tl * .8], [gl * .98, -tl]], kl.bein || kl.haut, sg); }
       else lathe(hp, [[gl * 1.55, .04], [gl * 1.6, -tl * .15], [gl * 1.38, -tl * .55], [gl * 1.0, -tl * .95], [gl * .98, -tl]], legT, sg);
+      if (J.rockT) { const e = Math.min(tl, J.rockT.L * .82 - .06), rr = y => { const P = [[1.6, 0], [1.6, .15], [1.38, .55], [1.0, .95], [.98, 1]]; for (let i = 1; i < 5; i++) if (y <= P[i][1]) return P[i - 1][0] + (P[i][0] - P[i - 1][0]) * (y - P[i - 1][1]) / (P[i][1] - P[i - 1][1]); return .98; }; lathe(hp, [0, .33, .66, 1].map(t => [gl * rr(t * e / tl) * 1.03, .04 - t * (e + .04)]), J.rockT.c, sg); } /* Runde 684: where a thigh presses through coat or skirt it shows cloth, not trousers or skin */
       if (kl.tarn) { let sd = 11 + s * 5; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 12; i++) { const a = rnd() * 6.283, y = -rnd() * tl * .9, r = gl * (1.5 - .45 * (-y / tl)), m = box(hp, .035 + rnd() * .03, .04 + rnd() * .03, .05, Math.sin(a) * r * .95, y, Math.cos(a) * r * .95, kl.tarn[i % kl.tarn.length]); m.rotation.y = a; } }
       if (J.rockT) { const { sk, c, L, mt, hb, fl } = J.rockT, gp = mt ? .25 : 0, a0 = s > 0 ? gp : Math.PI, a1 = s > 0 ? Math.PI : Math.PI * 2 - gp; /* Runde 352 (Nutzer: the coat cuts through when walking):
            coat tails, skirts and dresses in two halves hung on the thighs, so the legs never pass through the cloth */
@@ -263,7 +264,7 @@
   function free() { if (!GL) return; GL.rt.dispose(); GL.R.dispose(); try { GL.R.forceContextLoss(); } catch (e) { } GL = null; }
   const Cc = new T.Color(), hsl = {};
   const ramp = (r, g, b, lv) => { Cc.setRGB(r / 255, g / 255, b / 255); Cc.getHSL(hsl); let { h, s, l } = hsl; const tw = (h0, t, k) => { let dh = t - h0; dh -= Math.round(dh); return h0 + dh * k; };
-    if (l < .2) l = .1 + l * .5; if (lv === 0) { h = tw(h, .72, .08); s *= .85; l *= .68; } else if (lv === 2) { h = tw(h, .13, .06); l = Math.min(.86, l * 1.1 + .045); s *= .95; } Cc.setHSL((h + 1) % 1, s, l); return [Cc.r * 255, Cc.g * 255, Cc.b * 255]; };
+    if (l < .2) l = .1 + l * .5; if (lv === 0) { const c = s * (1 - Math.abs(2 * l - 1)); h = tw(h, .72, .08); l *= .68; s = Math.min(s * .85, c * .74 / (1.001 - Math.abs(2 * l - 1))); } /* Runde 684: a light colour got more colourful when darkened (HSL) - pale skin turned bright orange in the shade */ else if (lv === 2) { h = tw(h, .13, .06); l = Math.min(.86, l * 1.1 + .045); s *= .95; } Cc.setHSL((h + 1) % 1, s, l); return [Cc.r * 255, Cc.g * 255, Cc.b * 255]; };
   /* one variant: pose every cell, render all cells of a pass into the wide target, read back once; then shade, inner lines, outline */
   function variant(v, out, W) {
     const { R, rt, sc, sun, cam, BASIC, WHITE } = ctx(), g = masse(STIL, v.r), grp = new T.Group(), J = build(g, v.kl, grp); g.kl = v.kl; g.traegt = !!v.kl.tasche; if (v.stand === 'stehenHandy') box(J.fore[1], .05, .11, .02, 0, -g.H * .15 - g.hand * 1.9, g.hand * .5, '#181820'); sc.add(grp); /* phone in the hand, hidden while walking? it swings along */

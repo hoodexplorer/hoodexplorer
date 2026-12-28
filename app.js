@@ -488,7 +488,7 @@ let farMesh = null, farDirty = false, farAt = null;
 const farMat = new THREE.ShaderMaterial({
   uniforms: { uLight: spriteUniforms.uLight, uHaze: spriteUniforms.uFogColor, uPlayer: spriteUniforms.uPlayer, uFarTex: { value: null }, uFarBox: { value: new THREE.Vector3(0, 0, 1) }, uFarOn: { value: 0 }, uFarG: { value: new THREE.Color('#86a060') }, uPend: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uPendN: { value: 0 }, uT: { value: 0 }, tGlyph: { value: null }, uMxA: { value: new THREE.Color('#c8ffd0') }, uMxB: { value: new THREE.Color('#00c853') } },
   vertexColors: true,
-  vertexShader: 'uniform vec3 uPlayer; varying vec3 vC; varying float vD; varying vec2 vW; void main(){ vC = color; vW = position.xz; vD = distance(position.xz, uPlayer.xz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', // haze by distance from the player (the iso camera is far away)
+  vertexShader: HXWEIT + 'uniform vec3 uPlayer; varying vec3 vC; varying float vD; varying vec2 vW; void main(){ vC = color; vW = position.xz; vD = distance(position.xz, uPlayer.xz); gl_Position = projectionMatrix * viewMatrix * vec4(hxWeit((modelMatrix * vec4(position, 1.0)).xyz), 1.0); }', // haze by distance from the player (the iso camera is far away)
   fragmentShader: 'uniform vec3 uLight, uHaze, uFarBox, uFarG, uMxA, uMxB; uniform float uFarOn, uPendN, uT; uniform vec4 uPend[16]; uniform sampler2D uFarTex, tGlyph; varying vec3 vC; varying float vD; varying vec2 vW; void main(){ for (int i = 0; i < 16; i++) { if (float(i) >= uPendN) break; vec4 r = uPend[i]; if (vW.x > r.x && vW.x < r.z && vW.y > r.y && vW.y < r.w) { float cs = max(7.0, vD * 0.02); vec2 cell = floor(vW / cs), lp = fract(vW / cs); float h1 = fract(sin(cell.x * 12.9898) * 43758.5); float dy = mod(cell.y + uT * (1.4 + h1 * 2.6) * 1.6 + h1 * 61.0, 26.0), tr = exp(-dy * 0.22); float gi = floor(fract(sin(dot(cell, vec2(41.3, 289.1)) + floor(uT * (dy < 1.0 ? 9.0 : 0.6 + h1))) * 9573.1) * 16.0); vec2 gq = floor(vec2(lp.x, 1.0 - lp.y) * 8.0); float gp = texture2D(tGlyph, vec2((gi * 8.0 + gq.x + 0.5) / 128.0, 1.0 - (gq.y + 0.5) / 8.0)).r; vec3 g = mix(uMxB, uMxA, clamp(tr * 1.3 - 0.25, 0.0, 1.0)) * (0.25 + 1.4 * tr) * gp; gl_FragColor = vec4(uMxB * 0.05 + g * (1.0 - smoothstep(1500.0, 3500.0, vD) * 0.6), 1.0); return; } } vec3 b = vC; vec2 uv = (vW - uFarBox.xy) / uFarBox.z; if (uFarOn > 0.5 && uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) b = texture2D(uFarTex, uv).rgb * (vC.g / max(uFarG.g, 0.01)); vec3 c = b * uLight * 0.9; gl_FragColor = vec4(mix(c, uHaze, 0.25 + 0.45 * smoothstep(250.0, 4500.0, vD)), 1.0); }'
 });
 let FARPEND = false; setInterval(() => { if (FARPEND) { FARPEND = false; farDirty = true; } }, 700); // blocks arrive one by one: refit the far terrain now and then
@@ -509,6 +509,7 @@ function updateFar() {
   for (const [k, m] of meshes) if (/^m:[^:#]+(#\d+)?$/.test(k)) { const b = m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox);
     for (let ix = Math.floor(b.min.x / 128); ix <= Math.floor(b.max.x / 128); ix++) for (let iz = Math.floor(b.min.z / 128); iz <= Math.floor(b.max.z / 128); iz++) { const q = ix * 100003 + iz; let l = BG.get(q); if (!l) BG.set(q, l = []); l.push(b); } }
   const inB = (x, z) => { const l = BG.get(bk2(x, z)); return !!l && l.some(b => x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z); };
+  if (window.HXFERNLI) HXFERNLI.nah(inB); /* Runde 684 */
   const boxes = { some: f => false };
   const inside = (x, z) => inB(x, z) && inB(x - S / 2 + 6, z - S / 2 + 6) && inB(x + S / 2 - 6, z - S / 2 + 6) && inB(x - S / 2 + 6, z + S / 2 - 6) && inB(x + S / 2 - 6, z + S / 2 - 6);
   const H = new Float32Array((N + 1) * (N + 1)); let ok = 0;
@@ -533,7 +534,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1419' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1420' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1934,7 +1935,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1419" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1420" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2522,14 +2523,14 @@ function setCam(m) { if (m !== 'drohne' && DRONE.on) droneOff(true); camMode = m
 /* Runde 590 (Nutzer: "baue eine Drohne, die der Spieler sich fliegen kann ... fuer Landschaftsaufnahmen ... die Kamera freier positionieren ...
    evtl. das Objektiv wechseln, damit auch Tele geht"): a camera drone. The figure stays where it stands (the pilot), the view is the drone's
    camera. Joystick / WASD fly forward and sideways in the view direction, Q/E or swiping turn, buttons / Space-R / F-C climb and sink,
-   swiping up and down or T/G tilt the camera (gimbal, horizon stays level). Lens 14-400 mm (full-frame equivalent, vertical angle of
+   swiping up and down or T/G tilt the camera (gimbal, horizon stays level). Lens 8-400 mm (full-frame equivalent, vertical angle of
    view 2 atan(12 mm / f)) - buttons, mouse wheel, two fingers. Like a camera drone: about 15 m/s (Sport with the run button 25 m/s),
    5 m/s up and down, smooth braking; at most 120 m over the ground under it (EU open category) and 1500 m from the pilot; it never goes
    into the ground or a roof. The world loads around the drone while it flies. "Foto" saves the picture without the buttons (PNG). */
 const DRONE = { fogK: 1, on: false, x: 0, y: 0, z: 0, yaw: 0, pitch: -.2, vx: 0, vz: 0, vy: 0, vw: 0, mm: 24, snap: false, infoT: 0, nocut: false };
-const DLENS = [14, 24, 35, 50, 85, 135, 200, 400], DMAXH = 120, DMAXD = 1500;
+const DLENS = [8, 10, 12, 14, 18, 24, 35, 50, 85, 135, 200, 400], DMAXH = 120, DMAXD = 1500;
 const droneFov = mm => 2 * Math.atan(12 / mm) * 180 / Math.PI;
-function droneLens(mm) { DRONE.mm = Math.max(14, Math.min(400, mm)); store.set('hx.dlens', Math.round(DRONE.mm)); $('dLens').textContent = Math.round(DRONE.mm) + ' mm'; }
+function droneLens(mm) { DRONE.mm = Math.max(8, Math.min(400, mm)) /* Runde 684 (Nutzer: a wider lens): 8 mm = 113° high; upright on the phone 24 mm shows only 29° in width, 8 mm 75° */; store.set('hx.dlens', Math.round(DRONE.mm)); $('dLens').textContent = Math.round(DRONE.mm) + ' mm'; }
 function droneLensStep(s) { const m = DRONE.mm; let i = s > 0 ? DLENS.findIndex(v => v > m + .5) : DLENS.length - 1 - [...DLENS].reverse().findIndex(v => v < m - .5); if (i < 0 || i >= DLENS.length) i = s > 0 ? DLENS.length - 1 : 0; droneLens(DLENS[i]); }
 function droneFloor(x, z) { return Math.max(terrainH(x, z), objTop(x, z)) + 1.2; }
 function droneOn() { if (DRONE.on) return; if (DRV.on || RIDE.on) { toast('Erst aussteigen, dann die Drohne starten', 1800); return; } if (!started || !P.placed) return;
@@ -2911,6 +2912,7 @@ function onPart(e) {
   else if (m.type === 'roofs') ROOFS.set(m.key, m.roofs); /* Runde 528 */
   else if (m.type === 'stops') STOPS.set(m.key, m.stops); /* Runde 529 */
   else if (m.type === 'farcol') farColours(m); /* Runde 464 */
+  else if (m.type === 'fernlicht') HXFERNLI.bau(scene, m, farH, farMat); /* Runde 684 */
   else if (m.type === 'pend') { const U = farMat.uniforms; PENDN = Math.min(16, m.r.length); m.r.slice(0, 16).forEach((r, i) => U.uPend.value[i].set(r[0], r[1], r[2], r[3])); } /* Runde 465 */
   else if (m.type === 'arena') { ARENA_R.set(m.key, m.rects); L2VER++; bgDrop(m.key, true, false); addCollide(m.key, m.collide, true, true); } /* Runde 245 */
   else if (m.type === 'sights') { SIGHTS.set(m.key, MITTEL ? m.sights.filter(s => s.quiet) : m.sights); } // Runde 154: no sights in the medieval world
@@ -3798,7 +3800,7 @@ farMat.uniforms.tGlyph.value = mxTex; farMat.uniforms.uMxA = post.uniforms.uMxA;
 function step(now) {
   requestAnimationFrame(step);
   if (CAP30 && now - last < 1000 / 30 - 4) return;
-  let dt = Math.min(.05, (now - last) / 1000); last = now; time += dt; frame++; waterTime.value = time; if (window.HXLICHT) HXLICHT.takt(renderer.getPixelRatio()); if (ROTS.size) rotTick(dt); if (window.HXBUE) HXBUE.tick(dt, window.OEPNV && OEPNV.items); farMat.uniforms.uT.value = time; waterRain.value = window.WX && WX.state ? WX.state.rain || 0 : 0;
+  let dt = Math.min(.05, (now - last) / 1000); last = now; time += dt; frame++; waterTime.value = time; if (window.HXLICHT) HXLICHT.takt(renderer.getPixelRatio()); if (window.HXFERNLI) HXFERNLI.tick(scene, worker, workerOrigin, P.x, P.z, started && worldReady, camMode !== 'dio', HXDUNST.klar(scene.fog.density), rotT, renderer.domElement); /* Runde 684 */ if (ROTS.size) rotTick(dt); if (window.HXBUE) HXBUE.tick(dt, window.OEPNV && OEPNV.items); farMat.uniforms.uT.value = time; waterRain.value = window.WX && WX.state ? WX.state.rain || 0 : 0;
   updateWrecks(dt);
   if (!rt) makeRT();
   if (started && P.placed && $('profile').hidden) {
