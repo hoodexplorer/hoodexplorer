@@ -1,5 +1,5 @@
 /* HoodExplorer – animals, phase 1 (Runde 82): pigeons, gulls, fish, rats, cats.
-   Sprites: daten/tiere.png (one colour-index byte per pixel, 0 = transparent) + daten/tiere.json (sheets, palettes), made by
+   Sprites: daten/tierbogen.webp (one colour-index byte per pixel, 0 = transparent) + daten/tierbogen.json (sheets, palettes), made by
    werkzeuge/tier_fabrik.py (Blender, rigged-by-code models with gait cycles) and werkzeuge/tier_atlas.py. Per sheet: rows = views
    0 right, 1 away-right, 2 away, 6 towards, 7 towards-right (3, 4, 5 are drawn mirrored), columns = frames (0-5 gait, 6-7 idle).
    Habitats from the map data only (general rules): squares/pedestrian zones -> pigeons, shores of big water -> gulls, water -> fish,
@@ -9,14 +9,15 @@ const X2 = window.HXTR;
 const TI = { on: true, meta: null, mesh: null, list: [], t: 0, spawnT: 0, max: matchMedia('(pointer:coarse)').matches ? 36 : 72, ms: 0, msN: 0, msAvg: 0, wind: 2.3 };
 try { if (localStorage.getItem('hx.tiere') === 'false') TI.on = false; } catch (e) {}
 if (/[?&]tiere=0/.test(location.search)) TI.on = false;
-const TI_R = 95, TI_KILL = 135, TI_MAXI = 160;
+const TI_R = 95, TI_KILL = 135, TI_MAXI = 220;
 const tR = Math.random, tHyp = Math.hypot, tClamp = (v, a, b) => Math.max(a, Math.min(b, v)), tPick = a => a[(tR() * a.length) | 0];
 
-(async () => { // load the atlas: index bytes -> luminance texture, palettes -> 16 x n texture
+(async () => { for (let i = 0; i < 40 && !(window.HXD && HXD.worldReady); i++) await new Promise(r => setTimeout(r, 1000)); // Runde 681: the world comes first, the animals after it
+  // load the atlas: index bytes -> luminance texture, palettes -> 16 x n texture
   try {
-    const meta = await (await fetch('daten/tiere.json?v=439')).json();
+    const meta = await (await fetch('daten/tierbogen.json?v=681')).json();
     // the bytes are colour indices, not colours: no colour management, no premultiplied alpha
-    const img = await createImageBitmap(await (await fetch('daten/tiere.png?v=441')).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const img = await createImageBitmap(await (await fetch('daten/tierbogen.webp?v=681')).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const PW = meta.w / (meta.packed || 1); // texture width: two pixels per byte
     const cv = document.createElement('canvas'); cv.width = PW; cv.height = meta.h; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
     const rgba = g.getImageData(0, 0, PW, meta.h).data, idx = new Uint8Array(PW * meta.h); for (let i = 0; i < idx.length; i++) idx[i] = rgba[i * 4];
@@ -35,7 +36,7 @@ function tiMakeMesh(atlas, pal) {
   const mk = n => { const a = new THREE.InstancedBufferAttribute(new Float32Array(TI_MAXI * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
   g.setAttribute('iP', mk(4)); g.setAttribute('iS', mk(4)); g.setAttribute('iC', mk(4)); g.setAttribute('iE', mk(4)); g.instanceCount = 0;
   const U = spriteUniforms; // shared with the trees and props: camera right/up, light, fog
-  const mat = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide,
+  const mat = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, extensions: { derivatives: true },
     uniforms: { uRS: HXRS, uAtlas: { value: atlas }, uPal: { value: pal }, uAt: { value: new THREE.Vector2(TI.meta.w, TI.meta.h) }, uRows: { value: TI.meta.rows },
       uRight: U.uRight, uUp: U.uUp, uLight: U.uLight, uFogColor: U.uFogColor, uFogDensity: U.uFogDensity },
     vertexShader: `
@@ -44,10 +45,11 @@ function tiMakeMesh(atlas, pal) {
       uniform vec3 uRight, uUp; uniform vec2 uAt;
       varying vec2 vUv; varying float vRow, vA, vTint, vFog;
       void main() {
-        float h = position.y; float u = position.x + 0.5;
-        vec3 p = iP.xyz + uRight * (position.x * iS.x) + vec3(0.0, (h - iS.z) * iS.y, 0.0) + (uUp - vec3(0.0, 1.0, 0.0)) * (h * h * iS.y);
-        vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; vFog = -mv.z; /* Runde 490: no pixel snap (animals danced while walking past them) */
-        float cu = iE.x > 0.5 ? 1.0 - u : u;
+        float h = position.y; float u = position.x + 0.5; /* Runde 681: like the people (figursprite.js) - facing the screen, a little towards the camera; seen from low down the
+           near legs (drawn below the foot point, the picture is taken from 29 degrees above) are lifted out of the ground */
+        vec4 mv = viewMatrix * vec4(iP.xyz, 1.0); float ti = clamp(1.0 - abs(viewMatrix[1][2]) / 0.48, 0.0, 1.0); mv.xy += vec2(position.x * iS.x, ((h - iS.z) * iS.y + iP.w * ti) * (1.0 - 1.4 * iP.w * ti / (iS.y * 0.8))); /* seen along the body a flat view shows less of the back */ mv.z += iE.w;
+        gl_Position = projectionMatrix * mv; vFog = -mv.z;
+        float cu = mod(iE.x, 2.0) > 0.5 ? 1.0 - u : u;
         vUv = vec2((iC.x + cu * iC.z) / uAt.x, (iC.y + (1.0 - h) * iC.w) / uAt.y);
         vRow = iE.y; vA = iS.w; vTint = iE.z;
       }`,
@@ -55,11 +57,12 @@ function tiMakeMesh(atlas, pal) {
       ${HXDUNST.glsl}
       uniform sampler2D uAtlas, uPal; uniform float uRows, uFogDensity; uniform vec3 uLight, uFogColor; uniform vec2 uAt;
       varying vec2 vUv; varying float vRow, vA, vTint, vFog;
+      float kw; vec4 tx(vec2 uv) { float px = floor(uv.x * uAt.x), t = floor(px * 0.5);                      // 4-bit atlas: two pixels per byte
+        float b = floor(texture2D(uAtlas, vec2((t + 0.5) / (uAt.x * 0.5), uv.y)).r * 255.0 + 0.5), i = mod(px, 2.0) < 0.5 ? floor(b / 16.0) : mod(b, 16.0);
+        if (i < 0.5) return vec4(0.0); float g = i > 13.5 && vTint < .01 ? kw : 1.0; return vec4(texture2D(uPal, vec2((i + 0.5) / 16.0, (vRow + 0.5) / uRows)).rgb * g, g); } /* 14, 15: outline (Runde 681: softer with distance) */
       void main() {
-        float px = floor(vUv.x * uAt.x), tx = floor(px * 0.5);                      // 4-bit atlas: two pixels per byte
-        float b = floor(texture2D(uAtlas, vec2((tx + 0.5) / (uAt.x * 0.5), vUv.y)).r * 255.0 + 0.5);
-        float i = mod(px, 2.0) < 0.5 ? floor(b / 16.0) : mod(b, 16.0); if (i < 0.5) discard;
-        vec3 c = texture2D(uPal, vec2((i + 0.5) / 16.0, (vRow + 0.5) / uRows)).rgb;
+        vec2 fw = fwidth(vUv) * .25; kw = 1. - .85 * smoothstep(1.1, 2.6, max(fw.x * uAt.x, fw.y * uAt.y) * 4.); vec4 q = tx(vUv + fw * vec2(1., .4)) + tx(vUv + fw * vec2(-.4, 1.)) + tx(vUv + fw * vec2(-1., -.4)) + tx(vUv + fw * vec2(.4, -1.));
+        if (q.a < 1.9) discard; vec3 c = q.rgb / q.a;
         c *= uLight;
         c = mix(c, vec3(0.16, 0.3, 0.36) * uLight, vTint);              // fish under water
         float f = hxDunst(uFogDensity, vFog); c = mix(c, uFogColor, clamp(f, 0.0, 1.0));
@@ -122,6 +125,8 @@ function tiSpawn(px, pz) {
   const night = X2.night, roll = tR();
   if (roll < .3 && tiCount('taube') < 30 && night < .6) { const p = tiPlazaPoint(px, pz); if (p) { const n = 5 + (tR() * 8 | 0), gid = tR();
       for (let i = 0; i < n; i++) { const x = p[0] + (tR() - .5) * 3, z = p[1] + (tR() - .5) * 3; if (!tiFree(x, z)) continue; tiAdd({ kind: 'taube', sp: tPick(['taube_grau', 'taube_grau', 'taube_grau', 'taube_weiss', 'taube_braun']), x, z, g: gid, poly: p[2] }); } return; } }
+  if (roll > .94 && night < .6 && tiCount('kraehe') < 14) { for (let k = 0; k < 6; k++) { const p = tiRandomNear(px, pz, 30, TI_R), a = tiArt(p[0], p[1], 2) || tiArt(p[0], p[1], 1); if (!a || !tiFree(p[0], p[1])) continue; const n = 3 + (tR() * 7 | 0), gid = tR();
+      for (let i = 0; i < n; i++) { const x = p[0] + (tR() - .5) * 11, z = p[1] + (tR() - .5) * 11; if (tiFree(x, z)) tiAdd({ kind: 'kraehe', sp: 'kraehe', x, z, g: gid }); } return; } }
   if (roll < .5 && tiCount('moewe') < 16) { const p = tiShorePoint(px, pz); if (p) { const n = 3 + (tR() * 6 | 0), gid = tR();
       for (let i = 0; i < n; i++) { const x = p[0] + (tR() - .5) * 5, z = p[1] + (tR() - .5) * 5; if (!tiFree(x, z)) continue; tiAdd({ kind: 'moewe', sp: tPick(['moewe_silber', 'moewe_silber', 'moewe_lach', 'moewe_sturm']), x, z, g: gid, wdir: p[2] }); }
       for (let i = 0; i < 2; i++) { const cx = p[0] + Math.cos(p[2]) * 25, cz = p[1] + Math.sin(p[2]) * 25; tiAdd({ kind: 'moewe', sp: tPick(['moewe_silber', 'moewe_lach', 'moewe_sturm']), x: cx, z: cz, st: 2, h: 9 + tR() * 6, cx, cz, r: 8 + tR() * 8, ang: tR() * 6.28, g: gid }); }
@@ -145,16 +150,16 @@ function tiThreat(o) { // player on foot or in a car; a moving car scares from f
 function tiUpdate(dt) {
   const [tx, tz, scare] = tiThreat(TI.list[0] || {}), L = TI.list;
   for (const o of L) { o.t += dt; const dP = tHyp(o.x - tx, o.z - tz) / scare;
-    if (o.kind === 'taube' || (o.kind === 'moewe')) {
-      const gull = o.kind === 'moewe', shy = gull ? (o.sp === 'moewe_lach' ? 3 : 2.2) : 3;
+    if (o.kind === 'taube' || o.kind === 'moewe' || o.kind === 'kraehe') {
+      const gull = o.kind === 'moewe', shy = gull ? (o.sp === 'moewe_lach' ? 3 : 2.2) : o.kind === 'kraehe' ? 9 : 3;
       if (o.st === 0) {
         if (dP < shy && !o.al) o.al = TI.t;
-        if (!gull) for (const q of L) if (q !== o && q.g === o.g && q.st === 1 && TI.t - q.up < .6 && !o.al && tHyp(q.x - o.x, q.z - o.z) < 4) o.al = TI.t + tR() * .3; // alarm spreads through the flock
+        if (!gull) for (const q of L) if (q !== o && q.g === o.g && q.st === 1 && TI.t - q.up < .6 && !o.al && tHyp(q.x - o.x, q.z - o.z) < 4) o.al = TI.t + .05 + tR() * tR() * 1.1; // alarm runs through the flock, some start late
         if (gull && !o.al) for (const q of L) if (q !== o && q.st === 1 && TI.t - q.up < .3 && tHyp(q.x - o.x, q.z - o.z) < 1.3 && tR() < dt * 2) o.al = TI.t;
-        if (o.al && TI.t >= o.al) { o.al = 0; o.st = 1; o.up = TI.t;
+        if (o.al && TI.t >= o.al) { o.al = 0; o.st = 1; o.up = TI.t; o.fs = 4.6 + tR() * 3.6; o.fh = 2.4 + tR() * 3.4; o.bog = (tR() - .5) * 5; o.eig = tR() < .22;
           const lead = L.find(q => q !== o && q.g === o.g && q.st === 1 && TI.t - q.up < 1.5);
           if (gull) { o.cx = o.x + (o.x - tx) * .6; o.cz = o.z + (o.z - tz) * .6; o.r = 4 + tR() * 3; o.ang = Math.atan2(o.z - o.cz, o.x - o.cx); }
-          else if (lead) { o.tx = lead.tx + (tR() - .5) * 3; o.tz = lead.tz + (tR() - .5) * 3; }
+          else if (lead && !o.eig) { for (let k = 0; k < 6; k++) { const a = tR() * 6.283, d = 1.5 + tR() * 7; o.tx = lead.tx + Math.cos(a) * d; o.tz = lead.tz + Math.sin(a) * d; if (tiFree(o.tx, o.tz)) break; o.tx = lead.tx; o.tz = lead.tz; } }
           else { let best = null, bd = -1; for (let k = 0; k < 24; k++) { const a = tR() * 6.283, d = 12 + tR() * 18, x = o.x + Math.cos(a) * d, z = o.z + Math.sin(a) * d;
               if (!tiFree(x, z) || (o.poly && !X2.inPoly(x, z, o.poly) && k < 18)) continue; const s = tHyp(x - tx, z - tz); if (s > bd) { bd = s; best = [x, z]; } }
             if (!best) best = [o.x + (o.x - tx), o.z + (o.z - tz)]; o.tx = best[0]; o.tz = best[1]; } continue; }
@@ -172,15 +177,17 @@ function tiUpdate(dt) {
           const up = TI.t - o.up; o.h += ((up < 3.5 ? 3.5 : 0) - o.h) * Math.min(1, 1.4 * dt); o.dir = Math.atan2(o.vz, o.vx);
           o.f = up < 1.2 || (TI.t + o.seed) % 4 < .8 ? Math.floor(TI.t * 8 + o.seed * 6) % 6 : 0;
           if (up > 4.5 && o.h < .25) { if (tiFree(o.x, o.z)) { o.st = 0; o.h = 0; o.vx = o.vz = 0; } else o.up = TI.t - 2; } }
-        else { const d = tHyp(o.tx - o.x, o.tz - o.z); tiSteer(o, o.tx, o.tz, Math.min(7, 1 + d * 1.2), 2.5, dt);
-          let ax = 0, az = 0, an = 0; for (const q of L) if (q !== o && q.g === o.g && q.st === 1 && tHyp(q.x - o.x, q.z - o.z) < 2.5) { ax += q.vx; az += q.vz; an++; }
-          if (an) { o.vx += (ax / an - o.vx) * Math.min(1, dt); o.vz += (az / an - o.vz) * Math.min(1, dt); } const s = tHyp(o.vx, o.vz); if (s > 7) { o.vx *= 7 / s; o.vz *= 7 / s; }
-          o.x += o.vx * dt; o.z += o.vz * dt; o.h += ((d > 3 ? 4 : d * 1.2) - o.h) * Math.min(1, 3 * dt); o.dir = Math.atan2(o.vz, o.vx); o.f = Math.floor(TI.t * 14 + o.seed * 6) % 6;
+        else { const dx = o.tx - o.x, dz = o.tz - o.z, d = tHyp(dx, dz), up = TI.t - o.up, bo = up < 1.6 ? o.bog * (1.6 - up) / 1.6 : 0; /* Runde 681: each bird bursts off to its own side first, then swings round to the new place */
+          tiSteer(o, o.tx - dz / (d || 1) * bo * 2, o.tz + dx / (d || 1) * bo * 2, Math.min(o.fs || 6, 1 + d * 1.2), 2.5, dt);
+          let sx = 0, sz = 0; for (const q of L) if (q !== o && q.g === o.g && q.st === 1) { const ex = o.x - q.x, ez = o.z - q.z, e = tHyp(ex, ez); if (e < 1.7 && e > .01) { sx += ex / e * (1.7 - e); sz += ez / e * (1.7 - e); } }
+          o.vx += sx * 5 * dt; o.vz += sz * 5 * dt;
+          o.x += o.vx * dt; o.z += o.vz * dt; o.h += ((d > 4 ? o.fh || 4 : d * .8) - o.h) * Math.min(1, 2.4 * dt); o.dir = Math.atan2(o.vz, o.vx); o.f = Math.floor(TI.t * 13 + o.seed * 6) % 6;
           if (d < .4 && o.h < .3) { o.st = 0; o.h = 0; o.vx = o.vz = 0; o.wt = 1; } }
         o.y = X2.terrainH(o.x, o.z) + o.h;
       } else { // gull soaring in a thermal over the water, beats its wings now and then
         o.ang += dt * .35 / Math.max(1, o.r * .12); const x = o.cx + Math.cos(o.ang) * o.r, z = o.cz + Math.sin(o.ang) * o.r * .8; o.vx = (x - o.x) / dt; o.vz = (z - o.z) / dt; o.x = x; o.z = z;
         o.dir = Math.atan2(o.vz, o.vx); o.f = (TI.t + o.seed * 3) % 7 < 1 ? Math.floor(TI.t * 8) % 6 : 0; o.y = X2.terrainH(o.x, o.z) + o.h + Math.sin(TI.t * .4 + o.seed) * 1.5; }
+    } else if (o.kind === 'herde' || o.kind === 'wild') { tiGross(o, dt, dP, tx, tz);
     } else if (o.kind === 'fisch') { // boids within the school, stay in the water, scatter near the player, carp jump now and then
       let ax = 0, az = 0, cx = 0, cz = 0, sx = 0, sz = 0, n = 0;
       for (const q of L) { if (q === o || q.kind !== 'fisch') continue; const dx = q.x - o.x, dz = q.z - o.z, d = tHyp(dx, dz); if (d > 2.6) continue;
@@ -217,20 +224,71 @@ function tiUpdate(dt) {
   }
 }
 
+/* ---------------- Runde 681 (Nutzer: "Kuehe, Rinder, Pferde auf Weiden/Wiesen im landwirtschaftlichen Bereich ... Wildtiere im Wald oder am Waldrand") ----------------
+   Grazing herds: a meadow of the map (areas art 1) of 3000 m2 or more in open country keeps its own herd - kind and number come from the
+   place itself, so the same meadow has the same animals next time. Wild animals: roe deer, red deer, boar with piglets, fox, hare, squirrel
+   stand in the forest or at its edge, are shy and gallop off into the trees. Crows look for food on fields. Numbers are capped; a standing
+   animal costs one table row, it asks for the ground height only while it moves. */
+const TI_PH = matchMedia('(pointer:coarse)').matches, HERD = new Map(), WILDT = { t: 4 };
+const FR = { reh: 10, rehbock: 10, hirsch: 10, wildschwein: 10, fuchs: 9, hase: 9, pferd: 9 }; // first gallop picture
+const TIER = { kuh: { v: .5, cyc: 1.5, l: 1, ab: 3 }, pferd: { v: .7, cyc: 1.7, ab: 4, run: 6 }, schaf: { v: .4, cyc: .8, l: 1, ab: 1.6 }, reh: { v: .7, cyc: .95, run: 9, shy: 26, ab: 3 }, hirsch: { v: .8, cyc: 1.4, run: 10, shy: 32, ab: 4 }, wildschwein: { v: .6, cyc: .85, run: 7, shy: 16, ab: 2 }, frischling: { v: .7, cyc: .4, run: 5, shy: 16, ab: .8 }, fuchs: { v: 1, cyc: .7, run: 8, shy: 18, ab: 5 }, hase: { v: .8, cyc: .5, run: 10, shy: 12, ab: 3 }, eichhorn: { v: 1.2, cyc: .35, run: 4, shy: 6, ab: 1 } };
+const TI_AB = new WeakMap(); // box and size of an area, once
+function tiAreaBox(a) { let b = TI_AB.get(a); if (b) return b; const r = a.rings[0]; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, A = 0; for (let i = 0, n = r.length; i < n; i += 2) { const j = (i + 2) % n; x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); A += r[i] * r[j + 1] - r[j] * r[i + 1]; }
+  b = { x0, x1, z0, z1, A: Math.abs(A / 2) }; TI_AB.set(a, b); return b; }
+function tiIn(a, x, z) { const r = a.rings; if (!X2.inPoly(x, z, r[0])) return false; for (let i = 1; i < r.length; i++) if (X2.inPoly(x, z, r[i])) return false; return true; }
+function tiArt(x, z, art) { for (const t of X2.tiles.values()) for (const a of t.areas || []) if (a.art === art) { const b = tiAreaBox(a); if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && tiIn(a, x, z)) return a; } return null; }
+function tiKind(sp) { const k = sp.split('_')[0]; return k === 'rehbock' ? 'reh' : k; }
+function tiHerds(px, pz) { const R = TI_PH ? 150 : 210, G = 120, L = TI.list; let n = 0; for (const o of L) if (o.kind === 'herde') n++; const max = TI_PH ? 34 : 80;
+  for (let i = Math.floor((px - R) / G); i <= Math.floor((px + R) / G); i++) for (let j = Math.floor((pz - R) / G); j <= Math.floor((pz + R) / G); j++) { const key = i * 100003 + j; if (HERD.has(key)) continue;
+    let q = Math.abs(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1; const z1 = () => (q = (q * 9301.7 + .2137) % 1);
+    if (z1() > .6) { HERD.set(key, 1); continue; } // not every place is grazed today
+    let a = null, hx = 0, hz = 0, da = 0; for (let k = 0; k < 6 && !a; k++) { hx = (i + z1()) * G; hz = (j + z1()) * G; a = tiArt(hx, hz, 1); if (a && (tiAreaBox(a).A < 3000 || !tiFree(hx, hz))) a = null; if (X2.terrainH(hx, hz) > -900 && groundThere(hx, hz)) da++; }
+    if (!a) { if (da > 5) HERD.set(key, 1); continue; } // no meadow here (asked again only while the tile is still missing)
+    HERD.set(key, 1); let hs = 0; for (let k = 0; k < 8; k++) if (X2.buildingAt(hx + Math.cos(k * .785) * 28, hz + Math.sin(k * .785) * 28)) hs++; for (let k = 0; k < 36; k++) if (X2.buildingAt(hx + Math.cos(k * .5236) * (60 + (k / 12 | 0) * 55), hz + Math.sin(k * .5236) * (60 + (k / 12 | 0) * 55))) hs++; if (hs > 3 || tiArt(hx, hz, 4)) continue; // a lawn between houses, a town park
+    const A = tiAreaBox(a).A, w = z1(), kind = A < 9000 ? (w < .45 ? 'schaf' : w < .8 ? 'pferd' : 'kuh') : w < .62 ? 'kuh' : w < .82 ? 'schaf' : 'pferd', cnt = Math.round(Math.min(kind === 'pferd' ? 6 : kind === 'schaf' ? 18 : 14, 2 + A / (kind === 'schaf' ? 900 : 1500)) * (.6 + z1() * .5));
+    const ras = kind === 'kuh' ? tPick2(['schwarz', 'schwarz', 'rot', 'rot', 'braun', 'hell'], z1()) : null, gid = z1(), rad = 5 + Math.sqrt(cnt) * (kind === 'schaf' ? 2.6 : 4.6);
+    for (let c = 0; c < cnt && n < max; c++) for (let k = 0; k < 8; k++) { const an = z1() * 6.283, d = Math.sqrt(z1()) * rad * (1 + k * .15), x = hx + Math.cos(an) * d, z = hz + Math.sin(an) * d;
+      if (!tiIn(a, x, z) || !tiFree(x, z) || L.some(o => o.g === gid && tHyp(o.x - x, o.z - z) < TIER[kind].ab)) continue;
+      const sp = kind === 'kuh' ? 'kuh_' + (z1() < .85 ? ras : 'schwarz') : kind === 'schaf' ? (z1() < .92 ? 'schaf_weiss' : 'schaf_braun') : 'pferd_' + tPick2(['fuchs', 'brauner', 'brauner', 'schimmel', 'rappe'], z1());
+      const o = tiAdd({ kind: 'herde', sp, x, z, g: gid, hx, hz, rad, area: a, dir: z1() * 6.283, wt: tR() * 6, m: tR() < (kind === 'kuh' ? .3 : .15) && TIER[kind].l ? 'l' : 'g' }); o.y = X2.terrainH(x, z); n++; break; } } }
+function groundThere(x, z) { for (const t of X2.tiles.values()) for (const a of t.areas || []) { const b = tiAreaBox(a); if (x > b.x0 - 200 && x < b.x1 + 200 && z > b.z0 - 200 && z < b.z1 + 200) return true; } return false; }
+function tPick2(a, q) { return a[Math.min(a.length - 1, q * a.length | 0)]; }
+/* a wild group now and then: a random spot 45-120 m away in the forest, at its edge, on a meadow or field beside it */
+function tiWild(px, pz) { let w = 0; for (const o of TI.list) if (o.kind === 'wild') w++; if (w >= (TI_PH ? 8 : 14)) return; const night = X2.night;
+  for (let k = 0; k < 10; k++) { const a = tR() * 6.283, d = 45 + tR() * 75, x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d; if (!tiFree(x, z)) continue;
+    if (tiArt(x, z, 4)) { tiPut(night > .5 && tR() < .4 ? 'fuchs' : tR() < .4 ? 'hase' : 'eichhorn_' + (tR() < .75 ? 'rot' : 'dunkel'), x, z, 1); return; } // town park: no deer
+    const wald = tiArt(x, z, 3); let rand = 0; if (!wald && !tiArt(x, z, 1) && !tiArt(x, z, 2)) continue; for (let j = 0; j < 8; j++) if (!!tiArt(x + Math.cos(j * .785) * 22, z + Math.sin(j * .785) * 22, 3) !== !!wald) rand++;
+    const big = wald ? tiAreaBox(wald).A : 0; if (wald && big < 4000) { tiPut('eichhorn_' + (tR() < .75 ? 'rot' : 'dunkel'), x, z, 1); return; } if (!wald && !rand) { if (tR() < .5) tiPut('hase', x, z, 1 + (tR() * 2 | 0)); return; }
+    const q = tR(); if (wald && !rand) { if (q < .3 && night < .5) tiPut('eichhorn_' + (tR() < .75 ? 'rot' : 'dunkel'), x, z, 1 + (tR() < .3)); else if (q < .62) { const g = tiPut('wildschwein', x, z, 1 + (tR() * 3 | 0)); if (tR() < .6) tiPut('frischling', x + 1.5, z + 1, 2 + (tR() * 4 | 0), g); } else if (q < .72 && big > 60000) tiPut('hirsch', x, z, 1); else tiPut('reh_ricke', x, z, 1 + (tR() * 3 | 0)); return; }
+    if (q < .6) { const g = tiPut('reh_ricke', x, z, 1 + (tR() * 4 | 0)); if (tR() < .55) tiPut('rehbock', x + 3, z, 1, g); } else if (q < .75) tiPut('fuchs', x, z, 1); else if (q < .82 && big > 60000) tiPut('hirsch', x, z, 1); else tiPut('hase', x, z, 1 + (tR() * 2 | 0)); return; } }
+function tiPut(sp, x, z, n, g) { const K = TIER[tiKind(sp)], gid = g || tR(); for (let i = 0; i < n; i++) { const a = tR() * 6.283, d = i ? K.ab * (.7 + tR() * Math.sqrt(n)) : 0, xx = x + Math.cos(a) * d, zz = z + Math.sin(a) * d; if (!tiFree(xx, zz)) continue;
+    const o = tiAdd({ kind: 'wild', sp, x: xx, z: zz, g: gid, hx: x, hz: z, rad: 5 + n * 2, dir: tR() * 6.283, wt: tR() * 4, m: 'g' }); o.y = X2.terrainH(xx, zz); } return gid; }
+/* one behaviour for all of them: graze, look up, lie, walk a few steps; wild ones lift the head first, then the whole group runs */
+function tiGross(o, dt, dP, tx, tz) { const k = tiKind(o.sp), K = TIER[k], g0 = FR[k], fern = dP > 95 && o.m !== 'r'; if (fern && (o.sl = (o.sl || 0) + dt) < .25) return; if (fern) { dt = o.sl; o.sl = 0; }
+  if (K.shy && o.m !== 'r') { let f = dP < K.shy; if (!f && o.al !== undefined && TI.t >= o.al) f = true; if (f) { o.m = 'r'; o.al = undefined; o.rt = 0; let a = Math.atan2(o.z - tz, o.x - tx), best = a, bs = -9; for (let j = -3; j <= 3; j++) { const b = a + j * .4, x = o.x + Math.cos(b) * 28, z = o.z + Math.sin(b) * 28, s = (tiArt(x, z, 3) ? 1.5 : 0) - Math.abs(j) * .25 - (tiFree(x, z) ? 0 : 5); if (s > bs) { bs = s; best = b; } } o.fd = best + (tR() - .5) * .25; for (const q of TI.list) if (q !== o && q.g === o.g && q.m !== 'r' && q.al === undefined) { q.al = TI.t + .1 + tR() * .6; } } else if (dP < K.shy * 1.7 && o.m !== 's') { o.m = 's'; o.wt = 2 + tR() * 2; } }
+  if (o.m === 'r') { o.rt += dt; const sp = K.run * Math.min(1, .4 + o.rt); o.vx = Math.cos(o.fd) * sp; o.vz = Math.sin(o.fd) * sp; const nx = o.x + o.vx * dt, nz = o.z + o.vz * dt; if (X2.buildingAt(nx, nz) || X2.waterAt(nx, nz)) { o.fd += 1.2; return; } o.x = nx; o.z = nz; o.dist += sp * dt; o.dir = o.fd; o.f = g0 ? g0 + (Math.floor(o.dist / (K.cyc * 1.9) * 4) % 4) : Math.floor(o.dist / K.cyc * 6) % 6; o.y = X2.terrainH(o.x, o.z); if (dP > 105) o.gone = 1; else if (dP > K.shy * 3 && o.rt > 3) { o.m = 's'; o.hx = o.x; o.hz = o.z; o.wt = 3; } return; }
+  o.wt -= dt; const near = !K.shy && dP < 5;
+  if (o.m === 'w') { const d = tHyp(o.zx - o.x, o.zz - o.z); if (d < .25 || o.wt < 0) { o.m = 'g'; o.wt = 4 + tR() * 9; } else { const a = Math.atan2(o.zz - o.z, o.zx - o.x); let da = Math.atan2(Math.sin(a - o.dir), Math.cos(a - o.dir)); o.dir += da * Math.min(1, dt * 2.5); const nx = o.x + Math.cos(o.dir) * K.v * dt, nz = o.z + Math.sin(o.dir) * K.v * dt;
+      if (!tiFree(nx, nz) || (o.area && !tiIn(o.area, nx, nz))) { o.m = 's'; o.wt = 1 + tR() * 2; } else { o.x = nx; o.z = nz; o.dist += K.v * dt; o.f = Math.floor(o.dist / K.cyc * 6) % 6; o.y = X2.terrainH(nx, nz); return; } } }
+  if (o.wt < 0 || (near && o.m !== 's' && o.m !== 'w')) { const q = tR(); if (near) { o.m = 's'; o.wt = 3 + tR() * 3; } else if (o.m === 'l' && q < .7) o.wt = 10 + tR() * 20; else if (K.l && q < .12) { o.m = 'l'; o.wt = 15 + tR() * 30; } else if (q < .3 && K.shy !== 6) { o.m = 's'; o.wt = 2 + tR() * 3; } else if (q < .6) { o.m = 'g'; o.wt = 4 + tR() * 8; }
+    else { let bx = 0, bz = 0, ok = 0; for (let j = 0; j < 6 && !ok; j++) { const a = tR() * 6.283, d = 1.5 + tR() * 6; bx = o.x + Math.cos(a) * d; bz = o.z + Math.sin(a) * d; ok = tHyp(bx - o.hx, bz - o.hz) < (o.rad || 8) * 1.6 && tiFree(bx, bz); if (ok) for (const p of TI.list) if (p !== o && p.g === o.g && tHyp(p.x - bx, p.z - bz) < K.ab * .8) { ok = 0; break; } } if (ok) { o.m = 'w'; o.zx = bx; o.zz = bz; o.wt = 14; } else { o.m = 'g'; o.wt = 4; } } }
+  o.f = o.m === 'l' ? 9 : o.m === 's' ? (TI.meta.sheets[o.sp].nf > 8 ? 8 : 6) : 6 + (Math.floor((TI.t + o.seed) / (k === 'eichhorn' ? .4 : 1.1)) % 2); }
+
 /* ---------------- drawing ---------------- */
 const TI_ROW = { 0: [0, 0], 1: [1, 0], 2: [2, 0], 3: [1, 1], 4: [0, 1], 5: [4, 1], 6: [3, 0], 7: [4, 0] }; // view -> stored row, mirrored
 function tiDraw() {
   const m = TI.mesh, M = TI.meta; if (!m) return; const g = m.geometry, P4 = g.attributes.iP.array, S4 = g.attributes.iS.array, C4 = g.attributes.iC.array, E4 = g.attributes.iE.array;
   const r = spriteUniforms.uRight.value, rx = r.x, rz = r.z, fx = rz, fz = -rx; // camera right and "away" on the ground
   let n = 0;
-  for (const o of TI.list) { if (n >= TI_MAXI) break; const fly = (o.kind === 'taube' || o.kind === 'moewe') && o.st >= 1, sh = M.sheets[o.sp + (fly ? '_flug' : '')]; if (!sh) continue;
+  for (const o of TI.list) { if (n >= TI_MAXI) break; const fly = (o.kind === 'taube' || o.kind === 'moewe' || o.kind === 'kraehe') && o.st >= 1, sh = M.sheets[o.sp + (fly ? '_flug' : '')]; if (!sh) continue;
     const dx = Math.cos(o.dir || 0), dz = Math.sin(o.dir || 0), a = Math.atan2(dx * fx + dz * fz, dx * rx + dz * rz), v = ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8, [row, mir] = TI_ROW[v];
     const f = Math.min(o.f, sh.nf - 1), i = n * 4;
-    P4[i] = o.x; P4[i + 1] = o.y; P4[i + 2] = o.z;
+    P4[i] = o.x; P4[i + 1] = o.y; P4[i + 2] = o.z; P4[i + 3] = sh.fu ? sh.fu[row] : 0;
     S4[i] = sh.mw; S4[i + 1] = sh.mh; S4[i + 2] = sh.foot; S4[i + 3] = o.kind === 'fisch' && o.jump === undefined ? .8 - (o.d || 0) * .3 : 1;
     C4[i] = sh.x + f * sh.cw; C4[i + 1] = sh.y + row * sh.ch; C4[i + 2] = sh.cw; C4[i + 3] = sh.ch;
-    E4[i] = mir; E4[i + 1] = sh.row; E4[i + 2] = o.kind === 'fisch' && o.jump === undefined ? .45 + (o.d || 0) * .25 : 0; n++; }
+    E4[i] = mir + 2 * (((Math.round((o.dir || 0) / .3927) % 16) + 16) % 16); E4[i + 1] = sh.row; E4[i + 2] = o.kind === 'fisch' && o.jump === undefined ? .45 + (o.d || 0) * .25 : 0; E4[i + 3] = o.kind === 'fisch' || o.h > .15 ? 0 : Math.min(.8, sh.mw * .3); n++; }
   g.instanceCount = n; for (const k of ['iP', 'iS', 'iC', 'iE']) { g.attributes[k].needsUpdate = true; g.attributes[k].updateRange.count = n * 4; }
+  if (!TI.sm && window.HXFS && HXFS.schatten) { TI.sm = HXFS.schatten(g, 'attribute vec4 iP, iS, iE;', 'iP.xyz', 'iE.w * vec2(1.25, .55)', 'vec2(cos(floor(iE.x / 2.) * .3927), sin(floor(iE.x / 2.) * .3927))', 'iE.w'); m.add(TI.sm); } if (TI.sm) TI.sm.geometry.instanceCount = n;
   tiShadows();
 }
 /* Runde 285 (Nutzer: like the koi pond): every fish under water casts a soft dark spot on the bed, a little to the side and larger the
@@ -251,8 +309,10 @@ function updateTiere(dt) {
   const P = X2.P; if (!TI.on || !P.placed || X2.PRUEF !== null || X2.ISO !== null) { if (TI.list.length) { TI.list = []; tiDraw(); } return; }
   const t0 = performance.now(); dt = Math.min(dt, .1); TI.t += dt;
   const px = X2.DRV.on ? X2.DV.x : P.x, pz = X2.DRV.on ? X2.DV.z : P.z;
-  TI.list = TI.list.filter(o => !o.gone && tHyp(o.x - px, o.z - pz) < TI_KILL);
-  TI.spawnT -= dt; if (TI.spawnT < 0 && TI.list.length < TI.max) { TI.spawnT = .35; tiSpawn(px, pz); }
+  TI.klein = 0; TI.list = TI.list.filter(o => { const h = o.kind === 'herde', ok = !o.gone && tHyp(o.x - px, o.z - pz) < (h ? 270 : TI_KILL); if (ok && !h && o.kind !== 'wild') TI.klein++; return ok; });
+  if ((WILDT.h = (WILDT.h || 0) - dt) < 0) { WILDT.h = 1.2; tiHerds(px, pz); for (const k of HERD.keys()) { const i = Math.round(k / 100003), j = k - i * 100003; if (tHyp((i + .5) * 120 - px, (j + .5) * 120 - pz) > 420) HERD.delete(k); } }
+  if ((WILDT.t -= dt) < 0) { WILDT.t = 5 + tR() * 9; tiWild(px, pz); }
+  TI.spawnT -= dt; if (TI.spawnT < 0 && TI.klein < TI.max) { TI.spawnT = .35; tiSpawn(px, pz); }
   tiUpdate(dt); tiDraw();
   TI.ms += performance.now() - t0; if (++TI.msN >= 60) { TI.msAvg = TI.ms / TI.msN; TI.ms = 0; TI.msN = 0; }
 }

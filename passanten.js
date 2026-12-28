@@ -26,7 +26,7 @@
   /* Runde 349: in today's world the passers-by are pixel sprites from figursprite.js (new mix every run, some at work) */
   function buildSprites() {
     const FS = window.HXFS, L = [], sd = (Date.now() % 99991) + 1, NS = PHONE ? 10 : 16, A = { art: 'gehen', stand: 'stehen' };
-    if (W === 'heute') for (let v = 0; v < NS; v++) L.push(Object.assign(FS.passant(sd + v * 31), A));
+    if (W === 'heute') for (let v = 0; v < NS; v++) L.push(Object.assign({}, A, FS.passant(sd + v * 31))); /* Runde 681: some stand with a phone, a hand on the hip or folded arms */
     else for (let v = 0; v < Math.max(POOL.length, NS - 4); v++) { /* Runde 350 (Nutzer: the other worlds too): their roles from the catalog in the new kit, colours varied past the first round */
       const d = Object.assign({}, F.byId(POOL[v % POOL.length])); d.item = null; d.schrift = null;
       if (v >= POOL.length) { d.oben = tint(d.oben, 1); d.hose = tint(d.hose, .7); d.haar = pick(['#1a1410', '#3a2a1a', '#7a4a22', '#b07a3a', '#d9b05a', '#9a9a9a', d.haar]); d.haut = pick(['#f0c8a8', '#e2b08c', '#d8a27a', '#c98d66', '#8d5a3a', d.haut]); }
