@@ -534,7 +534,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1425' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1426' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1663,7 +1663,7 @@ bldMat.onBeforeCompile = sh => {
         vec4 tx = uSimple > 2.5 ? vec4(0.0, (rT < 0.5 || rT > 4.5) ? mix(mod(floor(uv.y * 3.0), 2.0) > 0.5 ? 0.5 : 0.46, 0.48, smoothstep(.3, .55, fwidth(uv.y * 3.0))) : 0.5, 0.0, 1.0) // calm tile rows (Runde 400: blend to their mean once a row is under ~2 px - they made moiré)
                                 : hxAtl(vec2(rT, 0.0), uv);
         vec3 rc = diffuseColor.rgb * (tx.g * 2.0);
-        if (nn.y > 0.985 && rT < 2.5 && uSimple < 2.5) { /* Runde 582 (Nutzer: Flachdaecher sind nur eine graue Flaeche; Google Earth Alexanderplatz: Kies, Bitumen,
+        if (nn.y > 0.985 && rT < 2.5 && uSimple < 2.5 && vFac.x < 7.5) { /* Runde 690: not on a terrace (code 8) */ /* Runde 582 (Nutzer: Flachdaecher sind nur eine graue Flaeche; Google Earth Alexanderplatz: Kies, Bitumen,
              Aufbauten): gravel mottling in 3 m cells and roof units (vents, stair heads) in 10 m cells - anchored in the world and faded to their mean once
              a cell is under ~3 px (fwidth), so nothing swims or flickers; no geometry. The tone per building comes from the worker */
           vec2 wp = vRel.xz + uPlayer.xz; float fw = max(fwidth(wp.x), fwidth(wp.y));
@@ -1935,7 +1935,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1425" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1426" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3344,9 +3344,11 @@ function freeStreetPoint(x0, z0, maxD) {
 /* Runde 689 (Zugspitze: no street far and wide, the figure stood inside the summit building in a dark gap): the nearest open ground - no house within 10 m, the most level place of the first ring that has one */
 function freeSpot(x0, z0) { for (let r = 8; r <= 200; r += 8) { let best = null, bs = 1e9; const n = Math.max(8, Math.round(r * .8)); for (let i = 0; i < n; i++) { const a = i / n * 6.2832, x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r; if (blocked(x, z)) continue;
     const h = terrainH(x, z); let s = 0, ok = true; for (let k = 0; k < 8 && ok; k++) { const u = x + Math.cos(k * .7854) * 10, v = z + Math.sin(k * .7854) * 10; if (buildingAt(u, v)) ok = false; else s = Math.max(s, Math.abs(terrainH(u, v) - h)); } if (ok && s < bs) { bs = s; best = [x, z]; } } if (best) return best; } return null; }
+/* Runde 690 (Heidelberger Schloss: the nearest street was 50 m further down in the town): a street point more than 12 m higher or lower gives way to open ground close by at about the same height */
+function nearSpot(x0, z0, maxD) { const s = freeStreetPoint(x0, z0, maxD); if (!s) return null; const h = terrainH(x0, z0), a = Math.abs(terrainH(s[0], s[1]) - h); if (a <= 12) return s; const f = freeSpot(x0, z0); return f && Math.hypot(f[0] - x0, f[1] - z0) < Math.hypot(s[0] - x0, s[1] - z0) && Math.abs(terrainH(f[0], f[1]) - h) < a ? f : s; }
 let placeTries = 0;
 function placePlayer(last) {
-  const best = freeStreetPoint(0, 0, 400);
+  const best = nearSpot(0, 0, 400);
   if (!best && !last && ++placeTries < 4 && PRUEF === null && ISO === null) return; // wait for more map tiles before giving up
   if (LASTPOS && PRUEF === null && ISO === null) { P.x = 0; P.z = 0; P.yaw = LASTPOS.yaw || 0; // exactly where the last session ended
     /* Runde 538 (Nutzer: Tab geschlossen während der Fahrt - dann ist die Fahrt weg; ausgestiegen auf sicherem Platz): the last position was the
@@ -3879,7 +3881,7 @@ function step(now) {
   if (P.wr) { const R = P.wr, side = R.tx * R.nz - R.tz * R.nx, k = Math.min(1, R.t / .12); player.rotation.z = side * .42 * k; } /* Runde 573: wall run - the body tilts away from the wall, the feet towards it */
 
   // houses can appear after the start (more tiles loaded): never leave the player stuck inside one
-  if (frame % 20 === 0 && !DRV.on && !RIDE.on && P.placed && !P.hop && PRUEF === null && ISO === null && walkBlocked(P.x, P.z) && objTop(P.x, P.z) > P.y + .45 && !(TUN.segs.length && underground(P.x, P.z, P.y))) { const f = freeStreetPoint(P.x, P.z, 300) || freeSpot(P.x, P.z); if (f) { P.x = f[0]; P.z = f[1]; P.speed = 0; } }
+  if (frame % 20 === 0 && !DRV.on && !RIDE.on && P.placed && !P.hop && PRUEF === null && ISO === null && walkBlocked(P.x, P.z) && objTop(P.x, P.z) > P.y + .45 && !(TUN.segs.length && underground(P.x, P.z, P.y))) { const f = nearSpot(P.x, P.z, 300) || freeSpot(P.x, P.z); if (f) { P.x = f[0]; P.z = f[1]; P.speed = 0; } }
   for (let k = orbs.length - 1; k >= 0; k--) {
     const o = orbs[k]; if (frame % 60 === 0) o.y0 = terrainH(o.x, o.z); o.m.position.y = o.y0 + 1.3 + Math.sin(time * 2.2 + o.i) * .25; o.m.rotation.y += dt * 1.5; o.m.rotation.x += dt * .7;
     const d2 = (o.x - P.x) ** 2 + (o.z - P.z) ** 2;

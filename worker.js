@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1425'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1426'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1425'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1425'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1426'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1426'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1425')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1426')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1160,7 +1160,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1425') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1426') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -2461,7 +2461,7 @@ function partBuilding(G, pt, fp) {
   const wall = pt.wall ? liftWall(...pt.wall) : pt.mat === 3 ? stoneWall(hashStr('pw' + cx.toFixed(0) + cz.toFixed(0)), cx, cz) /* stone: regional (red sandstone in the south-west) */ : pt.mat && PART_MAT[pt.mat] ? hex(PART_MAT[pt.mat]) : style === 3 ? stoneWall(hashStr('pw' + cx.toFixed(0) + cz.toFixed(0)), cx, cz) : style === 1 || style === 2 ? sacredWall(era, hashStr('pw' + cx.toFixed(0) + cz.toFixed(0)), cx, cz) : hex('#d8d2c4');
   const apex = pt.shape === 5 || pt.shape === 8 || pt.shape === 9 || pt.shape === 10;
   const roof = pt.roof || (apex && (pt.shape === 8 || pt.shape === 9) ? hex('#5f8a76') : apex ? hex('#45484e') : pt.shape > 1 ? hex('#5b5d62') : FLATROOF);
-  const rh = pt.shape > 1 ? Math.min(pt.rh || (apex ? Math.min(12, (pt.maxx - pt.minx) * 0.9) : 2.5), pt.h - pt.mh) : 0, top = pt.h - rh, mh = pt.mh;
+  const rh = pt.shape > 1 ? Math.min(pt.rh || (apex ? Math.min(12, (pt.maxx - pt.minx) * 0.9) : 2.5), pt.h - pt.mh) : 0, top = pt.h - rh, mh = pt.foot !== undefined ? pt.foot : pt.mh;
   const code = era + style * 512 + (pt.h - mh < 2.2 ? 8 : 0); // very low parts: plain walls
   // walls (outward normals as for the fallback houses)
   for (let i = 0; i < n; i++) {
@@ -2612,7 +2612,7 @@ function fallbackBuilding(G, poly, H, minH, wall, roof, seed, type, code, own) {
         G.quad([x1, minH, z1], [x0, minH, z0], [x0, hk, z0], [x1, hk, z1], wall, -nx, 0, -nz, (code % 512) + 8, hk, 0, 0, hk);
         G.quad([x0, hk, z0], [x1, hk, z1], [x1 - nx * .6, hk, z1 - nz * .6], [x0 - nx * .6, hk, z0 - nz * .6], wall, 0, 1, 0, (code % 512) + 8, hk, 0, 0, hk); } }
     return; }
-  const bt = own && own.btype === 1 && own.year >= 1950 ? 0 : own && own.btype, ob = (bt === 1 || bt === 3 || bt === 6) /* Runde 241: modern church halls keep their flat form */ && area >= 40 && area < 9000 && poly.length === 1 ? obb(outer) : null;
+  const bt = own && own.btype === 1 && own.year >= 1950 ? 0 : own && own.btype, ob = (bt === 1 || bt === 3 || bt === 6) /* Runde 241: modern church halls keep their flat form */ && area >= 40 && area < 9000 && poly.length === 1 && !(own && own.terr) ? obb(outer) : null;
   const special = ob && area / ob.a > (bt === 1 ? 0.62 : 0.75) && ob.d > 4;
   if (special && bt === 1) H = Math.min(Math.max(H, minH + Math.min(16, 6 + ob.d * 0.45)), minH + Math.max(7, Math.min(24, ob.d * 0.75 + 5))); // no height in OSM (Bardowick: 5 m) -> eaves from the nave width
   for (let r = 0; r < poly.length; r++) {
@@ -2628,6 +2628,7 @@ function fallbackBuilding(G, poly, H, minH, wall, roof, seed, type, code, own) {
       G.quad([ax, minH, az], [bx, minH, bz], [bx, H, bz], [ax, H, az], wall, ox, 0, oz, c, H + ((own && own.levels) || 0) * 1000, Math.min(ta, tb), Math.abs(tb - ta), H);
     }
   }
+  if (own && own.terr) { G.flat(poly, H, PEDESTRIAN, 8, 2); return; } /* Runde 690 */
   let pitched = false;
   /* Runde 242 (castles and town halls round a courtyard were flat blocks): wings round the court get one roof - slopes from the outer
      wall and from the courtyard wall up to a ridge in the middle of the wing, the ridge strip closed on top */
@@ -3233,6 +3234,11 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
     for (const rng of BL.feats) { const f = readFeature(BL, rng); if (f.type !== 3 || f.props.hide_3d || (+f.props.render_min_height || 0) >= 2) continue; for (const poly of polygons(geomLines(f, toB))) { const ln = poly[0]; if (!ln || ln.length < 6) continue; /* Runde 654 (Essen Hbf: the first build of a tile differed from the second over 485,000 ground corners): the map tile holds many houses in one feature - only its first outline was taken, the street rules saw the others only when the tile was built again */
       let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < ln.length; i += 2) { a = Math.min(a, ln[i]); b = Math.max(b, ln[i]); c = Math.min(c, ln[i + 1]); d = Math.max(d, ln[i + 1]); }
       const it = { p: ln, a, b, c, d }; for (let i = Math.floor(a / 8); i <= Math.floor(b / 8); i++) for (let j = Math.floor(c / 8); j <= Math.floor(d / 8); j++) { const k = i * 100003 + j; let l = HSG.get(k); if (!l) HSG.set(k, l = []); l.push(it); } } } } }
+  /* Runde 690 (Nutzer, Heidelberger Schloss: the Altan, a terrace on vaults, was missing, then got a gable roof): a pedestrian way that runs along the outline of one house is the top of that house - a terrace with a
+     paved flat top, and no street round its foot */
+  const TERR = [], terrAt = line => { let L = 0; for (let i = 2; i < line.length; i += 2) L += Math.hypot(line[i] - line[i - 2], line[i + 1] - line[i - 1]); if (line.length < 8 || L < 30) return false; const C = new Map(); let n = 0;
+    for (let i = 0; i + 3 < line.length; i += 2) { const ex = line[i + 2] - line[i], ez = line[i + 3] - line[i + 1], m = Math.ceil(Math.hypot(ex, ez) / 4) || 1; for (let k = 0; k < m; k++) { const x = line[i] + ex * (k + .5) / m, z = line[i + 1] + ez * (k + .5) / m; n++; for (const it of HSG.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)) || []) if (x > it.a - .6 && x < it.b + .6 && z > it.c - .6 && z < it.d + .6 && nearRing(x, z, it.p, .6)) C.set(it, (C.get(it) || 0) + 1); } }
+    for (const [it, c] of C) if (c >= n * .85 && L >= .5 * ringLen(it.p)) { TERR.push(it.p); return true; } return false; };
   const ownBld = (x, z) => { for (const it of (HSG.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)) || [])) if (x >= it.a && x <= it.b && z >= it.c && z <= it.d && inPoly(x, z, it.p)) return true; return false; };
   const inBld = (x, z) => { if (ownBld(x, z)) return true; return !!fpAt(x, z) || l2In(x, z, null, hAt(x, z) + 1.5); /* Runde 640: a body that does not rise 1.5 m over the ground (the solid of a bridge) is no house beside the street */ /* Runde 359: LoD2 plans loaded so far */ };
   /* Runde 426 (load time: building one Bielefeld tile took 7.7 s, 15 million house tests of it here - every street point walked out to the houses
@@ -3645,7 +3651,11 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
       const w0 = spec[0], col = hex(spec[1]), y = spec[2] + (isBr ? (cls === 'rail' ? .2 : .06) : 0); /* Runde 325: tracks on a deck 20 cm over its slab - on a curved track field slab and ballast cut through each other at 6 cm */ // deck above everything at ground level (it crosses over it)
       const walk0 = /^(minor|tertiary|secondary|primary)$/.test(cls) && sub !== 'living_street' && !isBr;
       const GLs = covL ? geomLines(f, toL).flatMap((l, i) => covL.has(i) ? covL.get(i) : [l]) : geomLines(f, toL); /* Runde 345: covered stretches left out */
-      let lix = -1; for (let line of GLs) { lix++; if (openU && !openU.has(lix)) continue;
+      /* Runde 690 (Cuxhaven - Neuwerk: the way across the tidal flats lay as a sand strip with walkers on the open sea): a path is drawn only up to the sea */
+      if (SEA688.length && !isBr && /^(path|track|bridleway|service)$/.test(cls)) { const sea = (x, z) => SEA688.some(q => inPoly(x, z, q)); for (let i = GLs.length - 1; i >= 0; i--) { const l = GLs[i], out = []; let cur = null, wet = 0;
+          for (let a = 0; a + 3 < l.length; a += 2) { const ex = l[a + 2] - l[a], ez = l[a + 3] - l[a + 1], n = Math.ceil(Math.hypot(ex, ez) / 12) || 1; for (let k = 0; k < n; k++) { const x = l[a] + ex * k / n, z = l[a + 1] + ez * k / n, w = sea(x + ex / n / 2, z + ez / n / 2); if (w) { wet++; if (cur) { cur.push(x, z); out.push(cur); cur = null; } } else { if (!cur) cur = [x, z]; else if (!k) cur.push(x, z); if (k === n - 1 && a + 5 >= l.length) cur.push(l[a + 2], l[a + 3]); } } }
+          if (cur && cur.length >= 4) out.push(cur); if (wet > 3) GLs.splice(i, 1, ...out.filter(q => q.length >= 4)); } }
+      let lix = -1; for (let line of GLs) { lix++; if (openU && !openU.has(lix)) continue; if (!isBr && sub === 'pedestrian' && terrAt(line)) continue; /* Runde 690 */
         /* Runde 478 (Nutzer, Köln Deutzer Brücke: die Wendeltreppe als Ring mit Wänden): a bridge path whose ends lie close together while the
            line between winds far around (see below) is a stair tower. Not drawn as a winding deck - a
            tower stands there, from the ground to the deck that meets it; the deck end there is held (no ramp down to the ground) */
@@ -4500,7 +4510,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
         { const w = bb.maxx - bb.minx, d = bb.maxz - bb.minz; if (H <= 4.5 && minH < 1 && Math.max(w, d) < 8 && w * d < 30) { const cx = (bb.minx + bb.maxx) / 2, cz = (bb.minz + bb.maxz) / 2;
           const st = osm.pts.find(q => (q.t === 4 || q.t === 5) && Math.hypot(q.x - cx, q.z - cz) < 8); if (st) { st.v = 1; continue; } } }
         if (platRoof(outer, H, bb)) continue; /* Runde 679 */
-        const it = Object.assign({ p: outer, h: H, minH, tile: tkey, shop: false, poly, wallTag }, bb);
+        const it = Object.assign({ p: outer, h: H, minH, tile: tkey, shop: false, poly, wallTag }, bb); if (TERR.length && TERR.some(q => q.length === outer.length && Math.abs(q[0] - outer[0]) + Math.abs(q[1] - outer[1]) < .01)) it.terr = true;
         { let cx = 0, cz = 0; const n = outer.length / 2; for (let i = 0; i < outer.length; i += 2) { cx += outer[i]; cz += outer[i + 1]; } if (H <= 6 && (bb.maxx - bb.minx) * (bb.maxz - bb.minz) > 300 && plazaPolys.some(q => inPoly(cx / n, cz / n, q))) it.sq = true; } /* Runde 318: a low, large map building in the middle of a square (see rescueFor) */
         if (minH < 2) gAdd(fpgrid, it);
         items.push(it);
@@ -4929,11 +4939,14 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
         if (inn >= .9 * n) { PHID.n++; pt.l2hid = 1; continue; } }
       if (pt.ring && pt.h >= 6) HALLC.push(pt); /* Runde 570 */
       const from = partsGeo.p.length;
+      /* Runde 690 (Nutzer, Heidelberger Schloss: a wall hung up to 9 m over the slope, one looked in under it): a building part stands on the ground under its middle - downhill its walls go on to the lowest ground of its
+         outline, the top stays */
+      if (TERRAIN_ON && pt.ring && pt.mh < 1.5) { const y0 = pt.lift !== undefined ? pt.lift : hAt(pt.x, pt.z); let lo = Infinity; for (let i = 0; i < pt.ring.length; i += 2) lo = Math.min(lo, hAt(pt.ring[i], pt.ring[i + 1])); if (lo < y0 + pt.mh - .1) pt.foot = Math.max(-40, lo - y0 - .3); }
       partBuilding(partsGeo, pt, fp);
       if (TERRAIN_ON) partsGeo.lift(from, pt.lift !== undefined ? pt.lift : hAt(pt.x, pt.z));
       /* Runde 621 (Rostock Hafen, Mannheim: houses drawn from building parts had no wall in the game - the figure walked through them and they
          never went see-through): their outlines go along, own list like the landmark models; parts that start higher up leave the way free */
-      if (pt.ring && pt.mh < 1.5 && pt.h >= 1.2) { const y0 = pt.lift !== undefined ? pt.lift : TERRAIN_ON ? hAt(pt.x, pt.z) : 0; (map.tcol || (map.tcol = [])).push(pt.ring.length / 2, y0 + pt.h, y0 + pt.mh, ...pt.ring); }
+      if (pt.ring && pt.mh < 1.5 && pt.h >= 1.2) { const y0 = pt.lift !== undefined ? pt.lift : TERRAIN_ON ? hAt(pt.x, pt.z) : 0; (map.tcol || (map.tcol = [])).push(pt.ring.length / 2, y0 + pt.h, y0 + (pt.foot !== undefined ? pt.foot : pt.mh), ...pt.ring); }
       else if (pt.ring && pt.mh >= 1.5) { const y0 = pt.lift !== undefined ? pt.lift : TERRAIN_ON ? hAt(pt.x, pt.z) : 0; (map.ocol || (map.ocol = [])).push(pt.ring.length / 2, y0 + pt.h, y0, ...pt.ring); } /* only for the see-through: what hangs higher up is no wall */
     } }
   // sights (attractions, churches, monuments, castles, museums, town halls) with their names, for the info card in the game
@@ -6299,8 +6312,8 @@ function lodWalls(rec) { if (rec.wallG || !rec.data || !rec.data.idx) return rec
 function facSnap(mx, mz, nx, nz) { const ax = mx - nx * 9, az = mz - nz * 9; let best = null;
   { let roof = false; /* only where a LoD2 roof lies over the inside - a building drawn from the map keeps its own wall (Kassel-Wolfsanger);
        Runde 257: looked for at several depths up to 8 m behind the map outline (Nuernberg: the LoD2 wall stands further back than 2.5 m) */
-    for (const dd of [-1, 1, 2.5, 4, 6, 8]) { const ix = mx - nx * dd, iz = mz - nz * dd, k = Math.floor(ix / 16) * 100003 + Math.floor(iz / 16);
-      for (const rec of lod2.values()) { const l = rec.coverG && rec.coverG.get(k); if (l) for (let i = 0; i < l.length && !roof; i += 2) roof = inTri(ix, iz, l[i], l[i + 1]); if (roof) break; } if (roof) break; }
+    for (const dd of [-1, 1, 2.5, 4, 6, 8]) { /* Runde 690: index 0, not the roof height */ const ix = mx - nx * dd, iz = mz - nz * dd, k = Math.floor(ix / 16) * 100003 + Math.floor(iz / 16);
+      for (const rec of lod2.values()) { const l = rec.coverG && rec.coverG.get(k); if (l) for (let i = 0; i < l.length && !roof; i += 2) roof = inTri(ix, iz, l[i], 0); if (roof) break; } if (roof) break; }
     if (!roof) return 0; }
   for (const rec of lod2.values()) { const G = lodWalls(rec); if (!G || !G.size) continue; const seen = new Set();
     for (let t = 0; t <= 15; t += 2) { const k = Math.floor((ax + nx * t) / 8) * 100003 + Math.floor((az + nz * t) / 8), l = G.get(k); if (!l) continue;
@@ -6775,6 +6788,10 @@ function* waterField(polys, lines, toL, cls, G) {
       DRY.push(i); DB[i] = 255; }
     /* Runde 679 (Nutzer, Berlin Spree: "was ist das" - a jagged shore, water behind the quay wall): the laser grid blurs an upright quay wall over 2-4 m; that strip inside the map's
        water passed for a bank and pushed the wall out in steps. A bank is wider: dry cells count only within 5 cells of one that lies 3 cells or more off the map's shore */
+    /* Runde 690 (Minden, Mittellandkanal: green dams across the canal): the laser holds gates and bridges over a canal - ground up to 3 m over the lowest within 24 m of its line is no bank */
+    if (DRY.length && lines.some((w, k) => k % 2 && w === 7)) { const R = 12, NC = new Uint8Array(N); for (let k = 0; k < lines.length; k += 2) if (lines[k + 1] === 7) { const l = lines[k]; for (let i = 0; i + 3 < l.length; i += 2) { const ex = l[i + 2] - l[i], ez = l[i + 3] - l[i + 1], n = Math.ceil(Math.hypot(ex, ez) / 8) || 1;
+        for (let s = 0; s <= n; s++) { const X = Math.floor((l[i] + ex * s / n - x0) / C), Z = Math.floor((l[i + 1] + ez * s / n - z0) / C); for (let v = -R; v <= R; v++) if (Z + v >= 0 && Z + v < H) for (let u = -R; u <= R; u++) if (X + u >= 0 && X + u < W && u * u + v * v <= R * R) NC[(Z + v) * W + X + u] = 1; } } }
+      let q = 0; for (const i of DRY) { const x = i % W, z = (i - x) / W; if (NC[i] && hAt(x0 + (x + .5) * C, z0 + (z + .5) * C) < LO[Math.floor(z / B) * BW + Math.floor(x / B)] + 3) DB[i] = 0; else DRY[q++] = i; } DRY.length = q; }
     if (DRY.length) { const nb = [-1, 1, -W, W, -W - 1, -W + 1, W - 1, W + 1], step = (Q, f) => { const o = []; for (const i of Q) { const x = i % W; for (let k = 0; k < 8; k++) { const j = i + nb[k]; if (j < 0 || j >= N || Math.abs(j % W - x) > 1) continue; if (f(j)) o.push(j); } } return o; };
       let Q = DRY.filter(i => { const x = i % W; for (let k = 0; k < 4; k++) { const j = i + nb[k]; if (j >= 0 && j < N && Math.abs(j % W - x) <= 1 && !(m[j] & 1)) return true; } return false; }); for (const i of Q) DB[i] = 1;
       for (let d = 2; d <= 3 && Q.length; d++) Q = step(Q, j => DB[j] === 255 ? (DB[j] = d, true) : false);
@@ -6827,7 +6844,7 @@ function* waterField(polys, lines, toL, cls, G) {
        Elbe at 0.3 m); other water there never lies more than 2.5 m below the nearest gauge (a laser model holding the bed);
      - narrow line water rises towards its banks (Runde 356, below).
      The raster goes to the game as field.lv; worker and game read the same values. */
-  const FLIPL = new Uint8Array(lines.length); /* Runde 457: lines the level fit found drawn upstream */
+  const KANL = new Uint8Array(lines.length); /* Runde 690: canal lines held level by the fit */ const FLIPL = new Uint8Array(lines.length); /* Runde 457: lines the level fit found drawn upstream */
   const EXC = 8, EW = Math.ceil(W * C / EXC) + 1, EH = Math.ceil(H * C / EXC) + 1, LV = new Float32Array(EW * EH).fill(NaN), FIX = new Float32Array(EW * EH).fill(NaN), VAL = new Uint8Array(EW * EH), CN = new Int32Array(EW * EH).fill(-1); /* Runde 665: nodes of small pieces cut off by the border, without a gauge */
   if (TERRAIN_ON) { const RC = Math.round(30 / C);
     /* a river running along the tile border is cut by it - inside it looks narrow: water along the border for more than 60 m means
@@ -6848,6 +6865,11 @@ function* waterField(polys, lines, toL, cls, G) {
     const cell = (x, z) => { const gx = Math.floor((x - x0) / C), gz = Math.floor((z - z0) / C); return gx >= 0 && gz >= 0 && gx < W && gz < H ? gz * W + gx : -1; };
     /* flow lines: samples every 4 m with the median level of 16 m along the line */
     const PLY = new Uint8Array(N); rasterFill(PLY, W, H, x0, z0, C, polys, 1); /* cells of the map's water areas (lake, river area) - the rest is line water only */
+    /* Runde 690 (Minden, Mittellandkanal: rapids in the canal - its level followed bridges and gates in the laser ground like a brook): a canal is level from lock to lock. The heights its lines hold for
+       100 m and more (within 25 cm) are its reaches; every sample takes the nearest reach along its line. A mill canal running downhill has none and falls as before */
+    const REACH = []; { const B = new Map(); for (let k = 0; k < lines.length; k += 2) { if (lines[k + 1] !== 7) continue; const l = lines[k]; for (let i = 0; i + 3 < l.length; i += 2) { const ex = l[i + 2] - l[i], ez = l[i + 3] - l[i + 1], L = Math.hypot(ex, ez); for (let t = 2; t < L; t += 4) { const x = l[i] + ex * t / L, z = l[i + 1] + ez * t / L, c = cell(x, z); if (c < 0 || comp[c] < 0) continue; const h = hAt(x, z), b = Math.round(h * 4); let g = B.get(b); if (!g) B.set(b, g = [0, 0]); g[0]++; g[1] += h; } } }
+      const S = [...B].map(([b, g]) => { let n = 0, s = 0; for (let v = -1; v <= 1; v++) { const q = B.get(b + v); if (q) { n += q[0]; s += q[1]; } } return [n, s / n]; }).sort((p, q) => q[0] - p[0]); for (const [n, h] of S) if (n >= 25 && !REACH.some(r => Math.abs(r - h) < .8)) REACH.push(h); }
+    const SK = [];
     const SX = [], SZ = [], SL = [], SC = [], SP = [], KG = 32, GW = Math.ceil(W * C / KG) + 1, GH = Math.ceil(H * C / KG) + 1, SG = new Array(GW * GH), NSC = new Int32Array(nc);
     for (let k = 0; k < lines.length; k += 2) { const l = lines[k], px = [], pz = []; let carry = 0;
       for (let i = 0; i + 3 < l.length; i += 2) { const ax = l[i], az = l[i + 1], ex = l[i + 2] - ax, ez = l[i + 3] - az, L = Math.hypot(ex, ez); if (L < 1e-6) continue;
@@ -6860,8 +6882,11 @@ function* waterField(polys, lines, toL, cls, G) {
       const fall = a => { const bv = [], bn = []; for (const v of a) { bv.push(v); bn.push(1); while (bv.length > 1 && bv[bv.length - 1] > bv[bv.length - 2]) { const v1 = bv.pop(), n1 = bn.pop(), v0 = bv.pop(), n0 = bn.pop(); bv.push((v0 * n0 + v1 * n1) / (n0 + n1)); bn.push(n0 + n1); } }
         const o = []; for (let q = 0; q < bv.length; q++) for (let r = 0; r < bn[q]; r++) o.push(bv[q]); return o; };
       { const f1 = fall(md), f2 = fall(md.slice().reverse()).reverse(); let e1 = 0, e2 = 0; for (let i = 0; i < n; i++) { e1 += (f1[i] - md[i]) ** 2; e2 += (f2[i] - md[i]) ** 2; } const f = e1 <= e2 ? f1 : f2; for (let i = 0; i < n; i++) md[i] = f[i]; if (e2 < e1 && f[n - 1] - f[0] > .3) FLIPL[k] = 1; /* Runde 457: drawn upstream - the flow turns */ }
+      let kan = 0; if (lines[k + 1] === 7 && REACH.length) { const on = hs.map(h => { let b = -1, bd = .3; for (let r = 0; r < REACH.length; r++) { const q = Math.abs(REACH[r] - h); if (q < bd) { bd = q; b = r; } } return b; }), at = new Array(n).fill(-1), dd = new Array(n).fill(1e9); let cnt = 0; for (const o of on) if (o >= 0) cnt++;
+        if (cnt >= n * .3) { for (let i = 0, l = -1; i < n; i++) { if (on[i] >= 0) l = i; if (l >= 0) { at[i] = on[l]; dd[i] = i - l; } } for (let i = n - 1, l = -1; i >= 0; i--) { if (on[i] >= 0) l = i; if (l >= 0 && l - i < dd[i]) { at[i] = on[l]; dd[i] = l - i; } } for (let i = 0; i < n; i++) md[i] = REACH[at[i]]; kan = 1; }
+        else { const m = md[n >> 1], r = REACH.reduce((u, v) => Math.abs(v - m) < Math.abs(u - m) ? v : u); if (n < 60 && Math.abs(r - m) < 3) { md.fill(r); kan = 1; } } if (kan) KANL[k] = 1; }
       for (let i = 0; i < n; i++) { const ci = cell(px[i], pz[i]);
-        const si = SX.length; SX.push(px[i]); SZ.push(pz[i]); SL.push(md[i]); SC.push(comp[ci]); SP.push(PLY[ci]); NSC[comp[ci]]++; const kk = Math.floor((pz[i] - z0) / KG) * GW + Math.floor((px[i] - x0) / KG); (SG[kk] || (SG[kk] = [])).push(si); } }
+        const si = SX.length; SK.push(kan); SX.push(px[i]); SZ.push(pz[i]); SL.push(md[i]); SC.push(comp[ci]); SP.push(PLY[ci]); NSC[comp[ci]]++; const kk = Math.floor((pz[i] - z0) / KG) * GW + Math.floor((px[i] - x0) / KG); (SG[kk] || (SG[kk] = [])).push(si); } }
     /* water bodies without a line: the median of their cells */
     const CH = Array.from({ length: nc }, () => []), CA = Array.from({ length: nc }, () => []);
     for (let z = 0; z < H; z += 2) for (let x = (z & 2); x < W; x += 4) { const i = z * W + x, c = comp[i]; if (c < 0) continue; const h = hc(i); CA[c].push(h); if (d[i] * C >= 2) CH[c].push(h); }
@@ -6892,15 +6917,15 @@ function* waterField(polys, lines, toL, cls, G) {
        The same for the Binnenalster in Hamburg (2.7 m too low). Quays and bridges over the Fleete are not that even: there the gauge stays */
     const still = (c, fx, fz, lv) => { let n = 0, e = 0; for (let v = -24; v <= 24; v += 4) { const Z = fz + v; if (Z < 0 || Z >= H) continue; for (let u = -24; u <= 24; u += 2) { const X = fx + u; if (X < 0 || X >= W) continue; const i = Z * W + X; if (comp[i] !== c || d[i] * C < 3) continue; n++; if (Math.abs(hc(i) - lv) < .2) e++; } } return n >= 24 && e >= n * .9; };
     const RL = Math.round(16 / C), BS = new Float32Array((RL + 1) ** 2), BD = new Float32Array((RL + 1) ** 2);
-    let lv = NaN, sd = Infinity, qc = -1, qp = 0, qx = 0, qz = 0, kx = 0, kz = 0;
-    const look = (a, b) => { const X = kx + a, Z = kz + b; if (X < 0 || Z < 0 || X >= GW || Z >= GH) return; const g = SG[Z * GW + X]; if (g) for (const si of g) { if (SC[si] !== qc || SP[si] !== qp) continue; const q = Math.hypot(SX[si] - qx, SZ[si] - qz); if (q < sd) { sd = q; lv = SL[si]; } } };
+    let kn = 0, lv = NaN, sd = Infinity, qc = -1, qp = 0, qx = 0, qz = 0, kx = 0, kz = 0;
+    const look = (a, b) => { const X = kx + a, Z = kz + b; if (X < 0 || Z < 0 || X >= GW || Z >= GH) return; const g = SG[Z * GW + X]; if (g) for (const si of g) { if (SC[si] !== qc || SP[si] !== qp) continue; const q = Math.hypot(SX[si] - qx, SZ[si] - qz); if (q < sd) { sd = q; lv = SL[si]; kn = SK[si]; } } };
     for (let gz = 0; gz < EH; gz++) for (let gx = 0; gx < EW; gx++) { const px = x0 + gx * EXC, pz = z0 + gz * EXC, fx = Math.floor((px - x0) / C), fz = Math.floor((pz - z0) / C);
       if (winR(SW, fx, fz, RL) === 0) continue; let c = -1, cp = 0, bd = Infinity; /* the nearest water cell names the water body */
       const tc = (u, v) => { const X = fx + u, Z = fz + v; if (X < 0 || Z < 0 || X >= W || Z >= H) return; const i = Z * W + X; if (comp[i] < 0) return; const q = u * u + v * v; if (q < bd) { bd = q; c = comp[i]; cp = PLY[i]; } };
       for (let r = 0; r <= RL && bd > r * r; r++) { if (!r) { tc(0, 0); continue; } for (let a = -r; a <= r; a++) { tc(a, -r); tc(a, r); } for (let b = -r + 1; b < r; b++) { tc(-r, b); tc(r, b); } } /* rings outwards: a node in the water stops at once */
       if (c < 0) continue; lv = NaN; sd = Infinity; qc = c; qp = cp; qx = px; qz = pz; kx = Math.floor((px - x0) / KG); kz = Math.floor((pz - z0) / KG);
       if (NSC[c]) for (let r = 0; r <= 6 && !(sd <= (r - 1) * KG); r++) { if (!r) { look(0, 0); continue; } for (let a = -r; a <= r; a++) { look(a, -r); look(a, r); } for (let b = -r + 1; b < r; b++) { look(-r, b); look(r, b); } } /* the ring's border only */
-      if (!(sd <= 24)) { let ns = 0, nd = 0; for (let v = -RL; v <= RL; v += 4) { const Z = fz + v; if (Z < 0 || Z >= H) continue; for (let u = -RL; u <= RL; u += 4) { const X = fx + u, i = Z * W + X; if (X < 0 || X >= W || comp[i] !== c) continue; const h = hc(i); BS[ns++] = h; if (d[i] * C >= 2) BD[nd++] = h; } }
+      if (!(sd <= (kn ? 60 : 24))) { let ns = 0, nd = 0; for (let v = -RL; v <= RL; v += 4) { const Z = fz + v; if (Z < 0 || Z >= H) continue; for (let u = -RL; u <= RL; u += 4) { const X = fx + u, i = Z * W + X; if (X < 0 || X >= W || comp[i] !== c) continue; const h = hc(i); BS[ns++] = h; if (d[i] * C >= 2) BD[nd++] = h; } }
         const L = nd >= 4 ? BD.subarray(0, nd).sort() : BS.subarray(0, ns).sort(); const loc = L.length ? L[L.length >> 1] : NaN; /* the water here (16 m) */
         if (!(sd <= 192)) lv = CM[c]; if (!isNaN(loc) && !(Math.abs(lv - loc) <= 2)) lv = loc; }
       if (isNaN(lv)) continue;
@@ -7046,11 +7071,12 @@ function* waterField(polys, lines, toL, cls, G) {
   /* Runde 457 (Nutzer: "alles umsetzen"; research: Valve flow maps, Godot Waterways bake flow and foam at load): the direction is the
      fall the level fit found (a line drawn upstream turns), the length tells the fall of the water there (over 96 m): 0.7 on flat water, 1.0 from
      4.5 % - rapids, steep streams, which the game draws white (weir data is not in the map tiles; the fall shows them) */
+  /* Runde 690: a level canal has no rapids, whatever lies under it (Minden: a road runs through beneath) */
   const fallAt = (x, z, ux, uz) => TERRAIN_ON ? Math.abs(hWX(x - ux * 48, z - uz * 48) - hWX(x + ux * 48, z + uz * 48)) / 96 : 0; /* along the line only (across it the bank values come in), over 96 m: the falling fit is a staircase */
   for (let k = 0; k < lines.length; k += 2) { const l = lines[k], lim = Math.min(75, Math.max(2, Math.ceil(((lines[k + 1] || 0) / 2 + 8) / C))), sg = FLIPL[k] ? -1 : 1;
     for (let i = 0; i + 3 < l.length; i += 2) { const ex = l[i + 2] - l[i], ez = l[i + 3] - l[i + 1], L = Math.hypot(ex, ez); if (L < .1) continue; const n = Math.ceil(L / C) + 1;
       for (let s = 0; s <= n; s++) { const X = l[i] + ex * s / n, Z = l[i + 1] + ez * s / n, cx = Math.floor((X - x0) / C), cz = Math.floor((Z - z0) / C); if (cx < 0 || cz < 0 || cx >= W || cz >= H) continue;
-        const j = cz * W + cx; if (!wat(j) || fdep[j]) continue; const t = Math.max(0, Math.min(1, (fallAt(X, Z, ex / L, ez / L) - .01) / .035)), mg = (.7 + .3 * t * t * (3 - 2 * t)) * sg;
+        const j = cz * W + cx; if (!wat(j) || fdep[j]) continue; const t = Math.max(0, Math.min(1, ((KANL[k] ? 0 : fallAt(X, Z, ex / L, ez / L)) - .01) / .035)), mg = (.7 + .3 * t * t * (3 - 2 * t)) * sg;
         fdep[j] = 1; flim[j] = lim; flow[j * 2] = Math.round(128 + ex / L * mg * 127); flow[j * 2 + 1] = Math.round(128 + ez / L * mg * 127); fq.push(j); } } }
   for (let h = 0; h < fq.length; h++) { const i = fq[h]; if (fdep[i] >= flim[i]) continue; const x = i % W, z = (i - x) / W;
     for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, z > 0 ? i - W : -1, z < H - 1 ? i + W : -1]) if (j >= 0 && !fdep[j] && wat(j)) { fdep[j] = fdep[i] + 1; flim[j] = flim[i]; flow[j * 2] = flow[i * 2]; flow[j * 2 + 1] = flow[i * 2 + 1]; fq.push(j); } }
@@ -7442,18 +7468,22 @@ function rescueFor(rec) {
       for (let a2 = Math.floor(x0 / 16); a2 <= Math.floor(x1 / 16); a2++) for (let b = Math.floor(z0 / 16); b <= Math.floor(z1 / 16); b++) { const kk = a2 * 100003 + b; let l = AG0.get(kk); if (!l) AG0.set(kk, l = []); l.push(t, Math.max(P[a * 3 + 1], P[b2 * 3 + 1], P[c * 3 + 1])); } }
     rec.coverG = AG0; }
   const AG = rec.coverG || new Map();
-  const roofed = (x, z) => { const l = AG.get(gk2(x, z)); if (l) for (let i = 0; i < l.length; i += 2) if (inTri(x, z, l[i], l[i + 1])) return true; return false; };
+  /* Runde 690 (Nutzer, Heidelberger Schloss: the terrace of the castle was missing): the roof height was handed over as the index into the triangle - every point of a 16 m cell with any roof in it counted as covered,
+     so houses and walls the LoD2 survey lacks were drawn only far from others */
+  const roofed = (x, z) => { const l = AG.get(gk2(x, z)); if (l) for (let i = 0; i < l.length; i += 2) if (inTri(x, z, l[i], 0)) return true; return false; };
   /* Runde 412 (Nutzer, Bielefeld Schildescher Straße: der 120 m hohe Ziegelschornstein des Heizkraftwerks fehlte): the LoD2 survey has no
      chimneys or masts; the chimney stands half inside a LoD2 hall, so it counted as covered. A narrow map building (at most 25 m across, 30 m
      or taller) that rises 15 m or more above every LoD2 roof under it and 8 m around it is drawn from the map too */
-  const roofTop = (x, z) => { const l = AG.get(gk2(x, z)); let m = -1; if (l) for (let i = 0; i < l.length; i += 2) if (inTri(x, z, l[i], l[i + 1]) && l[i + 1] > m) m = l[i + 1]; return m; };
+  const roofTop = (x, z) => { const l = AG.get(gk2(x, z)); let m = -1; if (l) for (let i = 0; i < l.length; i += 2) if (l[i + 1] > m && inTri(x, z, l[i], 0)) m = l[i + 1]; return m; };
   const tall = it => { if (!it.p || !(it.h >= 30)) return false; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const n = it.p.length / 2;
     for (let i = 0; i < n; i++) { const x = it.p[i * 2], z = it.p[i * 2 + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     if (x1 - x0 > 25 || z1 - z0 > 25) return false; let m = -1; /* the LoD2 tower may stand a few metres beside the map outline (Bielefeld Neustädter Marienkirche): look 8 m around it */
     for (let x = x0 - 8; x <= x1 + 8; x += 2) for (let z = z0 - 8; z <= z1 + 8; z += 2) m = Math.max(m, roofTop(x, z));
     return m < 0 || m - hAt(it.cx, it.cz) < it.h - 15; }; /* LoD2 roofs are world heights, the map height is above the ground */
+  /* Runde 690 (Frankfurt Junior-Haus, Stuttgart Schlossgarten: low houses of the map straight across a street): a carriageway through the middle of the plan - an old or a temporary building, not a newer house */
+  const strasse = it => { const o = obb(it.p); if (!o) return false; let n = 0; for (let u = -o.w / 2 + 2; u < o.w / 2 - 1; u += 2) for (let v = -o.d / 2 + 2; v < o.d / 2 - 1; v += 2) { const x = o.cx + u * o.c - v * o.s, z = o.cz + u * o.s + v * o.c; if (DRVG.has(rg4(x, z)) && inPoly(x, z, it.p) && ++n > 5) return true; } return false; };
   const gap = it => { if (!AG.size || !it.p) return false; const n = it.p.length / 2; if (roofed(it.cx, it.cz)) return false;
-    for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 6))) { const x = (it.p[i * 2] + it.cx) / 2, z = (it.p[i * 2 + 1] + it.cz) / 2; if (roofed(x, z)) return false; } return true; };
+    for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 6))) { const x = (it.p[i * 2] + it.cx) / 2, z = (it.p[i * 2 + 1] + it.cz) / 2; if (roofed(x, z)) return false; } return !DRVG.size || !strasse(it); };
   if ((!rec.block || !rec.block.size) && !AG.size) { if (rec.rescued) { post({ type: 'drop', prefix: key }); rec.rescued = false; } return; }
   const R = new Geo(true), RP = []; /* Runde 479: centres of the map houses drawn here - the app keeps their outlines as walls */
   for (const m of mvt.values()) if (m.items) for (const it of m.items) {
