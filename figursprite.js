@@ -120,7 +120,7 @@
     if (kl.brille) { for (const s of [-1, 1]) box(J.neck, w * .56, K * .2, .02, s * w * .42, K * .35, w * .985, kl.brille); box(J.neck, w * 2.06, K * .05, w * .9, 0, K * .46, w * .1, kl.brille); }
     if (kl.mund) box(J.neck, w * (kl.mundB || .5), K * (kl.mundH || .07), .02, w * .05, K * (kl.mundH ? .06 : .16), w * .88, kl.mund); /* all flat, so their sides catch no light */
     const fr = kl.kopf && kl.frisur === 'locken' ? 'kurz' : kl.frisur || (kl.lang ? 'lang' : 'kurz'), hc = kl.haar, kc = kl.kopfFarbe || '#3a3a3a';
-    if (fr !== 'glatze') { lathe(J.neck, [[w * 1.07, K * .72], [w * 1.06, K * .82], [w * .9, K * .97], [w * .36, K * 1.08], [.001, K * 1.1]], hc, 9, 1.05, 0, 0, -w * .04);
+    if (fr !== 'glatze') { lathe(J.neck, kl.kopf && kl.kopf !== 'barett' ? [[w * 1.0, K * .6], [w * 1.03, K * .72], [w * .85, K * .8], [.001, K * .84]] : [[w * 1.07, K * .72], [w * 1.06, K * .82], [w * .9, K * .97], [w * .36, K * 1.08], [.001, K * 1.1]], hc, 9, 1.05, 0, 0, -w * .04); /* Runde 682: under a hat the hair stays low - it stuck out through caps */
       box(J.neck, w * 1.96, K * .34, w * .95, 0, K * .42, -w * .5, hc); /* temples and back of the head */
       if (!kl.kopf && fr !== 'buersten') { const t = box(J.neck, w * 1.2, K * .16, w * .3, -w * .28, K * .7, w * .82, hc); t.rotation.z = -.22; } } /* fringe with a parting */
     if (fr === 'dutt') { ball(J.neck, w * .46, 0, K * 1.02, -w * .72, hc); box(J.neck, w * 1.7, K * .4, w * .4, 0, K * .25, -w * .84, hc); }
