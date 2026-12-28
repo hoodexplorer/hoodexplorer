@@ -186,7 +186,7 @@ function trSpawn(px, pz) {
     if (fast && (ex * TR.vx + ez * TR.vz) / (d * sp) < .35) continue;
     const l = G.adj[a]; if (!l.length) continue; const k = 3 * ((Math.random() * l.length / 3) | 0), b = l[k], w = l[k + 2]; if (trBase(w) < 5.5 && trBase(w) !== 10) continue; // not on service ways
     if (Math.random() > Math.min(1, trBase(w) / 11)) continue; // more cars on the main roads than in side streets
-    if (TR.cars.some(c => (c.a === a && c.b === b) || Math.hypot(c.x - G.xs[a], c.z - G.zs[a]) < 14 + c.len / 2 + Math.min(12, c.v))) continue;
+    if (TR.cars.some(c => (c.a === a && c.b === b) || Math.hypot(c.x - G.xs[a], c.z - G.zs[a]) < 14 + c.len / 2 + Math.min(12, c.v)) || window.OEPNV && OEPNV.items.some(o => !o.rl && Math.hypot(o.x - G.xs[a], o.z - G.zs[a]) < 10 + o.len / 2)) continue; /* Runde 687: nor inside a bus or tram */
     const main = trBase(w) >= 7 || trMw(w) ? 1 : 0, noBus = window.OEPNV && !window.OEPNV.simBuses(); // lorries and buses only on main roads; no simulated buses where the real ones run
     let sum = 0; for (const v of TR_V) if (!(v.road && !main) && !(noBus && v.bus)) sum += v.w;
     let r = Math.random() * sum, type = 0; for (let i = 0; i < TR_V.length; i++) { const v = TR_V[i]; if ((v.road && !main) || (noBus && v.bus)) continue; r -= v.w; if (r <= 0) { type = i; break; } }
