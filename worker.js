@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1421'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1422'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1421'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1421'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1422'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1422'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1421')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1422')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -622,21 +622,22 @@ const LANEW = [0, 3.5, 3.5, 3.25, 3.25, 3.1, 3, 3, 3, 3, 3];
 /* Runde 660 (Bielefeld Ostwestfalendamm: the parking aisle under the dam was as wide as the slip road beside it and reached under it): only pieces of the street's own class count */
 const STRCLS = { motorway: [1], trunk: [2], primary: [3], secondary: [4], tertiary: [5], minor: [6, 7, 8], service: [9] };
 function crossSection(line, idx, w0, own) {
-  const ests = [], sws = [], n0 = { s: 0, m: 0 }; let swP = 0, swM = 0, swNo = 0, swSep = 0;
-  sampleLineDir(line, 4, (x, z, dx, dz) => { n0.s++;
+  const ests = [], lns = [], sws = [], n0 = { s: 0, m: 0 }; let swP = 0, swM = 0, swNo = 0, swSep = 0, LL = 0; for (let i = 0; i + 3 < line.length && LL < 16; i += 2) LL += Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]);
+  sampleLineDir(line, LL < 16 ? LL / 4 : 4 /* Runde 686: at least four places also on a short piece */, (x, z, dx, dz) => { n0.s++;
     const l = idx.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (!l) return; let best = null, bd = 8;
     for (const [s, i] of l) { if (own && !own.includes(s.c)) continue; const P = s.pts, ex = P[i + 2] - P[i], ez = P[i + 3] - P[i + 1], L2 = ex * ex + ez * ez; if (L2 < .01) continue; const L = Math.sqrt(L2);
       if (Math.abs((ex * dx + ez * dz) / L) < .85) continue; const q = Math.max(0, Math.min(1, ((x - P[i]) * ex + (z - P[i + 1]) * ez) / L2)), d = Math.hypot(x - P[i] - ex * q, z - P[i + 1] - ez * q);
       if (d < bd) { bd = d; best = [s, ex / L, ez / L]; } }
     if (!best) return; n0.m++; const [s, ux, uz] = best;
     let e = null; if (s.wd) e = s.wd; else if (s.ln) e = s.ln * (LANEW[s.c] || 3) + 0.5 /* gutters, edge marking */ + ((s.pk & 1) ? 2 : 0) + ((s.pk & 2) ? 2 : 0) + ((s.pk & 8) ? 1.5 : 0) + ((s.pk & 16) ? 1.5 : 0); /* parking strips, painted cycle lanes */
-    if (e) { ests.push(e); if (s.wd) n0.wd = (n0.wd || 0) + 1; }
+    if (e) { ests.push(e); if (s.wd) n0.wd = (n0.wd || 0) + 1; } if (s.ln) lns.push(s.ln);
     if (s.sw) { if (s.sw === 1) swNo++; else if (s.sw === 4 || s.sw === 5) { swP++; swM++; } /* separate: the footway is its own OSM way, but the map tiles often drop it - keep ours (Berlin, Munich) */
       else { /* left of the OSM way direction (ux, uz) in local coordinates: +-90 degrees depending on the map's handedness (east -> x, north -> z) */
         const hand = Math.sign(s.ex * s.nz - s.nx * s.ez) || 1, lfx = -uz * hand, lfz = ux * hand, nrx = -dz, nrz = dx, isL = s.sw === 2;
         const side = (lfx * nrx + lfz * nrz) > 0 ? 1 : -1; if ((isL ? side : -side) > 0) swP++; else swM++; } } });
   const res = { w: w0, sideP: null, sideM: null, matched: n0.s ? n0.m / n0.s : 0, src: 0 };
   if (ests.length >= Math.max(2, n0.s * .4)) { ests.sort((a, b) => a - b); res.w = Math.max(3, Math.min(25, ests[ests.length >> 1])); res.src = 1; res.wd = (n0.wd || 0) * 2 >= ests.length; } /* wd: from a mapped width tag (Runde 356), else estimated from lanes and parking */
+  if (lns.length >= Math.max(2, n0.s * .4)) { lns.sort((a, b) => a - b); res.ln = lns[lns.length >> 1]; } /* Runde 686: lanes, both directions together */
   const nsw = swP + swM + swNo + swSep; if (nsw >= Math.max(2, n0.s * .4)) { const half = nsw / 2;
     if (swNo + swSep > half) { res.sideP = false; res.sideM = false; } else { res.sideP = swP > nsw * .3; res.sideM = swM > nsw * .3; } }
   return res;
@@ -1018,7 +1019,7 @@ function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : '
 /* Runde 670 (Handy-Protokolle v1402 and v1403: "Brückenstücke nach neuen Regeln" after every release though no rule had changed - the heights are read from a
    raster that hangs on the start point, so the same rules give slightly other pieces from another start, and finished tiles were built again): the pieces are kept
    under the number of the bridge RULES, not of the game. werkzeuge/brregel.py tells when their code changed; then this number goes up */
-const BRP_VER = '1412';
+const BRP_VER = '1422';
 const BRP = new Map(), brpPend = new Map(), sthWait = new Map(); let STH = null, sthOk = null, sthSeq = 0;
 /* Runde 512 (Nutzer-Protokolle Handy v1173/v1176, Berlin: die ersten Kacheln erst nach 22-28 s; Bauzeiten am PC: 3,7 von 8,4 s "Warte auf
    das Brückennetz"): the Spree bridges join 15 tiles into one structure. One helper worked out their pieces one tile after the other, and
@@ -1156,7 +1157,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1421') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1422') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -1229,16 +1230,22 @@ function ribBuild(ribs, hf, shade, TB, tiefH) {
   const endW = (i, e) => { const r = ribs[i], l = r[0], k = e ? l.length - 2 : 0, a = EK.get(ek(l[k], l[k + 1])); if (!a) return null; let me = null; for (let q = 0; q < a.length; q += 4) if (a[q] === i && a[q + 1] === e) me = q; if (me === null) return null;
     let best = null, n = 0; for (let q = 0; q < a.length; q += 4) { if (a[q] === i) continue; const o = ribs[a[q]]; if (o[2] !== r[2] || o[3] !== r[3] || !o[5] !== !r[5] || !o[7] !== !r[7]) continue; n++; if (a[me + 2] * a[q + 2] + a[me + 3] * a[q + 3] < -.7) best = o; }
     return best && n === 1 && Math.abs(best[1] - r[1]) > .05 ? [(best[1] + r[1]) / 2, ((best[5] || 0) + (r[5] || 0)) / 2] : null; }; /* only a plain joint of two pieces - at a junction (3 or more) nothing eases */
+  /* Runde 686: no lane line inside another carriageway: crossing it - only the wider street keeps its lines (as wide: none; 1.5 m past the end of a side street still
+     its own); running along with it (merging ramps) - the wider one, of two equal ones the first */
+  let FB = null; const fremd = (x, z, ux, uz, ri) => { if (!FB) { FB = new Map(); for (let j = 0; j < ribs.length; j++) { const r = ribs[j], l = r[0]; if (r[4] || r[5] > 0 || r[1] < 5 || r[2] < .06) continue; for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]); if (L < .05) continue; const h = r[1] / 2, a0 = Math.floor((Math.min(l[i], l[i + 2]) - h) / 16), a1 = Math.floor((Math.max(l[i], l[i + 2]) + h) / 16), b0 = Math.floor((Math.min(l[i + 1], l[i + 3]) - h) / 16), b1 = Math.floor((Math.max(l[i + 1], l[i + 3]) + h) / 16);
+        if ((a1 - a0) * (b1 - b0) > 900) continue; for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) { const k = a * 100003 + b; let g = FB.get(k); if (!g) FB.set(k, g = []); g.push(j, i); } } } }
+    const g = FB.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (!g) return false; const me = ribs[ri], mine = me[10] || 0; for (let q = 0; q < g.length; q += 2) { const r = ribs[g[q]], l = r[0], i = g[q + 1]; if (l === me[0] || !r[9] !== !me[9]) continue; const ex = l[i + 2] - l[i], ez = l[i + 3] - l[i + 1], L = Math.hypot(ex, ez), al = ((x - l[i]) * ex + (z - l[i + 1]) * ez) / L, co = Math.abs(ex * ux + ez * uz) / L;
+      if (Math.abs((x - l[i]) * ez - (z - l[i + 1]) * ex) / L > r[1] / 2 - .3) continue; const par = co > .8, r0 = !par && i === 0 ? 1.5 : 0, r1 = !par && i + 4 >= l.length ? 1.5 : 0; if (al < r0 || al > L - r1) continue; if (par ? r[1] > mine + .3 || Math.abs(r[1] - mine) <= .3 && g[q] < ri : r[1] > mine - .3) return true; } return false; };
   const RR = [], RBX = []; /* Runde 599: per band its first index and its box (the zebra crossings look up only the bands they touch) */
   for (let ri = 0; ri < ribs.length; ri++) { const [l0, w, y, col, kind, inner, , hOwn, skirt, deck] = ribs[ri]; H = hOwn || hf;
     { RR.push(nI); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let k = 0; k + 1 < l0.length; k += 2) { if (l0[k] < x0) x0 = l0[k]; if (l0[k] > x1) x1 = l0[k]; if (l0[k + 1] < z0) z0 = l0[k + 1]; if (l0[k + 1] > z1) z1 = l0[k + 1]; } RBX.push(x0 - w, z0 - w, x1 + w, z1 + w); }
     const L = []; for (let i = 0; i + 1 < l0.length; i += 2) { const x = l0[i], z = l0[i + 1]; if (!L.length || Math.hypot(x - L[L.length - 2], z - L[L.length - 1]) > .01) L.push(x, z); }
     if (L.length < 4) continue;
     if (kind === 1) { let acc = 0; /* dashes */
-      for (let i = 0; i + 3 < L.length; i += 2) { const ax = L[i], az = L[i + 1], dx = L[i + 2] - ax, dz = L[i + 3] - az, Ls = Math.hypot(dx, dz), ux = dx / Ls, uz = dz / Ls, nx = -uz * w / 2, nz = ux * w / 2;
-        for (let t = (6 - acc % 6) % 6; t + 2.5 < Ls; t += 6) { const sx = ax + ux * t, sz = az + uz * t, ex = sx + ux * 2.5, ez = sz + uz * 2.5; if (!own(sx + ux * 1.25, sz + uz * 1.25)) continue;
-          let a = V(sx + nx, sz + nz, y, col, sx, sz), r = V(sx - nx, sz - nz, y, col, sx, sz); /* in five pieces: over a crest a straight dash would sink into the street */
-          for (let k = 1; k <= 5; k++) { const fx = sx + ux * .5 * k, fz = sz + uz * .5 * k, b = V(fx + nx, fz + nz, y, col, fx, fz), q = V(fx - nx, fz - nz, y, col, fx, fz); T(a, b, q, 1); T(a, q, r, 1); a = b; r = q; } }
+      for (let i = 0; i + 3 < L.length; i += 2) { const ax = L[i], az = L[i + 1], dx = L[i + 2] - ax, dz = L[i + 3] - az, Ls = Math.hypot(dx, dz), ux = dx / Ls, uz = dz / Ls, nx = -uz * w / 2, nz = ux * w / 2, qx = -uz * (inner || 0), qz = ux * (inner || 0); /* Runde 686: beside the middle */
+        for (let t = (6 - acc % 6) % 6; t + 2.5 < Ls; t += 6) { const sx = ax + ux * t, sz = az + uz * t, ex = sx + ux * 2.5, ez = sz + uz * 2.5; if (!own(sx + ux * 1.25, sz + uz * 1.25) || fremd(sx + qx + ux * 1.25, sz + qz + uz * 1.25, ux, uz, ri)) continue;
+          let a = V(sx + qx + nx, sz + qz + nz, y, col, sx, sz), r = V(sx + qx - nx, sz + qz - nz, y, col, sx, sz); /* in five pieces: over a crest a straight dash would sink into the street */
+          for (let k = 1; k <= 5; k++) { const fx = sx + ux * .5 * k, fz = sz + uz * .5 * k, b = V(fx + qx + nx, fz + qz + nz, y, col, fx, fz), q = V(fx + qx - nx, fz + qz - nz, y, col, fx, fz); T(a, b, q, 1); T(a, q, r, 1); a = b; r = q; } }
         acc += Ls; } continue; }
     /* columns: across the whole width, or (inner > 0: an underlay like pavement and kerb) only the two side strips beyond inner */
     const h = w / 2, TS = [], mI = Math.max(1, Math.ceil((h - inner) / 4)), mW = Math.max(1, Math.ceil(w / 4));
@@ -1857,7 +1864,7 @@ function* rasterGround(g, hf, deckAt, deckOwn, deckEnds) {
   /* Runde 433: lines on bridges as ribbons on the deck of their own chain (its height profile along the line, asked at the centre of the
      cross section: level across, never the deck of a crossing bridge); where no deck lies under a line it lies on the ground, without the
      lift a line on a deck has over its slab */
-  const BR = (g.bribs || []).map(r => { const lift = r[6] || 0; return [r[0], r[1], r[2], r[3], r[4], r[5], lift, (x, z, cx, cz) => { const d = deckOwn ? deckOwn(cx, cz, r[7]) : null; return d !== null ? d : gridH(x, z) - lift; }, 0, 1]; }); /* [9] = 1: a deck (Runde 578) */
+  const BR = (g.bribs || []).map(r => { const lift = r[6] || 0; return [r[0], r[1], r[2], r[3], r[4], r[5], lift, (x, z, cx, cz) => { const d = deckOwn ? deckOwn(cx, cz, r[7]) : null; return d !== null ? d : gridH(x, z) - lift; }, 0, 1, r[10]]; }); /* [9] = 1: a deck (Runde 578) */
   /* Runde 441: ramped lines lie on their own height line (see above); the ground under them was fitted to it */
   /* Runde 447: every profiled line (and a sidewalk beside its parent line) lies on its own height line, level across */
   /* Runde 601 (Nutzer, Bielefeld Bethel: "teilweise versinke ich noch im Boden, wenn ich in die Nebenstrassen reinlaufe"): a footpath (up to
@@ -3177,7 +3184,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
   const bauP = (f, txt) => { if (!opt || !opt.stuecke) bauMeld(tx + '/' + ty, f, txt); }; /* Runde 480: progress of this tile for the loading bar */
   WOUT = WELT === 'heute' ? null : []; BURG_CLR = []; HAMLETS = [];
   osm = osm || { blds: [], pts: [] };
-  const synthLamps = osm.pts.filter(p => p.t === 6).length < 5; // invent street lamps only where OSM has none
+  const SYNL = [], synthLamps = osm.pts.filter(p => p.t === 6).length < 5; // invent street lamps only where OSM has none
   const strIdx = new Map(), STS = { lines: 0, wset: 0, swset: 0, dw: 0 }; // OSM street pieces by 16 m cell (each segment in every cell it passes, +8 m)
   for (const s of (osm.streets || [])) { const P = s.pts; for (let i = 0; i + 3 < P.length; i += 2) { const x0 = Math.min(P[i], P[i + 2]) - 8, x1 = Math.max(P[i], P[i + 2]) + 8, z0 = Math.min(P[i + 1], P[i + 3]) - 8, z1 = Math.max(P[i + 1], P[i + 3]) + 8;
     if ((x1 - x0) * (z1 - z0) > 400 * 400) continue; for (let a = Math.floor(x0 / 16); a <= Math.floor(x1 / 16); a++) for (let b = Math.floor(z0 / 16); b <= Math.floor(z1 / 16); b++) { const k = a * 100003 + b; let l = strIdx.get(k); if (!l) strIdx.set(k, l = []); l.push([s, i]); } } }
@@ -3628,7 +3635,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
             if (bi > 0) GLs.push(line.slice(0, 2 * bi + 2)); if (bj < n - 1) GLs.push(line.slice(2 * bj)); continue; } } }
         let w = w0, walk = walk0, swSide = 0; /* swSide: 0 both, +1 / -1 only on that side of the ribbon normal */
         if (strIdx.size && !/^(rail|transit|path|track|bridleway|pier)$/.test(cls)) { const xs = crossSection(line, strIdx, w0, STRCLS[cls]); STS.lines++;
-          if (xs.src) { STS.wset++; STS.dw += xs.w - w0; w = xs.w; line.wsrc = xs.wd; } /* Runde 356: a width only estimated from the lane count is no measurement - the house gap may still narrow it */
+          if (xs.src) { STS.wset++; STS.dw += xs.w - w0; w = xs.w; line.wsrc = xs.wd; } line.ln = xs.ln || 0; /* Runde 356: a width only estimated from the lane count is no measurement - the house gap may still narrow it */
           if (xs.sideP !== null && !isBr && cls !== 'motorway' && cls !== 'trunk') { STS.swset++; walk = xs.sideP || xs.sideM; swSide = xs.sideP && xs.sideM ? 0 : xs.sideP ? 1 : xs.sideM ? -1 : 0; } }
         if (WELT !== 'heute') walk = false;
         /* Runde 356: no mapped width - not wider than the gap between the houses (at least 3 m: one car); then no pavements either */
@@ -3675,9 +3682,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
           RIW(run, w + 0.5, .036, CURB, w / 2 - .05); } } /* Runde 430: under the carriageway nothing of them shows - only the side strips are built */
           let side = 1;
           if (synthLamps) sampleLineDir(line, 27, (x, z, dx, dz) => {
-            const off = w / 2 + 1.7, px = x - dz * off * side, pz = z + dx * off * side; side = -side;
-            ground.box(px, 0, pz, .16, 4.2, .16, POLE);
-            glow.box(px, 4.1, pz, .55, .32, .55, LAMP); glow.quad([px - .27, 4.1, pz - .27], [px + .27, 4.1, pz - .27], [px + .27, 4.1, pz + .27], [px - .27, 4.1, pz + .27], LAMP, 0, -1, 0);
+            const off = w / 2 + 1.7, px = x - dz * off * side, pz = z + dx * off * side; SYNL.push(px, pz, -dz * side, dx * side); side = -side; /* Runde 686: set up when all streets are known (below) */
           });
         }
         if (cls === 'transit' && sub === 'tram') { /* Runde 90: tram tracks in the street - a grey track bed above the carriageway (it lay below it,
@@ -3685,9 +3690,11 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
           RIB(RG, line, 2.6, .105 + (isBr ? .06 : 0), TRAMBED, 0, isBr ? .06 : 0); for (const sd of [-1, 1]) RIB(RG, offsetLine(line, sd * .72), .14, .111 + (isBr ? .06 : 0), TRAMRAIL, 0, isBr ? .06 : 0); }
         else if (isBr) RIB(RG, line, w, y, col, 0, cls === 'rail' ? .2 : .06); else for (const run of RUNS) RIB(RG, run, w, y, col, 0, 0); /* Runde 468: not inside a higher street's carriageway */
         { const rr = (cls === 'path' || cls === 'track') ? 0 : Math.ceil((w / 2 + 1.5) / 3); /* footpaths: trees may stand right next to them */ let lix = NaN, liz = NaN; sampleLine(line, 2.5, (x, z) => { const ix = Math.floor(x / 3), iz = Math.floor(z / 3); if (ix !== lix || iz !== liz) for (let a = -rr; a <= rr; a++) for (let b = -rr; b <= rr; b++) roadCells.add((ix + a) * 100003 + iz + b); lix = ix; liz = iz; if (cls !== 'rail' && cls !== 'transit') roadGrid.add(rg(x, z)); }); }
-        if (w >= 7 && cls !== 'rail' && (WELT === 'heute' || WELT === 'cyber')) { if (RG === ground && ribG) for (const run of RUNS) ribG.push([run, .16, y + .012, MARK, 1]); else if (RG === bridgeG && ribG) (ground.bribs = ground.bribs || []).push([line, .16, y + .012, MARK, 1, 0, .06, bridgeG.tagNow]); else dashes(RG, line, y + .012); }
+        /* Runde 686: a line between all lanes (from the lane count of the map; not known: one in the middle) */
+        if (w >= 7 && cls !== 'rail' && (WELT === 'heute' || WELT === 'cyber')) for (const q of spurLinien(w, line.ln || 0, +f.props.oneway || 0)) { /* q: metres beside the middle; the height is the one of the middle (cross slope of the street) */
+          if (RG === ground && ribG) for (const run of RUNS) ribG.push([run, .16, y + .012, MARK, 1, q, 0, undefined, 0, 0, w]); else if (RG === bridgeG && ribG) (ground.bribs = ground.bribs || []).push([line, .16, y + .012, MARK, 1, q, .06, bridgeG.tagNow, 0, 0, w]); else dashes(RG, line, y + .012, q); }
         if ((+f.props.layer || 0) < 0 && openRoad644(f)) line._low = 1;
-        map.roads.push({ w, k: cls === 'rail' || cls === 'transit' ? 'r' : (cls === 'path' || cls === 'track' ? 'p' : 'm'), p: Float32Array.from(line), o: +f.props.oneway || 0, a: cls === 'motorway' ? 1 : 0, t: cls === 'trunk' ? 1 : 0, r: +f.props.ramp || 0, b: f.props.brunnel ? 1 : 0, rk: cls === 'transit' ? (sub === 'tram' ? 1 : 2) : cls === 'rail' ? (f.props.service ? 4 : 3) : 0 }); if (ribG && map.roads[map.roads.length - 1].k !== 'p') (ground.rdl = ground.rdl || []).push(line, map.roads[map.roads.length - 1]); /* Runde 653 */ // rk (Runde 91): 1 tram, 2 U-/Stadtbahn, 3 main line, 4 siding/yard // o: one-way; t: trunk road (Kraftfahrstrasse), r: ramp (Runde 83) (1 along, -1 against the line), a: motorway (Runde 76)
+        map.roads.push({ w, ln: line.ln || 0, k: cls === 'rail' || cls === 'transit' ? 'r' : (cls === 'path' || cls === 'track' ? 'p' : 'm'), p: Float32Array.from(line), o: +f.props.oneway || 0, a: cls === 'motorway' ? 1 : 0, t: cls === 'trunk' ? 1 : 0, r: +f.props.ramp || 0, b: f.props.brunnel ? 1 : 0, rk: cls === 'transit' ? (sub === 'tram' ? 1 : 2) : cls === 'rail' ? (f.props.service ? 4 : 3) : 0 }); if (ribG && map.roads[map.roads.length - 1].k !== 'p') (ground.rdl = ground.rdl || []).push(line, map.roads[map.roads.length - 1]); /* Runde 653 */ // rk (Runde 91): 1 tram, 2 U-/Stadtbahn, 3 main line, 4 siding/yard // o: one-way; t: trunk road (Kraftfahrstrasse), r: ramp (Runde 83) (1 along, -1 against the line), a: motorway (Runde 76)
         if (cls === 'minor' || cls === 'service' || cls === 'path' || cls === 'tertiary') sampleLine(line, 22, (x, z) => spawn.push(x, z));
         if ((/^(minor|tertiary|secondary|primary)$/.test(cls) || (cls === 'path' && sub === 'pedestrian')) && f.props.brunnel !== 'bridge') sampleLine(line, 8, (x, z) => start.push(x, z)); // start points: middle of real streets only
       }
@@ -4644,6 +4651,8 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
   const AMP = [], SIGP = osm.pts.filter(p => p.t === 2), aH = (x, z) => TERRAIN_ON ? dzLift(x, z, hAt(x, z)) : 0; /* Runde 685: traffic lights and crossings for leben.js */
   const ampel = (x, z, dx, dz, w, sicher) => { const nx = -dz, nz = dx, f = kerbFree(x + nx * (w / 2 + .7) - dx, z + nz * (w / 2 + .7) - dz, nx, nz); if (!f || fpAt(f[0], f[1])) return; AMP.push(1, x, z, aH(x, z), dx, dz, w, sicher, f[0], f[1], aH(f[0], f[1]), 0);
     const r = roadAt(x, z); if (sicher && ribG && r && r[6] && Math.abs(r[2] * dx + r[3] * dz) > .9) ribG.push([[x + nx * .25, z + nz * .25, x + nx * (w / 2 - .2), z + nz * (w / 2 - .2)], .5, r[5] + .012, MARK, 2, 0, 0, undefined, r[6]]); }; /* stop line */
+  for (let i = 0; i < SYNL.length; i += 4) { const f = kerbFree(SYNL[i], SYNL[i + 1], SYNL[i + 2], SYNL[i + 3]); if (!f) continue; const [px, pz] = f; ground.box(px, 0, pz, .16, 4.2, .16, POLE);
+    glow.box(px, 4.1, pz, .55, .32, .55, LAMP); glow.quad([px - .27, 4.1, pz - .27], [px + .27, 4.1, pz - .27], [px + .27, 4.1, pz + .27], [px - .27, 4.1, pz + .27], LAMP, 0, -1, 0); }
   // street furniture from own OSM tiles
   for (const p of osm.pts) {
     if (p.t >= 9) continue; /* Runde 245: water towers, windmills, stations are drawn elsewhere */
@@ -4656,6 +4665,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
         if (Math.abs(side) < w / 2 + (p.t === 1 ? 0.8 : 0.4)) { const sg = side < 0 ? -1 : 1, off = w / 2 + (p.t === 4 ? 1.6 : p.t === 1 ? 1.3 : 0.9); x = rx + nx * off * sg; z = rz + nz * off * sg;
           const f = kerbFree(x, z, nx * sg, nz * sg); if (!f) continue; x = f[0]; z = f[1]; }
         if (p.t === 4 || p.t === 5) { const sg2 = (x - rx) * nx + (z - rz) * nz < 0 ? -1 : 1; sd = [dx, dz, nx * sg2, nz * sg2]; } }
+      if (p.t >= 6 && onRoad(x, z)) { let f = null; const dx = r ? r[2] : 1, dz = r ? r[3] : 0; for (const [ux, uz] of [[-dz, dx], [dz, -dx], [dx, dz], [-dx, -dz]]) { const q = kerbFree(x, z, ux, uz); if (q && (!f || Math.hypot(q[0] - x, q[1] - z) < Math.hypot(f[0] - x, f[1] - z))) f = q; } if (!f) continue; x = f[0]; z = f[1]; } /* Runde 686: on a very wide street (its middle more than 8 m away) or beside the nearest one but on another */
     }
     /* Runde 314 (Nutzer, Heidelberg Alte Bruecke: "ein unsichtbarer Weg mit Laternen unter der Bruecke" - the lamps of the bridge stood on
        the river bed, 10 m below its deck): street furniture on a spanning deck stands on the deck (height above the ground there) */
@@ -5041,15 +5051,17 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
       const CTI = new Map(); for (const o of CT) { const q = o.pts; for (let k = 0; k + 3 < q.length; k += 2) { const a = Math.floor(Math.min(q[k], q[k + 2]) / 16) - 1, b = Math.floor(Math.max(q[k], q[k + 2]) / 16) + 1, c = Math.floor(Math.min(q[k + 1], q[k + 3]) / 16) - 1, d = Math.floor(Math.max(q[k + 1], q[k + 3]) / 16) + 1;
         if ((b - a) * (d - c) > 400) continue; for (let u = a; u <= b; u++) for (let v = c; v <= d; v++) { const kk = u * 100003 + v; let l = CTI.get(kk); if (!l) CTI.set(kk, l = []); l.push(o, k); } } }
       const ctD = (x, z, self) => { const l = CTI.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); let D = Infinity; if (l) for (let j = 0; j < l.length; j += 2) { const o = l[j]; if (o === self) continue; const q = o.pts, k = l[j + 1], ex = q[k + 2] - q[k], ez = q[k + 3] - q[k + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - q[k]) * ex + (z - q[k + 1]) * ez) / L2)); D = Math.min(D, Math.hypot(q[k] + ex * u - x, q[k + 1] + ez * u - z)); } return D; };
-      const near = (x, z, self) => ctD(x, z, self) < 2.2, MST = new Map(), mastNear = (x, z) => { const a = Math.floor(x / 8), b = Math.floor(z / 8); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const q of MST.get((a + u) * 100003 + b + v) || []) if (Math.hypot(q[0] - x, q[1] - z) < 7) return true; return false; };
+      const near = (x, z, self) => ctD(x, z, self) < 2.2, MST = new Map(), mastNear = (x, z, R = 7) => { const a = Math.floor(x / 8), b = Math.floor(z / 8), n = Math.ceil(R / 8); for (let u = -n; u <= n; u++) for (let v = -n; v <= n; v++) for (const q of MST.get((a + u) * 100003 + b + v) || []) if (Math.hypot(q[0] - x, q[1] - z) < R) return true; return false; };
     /* Runde 630: at a tunnel portal the ground model climbs over the end of the line - the wire bent up with it. An end with a slope rises no more than the track before it */
     const endH = (x, z, ix, iz) => { const h = gH(x, z), a = gH(x + ix * 8, z + iz * 8), b = gH(x + ix * 14, z + iz * 14); return h - a > 1 && Math.abs(a - b) < .5 ? a : h; };
-    for (const it of CT) { const p = it.pts, tram = it.a === 2, MC = hex(tram ? '#5d6366' : '#8b9092');
+    for (const it of CT) { const p = it.pts, tram = it.a === 2, MC = hex(tram ? '#5d6366' : '#8b9092'), DM = tram ? 24 : 42; let sL = 0, sV = -1; /* Runde 686 (Kassel, Magdeburg: in bends a mast every 3 m, one at each corner of the line): the wire has all corners, a mast stands every 24 m (railway 42 m) of the line at most */
       for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], L = Math.hypot(bx - ax, bz - az), key = 'c' + Math.round(ax) + ',' + Math.round(az) + ',' + Math.round(bx) + ',' + Math.round(bz);
-        if (L < 1 || seen.has(key) || !own((ax + bx) / 2, (az + bz) / 2)) continue; seen.add(key); const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx, m = Math.max(1, Math.ceil(L / (tram ? 35 : 60)));
+        const m = Math.max(1, Math.ceil(L / (tram ? 35 : 60))), sA = sL, sW = sV; sL += L; sV = sA + L * (m - 1) / m;
+        if (L < 1 || seen.has(key) || !own((ax + bx) / 2, (az + bz) / 2)) continue; seen.add(key); const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx;
         let prev = null; for (let k = 0; k <= m; k++) { const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m, y0 = (tram || k && k < m) ? gH(x, z) : endH(x, z, k ? -dx : dx, k ? -dz : dz), br = onBr(x, z), cur = br ? null : [x, y0 + (tram ? 5.8 : 5.5), z];
           if (cur && prev) { wire(prev[0], prev[1], prev[2], cur[0], cur[1], cur[2], 0, .1); if (!tram) wire(prev[0], prev[1] + 1.3, prev[2], cur[0], cur[1] + 1.3, cur[2], .5, .1); }
-          if (cur && k < m) { let sd = 0, off = 3.2, mid = 0; /* Runde 575: the mast stands on free ground - a tram mast in the street steps out to the kerb (up to 12 m, a longer arm), a railway mast up to 5 m; none where neither side is free */
+          const sH = sA + L * k / m, sP = k ? sA + L * (k - 1) / m : sW;
+          if (cur && k < m && (sP < 0 || Math.floor(sH / DM) > Math.floor(sP / DM))) { let sd = 0, off = 3.2, mid = 0; /* Runde 575: the mast stands on free ground - a tram mast in the street steps out to the kerb (up to 12 m, a longer arm), a railway mast up to 5 m; none where neither side is free */
             for (const s of [1, -1]) { if (near(x + nx * s * 3.4, z + nz * s * 3.4, it)) continue; for (let o2 = 3.2; o2 <= 5; o2 += .6) if (mastFree(x + nx * s * o2, z + nz * s * o2)) { sd = s; off = o2; break; } if (sd) break; }
             /* else a middle mast between two tracks 3 to 9 m apart (one mast for both - the neighbour's own mast within 7 m is not doubled) */
             if (!sd) for (const s of [1, -1]) { let d = 0; for (let o2 = 2.5; o2 <= 9; o2 += .25) if (ctD(x + nx * s * o2, z + nz * s * o2, it) < .4) { d = o2; break; } if (d < 3) continue;
@@ -5057,6 +5069,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
             /* else a pole beyond the carriageway with a span wire (up to 12 m) */
             if (!sd) for (const s of [1, -1]) { if (near(x + nx * s * 3.4, z + nz * s * 3.4, it)) continue; for (let o2 = 5.6; o2 <= 12; o2 += .6) if (mastFree(x + nx * s * o2, z + nz * s * o2)) { sd = s; off = o2; break; } if (sd) break; }
             if (sd && mid && mastNear(x + nx * sd * off, z + nz * sd * off)) sd = 0; /* the middle mast of the other track stands there already: its arm reaches this track too */
+            if (sd && tram && !mid && mastNear(x + nx * sd * off, z + nz * sd * off, 9)) sd = 0; /* many short lines at a junction */
             if (sd) { const q = [x + nx * sd * off, z + nz * sd * off], kq = Math.floor(q[0] / 8) * 100003 + Math.floor(q[1] / 8); let l = MST.get(kq); if (!l) MST.set(kq, l = []); l.push(q); }
             if (sd) { const mx = x + nx * sd * off, mz = z + nz * sd * off; beam3(absG, mx, Math.min(y0, gH(mx, mz), gH(mx + 1.5, mz), gH(mx - 1.5, mz), gH(mx, mz + 1.5), gH(mx, mz - 1.5)) - .3, mz, mx, y0 + (tram ? 6.5 : 7.6), mz, .35, MC); const tk = off > 5 ? .45 : 1; /* a span wire over the carriageway is thin */
               for (const [ox, oz] of mid ? [[x, z], [x + nx * sd * off * 2, z + nz * sd * off * 2]] : [[x, z]]) { beam3(absG, mx, y0 + (tram ? 6.1 : 6.9), mz, ox, y0 + (tram ? 5.9 : 6.8), oz, .14 * tk, MC); beam3(absG, mx, y0 + 5.7, mz, ox, y0 + 5.6, oz, .1 * tk, MC); } } }
@@ -5865,8 +5878,8 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
   const RAS = yield* rasterGround(ground, hAt, deckAt, deckOwn, deckEnds); /* Runde 429; null without terrain */
   if (CTLATER || XLATER) { const g0 = (x, z) => TERRAIN_ON ? dzLift(x, z, hAt(x, z)) : 0, gF = RAS && RAS.hFin ? (x, z) => { const h = RAS.hFin(x, z); return h === null ? g0(x, z) : h; } : g0; if (CTLATER) { const c0 = wireG.p.length / 9; CTLATER(gF); if (wireG.p.length / 9 > c0) (wireG.pw || (wireG.pw = [])).push(c0, wireG.p.length / 9); } if (XLATER) XLATER(gF); CTLATER = XLATER = null; } /* Runde 564 */
   if (RAS && ground.rim8) for (const [a, b, c, d, col] of ground.rim8) { ground.quad(a, b, c, d, col, 0, 1, 0); ground.quad(d, c, b, a, col, 0, 1, 0); }
-  if (!RAS && ground.ribs) { for (const r of ground.ribs) { if (r[4]) dashes(ground, r[0], r[2]); else ribbon(ground, r[0], r[1], r[2], r[3]); } ground.ribs = null; }
-  if (!RAS && ground.bribs) { const t0 = bridgeG.tagNow; for (const r of ground.bribs) { bridgeG.tagNow = r[7]; if (r[4]) dashes(bridgeG, r[0], r[2]); else ribbon(bridgeG, r[0], r[1], r[2], r[3]); } bridgeG.tagNow = t0; ground.bribs = null; } /* Runde 430: no grid - the ribbons as before */
+  if (!RAS && ground.ribs) { for (const r of ground.ribs) { if (r[4]) dashes(ground, r[0], r[2], r[5]); else ribbon(ground, r[0], r[1], r[2], r[3]); } ground.ribs = null; }
+  if (!RAS && ground.bribs) { const t0 = bridgeG.tagNow; for (const r of ground.bribs) { bridgeG.tagNow = r[7]; if (r[4]) dashes(bridgeG, r[0], r[2], r[5]); else ribbon(bridgeG, r[0], r[1], r[2], r[3]); } bridgeG.tagNow = t0; ground.bribs = null; } /* Runde 430: no grid - the ribbons as before */
   RASP = () => {}; bauP(0.9, 'Lege den Boden aufs Gelände');
   ground.drape(hAt); const gJob = null, gTail = [];
   /* Runde 632 (Köln Severinsbrücke, Rhine bank: a strip of sky over the quay wall): the bank and quay faces end on the laser ground, the drawn ground is
@@ -6298,13 +6311,17 @@ function ribbon(G, l, w, y, col) { // l: polyline [x, z, …]
     for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2, b = (k + 1) / 6 * Math.PI * 2; G.tri(x, y, z, x + Math.cos(a) * h, y, z + Math.sin(a) * h, x + Math.cos(b) * h, y, z + Math.sin(b) * h, col, 0, 1, 0); }
   }
 }
-function dashes(G, l, y) {
+/* Runde 686: where the lines between the lanes lie, metres beside the middle. The same rule as trNL/trLage in traffic.js */
+function spurLinien(w, ln, eine) { if (!ln) return [0]; const o = [];
+  if (eine) { const n = Math.min(4, ln, Math.floor(w / 2.6)), b = Math.min(w / n, 3.75); for (let k = 1; k < n; k++) o.push(b * (k - n / 2)); return o; }
+  const n = ln >= 4 ? Math.min(3, ln >> 1, Math.floor(w / 5.2)) : 1, b = Math.min(w / 2 / n, 3.75); o.push(0); for (let k = 1; k < n; k++) o.push(b * k, -b * k); return o; }
+function dashes(G, l, y, q = 0) {
   let acc = 0;
   for (let i = 0; i + 3 < l.length; i += 2) {
     const ax = l[i], az = l[i + 1], dx = l[i + 2] - ax, dz = l[i + 3] - az, L = Math.hypot(dx, dz); if (L < 0.01) continue;
     const ux = dx / L, uz = dz / L, nx = -uz * .08, nz = ux * .08;
     for (let t = (6 - acc % 6) % 6; t + 2.5 < L; t += 6) {
-      const sx = ax + ux * t, sz = az + uz * t, ex = sx + ux * 2.5, ez = sz + uz * 2.5;
+      const sx = ax + ux * t - uz * q, sz = az + uz * t + ux * q, ex = sx + ux * 2.5, ez = sz + uz * 2.5;
       G.quad([sx + nx, y, sz + nz], [ex + nx, y, ez + nz], [ex - nx, y, ez - nz], [sx - nx, y, sz - nz], MARK, 0, 1, 0);
     }
     acc += L;
