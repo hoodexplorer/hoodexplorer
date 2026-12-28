@@ -534,7 +534,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1424' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1425' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -825,14 +825,14 @@ function rasMat(key, t) {
   const tex = new THREE.DataTexture(t.img, t.W, t.H, renderer.capabilities.isWebGL2 ? THREE.RGFormat : THREE.LuminanceAlphaFormat, THREE.UnsignedByteType); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.flipY = false; tex.unpackAlignment = 1; if (renderer.capabilities.isWebGL2) tex.internalFormat = 'RG8'; tex.needsUpdate = true;
   const pal = new THREE.DataTexture(t.pal, 256, 1, THREE.RGBAFormat, THREE.UnsignedByteType); pal.magFilter = pal.minFilter = THREE.NearestFilter; pal.generateMipmaps = false; pal.needsUpdate = true;
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true }); mat.extensions = { derivatives: true }; mat.userData.gRas = true; mat.userData.tex = tex; mat.userData.pal = pal; mat.userData.tb = [t.x0, t.z0, t.px];
-  const U = { uGPal: { value: pal }, uGTex: { value: tex }, uGTB: { value: new THREE.Vector4(t.x0, t.z0, t.W * t.px, t.H * t.px) }, uGTS: { value: new THREE.Vector2(t.W, t.H) } };
+  const U = { uGPal: { value: pal }, uGTex: { value: tex }, uGTB: { value: new THREE.Vector4(t.x0, t.z0, t.W * t.px, t.H * t.px) }, uGTS: { value: new THREE.Vector2(t.W, t.H) }, uRock: { value: rockCol((t.x0 + t.W * t.px / 2), (t.z0 + t.H * t.px / 2)) } };
   mat.onBeforeCompile = function (sh, r) { groundMat.onBeforeCompile.call(this, sh, r); Object.assign(sh.uniforms, U);
     /* Runde 468 (Nutzer: dichte Linien quer über die Fahrbahn in der Ferne): the carriageway and every other laid piece lie a few cm over this
        grid ground; far away depth precision and the different triangles (4 m grid against the road's own) let the grid show through row by
        row. The grid is pushed back in depth by a constant step of the depth scale - nothing near (1-2 mm at 5 m), more with distance, where
        the precision is coarser too */
     sh.uniforms.uRasB = RASB; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uRasB; varying float vRUp;').replace('#include <project_vertex>', '#include <project_vertex>\nvRUp = normal.y;\n#ifdef USE_COLOR\nif (color.r > .996 && color.g < .004 && color.b > .07) gl_Position.z += uRasB * gl_Position.w;\n#endif');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRUp; uniform sampler2D uGTex, uGPal; uniform vec4 uGTB; uniform vec2 uGTS;\n' + (r.capabilities.isWebGL2 ? '' : '#define GRAS_LA\n') + '#define GSD(t, m) (abs(t.x - (m)) < .002 ? t.y : -t.y)\n#define GPHI(m) (w00 * GSD(t00, m) + w10 * GSD(t10, m) + w01 * GSD(t01, m) + w11 * GSD(t11, m))').replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRUp; uniform sampler2D uGTex, uGPal; uniform vec4 uGTB; uniform vec2 uGTS; uniform vec3 uRock;\n' + (r.capabilities.isWebGL2 ? '' : '#define GRAS_LA\n') + '#define GSD(t, m) (abs(t.x - (m)) < .002 ? t.y : -t.y)\n#define GPHI(m) (w00 * GSD(t00, m) + w10 * GSD(t10, m) + w01 * GSD(t01, m) + w11 * GSD(t11, m))').replace('#include <color_fragment>', `#include <color_fragment>
     if (vColor.r > .996 && vColor.g < .004 && vColor.b > .07) {
       /* edges from the distance field: each texel knows its colour and its distance to the next edge. For each colour of the four nearest
          texels the distances are interpolated, positive where the texel has that colour, negative where not; the largest sum wins - the
@@ -862,7 +862,7 @@ function rasMat(key, t) {
           if (!(hk.b > 1.5 && hk.b < 4.5) && !(hk2.b > 1.5 && hk2.b < 4.5)) gc = mix(tx2.rgb * hs, gc, a); } }
       /* Runde 656 (Festung Königstein: the cliff under the rampart was a meadow): green ground from 40 degrees on shows rock in patches, from 52 on only rock (an embankment has 34; the Loreley: ribs of rock among bushes) */
       float up = vRUp; if (up < .78 && !(hk.b > 1.5 && hk.b < 4.5) && gc.g > gc.r * 1.03 && gc.g > gc.b * 1.2) { float nz = sin(vGW.x * .21 + vGW.y * .37) * .5 + sin(vGW.z * .27 - vGW.y * .19 + 1.7) * .5 + sin((vGW.x + vGW.z) * .61) * .35, ly = fract(vGW.y / 2.6 + sin(vGW.x * .13 + vGW.z * .17) * .5);
-        gc = mix(gc, vec3(.62, .565, .46) * hs * (ly < .12 ? .84 : ly < .55 ? 1. : .94), smoothstep(.0, .05, .70 - up + nz * .075)); } /* with the layers of the stone */
+        gc = mix(gc, uRock * hs * (ly < .12 ? .84 : ly < .55 ? 1. : .94), smoothstep(.0, .05, .70 - up + nz * .075)); } /* with the layers of the stone */
       diffuseColor.rgb = gc; }`); };
   mat.customProgramCacheKey = () => (groundMat.customProgramCacheKey ? groundMat.customProgramCacheKey() : '') + 'ras';
   RASM.set(key, mat); return mat; }
@@ -979,7 +979,7 @@ function waterMat(f) {
       // lay foamy over the neighbour's water at the same height and flickered (phone test, Trave bridge)
       if (uv0.x < 0.0 || uv0.y < 0.0 || uv0.x > 1.0 || uv0.y > 1.0) discard;
       vec2 uv = uv0; vec2 fl = texture2D(uField, uv).ra;
-      float d = fl.x * 63.75, hard = fl.y, t = uTime;
+      float d = fl.x * 63.75, hard = fl.y, t = uTime; if (d < .12) d = 3.0; /* Runde 689 (Helgoland, Minden: pale white patches in the water): 0 is land, but also water under a pier or mole - plain water there, the foam runs along its edge */
       vec2 fv = texture2D(uFlow, uv).ra * 2.0 - 1.0; float fln = length(fv); if (fln < .25) { fv = vec2(0.0); fln = 0.0; } // Runde 181: flow of rivers and streams (0 on lakes)
       vec2 px = floor(vGW.xz * 2.0); float n = fract(sin(dot(px, vec2(12.9898, 78.233))) * 43758.5453);
       vec3 b = diffuseColor.rgb;                          // tone of this kind of water (river grey-green, lake blue, harbour dark)
@@ -1935,7 +1935,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1424" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1425" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3341,15 +3341,18 @@ function freeStreetPoint(x0, z0, maxD) {
     if (d < bd && !blocked(s[i], s[i + 1]) && !buildingAt(s[i] + 2, s[i + 1]) && !buildingAt(s[i] - 2, s[i + 1]) && !buildingAt(s[i], s[i + 1] + 2) && !buildingAt(s[i], s[i + 1] - 2)) { bd = d; best = [s[i], s[i + 1]]; } } }
   return best;
 }
+/* Runde 689 (Zugspitze: no street far and wide, the figure stood inside the summit building in a dark gap): the nearest open ground - no house within 10 m, the most level place of the first ring that has one */
+function freeSpot(x0, z0) { for (let r = 8; r <= 200; r += 8) { let best = null, bs = 1e9; const n = Math.max(8, Math.round(r * .8)); for (let i = 0; i < n; i++) { const a = i / n * 6.2832, x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r; if (blocked(x, z)) continue;
+    const h = terrainH(x, z); let s = 0, ok = true; for (let k = 0; k < 8 && ok; k++) { const u = x + Math.cos(k * .7854) * 10, v = z + Math.sin(k * .7854) * 10; if (buildingAt(u, v)) ok = false; else s = Math.max(s, Math.abs(terrainH(u, v) - h)); } if (ok && s < bs) { bs = s; best = [x, z]; } } if (best) return best; } return null; }
 let placeTries = 0;
-function placePlayer() {
+function placePlayer(last) {
   const best = freeStreetPoint(0, 0, 400);
-  if (!best && ++placeTries < 4 && PRUEF === null && ISO === null) return; // wait for more map tiles before giving up
+  if (!best && !last && ++placeTries < 4 && PRUEF === null && ISO === null) return; // wait for more map tiles before giving up
   if (LASTPOS && PRUEF === null && ISO === null) { P.x = 0; P.z = 0; P.yaw = LASTPOS.yaw || 0; // exactly where the last session ended
     /* Runde 538 (Nutzer: Tab geschlossen während der Fahrt - dann ist die Fahrt weg; ausgestiegen auf sicherem Platz): the last position was the
        vehicle's (road, rails, above a tunnel) - stand where getting out would put the figure: a pavement, no house, tunnel or courtyard */
     if (LASTPOS.ride && !(exitOk(0, 0) && !onRoadAt(0, 0))) { const q = exitPoint({ x: 0, z: 0, dx: 0, dz: 1, tun: true, cat: 'bahn', mode: '' }); if (q) { P.x = q[0]; P.z = q[1]; } } }
-  else if (best && PRUEF === null && ISO === null) { P.x = best[0]; P.z = best[1]; } P.placed = true; P.y = terrainH(P.x, P.z); P.vy = 0; // stands on the ground right away
+  else if (best && PRUEF === null && ISO === null) { P.x = best[0]; P.z = best[1]; } else if (PRUEF === null && ISO === null && walkBlocked(P.x, P.z)) { const f = freeSpot(P.x, P.z); if (f) { P.x = f[0]; P.z = f[1]; } } P.placed = true; P.y = terrainH(P.x, P.z); P.vy = 0; // stands on the ground right away
   camera.position.set(P.x, 12, P.z + 16);
 }
 
@@ -3562,6 +3565,8 @@ function jumpTo(x, z) {
   if (worldReady && groundAround(150) < 9) { worldReady = false; if (worker) worker.postMessage({ type: 'frei', on: false }); /* Runde 505 */ mxIntro = 1; veil = .5; readyTimer = Date.now(); $('stick').closest('.hud').classList.add('laden'); }
   $('bigmap').hidden = true; toast('Unterwegs zu ' + ($('bmInfo').textContent.split(' · ')[0]), 2200);
 }
+/* Runde 689 (Königsstuhl: the chalk cliff was brown): the colour of steep rock by region - chalk on Rügen, red sandstone on Heligoland, grey limestone in the Alps, else the brown-grey of before */
+function rockCol(x, z) { const [la, lo] = toLatLon(x, z); return la > 54.45 && la < 54.75 && lo > 13.3 && lo < 13.75 ? new THREE.Vector3(.93, .92, .86) : la > 54.1 && la < 54.25 && lo > 7.8 && lo < 7.97 ? new THREE.Vector3(.62, .42, .34) : la < 47.72 ? new THREE.Vector3(.66, .65, .61) : new THREE.Vector3(.62, .565, .46); }
 function toLatLon(x, z) { const X = x / O.c + O.X0, Y = -z / O.c + O.Y0; return [Math.atan(Math.sinh(Y / R)) * 180 / Math.PI, X / R * 180 / Math.PI]; }
 $('bMap').addEventListener('click', () => { if (started) openBig(false); });
 $('street').addEventListener('click', () => { if (started) openBig(true); });
@@ -3674,7 +3679,7 @@ function checkReady() {
   if (waited < 120000 && !(loaded.ground && (loaded.bld || waited > 8000) && JOBQ[0].length + JOBQ[1].length < 4 && groundAround(150) >= 9) && !(waited > 45000 && groundAround(60) >= 7)) return;
   {
     hxLog('Welt frei nach ' + ((Date.now() - readyTimer) / 1000).toFixed(1) + ' s (Boden 150 m: ' + groundAround(150) + '/9, wartend ' + JOBQ[0].length + '/' + JOBQ[1].length + ')');
-    worldReady = true; if (worker) worker.postMessage({ type: 'frei', on: true }); /* Runde 505 */ if (!LOADT.ready) LOADT.ready = performance.now(); $('stick').closest('.hud').classList.remove('laden'); // Runde 125: controls fade in
+    if (!P.placed) placePlayer(true); worldReady = true; if (worker) worker.postMessage({ type: 'frei', on: true }); /* Runde 505 */ if (!LOADT.ready) LOADT.ready = performance.now(); $('stick').closest('.hud').classList.remove('laden'); // Runde 125: controls fade in
     const hi = profile.name ? 'Hallo ' + profile.name + '! ' : '';
     const lab = (profile.label || '').split(',')[0].trim(), wo = lab && !/^link/i.test(lab) && !LASTPOS ? 'in ' + lab : (() => { const st = streetAt(P.x, P.z, 40); return st ? 'rund um ' + st : ''; })(); // Runde 92: greeting instead of the lights game
     setTimeout(() => toast(hi + 'Willkommen' + (wo ? ' ' + wo : '') + '! ' + ({ west: 'Willkommen im Wilden Westen – schau dich zu Fuß um.', cyber: 'Neonstadt bei Nacht – zu Fuß oder mit dem Auto.', mittel: 'Eine Stadt im Mittelalter – schau dich zu Fuß um.' }[WELT] || 'Schau dich um – zu Fuß, mit dem Auto oder mit Bus und Bahn.'), 4200), 500);
@@ -3874,7 +3879,7 @@ function step(now) {
   if (P.wr) { const R = P.wr, side = R.tx * R.nz - R.tz * R.nx, k = Math.min(1, R.t / .12); player.rotation.z = side * .42 * k; } /* Runde 573: wall run - the body tilts away from the wall, the feet towards it */
 
   // houses can appear after the start (more tiles loaded): never leave the player stuck inside one
-  if (frame % 20 === 0 && !DRV.on && !RIDE.on && P.placed && !P.hop && PRUEF === null && ISO === null && walkBlocked(P.x, P.z) && objTop(P.x, P.z) > P.y + .45 && !(TUN.segs.length && underground(P.x, P.z, P.y))) { const f = freeStreetPoint(P.x, P.z, 300); if (f) { P.x = f[0]; P.z = f[1]; P.speed = 0; } }
+  if (frame % 20 === 0 && !DRV.on && !RIDE.on && P.placed && !P.hop && PRUEF === null && ISO === null && walkBlocked(P.x, P.z) && objTop(P.x, P.z) > P.y + .45 && !(TUN.segs.length && underground(P.x, P.z, P.y))) { const f = freeStreetPoint(P.x, P.z, 300) || freeSpot(P.x, P.z); if (f) { P.x = f[0]; P.z = f[1]; P.speed = 0; } }
   for (let k = orbs.length - 1; k >= 0; k--) {
     const o = orbs[k]; if (frame % 60 === 0) o.y0 = terrainH(o.x, o.z); o.m.position.y = o.y0 + 1.3 + Math.sin(time * 2.2 + o.i) * .25; o.m.rotation.y += dt * 1.5; o.m.rotation.x += dt * .7;
     const d2 = (o.x - P.x) ** 2 + (o.z - P.z) ** 2;

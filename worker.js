@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1424'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1425'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1424'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1424'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1425'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1425'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1424')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1425')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1160,7 +1160,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1424') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1425') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -2887,6 +2887,7 @@ function towerModel(G, x, z, kind, Ht, r, seed) {
       beam3(G, x, h, z, x, H, z, .35, WH); return H; } /* a plain radio tower: slim shaft, two antenna platforms */
     const rs = Math.max(3, H * .035), yc = H * .62; ring(0, yc, rs * 1.3, rs, CON); ring(yc, yc + H * .08, rs * 2.6, rs * 2.6, CON2); lid(yc + H * .08, rs * 2.6, CON2); G.flat([Float32Array.from(Array.from({ length: 10 }, (_, k) => [x + Math.cos(k / 10 * 6.2832) * rs * 2.6, z + Math.sin(k / 10 * 6.2832) * rs * 2.6]).flat())], yc, CON2, 0, 0, -1);
     ring(yc + H * .08, H * .8, rs * .8, rs * .7, CON); lid(H * .8, rs * .7, CON); for (let k = 0; k < 4; k++) beam3(G, x, H * .8 + k * H * .05, z, x, H * .8 + (k + 1) * H * .05, z, Math.max(.4, 1.2 - k * .25), k % 2 ? WH : RED); return H; }
+  if (kind === 11) { beam3(G, x, 0, z, x, 14, z, .24, STL); beam3(G, x - 1, 14, z, x + 1, 14, z, .4, CON2); return 14; } /* floodlight mast */
   if (kind === 2) { const H = Ht > 0 ? Math.max(2, Ht) : 40, b = Math.max(1.2, H * .06), lev = Math.max(2, Math.round(H / Math.max(6, b * 1.6))), t = Math.max(.15, H * .004);
     const C = (y, i) => { const f = 1 - .75 * y / H, a = i * 1.5708 + .785; return [x + Math.cos(a) * b * f, y, z + Math.sin(a) * b * f]; };
     for (let i = 0; i < 4; i++) for (let l = 0; l < lev; l++) { const y0 = H * l / lev, y1 = H * (l + 1) / lev, A = C(y0, i), B = C(y1, i), A2 = C(y0, (i + 1) % 4), B2 = C(y1, (i + 1) % 4), col = H > 60 && l % 2 ? WH : H > 60 ? RED : STL;
@@ -4143,11 +4144,11 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
       /* Runde 674 (Nutzer, Köln Hohenzollernbrücke: track beds sagging to 3 m over the river, torn pieces): the net joins ends with ends only. A crossover between two tracks (or a slip road)
          that ends in the middle of another line of its kind and layer hung on nothing and settled at the ground; the levelling with the tracks beside it then drew those down.
          Such an end takes the height of the line it lies on (one way: the line itself is not moved) */
-      const TJ = [], BT = new Float32Array(EA.length * 4); EA.forEach((e, i) => { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; if (e.r.kd !== 'p' && e.r.pts && e.r.T > 6) for (const v of e.r.pts) { if (v[0] < a) a = v[0]; if (v[0] > b) b = v[0]; if (v[1] < c) c = v[1]; if (v[1] > d) d = v[1]; } BT[i * 4] = a - 1.6; BT[i * 4 + 1] = b + 1.6; BT[i * 4 + 2] = c - 1.6; BT[i * 4 + 3] = d + 1.6; });
-      for (let k = 0; k < NP.length; k++) { if (fix[k] !== null || NP[k][3] === 'p') continue; const x = NP[k][0], z = NP[k][1]; let bd = 1.5, bt = null;
+      const TJ = [], BT = new Float32Array(EA.length * 4); EA.forEach((e, i) => { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; if (e.r.pts && e.r.T > 6) for (const v of e.r.pts) { if (v[0] < a) a = v[0]; if (v[0] > b) b = v[0]; if (v[1] < c) c = v[1]; if (v[1] > d) d = v[1]; } BT[i * 4] = a - 1.6; BT[i * 4 + 1] = b + 1.6; BT[i * 4 + 2] = c - 1.6; BT[i * 4 + 3] = d + 1.6; });
+      for (let k = 0; k < NP.length; k++) { if (fix[k] !== null && NP[k][3] !== 'p') continue; /* Runde 689 (Basteibrücke): footbridges too, also an end that was taken for one on the ground */ const x = NP[k][0], z = NP[k][1]; let bd = 1.5, bt = null;
         for (let i = 0, o = 0; i < EA.length; i++, o += 4) { if (x < BT[o] || x > BT[o + 1] || z < BT[o + 2] || z > BT[o + 3]) continue; const e = EA[i], Q = e.r.pts; if (e.r.kd !== NP[k][3] || e.r.ly !== NP[k][2] || e.a === k || e.b === k) continue;
           let c = 0; for (let j = 0; j + 1 < Q.length; j++) { const ex = Q[j + 1][0] - Q[j][0], ez = Q[j + 1][1] - Q[j][1], L = Math.hypot(ex, ez) || 1, u = Math.max(0, Math.min(1, ((x - Q[j][0]) * ex + (z - Q[j][1]) * ez) / (L * L))), d = Math.hypot(Q[j][0] + ex * u - x, Q[j][1] + ez * u - z), sv = c + L * u; c += L; if (d < bd && sv > 3 && sv < e.r.T - 3) { bd = d; bt = [k, e.a, e.b, sv / e.r.T]; } } }
-        if (bt) TJ.push(bt); }
+        if (bt) { TJ.push(bt); if (NP[k][3] === 'p') { fix[k] = null; lo[k] = -Infinity; } } }
       for (let it = 0; it < 300; it++) { const S = new Float64Array(NP.length), W = new Float64Array(NP.length);
         for (const e of EA) { if (e.a === e.b) continue; const w = 1 / Math.max(1, e.r.T); S[e.a] += H[e.b] * w; W[e.a] += w; S[e.b] += H[e.a] * w; W[e.b] += w; }
         for (let v = 0; v < VE.length; v += 2) { const a = VE[v], b = VE[v + 1]; S[a] += H[b] / 20; W[a] += 1 / 20; S[b] += H[a] / 20; W[b] += 1 / 20; }
@@ -4156,6 +4157,8 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
         for (const t of TJ) H[t[0]] = Math.max(lo[t[0]], H[t[1]] + (H[t[2]] - H[t[1]]) * t[3]); }
       /* Runde 478: a deck end at a stair tower stays level with the other end of its piece (the tower takes the height, not a ramp) */
       for (const e of EA) { if (e.a === e.b) continue; if (e.r.twa && fix[e.a] === null) H[e.a] = Math.max(H[e.a], H[e.b]); if (e.r.twb && fix[e.b] === null) H[e.b] = Math.max(H[e.b], H[e.a]); }
+      /* Runde 689 (Nutzer, Basteibrücke: a plank tipped from the bridge 20 m down into the gorge): the footbridge to a rock whose top the height model does not hold - steeper than 45 degrees no footbridge falls, it stays level with its upper end */
+      for (const e of EA) { if (e.r.kd !== 'p' || e.a === e.b || !(e.r.T > 1)) continue; if (H[e.a] < H[e.b] - e.r.T) H[e.a] = H[e.b]; else if (H[e.b] < H[e.a] - e.r.T) H[e.b] = H[e.a]; }
       const byReg = new Map(EA.map(e => [e.r, e]));
       /* every tile that drew its pieces with other heights than the net now has (it was worked out without our pieces) is built once more */
       if (!(opt && opt.komp)) for (const e of EA) if (e.r.hu && Math.max(Math.abs(e.r.hu[0] - H[e.a]), Math.abs(e.r.hu[1] - H[e.b])) > .02) /* Runde 339: 2 cm (was 30 cm - a tile built before its neighbour kept its first heights) */ for (const [k, R] of BRG) if (k !== tileKey && R.pcs && R.pcs.includes(e.r)) brRebuild(tileKey, k);
@@ -4185,7 +4188,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
         /* Runde 640 (Nutzer, Moltkebrücke: "da laufen auch Figuren im Wasser", lamps in the river): a single carriageway in the middle of a mapped bridge outline carries the whole
            outline - people, lamps and the figure beside it stand on the deck, as it is drawn */
         const bwH = !pc.path && !pc.rail && BROUT.length ? brWidth(P.flatMap(q => [q[0], q[1]])) / 2 : Infinity;
-        pc.nw = bwH < Infinity ? Math.max(...pc.ws) / 2 + 1.6 : 0; const hw = P.map((q, i) => { let m = 10; for (const o of PCS) { if (o === pc || o.ly !== pc.ly || (o.reg.kd !== pc.reg.kd && o.reg.kd !== 'p' && pc.reg.kd !== 'p')) continue; /* towards lines of its kind and footways only (a tram deck did not reach over the road beside it) */ const bb = o.bb10 || (o.bb10 = (() => { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (const v of o.pts) { a = Math.min(a, v[0]); b = Math.max(b, v[0]); c = Math.min(c, v[1]); d = Math.max(d, v[1]); } return [a - 10, b + 10, c - 10, d + 10]; })()); if (q[0] < bb[0] || q[0] > bb[1] || q[1] < bb[2] || q[1] > bb[3]) continue; /* Runde 481: a piece more than 10 m away cannot be nearer than 10 m */ const Q = o.pts; for (let j = 0; j + 1 < Q.length; j++) { const ex = Q[j + 1][0] - Q[j][0], ez = Q[j + 1][1] - Q[j][1], L2 = ex * ex + ez * ez || 1, x14 = 14 / Math.sqrt(L2), u = Math.max(j === 0 && o.reg.ea ? -x14 : 0, Math.min(j + 2 === Q.length && o.reg.eb ? 1 + x14 : 1, ((q[0] - Q[j][0]) * ex + (q[1] - Q[j][1]) * ez) / L2)), dd = Math.hypot(Q[j][0] + ex * u - q[0], Q[j][1] + ez * u - q[1]); if (dd < m) m = dd; } } /* Runde 674: a line cut at the tile edge goes on beyond it - where a bridge crosses the edge at an angle the distance to the cut end counted, the deck grew to twice its width */
+        pc.nw = bwH < Infinity ? Math.max(...pc.ws) / 2 + 1.6 : 0; const hw = P.map((q, i) => { let m = 10; for (const o of PCS) { if (o === pc || o.ly !== pc.ly || (o.reg.kd !== pc.reg.kd && o.reg.kd !== 'p' && pc.reg.kd !== 'p')) continue; /* towards lines of its kind and footways only (a tram deck did not reach over the road beside it) */ const bb = o.bb10 || (o.bb10 = (() => { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (const v of o.pts) { a = Math.min(a, v[0]); b = Math.max(b, v[0]); c = Math.min(c, v[1]); d = Math.max(d, v[1]); } return [a - 10, b + 10, c - 10, d + 10]; })()); if (q[0] < bb[0] || q[0] > bb[1] || q[1] < bb[2] || q[1] > bb[3]) continue; /* Runde 481: a piece more than 10 m away cannot be nearer than 10 m */ const Q = o.pts; for (let j = 0; j + 1 < Q.length; j++) { const ex = Q[j + 1][0] - Q[j][0], ez = Q[j + 1][1] - Q[j][1], L2 = ex * ex + ez * ez || 1; if (o.reg.kd === 'p' && pc.reg.kd === 'p') { const u = P[Math.max(0, i - 1)], v = P[Math.min(P.length - 1, i + 1)], tx = v[0] - u[0], tz = v[1] - u[1]; if ((tx * ex + tz * ez) ** 2 < .5 * L2 * (tx * tx + tz * tz)) continue; } /* Runde 689 (Basteibrücke): a footbridge branching off sideways does not widen the one it leaves (it grew to 11 m) */ const x14 = 14 / Math.sqrt(L2), u = Math.max(j === 0 && o.reg.ea ? -x14 : 0, Math.min(j + 2 === Q.length && o.reg.eb ? 1 + x14 : 1, ((q[0] - Q[j][0]) * ex + (q[1] - Q[j][1]) * ez) / L2)), dd = Math.hypot(Q[j][0] + ex * u - q[0], Q[j][1] + ez * u - q[1]); if (dd < m) m = dd; } } /* Runde 674: a line cut at the tile edge goes on beyond it - where a bridge crosses the edge at an angle the distance to the cut end counted, the deck grew to twice its width */
           return Math.max(pc.ws[Math.min(i, pc.ws.length - 1)] / 2 + 1.6, m < 10 ? m / 2 + .5 : bwH < Infinity ? bwH : 0); });
         pc.DH = DH; pc.hw = hw; pc.g = g; pc.hA = hA; pc.hB = hB; pc.fA = fA; pc.fB = fB; }
       /* Runde 299 (Koeln Hohenzollernbruecke: the net joins lines only at their ends - side by side over the river the tracks lay 11 to 19 m
@@ -5146,7 +5149,9 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
             if (pa >= 0) { BEA.push(x + 1.2, yb + H + 2.6, z, 1, pa, x - 1.2, yb + H + 2.6, z, 1, pa); if (H + D / 2 > 150) for (let k = 0; k < 4; k++) { const rr = Math.max(2.2, D * .028 + 1); BEA.push(x + Math.cos(k * 1.5708) * rr, yb + H * .5, z + Math.sin(k * 1.5708) * rr, 0, 0); } } } const r0 = Math.max(1.6, D * .025 + .8), R = []; for (let k = 0; k < 8; k++) R.push(x + Math.cos(k / 8 * 6.2832) * r0, z + Math.sin(k / 8 * 6.2832) * r0); collide.push(8, yb + H, yb - 1, ...R); continue; }
       const kt = it.art === 3 && it.a === 8 && it.ol && kuehlt([it]).length; /* Runde 614: large cooling towers always as the model */
       if (!kt && fpAt(x, z)) continue; /* a mapped building stands there already (drawn as a house) */
-      const H = towerModel(pinG(ground, x, z), x, z, it.a, it.b / 10, r, sd); if (H) { if (H >= 100) { /* Runde 555: towers and chimneys from 100 m: red lights on top (over 150 m a flashing hazard light), steady levels every 45 m below */ BEA.push(x, yb + H + .6, z, H > 150 ? 2 : 0, 0); for (let y = H - 45; y > 40; y -= 45) for (let k = 0; k < 2; k++) BEA.push(x + (k ? 1 : -1) * Math.max(1.5, (r || 3) * .8), yb + y, z, 0, 0); } const r0 = Math.max(1.5, r || 3), R = []; for (let k = 0; k < 8; k++) R.push(x + Math.cos(k / 8 * 6.2832) * r0, z + Math.sin(k / 8 * 6.2832) * r0); collide.push(8, yb + H, yb - 1, ...R); } } }
+      /* Runde 689 (Berliner Dom: nine 40 m lattice towers on the square - floodlight masts): a mast without a height that stands with two or more others within 80 m carries lights (10061 of 11779 in Germany), a radio mast stands alone */
+      const FL = it.a === 2 && !it.b && !it.ol && osm.bauwerke.reduce((n, o) => n + (o !== it && o.art === 3 && o.a === 2 && !o.b && !o.ol && Math.hypot(o.pts[0] - x, o.pts[1] - z) < 80 ? 1 : 0), 0) >= 2; if (FL) r = .4;
+      const H = towerModel(pinG(ground, x, z), x, z, FL ? 11 : it.a, it.b / 10, r, sd); if (H) { if (H >= 100) { /* Runde 555: towers and chimneys from 100 m: red lights on top (over 150 m a flashing hazard light), steady levels every 45 m below */ BEA.push(x, yb + H + .6, z, H > 150 ? 2 : 0, 0); for (let y = H - 45; y > 40; y -= 45) for (let k = 0; k < 2; k++) BEA.push(x + (k ? 1 : -1) * Math.max(1.5, (r || 3) * .8), yb + y, z, 0, 0); } const r0 = Math.max(1.5, r || 3), R = []; for (let k = 0; k < 8; k++) R.push(x + Math.cos(k / 8 * 6.2832) * r0, z + Math.sin(k / 8 * 6.2832) * r0); collide.push(8, yb + H, yb - 1, ...R); } } }
   /* Runde 245: railway platforms (OSM): raised light grey strip; a roof on posts - over the whole length where covered, else over the
      middle of platforms near a station (half the length, at most 120 m), a small shelter on long platforms elsewhere */
   if (WELT === 'heute') { const stations = osm.pts.filter(p => p.t === 12), PLAT = hex('#b9b6ad'), PROOF = hex('#cfd2d4'), POST = hex('#7b8085');
@@ -5824,9 +5829,9 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
         const off = new Set(); for (const [k] of AK) if (k > 0 && k !== kDom && Math.abs(hOf(k) - hd) > 3) off.add(k);
         if (off.has(kMax)) { for (let q = inS.length - 1; q >= 0; q--) if (off.has(spanKind[inS[q] / 7] || 0)) inS.splice(q, 1); kMax = 0; for (const i of inS) kMax = Math.max(kMax, spanKind[i / 7] || 0); } } }
     let main = inS.filter(i => (spanKind[i / 7] || 0) === kMax);
-    /* Runde 688 (Minden, Wasserstraßenkreuz): a canal is level across, but the path on one side of it came out 2-4 m lower than the one on the other: the higher one leads, the lower follows it */
-    if (main.length > 1 && AQ688.some(l => { for (let i = 0; i + 3 < l.length; i += 2) if (inPoly((l[i] + l[i + 2]) / 2, (l[i + 1] + l[i + 3]) / 2, r)) return true; return false; })) { const m0 = main; main = m0.filter(i => { const x = (spanSegs[i] + spanSegs[i + 2]) / 2, z = (spanSegs[i + 1] + spanSegs[i + 3]) / 2, h = (spanSegs[i + 5] + spanSegs[i + 6]) / 2;
-      return !m0.some(j => { if (j === i || spanPc[j / 7] === spanPc[i / 7]) return false; const ex = spanSegs[j + 2] - spanSegs[j], ez = spanSegs[j + 3] - spanSegs[j + 1], L2 = ex * ex + ez * ez || 1, q = ((x - spanSegs[j]) * ex + (z - spanSegs[j + 1]) * ez) / L2; if (q < 0 || q > 1 || Math.hypot(spanSegs[j] + ex * q - x, spanSegs[j + 1] + ez * q - z) > 70) return false; return spanSegs[j + 5] + (spanSegs[j + 6] - spanSegs[j + 5]) * q > h + .3; }); }); if (!main.length) main = m0; }
+    /* Runde 688/689 (Minden, Wasserstraßenkreuz): a canal is level, along and across, but the paths beside it came out up to 4 m apart: the whole bridge of a canal has one height, that of its higher decks */
+    let HC689 = null; if (AQ688.length && AQ688.some(l => { for (let i = 0; i + 3 < l.length; i += 2) if (inPoly((l[i] + l[i + 2]) / 2, (l[i + 1] + l[i + 3]) / 2, r)) return true; return false; })) { const Q = main.map(i => [(spanSegs[i + 5] + spanSegs[i + 6]) / 2, Math.hypot(spanSegs[i + 2] - spanSegs[i], spanSegs[i + 3] - spanSegs[i + 1])]).sort((u, v) => u[0] - v[0]);
+      let s = Q.reduce((u, v) => u + v[1], 0) * .8; for (const q of Q) { HC689 = q[0]; s -= q[1]; if (s <= 0) break; } for (const i of main) spanSegs[i + 5] = spanSegs[i + 6] = HC689; }
     /* beyond the free ends of the main line the outline lies on the ground (under the road there), not on the end height of the deck (an end cut at the tile edge is not free: the bridge goes on in the next tile) */
     const freeEnd = (x, z, self) => Math.min(Math.abs(x - tb[0]), Math.abs(x - tb[2]), Math.abs(z - tb[1]), Math.abs(z - tb[3])) > .5 && (ENDC.get(Math.round(x * 2) + ',' + Math.round(z * 2)) || 0) <= 1; /* free: no other deck piece at all goes on there (Köln: a track going on outside the outline) */
     /* Runde 481 (Ladezeit: ~0.17 s of a Köln tile - every piece in a big station outline asked every main piece): the nearest main piece is
@@ -5838,7 +5843,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
           for (const mi of l) { if (mSeen[mi] === mStamp) continue; mSeen[mi] = mStamp; seen++; const i = main[mi], ex = spanSegs[i + 2] - spanSegs[i], ez = spanSegs[i + 3] - spanSegs[i + 1], L2 = ex * ex + ez * ez || 1, q0 = ((x - spanSegs[i]) * ex + (z - spanSegs[i + 1]) * ez) / L2, q = Math.max(0, Math.min(1, q0)), dd = Math.hypot(spanSegs[i] + ex * q - x, spanSegs[i + 1] + ez * q - z);
             if (dd < bd || (dd === bd && mi < bm)) { bd = dd; bm = mi; bq0 = q0; bq = q; } } }
         if (bm >= 0 && bd < r * MC) break; }
-      if (bm < 0) return null; const i = main[bm], best = spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * bq, out = (bq0 < 0 && freeEnd(spanSegs[i], spanSegs[i + 1], i)) || (bq0 > 1 && freeEnd(spanSegs[i + 2], spanSegs[i + 3], i));
+      if (bm < 0) return null; const i = main[bm], best = HC689 !== null ? HC689 : spanSegs[i + 5] + (spanSegs[i + 6] - spanSegs[i + 5]) * bq, out = (bq0 < 0 && freeEnd(spanSegs[i], spanSegs[i + 1], i)) || (bq0 > 1 && freeEnd(spanSegs[i + 2], spanSegs[i + 3], i));
       return out && hAt(x, z) > best - 2 ? null : best; }; /* beyond a free end on low ground (> 2 m below the end: Köln Rhine bank) the outline keeps the end height */
     for (const i of inS) { if (mainSet.has(i) || spanSegs[i + 4] < 0) continue; /* (a deck going on past the tile edge keeps its height) */ const h0 = mainH(spanSegs[i], spanSegs[i + 1]), h1 = mainH(spanSegs[i + 2], spanSegs[i + 3]); if (h0 !== null) spanSegs[i + 5] = h0; if (h1 !== null) spanSegs[i + 6] = h1; }
     /* Runde 328 (Bielefeld Ostwestfalendamm at Brackwede: the outline of the viaduct covers both carriageways, but where it begins only one of them
@@ -6124,8 +6129,13 @@ const brPT = (pc, s, o) => { const S = pc.S, n = S.length, k = Math.max(0, Math.
 function brMasonry(G, pc, stns, pl, col) { const hwAt = s => { const c = pc.cum; let i = 0; while (i + 2 < c.length && c[i + 1] < s) i++; const u = Math.max(0, Math.min(1, (s - c[i]) / ((c[i + 1] - c[i]) || 1))); return Math.max(1.5, pc.hw[i] + ((pc.hw[i + 1] === undefined ? pc.hw[i] : pc.hw[i + 1]) - pc.hw[i]) * u); }; /* Runde 654 (Hamburg): as wide as the deck here, not as at its widest - it stood out several metres and reached the bridge crossing over it */
   for (let i = 0; i + 1 < stns.length; i++) { const s0 = stns[i] + (i ? pl / 2 : 0), s1 = stns[i + 1] - (i + 2 < stns.length ? pl / 2 : 0), L = s1 - s0; if (L < 4) continue;
     const cl = brPT(pc, (s0 + s1) / 2, 0)[4], R = Math.min(L / 2, Math.max(1, cl - 1.7)), ys = -1.2 - R, n = Math.max(4, Math.ceil(L / 1.5));
-    for (let k = 0; k < n; k++) { const u = (k + .5) / n, y = ys + R * Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2)), [x, z, dx, dz, c] = brPT(pc, s0 + L * u, 0), bot = Math.max(y, -c - .5), hl = hwAt(s0 + L * u);
-      if (bot < -.1) obox(G, x, bot, z, L / n + .05, (pc.nw ? -.24 : -.05) /* Runde 640: under the pavement of the outline */ - bot, 2 * hl + .2, dx, dz, col); } } }
+    /* Runde 689 (Nutzer, Basteibrücke): the arch in slanting pieces from point to point, denser at the springings, all points shared - blocks with a flat underside made stairs and ribs */
+    let q = null; for (let k = 0; k <= n; k++) { const u = (1 - Math.cos(Math.PI * k / n)) / 2, s = s0 + L * u + (k ? k === n && i + 2 < stns.length ? .8 : 0 : i ? -.8 : 0) /* into the pier */, [x, z, dx, dz, c] = brPT(pc, s, 0), bot = Math.min(-.1, Math.max(ys + R * Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2)), -c - .5)), h = hwAt(s) + .1, t = pc.nw ? -.24 : -.05; /* Runde 640: under the pavement of the outline */
+      const p = [x - dz * h, z + dx * h, x + dz * h, z - dx * h, bot]; if (q) { const l = Math.hypot(x - q[5], z - q[6]) || 1, ny = -1, sl = (bot - q[4]) / l;
+        G.quad([q[0], q[4], q[1]], [p[0], bot, p[1]], [p[0], t, p[1]], [q[0], t, q[1]], col, -dz, 0, dx); G.quad([q[2], q[4], q[3]], [p[2], bot, p[3]], [p[2], t, p[3]], [q[2], t, q[3]], col, dz, 0, -dx);
+        G.quad([q[0], q[4], q[1]], [p[0], bot, p[1]], [p[2], bot, p[3]], [q[2], q[4], q[3]], col, dx * sl, ny, dz * sl); G.quad([q[0], t, q[1]], [p[0], t, p[1]], [p[2], t, p[3]], [q[2], t, q[3]], col, 0, 1, 0); }
+      if (k === 0 || k === n) G.quad([p[0], bot, p[1]], [p[2], bot, p[3]], [p[2], t, p[3]], [p[0], t, p[1]], col, k ? dx : -dx, 0, k ? dz : -dz);
+      q = [...p, x, z]; } } }
 /* above the deck, for a group of parallel decks with the same structure: planes at the outer edges of each band of decks lying side by side
    (gaps over 3 m: separate superstructures), spans between the supports of the longest deck. Steel arches rise 0.13 of the span (Hohenzollernbruecke against Google Earth: 0.16 stood too high) (lattice of
    two chords), trusses 0.13 (4-16 m), suspension pylons 0.11 of the main span over the deck with a main cable sagging to 1.5 m, cable-stayed
@@ -6192,17 +6202,21 @@ function brOver(G, DR, BW) {
               if (k > 0 && k < n) { beam3(G, q[0], 0, q[1], q[0], yl, q[1], Math.max(.25, t * .4), col); if (d > 1) beam3(G, q[0], yl, q[1], q[0], yu, q[1], t * .6, col); } }
             if (f > .75 && k % 2 === 0 && hi - lo < 24) beam3(G, A[0], yu, A[1], Bq[0], yu, Bq[1], t * .7, col);
             prev = [[A[0], A[1], yl, yu], [Bq[0], Bq[1], yl, yu]]; } } } }
-    if (g.st === 5 || g.st === 8 || g.st === 6) { const P = ref.pyl; if (!P.length) continue; const lo = planes[0][0], hi = planes[planes.length - 1][1], ct = (lo + hi) / 2, pcol = g.mat === 4 ? BR_STEEL : BR_MATC[3];
+    if (g.st === 5 || g.st === 8 || g.st === 6) { const P = ref.pyl; if (!P.length) continue; /* Runde 689 (Nutzer, Dresden Blaues Wunder: a pylon stood in the lane; Street View: between carriageway and footway): the edges were counted from the axis of the mapped outline but laid off from the line of
+           the longest deck, metres beside it, and included the footways hung outside. Pylons and cables now stand at the drawn edges of the decks that carry traffic; without a mapped material they are steel */
+        const car = g.pcs.filter(o => o.reg.kd !== 'p'), cpc = car.length ? car : g.pcs; let lo = Infinity, hi = -Infinity; for (const o of cpc) for (const r of twOf(o)) { if (Math.abs(r[0]) > 60 && isFinite(lo)) continue; lo = Math.min(lo, r[1] - r[2]); hi = Math.max(hi, r[1] + r[2]); }
+        const ct = (lo + hi) / 2, pcol = g.mat && g.mat !== 4 ? BR_MATC[g.mat] || BR_MATC[3] : BR_STEEL, side = (s, e) => { const t = prj(ref, s), [A, B, w] = AB(t, lo, hi, cpc), ux = (B[0] - A[0]) / (w || 1), uz = (B[1] - A[1]) / (w || 1), h = brPT(ref, s, 0)[4]; return [[A[0] - ux * e, A[1] - uz * e, 0, 0, h], [B[0] + ux * e, B[1] + uz * e, 0, 0, h], [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]]; };
       for (const [p, a, b, np, W0, W1] of P) { const others = P.filter(q => q[0] !== p).map(q => q[0]), main = others.length ? Math.min(...others.map(q => Math.abs(q - p))) : W0 !== null ? W1 - W0 : Math.max(p - a, b - p),
-          H = g.st === 6 ? Math.max(15, Math.min(110, others.length ? .22 * main : .26 * main)) : Math.max(g.st === 8 ? 6 : 12, Math.min(90, .11 * main)), A = brPT(ref, p, lo - 1.4), Bq = brPT(ref, p, hi + 1.4), C = brPT(ref, p, ct), cl = A[4] + 6,
+          H = g.st === 6 ? Math.max(15, Math.min(110, others.length ? .22 * main : .26 * main)) : Math.max(g.st === 8 ? 6 : 12, Math.min(90, .11 * main)), [A, Bq, C] = side(p, 1.2), cl = A[4] + 6,
           wside = W0 !== null ? ((W0 + W1) / 2 > p ? 1 : -1) : 0;
         if (g.st === 6) { beam3(G, A[0], -cl, A[1], C[0], H, C[1], 2.4, pcol); beam3(G, Bq[0], -cl, Bq[1], C[0], H, C[1], 2.4, pcol); beam3(G, A[0], -1.5, A[1], Bq[0], -1.5, Bq[1], 1.6, pcol); /* A-pylon */
           for (const sg of [-1, 1]) { const reach = Math.min(sg < 0 ? p - a : b - p, others.length ? main / 2 : wside ? (sg === wside ? main * .95 : main * .5) : 1e9, 3.2 * H); for (let r = 14, j = 0; r <= reach; r += 12, j++) { const top = H * (.97 - Math.min(.3, j * .03));
-              for (const o of [lo, hi]) { const D = brPT(ref, p + sg * r, o); beam3(G, C[0], top, C[1], D[0], .3, D[1], .3, BR_CABLE); } } } }
+              for (const D of side(p + sg * r, .2).slice(0, 2)) { beam3(G, C[0], top, C[1], D[0], .3, D[1], .3, BR_CABLE); } } } }
         else { for (const q of [A, Bq]) beam3(G, q[0], -cl, q[1], q[0], H + 1, q[1], 2.2, pcol); beam3(G, A[0], H, A[1], Bq[0], H, Bq[1], 1.8, pcol); beam3(G, A[0], -1.5, A[1], Bq[0], -1.5, Bq[1], 1.4, pcol); } }
       if (g.st !== 6) { const ps = P.map(q => q[0]).sort((u, v) => u - v), a = P[0][1], b = P[0][2], H = Math.max(g.st === 8 ? 6 : 12, Math.min(90, .11 * (ps.length > 1 ? ps[ps.length - 1] - ps[0] : b - a)));
         const yAt = s => { if (ps.length > 1 && s >= ps[0] && s <= ps[ps.length - 1]) { const u = (s - ps[0]) / (ps[ps.length - 1] - ps[0]); return 1.5 + (H - 1.5) * (2 * u - 1) ** 2; } const e = s < ps[0] ? a : b, p = s < ps[0] ? ps[0] : ps[ps.length - 1], u = Math.abs(s - e) / (Math.abs(p - e) || 1); return .5 + (H - .5) * u * u; };
-        for (const o of [lo, hi]) { let prev = null; for (let s = a; s <= b + .01; s += 10) { const q = brPT(ref, s, o), y = yAt(s); if (prev) beam3(G, prev[0], prev[2], prev[1], q[0], y, q[1], .5, BR_CABLE); if (y > 1.2) beam3(G, q[0], 0, q[1], q[0], y, q[1], .2, BR_CABLE); prev = [q[0], q[1], y]; } } } } }
+        const SQ = ps.slice(); for (let s = a; s <= b + .01; s += 10) if (!ps.some(p => Math.abs(p - s) < 3)) SQ.push(s); SQ.sort((u, v) => u - v); const SS = SQ.map(s => side(s, 1.2)); /* a point at every pylon: the cable runs over its top */
+        for (const o of [0, 1]) { let prev = null; for (let k = 0; k < SQ.length; k++) { const s = SQ[k], q = SS[k][o], y = yAt(s); if (prev) beam3(G, prev[0], prev[2], prev[1], q[0], y, q[1], .5, BR_CABLE); if (y > 1.2) beam3(G, q[0], 0, q[1], q[0], y, q[1], .2, BR_CABLE); prev = [q[0], q[1], y]; } } } } }
   G.tagNow = t0; }
 function obox2(G, x, y, z, len, h, wid, dx, dz, col, lid) {
   const ax = dx * len / 2, az = dz * len / 2, bx = -dz * wid / 2, bz = dx * wid / 2, y1 = y + h;
@@ -6749,9 +6763,10 @@ function* waterField(polys, lines, toL, cls, G) {
      inside it no land was drawn, only water at the gauge's mean level (1.7 m under the water the laser saw). The laser terrain holds the bank:
      a cell of a map water area whose ground slopes (over 6 % across 4 m) and lies more than 0.8 m over the lowest ground within 48 m (the
      laser's water) is dry bank - land. Flat water stays water, also above a weir (flat behind it); line water (streams) is stamped after this */
+  const DRY689 = [];
   if (TERRAIN_ON && LASER() && polys.length) { const B = 8, BW = Math.ceil(W / B), BH = Math.ceil(H / B), bmin = new Float32Array(BW * BH).fill(Infinity);
     for (let gz = 0; gz < H; gz += 2) for (let gx = 0; gx < W; gx += 2) { const i = gz * W + gx; if (!(m[i] & 1)) continue; const h = hAt(x0 + (gx + .5) * C, z0 + (gz + .5) * C), b = Math.floor(gz / B) * BW + Math.floor(gx / B); if (h < bmin[b]) bmin[b] = h; }
-    let nDryB = 0; const DRY = [], DB = new Uint8Array(N);
+    let nDryB = 0; const DRY = DRY689, DB = new Uint8Array(N);
     /* Runde 481 (Ladezeit): the lowest water within 3 blocks, once per block (was asked again for every water cell: 49 looks each) */
     const LO = new Float32Array(BW * BH); for (let bz = 0; bz < BH; bz++) for (let bx = 0; bx < BW; bx++) { let lo = Infinity; for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) { const X = bx + u, Z = bz + v; if (X >= 0 && Z >= 0 && X < BW && Z < BH && bmin[Z * BW + X] < lo) lo = bmin[Z * BW + X]; } LO[bz * BW + bx] = lo; }
     for (let gz = 0; gz < H; gz++) for (let gx = 0; gx < W; gx++) { const i = gz * W + gx; if (!(m[i] & 1) || (KB[i] & 64)) continue; const lo = LO[Math.floor(gz / B) * BW + Math.floor(gx / B)];
@@ -6782,7 +6797,7 @@ function* waterField(polys, lines, toL, cls, G) {
   // otherwise walled when houses or settlement lie within 40 m or the ground is paved (Berlin Kupfergraben, Hamburg)
   const hardAt = (x, z) => { if ((m[z * W + x] & 2) && greenShare(x, z, 6) >= .6 && !anyBit(x, z, 10, 8)) return false;
     return !!((m[z * W + x] & 12) || cls.paved(x0 + (x + .5) * C, z0 + (z + .5) * C) || anyBit(x, z, 20, 12)); };
-  const d = new Float32Array(N).fill(1e9), lab = new Uint8Array(N);
+  const d = new Float32Array(N), lab = new Uint8Array(N); const shoreD = () => { d.fill(1e9); lab.fill(0); /* Runde 689: a function, run again when dry bank turns out to lie under the water */
   for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { const i = z * W + x; if (wat(i)) continue; d[i] = 0;
     if ((x > 0 && wat(i - 1)) || (x < W - 1 && wat(i + 1)) || (z > 0 && wat(i - W)) || (z < H - 1 && wat(i + W))) lab[i] = hardAt(x, z) ? 2 : 1; }
   // chamfer distance transform, carrying the kind of the nearest shore along
@@ -6792,7 +6807,8 @@ function* waterField(polys, lines, toL, cls, G) {
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++, i++) { if (!(m[i] & 1)) continue; b = d[i]; l = lab[i];
       if (x > 0) t(i - 1, 1); if (z > 0) { t(i - W, 1); if (x > 0) t(i - W - 1, D2); if (x < W - 1) t(i - W + 1, D2); } d[i] = b; lab[i] = l; }
     i = N - 1; for (let z = H - 1; z >= 0; z--) for (let x = W - 1; x >= 0; x--, i--) { if (!(m[i] & 1)) continue; b = d[i]; l = lab[i];
-      if (x < W - 1) t(i + 1, 1); if (z < H - 1) { t(i + W, 1); if (x < W - 1) t(i + W + 1, D2); if (x > 0) t(i + W - 1, D2); } d[i] = b; lab[i] = l; } }
+      if (x < W - 1) t(i + 1, 1); if (z < H - 1) { t(i + W, 1); if (x < W - 1) t(i + W + 1, D2); if (x > 0) t(i + W - 1, D2); } d[i] = b; lab[i] = l; } } };
+  shoreD();
   /* Runde 454 (Nutzer: "die Regeln neu schreiben, Altlasten weg"): the water level of every node of an 8 m raster, from the water itself.
      Before, the level was the lowest ground within 48 m (37 samples, Runden 292/311/312) with corrections on top (Runden 313, 451): on a slope
      that is the land downhill (Freiburg: a 17 m wide stream valley 8.5 m too low), where the laser model holds the bed it is the bed
@@ -6906,6 +6922,12 @@ function* waterField(polys, lines, toL, cls, G) {
   if (TERRAIN_ON) { const e = () => ({ x0, z0, TW: W * C, TH: H * C, c: EXC, w: EW, h: EH, a: LV.slice(), val: VAL.slice() }), cs = [0, 0, 0, 0], NB = (CN.forEach((c, o) => { if (c < 0) return; const X = o % EW, Z = (o - X) / EW; if (X === EW - 1) cs[0] = 1; if (!X) cs[1] = 1; if (Z === EH - 1) cs[2] = 1; if (!Z) cs[3] = 1; }), yield { w: cs.includes(1) ? 2 : 1, e: Object.assign(e(), cs.includes(1) ? { cs, val: new Uint8Array(VAL.length) } : { cs }) }); /* cs: the sides (east, west, south, north) where a small piece is cut off; such a tile waits, its levels are not settled yet - it names none before */ lvStitch(x0, z0, W * C, H * C, EXC, EW, EH, LV, VAL, NB, CN); if (NB && (NB.length || cs.includes(1))) yield { w: 1, e: e(), fin: true }; }
   const LVF = { c: EXC, w: EW, h: EH, a: LV }, hWX = (x, z) => lvField({ x0, z0, lv: LVF }, x, z);
   const WLv = WL();
+  /* Runde 689 (Helgoland, Minden: broad pale strips along the shore - foam all over): the dry bank of Runde 477 is found before the water level is known. Where its ground lies under the finished
+     surface the water covers it: from the water on, cell by cell, such bank turns back into water and the shore moves to where the ground comes out */
+  if (DRY689.length && WLv > 0) { const F = new Uint8Array(N), Q = []; let n = 0; for (const i of DRY689) if (!(m[i] & 1)) { const x = x0 + (i % W + .5) * C, z = z0 + (Math.floor(i / W) + .5) * C; if (hAt(x, z) < hWX(x, z) - WLv + .06) F[i] = 1; }
+    const t = (i, j) => { if (F[i] === 1 && wat(j)) { F[i] = 2; m[i] |= 1; n++; Q.push(i); } }; for (const i of DRY689) { const x = i % W; if (x > 0) t(i, i - 1); if (x < W - 1) t(i, i + 1); if (i >= W) t(i, i - W); if (i + W < N) t(i, i + W); }
+    while (Q.length) { const j = Q.pop(), x = j % W; if (x > 0) t(j - 1, j); if (x < W - 1) t(j + 1, j); if (j >= W) t(j - W, j); if (j + W < N) t(j + W, j); }
+    if (n) shoreD(); }
   /* Runde 452 (Nutzer: Uferkanten; Hamburg Alsterfleet from above: the straight quay was drawn as a saw-tooth - the outline came from the
      2 m raster, its points lay 0.8 m on either side of the map's shore, p90 1 m): every point of the raster outline within 1.6 m of an edge
      of the map's water areas that runs the same way moves onto that edge; where two neighbouring points land on different edges, their
@@ -8626,6 +8648,13 @@ async function loadLod2(rec) {
     const WF = d.wallFoot;
     for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (WF && !isNaN(WF[k])) { const h = hAt(P[k * 3], P[k * 3 + 2]); base[k] = h; pos2[k * 3 + 1] = h + WF[k]; continue; }
       let b = gb[g]; if (!isFinite(b)) { b = hAt(d.cent[d.bid[k] * 2], d.cent[d.bid[k] * 2 + 1]); gb[g] = b; } base[k] = b; pos2[k * 3 + 1] += b; }
+    /* Runde 689 (Minden, the lock: a plate of 40 x 100 m at 80 m height on a few walls): walls that go only a part of the way round cannot carry such a roof. A closed house has a wall length of at
+       least the circumference of a circle of its roof's area and twice its longest extent; a body over 20 m high with less than two thirds of that is a data error and is left out */
+    { const Rf = new Float64Array(d.ng), Rh = new Float64Array(d.ng), Wa = new Float64Array(d.ng); for (let i = 0; i < idx2.length; i += 3) { const a = idx2[i] * 3, b = idx2[i + 1] * 3, c = idx2[i + 2] * 3, g = d.grp[d.bid[idx2[i]]]; if (gTop[g] - gm[g] < 20 || gm[g] > 1.5) continue;
+        const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, A = Math.hypot(nx, ny, nz) / 2, q = Math.abs(ny) / 2;
+        if (q > A * .3) { const y = (P[a + 1] + P[b + 1] + P[c + 1]) / 3 - gm[g]; if (y > 2) { Rf[g] += q; Rh[g] += q * y; } } else Wa[g] += A; }
+      const bad = new Uint8Array(d.ng); let nb = 0; for (let g = 0; g < d.ng; g++) if (Rf[g] > 400) { const h = Rh[g] / Rf[g], s = Wa[g] / h / Math.max(2 * Math.sqrt(Math.PI * Rf[g]), 2 * Math.hypot(bx1[g] - bx0[g], bz1[g] - bz0[g])); if (h > 20 && s < .67) { bad[g] = 1; nb++; post({ type: 'info', msg: 'LoD2: Dach ohne Waende weggelassen, ' + h.toFixed(0) + ' m hoch, ' + Rf[g].toFixed(0) + ' m2, Wandanteil ' + s.toFixed(2) + ' bei ' + bx0[g].toFixed(0) + ',' + bz0[g].toFixed(0) }); } }
+      if (nb) { const fl = I => { const keep = []; for (let i = 0; i < I.length; i += 3) if (!bad[d.grp[d.bid[I[i]]]]) keep.push(I[i], I[i + 1], I[i + 2]); return Uint32Array.from(keep); }; idx2 = fl(idx2); rec.idx0 = fl(rec.idx0); } }
     d.gBase = gb; d.gFoot = gm;
   }
   /* Runde 479 (Nutzer: "Dächer, die auf dem Boden liegen"; Hamburg Rathausmarkt: the deck of the station under the square, one group with its
