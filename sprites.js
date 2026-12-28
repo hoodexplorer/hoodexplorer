@@ -233,7 +233,7 @@ const spriteMat = new THREE.ShaderMaterial({
         if (fract(seed * 7.13 + iA.x * .37) > keep || dc > 80.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } hs *= min(1.8, inversesqrt(max(keep, .3))); }
       vec3 p = vec3(iA.x, y0, iA.y) + uRight * ((position.x + sway) * iA.z * hs) + vec3(0.0, h * iA.w * hs, 0.0) + (uUp - vec3(0.0, 1.0, 0.0)) * (h * h * iA.w * hs);
       vMirror = 0.0;
-      if (abs(iB.x - 28.0) < 0.5) { p.x += sin(uTime * .13 + seed * 40.0) * 2.5; p.z += cos(uTime * .11 + seed * 31.0) * 2.5; p.y += sin(uTime * 2.0 + seed * 9.0) * .04; // ducks drift about
+      if (abs(iB.x - 28.0) < 0.5) { p.x += sin(uTime * .13 + seed * 40.0) * 2.5; p.z += cos(uTime * .11 + seed * 31.0) * 2.5; p.y += sin(uTime * 2.0 + seed * 9.0) * .04 + (iA.w - 1.9) * (1.0 - h); // ducks drift about; Runde 680: what is over 1.9 m is the rest of the height step
         /* Runde 183: now and then a duck dives (every 26-48 s, each its own time): tips under in 0.45 s, stays down ~2.3 s and comes up
            1-2 m further on - the move happens while it is under (the next dive cycle starts in the hidden middle), so it never jumps */
         float dP = 26.0 + seed * 22.0, dT = uTime + seed * 97.0, ph = mod(dT, dP), cyc = floor((dT - 1.6) / dP);

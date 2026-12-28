@@ -100,7 +100,7 @@ function trY(c, d) { const G = TR.G, t = ((c.x - c.ax) * (c.bx - c.ax) + (c.z - 
   const h = X.terrainH(c.x + (c.bx - c.ax) / c.L * d, c.z + (c.bz - c.az) / c.L * d, y + .6); return h > y + .06 && h < y + .6 ? h : y; }
 function trSetEdge(c) { const G = TR.G, k = trEdge(G, c.a, c.b), w = G.adj[c.a][k + 2]; const base = trBase(w), two = trEdge(G, c.b, c.a) >= 0;
   c.ax = G.xs[c.a]; c.az = G.zs[c.a]; c.bx = G.xs[c.b]; c.bz = G.zs[c.b]; c.L = Math.hypot(c.bx - c.ax, c.bz - c.az) || .01;
-  c.off = two ? Math.min(base / 4, 2.2) : base >= 8 ? (c.seed > .5 ? 1 : -1) * base / 4 : 0; // right-hand traffic; wide one-way carriageways: a lane each side
+  c.off = two ? Math.min(base / 4, 2.2) : base >= 7 ? (c.seed > .7 && c.len <= 7 ? -1 : 1) * base / 4 : 0; // right-hand traffic; Runde 680 (Nutzer, Ostwestfalendamm: the cars drove on the dashed line): one-way carriageways have two lanes from 7 m on, where the line is painted - most keep right, the faster cars left
   c.vmax = (trMw(w) ? (c.len > 7 ? 23 : 30) : base >= 8 ? 14 : 9.5) * (.85 + .25 * c.seed) * (c.siren ? 1.25 : 1); } // lorries and buses slower on the motorway, blue-light runs faster
 function trSpawn(px, pz) {
   const G = TR.G, N = G.xs.length; if (!N) return;
