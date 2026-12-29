@@ -2,7 +2,7 @@
    and colour per car. Only cars around the player are shown (nearest first, capped), so old phones keep up. */
 const CAR_TYPES = 13, CAR_MAX = 700, CAR_TOTAL = 900, CAR_RADIUS = 230;
 // typical German car colours, roughly by frequency (index 12 = taxi ivory)
-const CAR_COLOURS = ['#202226', '#a9adb2', '#6e7278', '#e9e9e6', '#1f3357', '#2f5f9e', '#a3262a', '#2f4f3a', '#b9a27c', '#5a3a2a', '#e0b02a', '#d8682a', '#efe3bc'].map(c => self.HXPAL ? HXPAL.hex(c) : c).map(c => new THREE.Color(c));
+const CAR_COLOURS = (window.HX_WELT === 'cyber' ? ['#2a2f3d', '#aab4c8', '#5f6a86', '#e8ecf6', '#27407e', '#1f8fa8', '#c23a56', '#2f7a68', '#c79a5a', '#6a3f8e', '#e0a82a', '#d8622a', '#f0d060'] : ['#202226', '#a9adb2', '#6e7278', '#e9e9e6', '#1f3357', '#2f5f9e', '#a3262a', '#2f4f3a', '#b9a27c', '#5a3a2a', '#e0b02a', '#d8682a', '#efe3bc']).map(c => self.HXPAL ? HXPAL.hex(c) : c).map(c => new THREE.Color(c));
 
 const carMat = window.HXFZ.material; // Runde 678: geparkte und fahrende Fahrzeuge teilen sich Formen, Textur und Material (fahrzeuge.js)
 const carMeshes = [];

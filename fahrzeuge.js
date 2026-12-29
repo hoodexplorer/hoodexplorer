@@ -6,14 +6,17 @@
    Schnittstelle: window.HXFZ = { build, geparkt, material, artic, tick, index } */
 (() => {
 'use strict';
-const D = window.HXFZM, bytes = s => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
+/* Runde 698: die Cyberwelt bringt eigene Fahrzeuge mit (cybermodelle.js); gleiche Namen ersetzen das Fahrzeug von heute, ihr Bild liegt unter dem anderen in derselben Textur */
+const CY = window.HXFZC, D = window.HXFZM, HG = D.h + (CY ? CY.h : 0), PACKS = [[D, 0]].concat(CY ? [[CY, D.h]] : []);
+const ALIAS = CY ? { hochdach: 'schraeg', spoiler: 'super', cabrio: 'sport', mafia: 'limousine', kleinbus: 'firma2', pritsche: 'firma0', pflege: 'firma2', pizza: 'firma1', pLieferwagen: 'transporter', polBulli: 'polSuv', gwExpedition: 'suv', gwSafari: 'suv', gwJeep: 'suv', gwVerdeck: 'suv', gwKlassik: 'suv', gwZelt: 'suv', gwPickup: 'suv', gwFoerster: 'suv', firma3: 'firma0', firma4: 'firma1', firma5: 'firma2', firma6: 'firma1', firma7: 'firma2', firma8: 'firma0' } : {};
+const bytes = s => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
 /* ---------------- Textur ---------------- */
-const tex = (() => { const R = bytes(D.bild), px = new Uint8Array(D.w * D.h * 4), P = D.pal; let o = 0;
-  for (let i = 0; i < R.length; i += 2) { const k = R[i + 1] * 4, e = o + (R[i] + 1) * 4; for (; o < e; o += 4) { px[o] = P[k]; px[o + 1] = P[k + 1]; px[o + 2] = P[k + 2]; px[o + 3] = P[k + 3]; } }
-  const t = new THREE.DataTexture(px, D.w, D.h, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
+const tex = (() => { const px = new Uint8Array(D.w * HG * 4);
+  for (const [Q, y] of PACKS) { const R = bytes(Q.bild), P = Q.pal; let o = y * D.w * 4; for (let i = 0; i < R.length; i += 2) { const k = R[i + 1] * 4, e = o + (R[i] + 1) * 4; for (; o < e; o += 4) { px[o] = P[k]; px[o + 1] = P[k + 1]; px[o + 2] = P[k + 2]; px[o + 3] = P[k + 3]; } } }
+  const t = new THREE.DataTexture(px, D.w, HG, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
 /* Runde 683: genauer Rand der Scheiben als Abstandsfeld (in Bildpunkten, 0..30 = -1,5..+1,5). Linear gelesen ergibt es glatte Schrägen, wo die Pixeltextur Treppen hätte */
-const rand = (() => { const R = bytes(D.rand), px = new Uint8Array(D.w * D.h); let o = 0; for (let i = 0; i < R.length; i += 2) { const e = o + R[i] + 1; if (R[i + 1]) px.fill(R[i + 1] * 8, o, e); o = e; }
-  const t = new THREE.DataTexture(px, D.w, D.h, THREE.LuminanceFormat); t.unpackAlignment = 1; t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
+const rand = (() => { const px = new Uint8Array(D.w * HG); for (const [Q, y] of PACKS) { const R = bytes(Q.rand); let o = y * D.w; for (let i = 0; i < R.length; i += 2) { const e = o + R[i] + 1; if (R[i + 1]) px.fill(R[i + 1] * 8, o, e); o = e; } }
+  const t = new THREE.DataTexture(px, D.w, HG, THREE.LuminanceFormat); t.unpackAlignment = 1; t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
 
 /* ein Material für alle: je Fahrzeug iCol (Lack, r < 0 = keiner), iVar = Blinkphase (0..1) + 2 Blaulicht an + 4 Blinker links + 8 rechts
    + 16 Bremse + 32/64 Zuganfang/Zugende (Runde 616), -1 = geparkt (Lampen aus); uNight 0..1 schaltet die Lampen ein (Runde 95) */
@@ -27,10 +30,10 @@ material.onBeforeCompile = sh => {
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uNight; varying vec3 vLack; varying float vVar; varying float vLX; varying float vGl;')
     .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D uRand; float hxRd(vec2 p) { return texture2D(uRand, p).r * 3.1875 - 1.5; }\nvec3 hxTex(vec2 p) { vec4 t = texture2D(map, p); float k = t.a * 255.0; if (k < 0.5 || k > 1.5) return t.rgb; float q = t.r * 255.0 / 128.0; vec3 l = vLack.r < 0.0 ? vec3(0.66) : vLack; return q < 1.0 ? l * q : mix(l, vec3(1.0), q - 1.0); }')
     /* in der Ferne deckt ein Bildpunkt mehrere Texturpunkte ab: Mittelwert über seine Fläche (2x2 bis 4x4 Proben), sonst flimmern Kanten und Streifen */
-    .replace('#include <map_fragment>', `float vK = floor(texture2D(map, vUv).a * 255.0 + 0.5); vec2 hxDx = dFdx(vUv), hxDy = dFdy(vUv); float hxF = max(length(hxDx * vec2(${D.w}.0, ${D.h}.0)), length(hxDy * vec2(${D.w}.0, ${D.h}.0))); vec3 hxC;
+    .replace('#include <map_fragment>', `float vK = floor(texture2D(map, vUv).a * 255.0 + 0.5); vec2 hxDx = dFdx(vUv), hxDy = dFdy(vUv); float hxF = max(length(hxDx * vec2(${D.w}.0, ${HG}.0)), length(hxDy * vec2(${D.w}.0, ${HG}.0))); vec3 hxC;
       if (hxF < 0.6) hxC = hxTex(vUv); else { float n = hxF < 1.5 ? 2.0 : hxF < 3.0 ? 3.0 : 4.0; hxC = vec3(0.0);
         for (int i = 0; i < 16; i++) { float a = float(i); if (a >= n * n) break; vec2 o = (vec2(mod(a, n), floor(a / n)) + 0.5) / n - 0.5; hxC += hxTex(vUv + hxDx * o.x + hxDy * o.y); } hxC /= n * n; }
-      float hxGl = 1.0; if (hxF < 1.5) { float d = hxRd(vUv), w = max(hxF * 0.5, 0.02); if (abs(d) < 0.75 + w) { vec2 e = 0.5 / vec2(${D.w}.0, ${D.h}.0); // nah am Scheibenrand: Farbe von der richtigen Seite des genauen Rands
+      float hxGl = 1.0; if (hxF < 1.5) { float d = hxRd(vUv), w = max(hxF * 0.5, 0.02); if (abs(d) < 0.75 + w) { vec2 e = 0.5 / vec2(${D.w}.0, ${HG}.0); // nah am Scheibenrand: Farbe von der richtigen Seite des genauen Rands
         vec2 g = vec2(hxRd(vUv + vec2(e.x, 0.0)) - hxRd(vUv - vec2(e.x, 0.0)), hxRd(vUv + vec2(0.0, e.y)) - hxRd(vUv - vec2(0.0, e.y))); g *= 2.0 * e / max(length(g), 0.001);
         vec2 pi = vUv + g * max(0.0, 0.75 - d), pa = vUv - g * max(0.0, 0.75 + d); if (texture2D(map, pa).a * 255.0 > 7.5) pa = vUv - g * max(0.0, 0.45 + d); /* schmaler Pfosten: nicht bis in die nächste Scheibe */ float c = smoothstep(-w, w, d); hxC = mix(hxTex(pa), hxTex(pi), c); vK = floor(texture2D(map, c > 0.02 ? pi : pa).a * 255.0 + 0.5); if (c > 0.02) hxGl = c; } }
       if (vK > 10.5 || (vK > 7.5 && vK < 8.5)) { float w = fwidth(vGl) * 0.6 + 0.0005, t = fract(vGl) , st = smoothstep(0.1 - w, 0.1 + w, t) - smoothstep(0.17 - w, 0.17 + w, t) + smoothstep(0.23 - w, 0.23 + w, t) - smoothstep(0.26 - w, 0.26 + w, t); // in der Ferne laufen die Streifen in einen gleichmäßigen Ton aus
@@ -53,11 +56,11 @@ material.onBeforeCompile = sh => {
 /* ---------------- Formen: Vielecke -> Geometrie ----------------
    je Teil: [Vielecke, Ecken, Drehpunkt, Lampenpunkte]. Lampenpunkte sind Ecken ohne Fläche (aK = Art) - Verkehr und eigenes Auto lesen daraus,
    wo Scheinwerfer, Rücklichter und Blaulichter sitzen. */
-const AB = {}; let E = null;
-function form(id) { if (AB[id]) return AB[id];
-  if (!E) { const u16 = (s, T) => new T(bytes(s).buffer); E = { p: u16(D.ecken, Int16Array), t: u16(D.uv, Uint16Array), f: bytes(D.flaechen), o: {} }; let f = 0, e = 0; for (const k in D.teile) { E.o[k] = [f, e]; for (const t of D.teile[k]) { f += t[0]; e += t[1]; } } }
-  let [f, e] = E.o[id]; return AB[id] = D.teile[id].map(([nf, ne, hub, mk]) => { const n = ne + mk.length, P = new Float32Array(n * 3), N = new Float32Array(n * 3), T = new Float32Array(n * 2), K = new Float32Array(n), I = [];
-    for (let i = 0; i < ne; i++) { const a = e + i; P[i * 3] = E.p[a * 3] / 1000; P[i * 3 + 1] = E.p[a * 3 + 1] / 1000; P[i * 3 + 2] = E.p[a * 3 + 2] / 1000; T[i * 2] = E.t[a * 2] / 32 / D.w; T[i * 2 + 1] = E.t[a * 2 + 1] / 32 / D.h; }
+const AB = {}, EE = [];
+function form(id) { if (AB[id]) return AB[id]; const ci = ALIAS[id] || id, pi = CY && CY.teile[ci] ? 1 : 0, [D, y0] = PACKS[pi], mi = pi ? ci : id;
+  if (!EE[pi]) { const u16 = (s, T) => new T(bytes(s).buffer), E = EE[pi] = { p: u16(D.ecken, Int16Array), t: u16(D.uv, Uint16Array), f: bytes(D.flaechen), o: {} }; let f = 0, e = 0; for (const k in D.teile) { E.o[k] = [f, e]; for (const t of D.teile[k]) { f += t[0]; e += t[1]; } } }
+  const E = EE[pi]; let [f, e] = E.o[mi]; return AB[id] = D.teile[mi].map(([nf, ne, hub, mk]) => { const n = ne + mk.length, P = new Float32Array(n * 3), N = new Float32Array(n * 3), T = new Float32Array(n * 2), K = new Float32Array(n), I = [];
+    for (let i = 0; i < ne; i++) { const a = e + i; P[i * 3] = E.p[a * 3] / 1000; P[i * 3 + 1] = E.p[a * 3 + 1] / 1000; P[i * 3 + 2] = E.p[a * 3 + 2] / 1000; T[i * 2] = E.t[a * 2] / 32 / D.w; T[i * 2 + 1] = (E.t[a * 2 + 1] / 32 + y0) / HG; }
     for (let q = 0, o = 0; q < nf; q++) { const c = E.f[f + q]; let x = 0, y = 0, z = 0; for (let i = 0; i < c; i++) { const a = (o + i) * 3, b = (o + (i + 1) % c) * 3; x += (P[a + 1] - P[b + 1]) * (P[a + 2] + P[b + 2]); y += (P[a + 2] - P[b + 2]) * (P[a] + P[b]); z += (P[a] - P[b]) * (P[a + 1] + P[b + 1]); }
       const l = Math.hypot(x, y, z) || 1; for (let i = 0; i < c; i++) { const a = (o + i) * 3; N[a] = x / l; N[a + 1] = y / l; N[a + 2] = z / l; if (i > 1) I.push(o, o + i - 1, o + i); } o += c; }
     mk.forEach((m, i) => { const a = ne + i; P[a * 3] = m[1]; P[a * 3 + 1] = m[2]; P[a * 3 + 2] = m[3]; N[a * 3 + 1] = 1; K[a] = m[0]; });
@@ -129,5 +132,5 @@ function artic(v, st, m0, hAt, each) {
     _ae.set(pitch, h, 0, 'YXZ'); _aq.setFromEuler(_ae); _ap.set(px, py, pz); m.compose(_ap, _aq, _as); m.multiply(_at.makeTranslation(0, 0, -pt.z));
     M[k + 1] = m; each(k, m); }
 }
-window.HXFZ = { build, geparkt, material, artic, tick(t, night) { U.uTime.value = t; if (night !== undefined) U.uNight.value = night; }, index: id => V8.findIndex(v => v.id === id) };
+window.HXFZ = { form: id => geo(form(id)), build, geparkt, material, artic, tick(t, night) { U.uTime.value = t; if (night !== undefined) U.uNight.value = night; }, index: id => V8.findIndex(v => v.id === id) };
 })();
