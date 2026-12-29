@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1426'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1427'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1426'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1426'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1427'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1427'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1426')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1427')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -289,7 +289,7 @@ const LASER = () => { const q = QUELLEN && QUELLEN.basis && QUELLEN.basis.gelaen
 async function terrDecode(buf, type) { const bmp = await createImageBitmap(new Blob([buf], { type })), w = bmp.width, cv = new OffscreenCanvas(w, bmp.height), g = cv.getContext('2d', { willReadFrequently: true });
   g.drawImage(bmp, 0, 0); const px = g.getImageData(0, 0, w, bmp.height).data, h = new Float32Array(w * bmp.height);
   for (let i = 0; i < h.length; i++) h[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768; return { h, w }; } // Terrarium encoding
-async function terrFetch(url) { let buf = await cget(url); if (!buf) { buf = await (await fetchOk(url)).arrayBuffer(); cput(url, buf); } return buf; }
+async function terrFetch(url) { let buf = await cget(url); if (!buf) { const t0 = performance.now(), get = async () => (await fetchOk(url)).arrayBuffer(); try { buf = await get(); } catch (e) { if (/HTTP 4/.test(e.message) || performance.now() - t0 > 8000) throw e; await new Promise(r => setTimeout(r, 500)); buf = await get(); } /* Runde 692: a short dropout on the phone - once more before the coarse source steps in */ cput(url, buf); } return buf; }
 function terrBig(z, x, y, url) { const k = z + '/' + x + '/' + y; if (!tBig.has(k)) { const p = terrFetch(url.replace('{z}', z).replace('{x}', x).replace('{y}', y)).then(b => terrDecode(b, 'image/webp')); tBig.set(k, p); p.catch(() => tBig.delete(k)); setTimeout(() => tBig.delete(k), 120000); } return tBig.get(k); }
 function terrTile(tx, ty, z) {
   z = z || TZ; const k = (z === TZ ? '' : z + ':') + tx + '_' + ty;
@@ -311,9 +311,11 @@ async function ensureTerrain(x0, z0, x1, z1) {
   const a = tPix(x0, z0), b = tPix(x1, z1), jobs = [];
   for (let ty = Math.floor(Math.min(a[1], b[1]) / 256); ty <= Math.floor(Math.max(a[1], b[1]) / 256); ty++)
     for (let tx = Math.floor(Math.min(a[0], b[0]) / 256); tx <= Math.floor(Math.max(a[0], b[0]) / 256); tx++) jobs.push(terrTile(tx, ty));
-  await Promise.all(jobs);
+  const got = await Promise.all(jobs), ok = !got.includes(null);
   if (H0 === null) { const o = tPix(0, 0); await terrTile(Math.floor(o[0] / 256), Math.floor(o[1] / 256)); H0 = rawH(0, 0); if (H0 === null) H0 = 0; post({ type: 'terrainH0', h0: H0 }); }
+  return ok;
 }
+const TERF = new Map(); /* Runde 692 */
 // far view: coarse tiles (zoom 11, ~75 m per pixel, ~20 km per tile) around the player, only sent to the app for the distant hills
 let farAt = null;
 /* Runde 464 (Nutzer: "grob zuerst", wie HLOD in anderen Engines): the game shows a coarse far terrain (112 m cells, ~4.5 km) wherever no
@@ -845,6 +847,9 @@ function buildDZ(lines, halfW, bx0, bz0, bx1, bz1, ramps, emb, deckOver) { // ra
         if (D < 5 || D > 22 || (best && D >= best.D)) continue; best = { D, side: Math.sign(lat), px, pz }; } }
     if (best && typeof fpAt === 'function') { for (const f of [.3, .5, .7]) if ((lines.house && lines.house(x + (best.px - x) * f, z + (best.pz - z) * f)) || fpAt(x + (best.px - x) * f, z + (best.pz - z) * f)) return null; } /* a house between: two separate streets */
     return best; };
+  let S692 = 16; { let lo = Infinity, hi = -Infinity; for (let u = 0; u <= 8; u++) for (let v = 0; v <= 8; v++) { const h = hAt(bx0 + 40 + (bx1 - bx0 - 80) * u / 8, bz0 + 40 + (bz1 - bz0 - 80) * v / 8); if (h < lo) lo = h; if (h > hi) hi = h; } if (hi - lo < 3) S692 = 48; } /* as drapeGrid */
+  const T692 = new Map(), P692 = (i, j) => { const k = i * 100003 + j; let h = T692.get(k); if (h === undefined) T692.set(k, h = hAt(i * S692, j * S692)); return h; };
+  const tri692 = (x, z) => { const i = Math.floor(x / S692), j = Math.floor(z / S692), u = x / S692 - i, v = z / S692 - j, b = P692(i + 1, j), c = P692(i, j + 1); if (u + v <= 1) { const h = P692(i, j); return h + (b - h) * u + (c - h) * v; } const h = P692(i + 1, j + 1); return h + (c - h) * (1 - u) + (b - h) * (1 - v); };
   lines.forEach((l, li) => { const a = halfW[li]; if (!(a > 0) || l.length < 4) return;
     const P = [l[0], l[1]]; for (let i = 0; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]), n = Math.max(1, Math.ceil(L / 2)); for (let k = 1; k <= n; k++) P.push(l[i] + (l[i + 2] - l[i]) * k / n, l[i + 1] + (l[i + 3] - l[i + 1]) * k / n); }
     const m = P.length / 2 - 1, H = new Float32Array(m + 1), s0 = new Float32Array(m), s1 = new Float32Array(m), s = new Float32Array(m), R = 6;
@@ -866,7 +871,10 @@ function buildDZ(lines, halfW, bx0, bz0, bx1, bz1, ramps, emb, deckOver) { // ra
     for (let k = 0; k < m; k++) { const ex = P[k * 2 + 2] - P[k * 2], ez = P[k * 2 + 3] - P[k * 2 + 1], L = Math.hypot(ex, ez); if (L < 1e-3) continue;
       const qx = -ez / L, qz = ex / L, mx = P[k * 2] + ex / 2, mz = P[k * 2 + 1] + ez / 2; let g = Math.abs(hAt(mx + qx * a, mz + qz * a) - hAt(mx - qx * a, mz - qz * a)) / (2 * a);
       if (PD[k]) g = Math.max(g, Math.abs(PH[k] - hAt(P[k * 2], P[k * 2 + 1])) / PD[k]); /* the slope across the whole street (both directions) */
-      s0[k] = Math.max(0, Math.min(1, (g - .08) / .06)); }
+      /* Runde 692 (Nutzer, Alfsee, Riester Strasse: "huckelige Strassen"): the ground is drawn in 16 m triangles (48 m on flat tiles); a dam crest or a cutting narrower than that is met by one grid point and
+         missed by the next - the road on it went up and down by over a metre, on laser ground that is even. Where those triangles miss the real ground under the street by more than 10 cm it is levelled too (fully from 25 cm) */
+      let er = 0; for (const o of [0, a, -a]) { const x = mx + qx * o, z = mz + qz * o; er = Math.max(er, Math.abs(tri692(x, z) - hAt(x, z))); }
+      s0[k] = Math.max(0, Math.min(1, Math.max((g - .08) / .06, (er - .1) / .15))); }
     for (let k = 0; k < m; k++) { let v = 0; for (let q = Math.max(0, k - R); q <= Math.min(m - 1, k + R); q++) v = Math.max(v, s0[q]); s1[k] = v; }
     for (let k = 0; k < m; k++) { let v = 0, c = 0; for (let q = Math.max(0, k - R); q <= Math.min(m - 1, k + R); q++) { v += s1[q]; c++; } s[k] = v / c; }
     if (lines.force && lines.force.has(li)) s.fill(1); /* Runde 343: open underpass - always levelled */
@@ -1160,7 +1168,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1426') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1427') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6743,7 +6751,7 @@ function lvStitch(x0, z0, TW, TH, c, w, h, a, val, NB, CN) {
   const at = (N, x, z) => { const fx = Math.max(0, Math.min(N.w - 1, (x - N.x0) / N.c)), fz = Math.max(0, Math.min(N.h - 1, (z - N.z0) / N.c)), i = Math.min(N.w - 2, Math.floor(fx)), j = Math.min(N.h - 2, Math.floor(fz)), u = fx - i, v = fz - j;
     let sw = 0, sv = 0; for (const [o, k] of [[j * N.w + i, (1 - u) * (1 - v)], [j * N.w + i + 1, u * (1 - v)], [(j + 1) * N.w + i, (1 - u) * v], [(j + 1) * N.w + i + 1, u * v]]) if (N.val[o] && k > 1e-4) { sw += k; sv += k * N.a[o]; } return sw > .2 ? sv / sw : null; };
   const B = 48, X1 = x0 + TW, Z1 = z0 + TH;
-  for (const N of NB || LVC) { if (Math.abs(N.x0 - x0) < 1 && Math.abs(N.z0 - z0) < 1) continue; const NX1 = N.x0 + N.TW, NZ1 = N.z0 + N.TH, zo = N.z0 < Z1 && NZ1 > z0, xo = N.x0 < X1 && NX1 > x0;
+  for (const N of NB || LVC) { if (Math.abs(N.x0 - x0) < 1 && Math.abs(N.z0 - z0) < 1) continue; const NX1 = N.x0 + N.TW, NZ1 = N.z0 + N.TH, zo = Math.min(NZ1, Z1) - Math.max(N.z0, z0) > 16, xo = Math.min(NX1, X1) - Math.max(N.x0, x0) > 16; /* Runde 692 (Alfhausen: a brook 2 m over its bed, stones and mud over the meadow): the rasters reach up to 2 m over their tile, so a tile touching only at the corner counted as neighbour - the water level of that corner went along the whole border */
     const side = zo && Math.abs(N.x0 - X1) < 8 ? 0 : zo && Math.abs(NX1 - x0) < 8 ? 1 : xo && Math.abs(N.z0 - Z1) < 8 ? 2 : xo && Math.abs(NZ1 - z0) < 8 ? 3 : -1; if (side < 0) continue;
     /* Runde 665: such a piece belongs to the wide water beyond the border - it takes that level as a whole (bent over 48 m it became rapids in a still basin) */
     if (CN) { const S = new Map(), n = side < 2 ? h : w; for (let q = 0; q < n; q++) { const o = side === 0 ? q * w + w - 1 : side === 1 ? q * w : side === 2 ? (h - 1) * w + q : q; if (CN[o] < 0) continue;
@@ -6751,7 +6759,7 @@ function lvStitch(x0, z0, TW, TH, c, w, h, a, val, NB, CN) {
       if (S.size) for (let o = 0; o < CN.length; o++) { const t = S.get(CN[o]); if (!t) continue; const e = t[0] / t[1], X = o % w, Z = (o - X) / w; a[o] = e; for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) if (X + u >= 0 && X + u < w && Z + v >= 0 && Z + v < h && !val[(Z + v) * w + X + u]) a[(Z + v) * w + X + u] = e; } }
     for (let gz = 0; gz < h; gz++) for (let gx = 0; gx < w; gx++) { const px = x0 + gx * c, pz = z0 + gz * c, d = side === 0 ? X1 - px : side === 1 ? px - x0 : side === 2 ? Z1 - pz : pz - z0; if (d >= B) continue;
       const e = side < 2 ? at(N, side === 0 ? N.x0 : NX1, pz) : at(N, px, side === 2 ? N.z0 : NZ1); if (e === null) continue;
-      const t = Math.max(0, d / B), k = t * t * (3 - 2 * t), o = gz * w + gx; a[o] = e + (a[o] - e) * k; if (!val[o]) val[o] = 1; } }
+      const t = Math.max(0, d / B), k = t * t * (3 - 2 * t), o = gz * w + gx; if (val[o]) a[o] = e + (a[o] - e) * k; else a[o] = e; /* Runde 692 (Alfhausen: a brook 2 m over its bed along the tile border, stones and mud over the meadow): a node without water holds only a filler (the mean of the tile) - it was blended in, marked as water and handed on to the next tile */ } }
   lvcPut({ x0, z0, TW, TH, c, w, h, a, val }); }
 function lvcPut(e) { for (let i = LVC.length - 1; i >= 0; i--) if (Math.abs(LVC[i].x0 - e.x0) < 1 && Math.abs(LVC[i].z0 - e.z0) < 1) LVC.splice(i, 1);
   LVC.push(e); if (LVC.length > 80) LVC.shift(); }
@@ -8475,7 +8483,7 @@ async function mvtGather(rec, key, kompP) {
   /* Runde 423 (Ladezeiten: at a new place the sources came one after the other, and the bridge net of the neighbours - built in its own
      helper - only started after all of them): the bridge net starts first, the sources are fetched at the same time (they do not depend
      on each other: each one only fills its own store) */
-  const [l2, , , osm, streets, trees, daemme, , bauwerke] = await Promise.all([
+  const [l2, , terOk, osm, streets, trees, daemme, , bauwerke] = await Promise.all([
     q(lod2TilesNear(cx, cy, WORLD / n / 2 + 600).catch(() => [])),
     q(ensureZensus(lx(cx - half), lz(cy + half), lx(cx + half), lz(cy - half))),
     q(ensureTerrain(lx(cx - half - 50), lz(cy + half + 50), lx(cx + half + 50), lz(cy - half - 50))),
@@ -8485,6 +8493,8 @@ async function mvtGather(rec, key, kompP) {
     q(TERRAIN_ON ? dammFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)).catch(() => []) : []),
     q(TERRAIN_ON ? hoehenFor(lx(cx - half - 60), lz(cy + half + 60), lx(cx + half + 60), lz(cy - half - 60)).catch(() => { }) : null), /* Runde 342 */ /* Runde 330 */
     q(bauFor(lx(cx - half - 400), lz(cy + half + 400), lx(cx + half + 400), lz(cy - half - 400)).catch(() => []))]); /* Runde 554: +400 m - a bridge reaching into the tile is matched as a whole */
+  /* Runde 692 (Nutzer, Alfhausen: a lake standing 5 m over its shore in steps): ground that could not be loaded counted as height 0. Such a map tile is not built now but asked for again after a few seconds (mvtFail); after three times it is built all the same */
+  if (terOk === false) { const n = (TERF.get(key) || 0) + 1; TERF.set(key, n); if (n <= 3) throw new Error('Gelaende fehlt'); } else TERF.delete(key);
   osm.streets = streets; osm.trees = trees; osm.daemme = daemme; osm.bauwerke = bauwerke || [];
   post({ type: 'info', msg: 'Baumkarte ' + key + ': ' + (osm.trees ? osm.trees.length / 2 + ' Baeume' : 'nicht verfuegbar') });
   const layers = decodeMVT(buf); await dipsAround(rec.tx, rec.ty, layers);
