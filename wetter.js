@@ -167,7 +167,8 @@ function audio() {
   const len = ac.sampleRate * 2; noiseBuf = ac.createBuffer(1, len, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
   const loop = (type, f, q) => { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ac.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect((window.HXSND ? HXSND.node(ac, 'wetter') : ac.destination)); s.start(); return [g, fl]; };
   [rainG, rainF] = loop('lowpass', 2400, .4); [hissG] = loop('highpass', 2600, .3);
-  if (window.HXSTEP) for (const k of HXSTEP.kinds) STEPB[k] = HXSTEP.bank(k, ac.sampleRate, /^(brook|rainwater)$/.test(k) ? 1 : 6).map(a => { const b = ac.createBuffer(1, a.length, ac.sampleRate); b.getChannelData(0).set(a); return b; }); // Runde 179: footsteps (schritte.js)
+  if (window.HXSTEP) { const L = []; for (let i = 0; i < 6; i++) for (const k of HXSTEP.kinds) if (!/^(brook|rainwater)$/.test(k)) L.push([k, i]); L.push(['rainwater', 0], ['brook', 0]); // Runde 179: footsteps (schritte.js)
+    (function eins() { const q = L.shift(); if (!q) return; const a = HXSTEP.bank(q[0], ac.sampleRate, 1, q[1])[0], b = ac.createBuffer(1, a.length, ac.sampleRate); b.getChannelData(0).set(a); (STEPB[q[0]] = STEPB[q[0]] || []).push(b); setTimeout(eins, 60); })(); } // Runde 703: one sound at a time - all at once stopped the picture for 0.7 s at the first touch
   return ac;
 }
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, () => { audio(); if (ac && ac.state !== 'running') ac.resume(); }, { passive: true })); // Runde 181: always - water sounds also in fine weather

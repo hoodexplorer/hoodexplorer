@@ -68,7 +68,7 @@
       thump(b, sr, 0, 120, 70, .1); noise(b, sr, 0, .012, 'bp', 1300, 1.2, .8, .0005);
       grains(b, sr, .003, .08, 90, .7, 1600, 4200, .0012, .0035); noise(b, sr, .12, .01, 'bp', 1400, 1.2, .4, .0005); return norm(b, .8); }
   };
-  function bank(kind, sr, n = 6) { const out = []; for (let i = 0; i < n; i++) { seed = 1 + i * 7919 + kind.length * 104729; out.push(K[kind](sr)); } return out; }
+  function bank(kind, sr, n = 6, ab = 0) { const out = []; for (let i = ab; i < ab + n; i++) { seed = 1 + i * 7919 + kind.length * 104729; out.push(K[kind](sr)); } return out; }
   const api = { bank, kinds: Object.keys(K) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HXSTEP = api;
 })(typeof window !== 'undefined' ? window : this);

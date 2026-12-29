@@ -77,7 +77,7 @@
     else if (v === 'c_gasse') { for (let i = 0, x = -w / 2 + 3; x < w / 2 - 3.4; i++, x += 4.6) if (z(i) < .9) L.push({ x: x + 1.4, z: -n * 2.75, w: 3.4, d: 1.5, h: 2.6, art: z(30 + i) * 6 | 0, wand: 1 }); } // wand: Platz an der Wand, die Seite kennt der Bau
     else if (v === 'c_knoten') L.push({ x: 2.4, z: -2.4, w: 2.2, d: 2.2, h: m[2] + 3.4 });
     else if (v === 'c_halde') { const g = Math.min(w, d) * .5; for (const [f, y] of [[.86, .3], [.62, .62], [.36, .92]]) L.push({ x: 0, z: 0, w: g * 1.5 * f, d: g * 1.5 * f, h: y * (15 + 15 * sd), R: g, H: 15 + 15 * sd }); }
-    else if (v === 'c_koloss') { if (sd < .34) L.push({ x: -2, z: 0, w: 27, d: 19, h: 10 }, { x: 14, z: 0, w: 9, d: 9, h: 5 }, { x: 27, z: 0, w: 9, d: 9, h: 5 }); else if (sd < .67) L.push({ x: 0, z: 0, w: 16, d: 16, h: 5 }); else { for (let i = 0; i < 3; i++) { const a = (i / 3 * 2 + 1 / 3) * Math.PI; L.push({ x: Math.cos(a) * 12.4, z: Math.sin(a) * 12.4, w: 3, d: 3, h: 6 }); } L.push({ x: 22, z: 6, w: 10, d: 10, h: 6 }); } }
+    else if (v === 'c_koloss') { if (sd < .34) L.push({ x: -2, z: 0, w: 33, d: 21, h: 10 }, { x: 18, z: 0, w: 9, d: 18, h: 5 }, { x: 28, z: 0, w: 9, d: 9, h: 5 }); else if (sd < .67) L.push({ x: 0, z: 0, w: 16, d: 16, h: 5 }); else { for (let i = 0; i < 3; i++) { const a = (i / 3 * 2 + 1 / 3) * Math.PI; L.push({ x: Math.cos(a) * 12.4, z: Math.sin(a) * 12.4, w: 3, d: 3, h: 6 }); } L.push({ x: 22, z: 6, w: 10, d: 10, h: 6 }); } }
     else if (v === 'c_sport') for (const f of [-1, 1]) for (const g of [-1, 1]) L.push({ x: f * (w / 2 - 3), z: g * (d / 2 - 3), w: .8, d: .8, h: 14 });
     else if (v === 'c_kunst') L.push({ x: 0, z: 0, w: 5, d: 5, h: 9 });
     else if (v === 'c_wrack') L.push({ x: 0, z: 0, w: sd < .5 ? 7 : 13, d: Math.min(d - 10, 44), h: 7 });

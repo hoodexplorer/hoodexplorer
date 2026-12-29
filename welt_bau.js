@@ -412,9 +412,9 @@
       c_halde(k, it, s) { const r = rnd(s), g = plan(it)[0]; berg(k, r, 0, 0, g.R, g.H, 15);
         const R = g.R, H = g.H; if (r() < .45) { const a = r() * TAU; k.farbe('#ff8a30'); k.cone(1, 2.2, Math.cos(a) * R * .5, H * .6, Math.sin(a) * R * .5, 6, 'c_n'); k.rauch(Math.cos(a) * R * .5, H * .7, Math.sin(a) * R * .5, 4, 2); } else k.rauch(0, H, 0, 3, 2.4); if (r() < .22) { const a = r() * TAU; k.modell('hand', Math.cos(a) * R * .72, H * .3, Math.sin(a) * R * .72, r() * 6, 1 + r() * .7, pick(r, ['#d8d0bc', '#c87c40', '#5c8c94']), '#5c5c58', pick(r, NEON)); }
         for (let i = 0; i < 9; i++) { const a = r() * TAU, q = R * (1.05 + r() * .22), w = 1.5 + r() * 3; k.farbe(pick(r, ['#9c8068', '#7c7468', '#6c6c64'])); k.push(Math.cos(a) * q, .06 + i * .004, Math.sin(a) * q, r() * 6); k.poly([[-w, 0, w * .5], [w * .3, 0, w * .8], [w, 0, -w * .3], [-w * .4, 0, -w * .7]], [[0, 0], [.4, 0], [.4, .4], [0, .4]], 'schrott'); k.pop(); } k.farbe(); },
-      /* riesige Maschinen (Runde 702): Müllkäfer, Magnetring oder dreibeiniger Läufer */
-      c_koloss(k, it, s) { const r = rnd(s), c = pick(r, ['#d89838', '#cc6834', '#c4b48c', '#5c9894', '#a84838']), d = pick(r, ['#6c7270', '#7c7060', '#50686c']), n = pick(r, ['#48e8f0', '#ffb040', '#7cf08c']);
-        if (it.sd < .34) { k.modell('kaefer', 0, 0, 0, 0, 1, c, d, n, t => t && k.dreh(13.5, 3.4, 0, 600)); for (const z of [-2.6, 2.6]) k.rauch(-14.8, 12, z, 3, 1.1); berg(k, r, 27, 0, 8, 6, 9); }
+      /* riesige Maschinen (Runde 703): fahrendes Schmelzwerk, Magnetring oder dreibeiniger Kran; gedeckte Töne, kein Gesicht */
+      c_koloss(k, it, s) { const r = rnd(s), c = pick(r, ['#8c7a62', '#7c7e78', '#96684c', '#6c7672', '#a08a60']), d = pick(r, ['#5c5a54', '#665848', '#4e585a']), n = pick(r, ['#ffb040', '#a8e0e4', '#ff7840']);
+        if (it.sd < .34) { k.modell('fresser', 0, 0, 0, 0, 1, c, d, n, t => t && k.dreh(18.6, 2.9, 0, 110)); for (const z of [-2.4, .6]) k.rauch(-16.6, 22, z, 3, 1.5); berg(k, r, 28, 0, 8, 6, 9); }
         else if (it.sd < .67) { k.modell('schweber', 0, 0, 0, 0, 1, c, d, n, t => k.dreh(0, 24, 0, t ? 700 : 800)); berg(k, r, 0, 0, 13, 7, 11); }
         else { k.modell('laeufer', 0, 0, 0, 0, 1, c, d, n, t => t && (t > 1 ? k.dreh(0, 19, 0, 600) : k.dreh(0, 24, 0, 750))); berg(k, r, 22, 6, 9, 8, 9); }
         for (let i = 0; i < 4; i++) { const a = Math.PI * (.6 + r() * .8), q = it.m[1] * (.32 + r() * .1); k.farbe(pick(r, ['#a07c64', '#8c8478'])); k.haufen(Math.cos(a) * q, 0, Math.sin(a) * q, 3 + r() * 2, 2 + r() * 1.6, 'schrott'); } k.farbe(); },
