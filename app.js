@@ -535,7 +535,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1438' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1439' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1958,7 +1958,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1438" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1439" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2858,7 +2858,7 @@ function bgDrop(pre, whole, l2) { for (const [t, c] of BGK) { if (whole ? t !== 
 const gk = (ix, iz) => ix * 100003 + iz;
 /* Runde 668 (Nutzer: "beim Fahren ruckelt es stark", log v1400: 2-3 s without a picture whenever 3D houses came in): while playing, finished parts wait in a row and go in in their order, 5 ms a picture
    (at least one part), more only when many wait. While the world loads and in the background all go in at once as before */
-const INQ = [], INQT = /^(ground|bld|trees|roofthings|bedg|poolw|water|lod2idx|lod2|recolour|signs|drop|lights|roofs|stops|arena|sights|terrain|terrainH0)$/;
+const INQ = [], INQT = /^(ground|bld|trees|roofthings|bedg|poolw|water|lod2idx|lod2|recolour|signs|drop|rescweg|lights|roofs|stops|arena|sights|terrain|terrainH0)$/;
 function onData(e) { if (INQ.length || worldReady && !document.hidden) { if (INQT.test(e.data.type)) { if (e.data.type !== 'drop') LOADT.last = performance.now(); e.hxT = performance.now(); INQ.push(e); if (!worldReady || document.hidden) inqAll(); return; } } onPart(e); }
 function inqAll() { while (INQ.length) onPart(INQ.shift()); }
 function inqStep() { if (!INQ.length) { inqStep.t = performance.now(); return; } if (!worldReady) return inqAll(); const t0 = performance.now(), age = t0 - INQ[0].hxT, dtF = Math.min(120, t0 - inqStep.t || 16), lim = Math.max(5, dtF * .15) * (age > 800 ? 3 : age > 350 ? 2 : 1); /* a share of the picture's time: at 14 pictures a second 5 ms each fell behind (ground missing for 1.7 s, Hamburg) */ inqStep.t = t0; do onPart(INQ.shift()); while (INQ.length && performance.now() - t0 < lim); }
@@ -2921,6 +2921,7 @@ function onPart(e) {
   else if (m.type === 'lod2') { addL2H(m.key, m.pos, m.gid, m.idx); if (m.collide) addCollide(m.key, m.collide, true, false, m.collideG); addMesh(m.key, m, bldMat); addSprites(m.key, m.spr); loaded.bld = true; checkReady(); }
   else if (m.type === 'recolour') { const o = meshes.get(m.key); if (o) { const a = o.geometry.attributes; a.color.array.set(m.col); a.color.needsUpdate = true; if (m.fac && a.aFac) { a.aFac.array.set(m.fac); a.aFac.needsUpdate = true; } if (m.wal && a.aWall) { a.aWall.array.set(m.wal); a.aWall.needsUpdate = true; } } }
   else if (m.type === 'signs') setSigns(m.key, m.list); /* Runde 255 */
+  else if (m.type === 'rescweg') { for (let i = 0; i < m.weg.length; i += 2) { const x = m.weg[i], z = m.weg[i + 1]; for (const b of bgrid.get(gk(Math.floor(x / CELL), Math.floor(z / CELL))) || []) if (!b.l2 && x >= b.minx && x <= b.maxx && z >= b.minz && z <= b.maxz && inPoly(x, z, b.p)) b.drawn = false; } L2VER++; } /* Runde 706 */
   else if (m.type === 'drop') { AOD.dirty = true; for (const k of [...SIGNG.keys()]) if (k.startsWith(m.prefix)) setSigns(k, null); dropRotors(m.prefix); if (window.HXBUE) HXBUE.drop(m.prefix); if (window.HXLEBEN) HXLEBEN.drop(m.prefix);
     for (const [k, mt] of RASM) if (k.startsWith(m.prefix)) { mt.userData.pal.dispose(); mt.userData.tex.dispose(); mt.dispose(); RASM.delete(k); } /* Runde 429 */
     bgDrop(m.prefix, false, true);

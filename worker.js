@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1438'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1439'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1438'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1438'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1439'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1439'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1438')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1439')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1017,7 +1017,7 @@ const SHOPRX =/shop|store|grocery|clothing|restaurant|cafe|fast_food|bar|pub|ban
    so the main worker can build the next tile meanwhile. No helpers (few cores, or a helper fails): laid here as before. */
 /* Runde 340: the settings of the start message, also for the helper that works out bridge pieces (it must work exactly like this worker) */
 let INITMSG = null;
-function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; if (WELT === 'cyber' && !NEO) { importScripts((self.HX_HELFER || '') + 'neostadt.js?v=1438'); NEO = self.HXNEO; } TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false && !NEO; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
+function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; if (WELT === 'cyber' && !NEO) { importScripts((self.HX_HELFER || '') + 'neostadt.js?v=1439'); NEO = self.HXNEO; } TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false && !NEO; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
     { const v = Math.max(1, Math.min(3, m.view || 1)) - 1; MVT_RADIUS = [750, 1100, 1500][v]; MVT_DROP = [2600, 3000, 3400][v]; L2_RADIUS = WELT === 'heute' ? [450, 700, 950][v] : 0; L2_DROP = [1000, 1350, 1700][v]; } /* view distance setting */ const o = merc(m.lat, m.lon); O = { X0: o.X, Y0: o.Y, c: Math.cos(m.lat * Math.PI / 180) }; pos = { X: o.X, Y: o.Y }; }
 /* Runde 340 (Köln Deutz: the deck stood up to 1.8 m higher after a detour to the east - the bridge net took every piece entered in the
    session so far): the net of a tile is the bridge structure it belongs to and nothing else. Which tiles that is follows from the map data
@@ -1168,7 +1168,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1438') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1439') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6600,6 +6600,14 @@ function colourLod2(t) {
     if (wetG[t.grp[b]] && !hasFp[t.grp[b]] && t.top[b] > 2) { /* no OSM building on it: dams are man_made=dam, warehouses on a canal are buildings (Speicherstadt) */ wallC[b] = jitter(hex('#8f8d86'), s); code[b] = (code[b] & ~128) | 8; roofC[b] = flatC[b] = hex('#8a8880'); } // water structure: grey, no windows
     if (!m && !(src && src.roof)) { const g = flatGuess(era, fp && fp.util, s); if (g) { flatC[b] = g[0]; gT[b] = g[1]; } }
   }
+  /* Runde 706 (Nutzer, Wetterburg: one house looked like two): a lean-to whose roof goes on from the eave of the main roof is a body of its own in LoD2 and got a roof colour of its own - under one map outline it takes
+     the main roof's. Terraced houses share a sloping edge, not a level one, and stay as they are */
+  if (t.ng && t.idx && t.kind) { if (!t.schlepp) { const Q = t.pos, J = t.idx, E = new Map(), L = t.schlepp = [], A = new Float32Array(t.nb), top = []; for (let i = 0; i < J.length; i += 3) { if (t.kind[J[i]] !== 1) continue; const b = t.bid[J[i]];
+        A[b] += Math.abs((Q[J[i + 1] * 3] - Q[J[i] * 3]) * (Q[J[i + 2] * 3 + 2] - Q[J[i] * 3 + 2]) - (Q[J[i + 2] * 3] - Q[J[i] * 3]) * (Q[J[i + 1] * 3 + 2] - Q[J[i] * 3 + 2])) / 2;
+        for (let k = 0; k < 3; k++) { const u = J[i + k] * 3, v = J[i + (k + 1) % 3] * 3, w = J[i + (k + 2) % 3] * 3; if (Math.abs(Q[u + 1] - Q[v + 1]) > .06 || Math.abs(Q[w + 1] - Q[u + 1]) < .3 || Math.hypot(Q[u] - Q[v], Q[u + 2] - Q[v + 2]) < 2.5) continue;
+          const e = [(Q[u] + Q[v]) / 2, Q[u + 1], (Q[u + 2] + Q[v + 2]) / 2, b, Math.abs(Q[u] - Q[v]), Math.abs(Q[u + 2] - Q[v + 2])]; if (Q[w + 1] < Q[u + 1]) top.push(e); else { const c = Math.floor(e[0]) * 100003 + Math.floor(e[2]); let l = E.get(c); if (!l) E.set(c, l = []); l.push(e); } } }
+      for (const e of top) for (const a of [-100003, 0, 100003]) for (const c of [-1, 0, 1]) for (const q of E.get(Math.floor(e[0]) * 100003 + Math.floor(e[2]) + a + c) || []) if (t.grp[q[3]] !== t.grp[e[3]] && A[q[3]] >= A[e[3]] && Math.hypot(q[0] - e[0], q[2] - e[2]) < .4 && Math.abs(q[1] - e[1]) < .25 && Math.abs(q[4] - e[4]) + Math.abs(q[5] - e[5]) < .8) L.push(e[3], q[3]); }
+    for (let i = 0; i < t.schlepp.length; i += 2) { const b = t.schlepp[i], a = t.schlepp[i + 1]; if (own[a] && (own[b] === own[a] || !own[b])) { roofC[b] = roofC[a]; rT[b] = rT[a]; } } }
   // party walls: a wall with another building right behind it gets no windows
   const party = new Uint8Array(n), P = t.pos, N = t.nor, I = t.idx;
   for (let i = 0; i < I.length; i += 3) {
@@ -7513,24 +7521,36 @@ function blockIdx(rec) {
   return Uint32Array.from(keep);
 }
 // OSM fallback buildings inside replaced blocks (their buckets were held back because LoD2 covers the tile)
-function rescueFor(rec) {
-  const key = 'l:' + rec.tile.id + ':r';
+const l2Box = r => { let b = r.kasten; if (!b) { const P = r.data.pos; b = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = 0; i < P.length; i += 3) { const x = P[i], z = P[i + 2]; if (x < b[0]) b[0] = x; if (z < b[1]) b[1] = z; if (x > b[2]) b[2] = x; if (z > b[3]) b[3] = z; } r.kasten = b; } return b; };
+function l2Cover(rec) {
+  if (rec.coverG || !rec.data || !rec.data.idx) return rec.coverG;
   /* Runde 250 (Frankfurt Flughafen, Kassel-Wolfsanger: new fire stations, only their floor slab was drawn): a map building held back for this
      LoD2 tile, with no LoD2 roof over its middle or its inner points, is newer than the LoD2 survey - it is drawn from the map */
-  const gk2 = (x, z) => Math.floor(x / 16) * 100003 + Math.floor(z / 16);
-  if (!rec.coverG && rec.data && rec.data.idx) { const AG0 = new Map(), d = rec.data, P = d.pos, I = d.idx; /* every roof face (pitched and flat) of the tile, once */
-    for (let i = 0; i < I.length; i += 3) { const a = I[i], b2 = I[i + 1], c = I[i + 2]; if (d.kind[a] === 0 && !(rec.under && rec.under[d.grp[d.bid[a]]])) continue; /* Runde 318: an underground structure (hidden) covers too - the map building over it is that same structure, not a newer house */ const t = [P[a * 3], P[a * 3 + 2], P[b2 * 3], P[b2 * 3 + 2], P[c * 3], P[c * 3 + 2]];
+  { const AG0 = new Map(), d = rec.data, P = d.pos, I = d.idx; /* every roof face (pitched and flat) of the tile, once */
+    for (let i = 0; i < I.length; i += 3) { const a = I[i], b2 = I[i + 1], c = I[i + 2]; if (d.kind[a] === 0 && !(rec.under && rec.under[d.grp[d.bid[a]]])) continue; /* Runde 318: an underground structure (hidden) covers too - the map building over it is that same structure, not a newer house */ const t = [P[a * 3], P[a * 3 + 2], P[b2 * 3], P[b2 * 3 + 2], P[c * 3], P[c * 3 + 2], d.bid[a], a, b2, c];
       const x0 = Math.min(t[0], t[2], t[4]), x1 = Math.max(t[0], t[2], t[4]), z0 = Math.min(t[1], t[3], t[5]), z1 = Math.max(t[1], t[3], t[5]);
       for (let a2 = Math.floor(x0 / 16); a2 <= Math.floor(x1 / 16); a2++) for (let b = Math.floor(z0 / 16); b <= Math.floor(z1 / 16); b++) { const kk = a2 * 100003 + b; let l = AG0.get(kk); if (!l) AG0.set(kk, l = []); l.push(t, Math.max(P[a * 3 + 1], P[b2 * 3 + 1], P[c * 3 + 1])); } }
-    rec.coverG = AG0; }
-  const AG = rec.coverG || new Map();
+    rec.coverG = AG0; } return rec.coverG; }
+/* is this roof drawn and above the ground? (other rules hide platform roofs, bridges, broken houses; a hall in a slope lies under the lawn - there the map house is still needed) */
+const l2Sicht = r => { if (!r.gez && r.idx0) { r.gez = new Uint8Array(r.data.nb); for (let i = 0; i < r.idx0.length; i += 3) r.gez[r.data.bid[r.idx0[i]]] = 1; } const B = r.block; return (t, x, z) => { const b = t[6]; if (r.gez && !r.gez[b] || B && (B.has(r.data.grp[b]) || B.bids && B.bids.has(b))) return false; return !r.py || !TERRAIN_ON || Math.max(r.py[t[7]], r.py[t[8]], r.py[t[9]]) > hAt(x, z) + 1; }; };
+/* what a tile draws has changed: its neighbours look again which map houses they stand in for */
+const RNQ = new Set(); let RNT = 0; /* collected: while a place loads this comes many times in a row, once at the end is enough */
+function rescueNeben(rec) { const b = l2Box(rec); for (const r of lod2.values()) if (r !== rec && r.data && r.data.pos.length && r.state === 'ready' && r.idx0) { const q = l2Box(r); if (q[0] < b[2] + 40 && q[2] > b[0] - 40 && q[1] < b[3] + 40 && q[3] > b[1] - 40) RNQ.add(r); }
+  if (RNQ.size) { clearTimeout(RNT); RNT = setTimeout(rnqStep, 500); } }
+function rnqStep() { const r = RNQ.values().next().value; if (!r) return; RNQ.delete(r); try { if (lod2.get(r.tile.id) === r && r.idx0) rescueFor(r); } finally { if (RNQ.size) RNT = setTimeout(rnqStep, 0); } }
+function rescueFor(rec) {
+  const key = 'l:' + rec.tile.id + ':r', gk2 = (x, z) => Math.floor(x / 16) * 100003 + Math.floor(z / 16), AG = l2Cover(rec) || new Map();
+  /* Runde 706 (Nutzer, Wetterburg: "stehen hier zwei Häuser ineinander?"): a house on the seam of two LoD2 tiles belongs to one, its map outline to the other - that one saw no
+     roof there and drew the map house into it. Missing in LoD2 is only what no loaded tile roofs */
+  const SE = rec.data ? l2Sicht(rec) : null, NB = []; if (rec.data && rec.data.pos.length) { const b = l2Box(rec); for (const r of lod2.values()) if (r !== rec && r.data && r.data.pos.length && r.state === 'ready') { const q = l2Box(r); if (q[0] < b[2] + 40 && q[2] > b[0] - 40 && q[1] < b[3] + 40 && q[3] > b[1] - 40) NB.push([q, l2Cover(r), l2Sicht(r)]); } }
   /* Runde 690 (Nutzer, Heidelberger Schloss: the terrace of the castle was missing): the roof height was handed over as the index into the triangle - every point of a 16 m cell with any roof in it counted as covered,
      so houses and walls the LoD2 survey lacks were drawn only far from others */
-  const roofed = (x, z) => { const l = AG.get(gk2(x, z)); if (l) for (let i = 0; i < l.length; i += 2) if (inTri(x, z, l[i], 0)) return true; return false; };
+  const roofed = (x, z) => { const l = AG.get(gk2(x, z)); if (l) for (let i = 0; i < l.length; i += 2) if (inTri(x, z, l[i], 0)) return true; return nebenan(x, z); };
   /* Runde 412 (Nutzer, Bielefeld Schildescher Straße: der 120 m hohe Ziegelschornstein des Heizkraftwerks fehlte): the LoD2 survey has no
      chimneys or masts; the chimney stands half inside a LoD2 hall, so it counted as covered. A narrow map building (at most 25 m across, 30 m
      or taller) that rises 15 m or more above every LoD2 roof under it and 8 m around it is drawn from the map too */
-  const roofTop = (x, z) => { const l = AG.get(gk2(x, z)); let m = -1; if (l) for (let i = 0; i < l.length; i += 2) if (l[i + 1] > m && inTri(x, z, l[i], 0)) m = l[i + 1]; return m; };
+  const roofTop = (x, z) => { const l = AG.get(gk2(x, z)); let m = -1; if (l) for (let i = 0; i < l.length; i += 2) if (l[i + 1] > m && inTri(x, z, l[i], 0)) m = l[i + 1];
+    for (const [q, A, S] of NB) { if (x < q[0] || x > q[2] || z < q[1] || z > q[3]) continue; const l2 = A.get(gk2(x, z)); if (l2) for (let i = 0; i < l2.length; i += 2) if (l2[i + 1] > m && inTri(x, z, l2[i], 0) && S(l2[i], x, z)) m = l2[i + 1]; } return m; };
   const tall = it => { if (!it.p || !(it.h >= 30)) return false; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const n = it.p.length / 2;
     for (let i = 0; i < n; i++) { const x = it.p[i * 2], z = it.p[i * 2 + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     if (x1 - x0 > 25 || z1 - z0 > 25) return false; let m = -1; /* the LoD2 tower may stand a few metres beside the map outline (Bielefeld Neustädter Marienkirche): look 8 m around it */
@@ -7538,8 +7558,12 @@ function rescueFor(rec) {
     return m < 0 || m - hAt(it.cx, it.cz) < it.h - 15; }; /* LoD2 roofs are world heights, the map height is above the ground */
   /* Runde 690 (Frankfurt Junior-Haus, Stuttgart Schlossgarten: low houses of the map straight across a street): a carriageway through the middle of the plan - an old or a temporary building, not a newer house */
   const strasse = it => { const o = obb(it.p); if (!o) return false; let n = 0; for (let u = -o.w / 2 + 2; u < o.w / 2 - 1; u += 2) for (let v = -o.d / 2 + 2; v < o.d / 2 - 1; v += 2) { const x = o.cx + u * o.c - v * o.s, z = o.cz + u * o.s + v * o.c; if (DRVG.has(rg4(x, z)) && inPoly(x, z, it.p) && ++n > 5) return true; } return false; };
+  const nebenan = (x, z) => {for (const [q, A, S] of NB) { if (x < q[0] || x > q[2] || z < q[1] || z > q[3]) continue; const l2 = A.get(gk2(x, z)); if (l2) for (let i = 0; i < l2.length; i += 2) if (inTri(x, z, l2[i], 0) && S(l2[i], x, z)) return true; } return false; };
+  const gezeigt = (x, z) => { const l = AG.get(gk2(x, z)); if (l) for (let i = 0; i < l.length; i += 2) if (inTri(x, z, l[i], 0) && SE(l[i], x, z)) return true; return nebenan(x, z); };
   const gap = it => { if (!AG.size || !it.p) return false; const n = it.p.length / 2; if (roofed(it.cx, it.cz)) return false;
-    for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 6))) { const x = (it.p[i * 2] + it.cx) / 2, z = (it.p[i * 2 + 1] + it.cz) / 2; if (roofed(x, z)) return false; } return !DRVG.size || !strasse(it); };
+    for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 6))) { const x = (it.p[i * 2] + it.cx) / 2, z = (it.p[i * 2 + 1] + it.cz) / 2; if (roofed(x, z)) return false; }
+    { const st = Math.max(1, Math.sqrt((it.maxx - it.minx) * (it.maxz - it.minz)) / 14); let k = 0, m = 0; for (let x = it.minx + st / 2; x < it.maxx; x += st) for (let z = it.minz + st / 2; z < it.maxz; z += st) if (inPoly(x, z, it.p)) { m++; if (gezeigt(x, z)) k++; } if (k > m / 2) return false; } /* Runde 706: the points of an L or U shaped plan may all lie in its yard */
+    return !DRVG.size || !strasse(it); };
   if ((!rec.block || !rec.block.size) && !AG.size) { if (rec.rescued) { post({ type: 'drop', prefix: key }); rec.rescued = false; } return; }
   const R = new Geo(true), RP = []; /* Runde 479: centres of the map houses drawn here - the app keeps their outlines as walls */
   for (const m of mvt.values()) if (m.items) for (const it of m.items) {
@@ -7561,7 +7585,8 @@ function rescueFor(rec) {
     for (let i = it.r0; i < it.r1; i++) { R.p.push(k !== 1 && (i - it.r0) % 3 === 1 && G.p[i] > yb ? yb + (G.p[i] - yb) * k : G.p[i]); R.n.push(G.n[i]); R.c.push(G.c[i]); R.w.push(G.w[i]); }
     for (let v = v0; v < v1; v++) { R.f.push(G.f[v * 2], G.f[v * 2 + 1]); R.b.push(G.b[v]); }
   }
-  if (!R.p.length) return;
+  const weg = []; if (rec.rescP) for (let i = 0; i < rec.rescP.length; i += 2) { let da = false; for (let j = 0; j < RP.length && !da; j += 2) da = RP[j] === rec.rescP[i] && RP[j + 1] === rec.rescP[i + 1]; if (!da) weg.push(rec.rescP[i], rec.rescP[i + 1]); }
+  rec.rescP = RP; if (weg.length) post({ type: 'rescweg', weg }); if (!R.p.length) { if (rec.rescued) { post({ type: 'drop', prefix: key }); rec.rescued = false; } return; }
   const g = R.out(); rec.rescued = true;
   post({ type: 'bld', key, pos: g.pos, nor: g.nor, col: g.col, fac: g.fac, wal: g.wal, base: g.base, resc: RP }, [g.pos.buffer, g.nor.buffer, g.col.buffer, g.fac.buffer, g.wal.buffer, g.base.buffer]);
 }
@@ -7619,7 +7644,7 @@ function recheckBlock(rec) {
     post({ type: 'lod2idx', key: 'l:' + rec.tile.id, idx, spr, collide, collideG }, collide ? [idx.buffer, spr.buffer, collide.buffer] : [idx.buffer, spr.buffer]); postRoofThings('l:' + rec.tile.id, rp.geo);
   }
   if (rec.block) rec.block.all = b.set.all; /* Runde 250: the roof list for the gap rescue, also when the chosen groups stayed the same */
-  rescueFor(rec); refreshFacs(); /* Runde 254: snap the facade parts onto the walls of this LoD2 tile */
+  rescueFor(rec); RNQ.delete(rec); if (!same) rescueNeben(rec); refreshFacs(); /* Runde 254: snap the facade parts onto the walls of this LoD2 tile */
 }
 /* ------------------------------------------------------------ roofs measured from aerial photos (features only, never shown) */
 function roofTypeOf(r, g, b, flat) {
@@ -8620,8 +8645,7 @@ function mvtFinish(rec, key, out, pn0) {
    no work. Now only the LoD2 tiles touching the map tile, one per turn, the nearest first; one still waiting is not done twice */
 const L2NACH = new Set(); let L2NT = 0;
 function l2Nach(key) { const [x0, z0, x1, z1] = tileBoxL(key), M = 120;
-  for (const r of lod2.values()) { if (!r.data) continue; let b = r.kasten;
-    if (!b) { const P = r.data.pos; b = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = 0; i < P.length; i += 3) { const x = P[i], z = P[i + 2]; if (x < b[0]) b[0] = x; if (z < b[1]) b[1] = z; if (x > b[2]) b[2] = x; if (z > b[3]) b[3] = z; } r.kasten = b; }
+  for (const r of lod2.values()) { if (!r.data) continue; const b = l2Box(r);
     if (b[0] < x1 + M && b[2] > x0 - M && b[1] < z1 + M && b[3] > z0 - M) L2NACH.add(r); }
   if (L2NACH.size && !L2NT) L2NT = setTimeout(l2NachStep, 0); }
 function l2NachStep() { L2NT = 0; let best = null, bd = Infinity;
@@ -8778,7 +8802,7 @@ async function loadLod2(rec) {
   rec.l2fertig = true; if (POOLW.length) { L2DONE.push(t.id); poolFlushMain(); buildKick(); } /* Runde 463: on to the pool workers at once; tiles they are building now are checked when they come back */
   const rp = lod2Props(d, t.id, idx2, tid), spr = rp.spr; postRoofThings('l:' + t.id, rp.geo);
   post({ type: 'lod2', key: 'l:' + t.id, pos: pos2, nor: nor2, col, fac, wal, base, idx: idx2, spr, gid, collide: Float32Array.from(collide), collideG: Uint32Array.from(collide.g, g => tid * 8192 + (g % 8192)) }, [pos2.buffer, nor2.buffer, col.buffer, fac.buffer, wal.buffer, base.buffer, idx2.buffer, spr.buffer, gid.buffer]);
-  rescueFor(rec); refreshFacs(); /* Runde 254 */
+  rescueFor(rec); rescueNeben(rec); refreshFacs(); /* Runde 254 */
   /* Runde 593 (Nutzer, RE78 Bielefeld - Herford am Handy: "irgendwann lädt nichts mehr richtig nach ... die Landschaft ist nicht fertig", Lade Daten (155)):
      the roof measuring (aerial images from the net, per LoD2 tile) had a fixed rank and no place - it was never moved back or dropped, so
      on a ride the images of tiles long passed (and already dropped) were still fetched, over the train's mobile network, while the ground
