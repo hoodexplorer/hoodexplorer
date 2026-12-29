@@ -257,10 +257,10 @@ function tunRebuild0() { TUN.ver = TILEVER; TUN.segs = []; TUN.g.clear(); TUN.mo
     const lvl = c => hasT[0] && hasT[1] ? line(c) : hasT[0] ? (c < cA ? fl(c) : gA) : (L - c < cB ? fl(c) : gB); /* tracks run on level into the hill */
     /* Runde 662 (Essen A 40: the ground dips along the way, 2 m over the carriageway - cars drove with their roofs in the lawn): a road tunnel lies deep enough
        for its height under the ground everywhere, falling and climbing at 6 % at most; at its open ends the ramp down from the street comes first */
-    let deep = null; if (!env && !flat && !low && !r.rail) { const N = Math.max(2, Math.ceil(L / 10)), st = L / N, E = new Float32Array(N + 1); let i = 0, need = false;
-      for (let k = 0; k <= N; k++) { const c = k * st; while (i + 2 < cum.length && cum[i + 1] < c) i++; const u = (c - cum[i]) / (cum[i + 1] - cum[i] || 1); E[k] = tunGround(p[2 * i] + (p[2 * i + 2] - p[2 * i]) * u, p[2 * i + 1] + (p[2 * i + 3] - p[2 * i + 1]) * u) - TUN_H - .4; if (E[k] < fl(c)) need = true; }
-      if (need) { for (let k = 1; k <= N; k++) E[k] = Math.min(E[k], E[k - 1] + .06 * st); for (let k = N - 1; k >= 0; k--) E[k] = Math.min(E[k], E[k + 1] + .06 * st);
-        deep = c => { const y = fl(c); if (c < cA || L - c < cB) return y; const k = Math.min(N - 1, Math.floor(c / st)), e = E[k] + (E[k + 1] - E[k]) * (c / st - k); return e >= y ? y : Math.max(e, hasP[0] && !hasT[0] ? ya - .06 * c : gA - .06 * (c - cA), hasP[1] && !hasT[1] ? yb - .06 * (L - c) : gB - .06 * (L - c - cB)); }; } }
+    let deep = null; /* Runde 695 (Muenchen Marienplatz: the S-Bahn tube hung 10 m over the square - tracks run on level from the portal, the town lies lower): railway tunnels too, at most 4 % */ const fb = r.rail ? lvl : fl, sm = r.rail ? .04 : .06; if (!env && !flat && !low) { const N = Math.max(2, Math.ceil(L / 10)), st = L / N, E = new Float32Array(N + 1); let i = 0, need = false;
+      for (let k = 0; k <= N; k++) { const c = k * st; while (i + 2 < cum.length && cum[i + 1] < c) i++; const u = (c - cum[i]) / (cum[i + 1] - cum[i] || 1); E[k] = tunGround(p[2 * i] + (p[2 * i + 2] - p[2 * i]) * u, p[2 * i + 1] + (p[2 * i + 3] - p[2 * i + 1]) * u) - TUN_H - .4; if (E[k] < fb(c)) need = true; }
+      if (need) { for (let k = 1; k <= N; k++) E[k] = Math.min(E[k], E[k - 1] + sm * st); for (let k = N - 1; k >= 0; k--) E[k] = Math.min(E[k], E[k + 1] + sm * st);
+        deep = c => { const y = fb(c); if (c < cA || L - c < cB) return y; const k = Math.min(N - 1, Math.floor(c / st)), e = E[k] + (E[k + 1] - E[k]) * (c / st - k); return e >= y ? y : Math.max(e, hasP[0] && !hasT[0] ? (r.rail ? -1e9 : ya - .06 * c) : gA - sm * (c - cA), hasP[1] && !hasT[1] ? (r.rail ? -1e9 : yb - .06 * (L - c)) : gB - sm * (L - c - cB)); }; } }
     const floorAt = env || deep || (r.rail ? lvl : flat ? line : fl);
     const th = low ? low.th : TUN_H; const sub = []; for (let i = 0; i + 3 < p.length; i += 2) { const sl = cum[i / 2 + 1] - cum[i / 2], m = Math.max(1, Math.ceil(sl / 6)); for (let k = 0; k < m; k++) { const t0 = k / m, t1 = (k + 1) / m;
         sub.push([p[i] + (p[i + 2] - p[i]) * t0, p[i + 1] + (p[i + 3] - p[i + 1]) * t0, p[i] + (p[i + 2] - p[i]) * t1, p[i + 1] + (p[i + 3] - p[i + 1]) * t1, floorAt(cum[i / 2] + sl * t0), floorAt(cum[i / 2] + sl * t1)]); } }
@@ -534,7 +534,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1429' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1430' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1145,6 +1145,7 @@ function makeAtlas() {
   const frame = (cx, cy, x0, y0, x1, y1, r, gg, b) => { for (let x = x0; x <= x1; x++) { set(cx, cy, x, y0, r, gg, b); set(cx, cy, x, y1, r, gg, b); } for (let y = y0; y <= y1; y++) { set(cx, cy, x0, y, r, gg, b); set(cx, cy, x1, y, r, gg, b); } };
   const win = (cx, cy, x0, y0, x1, y1) => { rect(cx, cy, x0, y0, x1, y1, 255, 128, 0); if (y1 > y0 + 2) rect(cx, cy, x0, y0, x1, y0, 255, 84, 0); }; /* Runde 694: G also shades the glass - a shadow row under the lintel gives the window depth */
   for (let row = 0; row < 5; row++) for (let col = 0; col < 4; col++) fill(col, row, 128);
+  for (let col = 0; col < 8; col++) { fill(col, 5, 128); fill(col, 6, 96); } /* Runde 695: empty cells beside used ones ran into them when made smaller - dark dots along the plinth */
   // 1: Gründerzeit – tall windows, light frames, lintel and cornice
   frame(0, 0, 4, 2, 11, 13, 0, 128, 255); win(0, 0, 5, 3, 10, 12); rect(0, 0, 3, 1, 12, 1, 0, 140, 255); rect(0, 0, 4, 14, 11, 14, 0, 128, 255); rect(0, 0, 0, 15, 15, 15, 0, 112, 0);
   for (let y = 0; y < 16; y += 3) rect(1, 0, 0, y, 15, y, 0, 108, 0); frame(1, 0, 4, 3, 11, 13, 0, 128, 255); win(1, 0, 5, 4, 10, 12);
@@ -1158,8 +1159,8 @@ function makeAtlas() {
   frame(0, 3, 2, 3, 13, 12, 0, 70, 0); win(0, 3, 3, 4, 12, 11);
   frame(1, 3, 2, 3, 13, 12, 0, 70, 0); win(1, 3, 3, 4, 12, 11); rect(1, 3, 0, 14, 15, 15, 0, 100, 0);
   // 5: 2001+ – large glazing, light floor slabs
-  frame(0, 4, 1, 1, 14, 13, 0, 72, 0); win(0, 4, 2, 2, 13, 12); rect(0, 4, 0, 15, 15, 15, 0, 150, 255);
-  frame(1, 4, 1, 1, 14, 14, 0, 72, 0); win(1, 4, 2, 2, 13, 13);
+  frame(0, 4, 2, 2, 13, 13, 0, 80, 0); win(0, 4, 3, 3, 12, 12); rect(0, 4, 0, 15, 15, 15, 0, 138, 90); /* Runde 695: a little smaller, softer slab line */
+  frame(1, 4, 2, 2, 13, 14, 0, 80, 0); win(1, 4, 3, 3, 12, 13);
   // shopfront (all ages): sign band, big shop window
   for (let row = 0; row < 5; row++) { rect(2, row, 0, 1, 15, 3, 0, 80, 0); win(2, row, 1, 5, 14, 14); frame(2, row, 0, 4, 15, 15, 0, 128, 255); }
   // Runde 694: party walls and blank bays plain - the blotches of the old texture stopped around every window
@@ -1181,15 +1182,15 @@ function makeAtlas() {
   frame(5, 3, 2, 3, 13, 12, 0, 70, 0); win(5, 3, 3, 4, 12, 11); rect(5, 3, 0, 14, 15, 15, 0, 100, 0);
   // 2001+: storey-high glazing with glass balustrade
   win(4, 4, 1, 1, 14, 14); rect(4, 4, 1, 10, 14, 10, 0, 150, 255); rect(4, 4, 0, 15, 15, 15, 0, 150, 255); rect(4, 4, 0, 0, 0, 15, 0, 72, 0); rect(4, 4, 15, 0, 15, 15, 0, 72, 0);
-  frame(5, 4, 1, 1, 14, 14, 0, 72, 0); win(5, 4, 2, 2, 13, 13);
+  frame(5, 4, 2, 2, 13, 14, 0, 80, 0); win(5, 4, 3, 3, 12, 13);
   // doors: dark wooden/metal door, light frame, glass transom
   for (let row = 0; row < 5; row++) { const modern = row >= 3;
     frame(6, row, 4, 2, 11, 15, 0, modern ? 72 : 128, modern ? 0 : 255); rect(6, row, 5, 6, 10, 15, 0, modern ? 60 : 70, 0); win(6, row, 5, 3, 10, 4);
     if (!modern) { rect(6, row, 7, 6, 8, 15, 0, 82, 0); set(6, row, 9, 11, 0, 150, 255); } else win(6, row, 6, 7, 9, 13); }
   // Runde 694: sash bars - transom light (before 1919), two unequal casements (after the war)
   rect(0, 0, 5, 6, 10, 6, 0, 128, 255); rect(1, 0, 5, 7, 10, 7, 0, 128, 255); rect(4, 0, 3, 7, 6, 7, 0, 128, 255); rect(4, 0, 9, 7, 12, 7, 0, 128, 255); rect(5, 0, 5, 7, 10, 7, 0, 128, 255);
-  for (const cc of [0, 1]) { rect(cc, 2, 8, 6, 8, 11, 150, 128, 110); rect(cc, 3, 8, 5, 8, 11, 120, 90, 0); rect(cc, 4, 5, 3, 5, 12 + cc, 120, 90, 0); }
-  rect(5, 3, 8, 5, 8, 11, 120, 90, 0); rect(5, 4, 5, 3, 5, 13, 120, 90, 0);
+  for (const cc of [0, 1]) { rect(cc, 2, 8, 6, 8, 11, 150, 128, 110); rect(cc, 3, 8, 5, 8, 11, 120, 90, 0); rect(cc, 4, 6, 4, 6, 12 + cc, 150, 100, 0); }
+  rect(5, 3, 8, 5, 8, 11, 120, 90, 0); rect(5, 4, 6, 4, 6, 13, 150, 100, 0);
   // plinth on all ground-floor modules (not the shopfront)
   for (let row = 0; row < 5; row++) for (const c of [1, 5]) rect(c, row, 0, 15, 15, 15, 0, 96, 0);
   // Runde 694: blank bays (col 7 upper floor, row 5 ground floor by age) and the wall beside the door carry the bands of their storey on - they used to stop next to each window
@@ -1505,13 +1506,13 @@ bldMat.onBeforeCompile = sh => {
         if (!noWall && L < bay.x * 0.6) { u = (abs(nn.x) > abs(nn.z) ? vRel.z + uPlayer.z : vRel.x + uPlayer.x) / bay.x + 4096.0; nb = 1e5; L = 1e5; }
         vec2 cell = floor(vec2(u, v));
         bool plain = noWall || party > 0.5 || u < 0.0 || u >= nb || v < 0.0, blank = false;
-        if (v >= ns) {
+        float hxPeW = fwidth(wy); if (v >= ns) {
           /* Runde 694 (Nutzer, Riester Strasse: windows cut by the roof slope): the knee wall stays plain; inside a symmetrical gable the storeys start again at the eave, a window only where its upper corners keep clear of the slope */
           plain = true;
           if (gabW > 0.5 && style < 0.5 && era < 5.5 && wy > eave) { float gv = (wy - eave) / 2.6, gr = floor(gv), top = max(vWall.z, eave + 0.1);
             v = ns + gv; cell.y = ns + gr; sh = 2.6;
             float off = abs((cell.x + 0.5) * (L / nb) - L * 0.5) + (L / nb) * 0.42, frac = clamp((gr * 2.6 + 2.5) / (top - eave), 0.0, 1.0);
-            if (party < 0.5 && u >= 0.0 && u < nb && off <= L * 0.5 * (1.0 - frac)) plain = false; }
+            if (party < 0.5 && wy - eave > 1.5 * hxPeW && u >= 0.0 && u < nb && off <= L * 0.5 * (1.0 - frac)) plain = false; }
         }
         // side and back gables: only every second bay gets a window
         if (gable > 0.5 && street < 0.5 && mod(cell.x, 2.0) < 0.5) blank = true;
@@ -1532,8 +1533,8 @@ bldMat.onBeforeCompile = sh => {
           float pmx = max(pw.x, pw.y); bool det = pmx < .085; float farW = smoothstep(.5, .7, pmx); /* Runde 495 (Nutzer: am Tag keine Fenster sichtbar): the plain kit now also serves the phone (Px 2) - the iso camera moves in whole render pixels, so a clean window stays put down to ~1.5 px per bay (a dark pixel per window, like classic pixel-art cities); only below that the glass share */
           tx = vec4(0.0, 0.5, 0.0, 1.0);
           if (colI < 0.5 || (colI > 0.5 && colI < 1.5) || (colI > 3.5 && colI < 5.5)) {
-            float hw = era < 1.5 ? 0.17 : era < 2.5 ? 0.2 : era < 3.5 ? 0.24 : era < 4.5 ? 0.28 : 0.36;
-            float y0 = era > 4.5 ? 0.14 : 0.3, y1 = era < 1.5 ? 0.82 : era > 4.5 ? 0.9 : 0.76;
+            float hw = era < 1.5 ? 0.17 : era < 2.5 ? 0.2 : era < 3.5 ? 0.24 : era < 4.5 ? 0.28 : 0.31;
+            float y0 = era > 4.5 ? 0.18 : 0.3, y1 = era < 1.5 ? 0.82 : era > 4.5 ? 0.84 : 0.76;
             float ax = abs(f.x - 0.5);
             if (uIsoDots < 0.5) tx.r = hxPer(u, .5 - hw, .5 + hw, hxW.x) * hxPer(v, y0, y1, hxW.y); /* Runde 610: exact share of glass per pixel - no staircase running along the window edges */
             else if (ax < hw && f.y > y0 && f.y < y1) {
@@ -1555,13 +1556,13 @@ bldMat.onBeforeCompile = sh => {
           } else if (colI > 1.5 && colI < 2.5) {
             if (uIsoDots < 0.5) tx.r = hxPer(u, .06, .94, hxW.x) * hxPer(v, .04, .62, hxW.y); else if (f.x > 0.06 && f.x < 0.94 && f.y > 0.04 && f.y < 0.62) tx.r = 1.0;                  // shop window
           }
-          if (cell.y < 0.5) tx.g = mix(tx.g, 0.42, clamp((0.07 - f.y) / hxW.y + .5, 0.0, 1.0));                                              // plinth
+          if (cell.y < 0.5 && party < 0.5) tx.g = mix(tx.g, 0.42, clamp((0.07 - f.y) / hxW.y + .5, 0.0, 1.0));                                              // plinth
           if (det && era < 2.5 && cell.y > 0.5 && f.y > 1.0 - pw.y * 1.2) tx = vec4(0.0, 0.5, 0.6, 1.0);   // storey cornice
         }
-        if (hxKit > 0.0) { vec4 ta = hxAtl(blank && cell.y < 0.5 ? vec2(era - 1.0, 2.0) : vec2(colI, 8.0 - era), vec2(u, v)); tx = hxKit < 1.0 ? mix(tx, ta, hxKit) : ta; }
+        if (plain) tx = vec4(0.0, 0.5, 0.0, 1.0); /* Runde 695: a plain wall reads no texture - neighbouring cells showed as dots */ else if (hxKit > 0.0) { vec4 ta = hxAtl(blank && cell.y < 0.5 ? vec2(era - 1.0, 2.0) : vec2(colI, 8.0 - era), vec2(u, v)); tx = hxKit < 1.0 ? mix(tx, ta, hxKit) : ta; }
         /* Runde 694: below the ground floor the plinth goes on down to the ground (a band used to hang 60-90 cm above it, and the door with it); steps lead up to the door */
         if (!noWall && party < 0.5 && v < 0.0 && era < 5.5) { tx = vec4(0.0, 0.376, 0.0, 1.0);
-          if (street > 0.5 && nb > 1.5 && shop < 0.5) { float pd = max(fwidth(wy), 1e-3), st = (0.30 + 0.12 * (1.0 - clamp(wy / plinth, 0.0, 1.0))), sc = hxBox(u, floor(nb * 0.5) + 0.5 - st, floor(nb * 0.5) + 0.5 + st, hxW.x); tx = mix(tx, vec4(0.0, 0.5, 1.0 - 0.75 * hxPer(wy / 0.22, 0.0, 0.3, pd / 0.22), 1.0), sc); } }
+          if (street > 0.5 && nb > 1.5 && shop < 0.5) { float pd = max(fwidth(wy), 1e-3), st = (0.30 + 0.12 * (1.0 - clamp(wy / plinth, 0.0, 1.0))), sc = hxBox(u, floor(nb * 0.5) + 0.5 - st, floor(nb * 0.5) + 0.5 + st, hxW.x) * smoothstep(4.0, 7.0, hxPm); tx = mix(tx, vec4(0.0, 0.5, 1.0 - 0.75 * hxPer(wy / 0.22, 0.0, 0.3, pd / 0.22), 1.0), sc); } }
         // facades by building type (OSM building/amenity/historic): no residential window grid on churches, towers, castles …
         if (style > 0.5 && era < 5.5) {
           /* Runde 694: every edge by its share of the pixel (stone joints, louvres, bars, arches were set per pixel and flickered); whole bays and rows, so no window is cut at the corner or the eave */
@@ -1633,7 +1634,7 @@ bldMat.onBeforeCompile = sh => {
         }
         vec3 wall = diffuseColor.rgb * shade;
         vec3 trim = mix(mix(diffuseColor.rgb, vec3(0.95, 0.93, 0.88), 0.8), diffuseColor.rgb * vec3(0.74, 0.735, 0.73), smoothstep(0.82, 0.98, min(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), diffuseColor.b * 1.15))); /* Runde 694: on a white wall light frames and sills were invisible - there they are stone grey */ wall = mix(wall, trim, tx.b * smoothstep(3.0, 7.0, hxPm)); /* frames narrower than a pixel fade out - they were the liveliest part of far walls */ // light trim only where a window has room for it (below ~3 px per metre the 1-px frames turned the small windows into pale blocks)
-        vec3 glass = uGlass * (0.8 + 0.45 * rnd);
+        vec3 glass = uGlass * (0.8 + 0.45 * rnd); if (era > 4.5 && era < 5.5 && style < 0.5) glass = mix(glass, vec3(0.44, 0.55, 0.67), 0.35); /* Runde 695: big new panes mirror the sky - less hard against the white wall */
         glass = mix(glass, vec3(0.82, 0.9, 0.98), refl * 0.65);
         if (stain > 1.5) { vec2 gc = floor(vec2(vAlong / 1.5, wy / 3.6)); float gm = smoothstep(0.25, 0.5, fwidth(vAlong) / 1.5); glass = mix(vec3(0.27, 0.38, 0.50), vec3(0.42, 0.55, 0.67), mix(fract(sin(dot(gc, vec2(3.7, 9.1))) * 437.5), 0.5, gm)) * (0.88 + 0.22 * clamp(wy / max(vWall.z, 3.0), 0.0, 1.0)); } // Runde 694: glass wall in the tone of the sky (was a deep church blue), brighter towards the top, panes to their mean before they get small
         else if (stain > 0.5) { float k = fract(sin(dot(floor(vec2(vAlong, wy) / 0.28), vec2(12.9, 78.2))) * 43758.5);
@@ -1946,7 +1947,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1429" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1430" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
