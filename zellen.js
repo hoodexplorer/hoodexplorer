@@ -133,8 +133,13 @@ function rebuild() {
   LIST.sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z)); if (LIST.length > MAXN) LIST.length = MAXN;
   LIST.forEach((b, i) => { _e.set(0, b.yaw, 0); _q.setFromEuler(_e); _p.set(b.x, b.y, b.z); _m.compose(_p, _q, _s); for (const m of PARTS) m.setMatrixAt(i, _m); });
   for (const m of PARTS) { m.count = LIST.length; m.instanceMatrix.needsUpdate = true; }
-  dirty = false;
+  dirty = false; tNah = 0;
 }
+/* Runde 704: walls and panes only within 450 m (the booth is under three pixels tall there); sign, lamp and glow stay everywhere */
+let tNah = 0;
+function nahe(now) { tNah = now; const P = A.P, C = A.cam ? A.cam.position : P; let n = 0;
+  for (const b of LIST) { if (Math.min(Math.hypot(b.x - P.x, b.z - P.z), Math.hypot(b.x - C.x, b.z - C.z)) > 450) continue; _e.set(0, b.yaw, 0); _q.setFromEuler(_e); _p.set(b.x, b.y, b.z); _m.compose(_p, _q, _s); iBody.setMatrixAt(n, _m); iWin.setMatrixAt(n++, _m); }
+  iBody.count = iWin.count = n; iBody.instanceMatrix.needsUpdate = iWin.instanceMatrix.needsUpdate = true; }
 
 // ------------------------------------------------------------------ entering and the booth menu
 const sheet = document.getElementById('zlSheet'); let inside = null, away = null, near = null, lblOld = null;
@@ -176,7 +181,7 @@ function tick() {
   const now = performance.now();
   if (now - tScan > 250) { tScan = now; scan(); }
   if (now - tPrune > 3000) { tPrune = now; prune(); }
-  if (dirty) rebuild();
+  if (dirty) rebuild(); if (LIST.length && now - tNah > 800) nahe(now);
   const P = A.P;
   if (!inside && !A.DRV.on && A.started && LIST.length) {
     let nb = null, nd = 1e9; for (const b of LIST) { const d = Math.hypot(b.x - P.x, b.z - P.z); if (d < nd) { nd = d; nb = b; } }

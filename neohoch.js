@@ -9,7 +9,7 @@
       const c = Math.cos(it.ry), s = Math.sin(it.ry), W = (x, z) => [it.x + x * c + z * s, it.z - x * s + z * c], [w, d, h] = it.m;
       const fl = (lx, lz, a, b, y, steig) => { const [x, z] = W(lx, lz), q = { x, z, c, s, a, b, y }, r = Math.hypot(a, b); for (let i = Math.floor((x - r) / Z); i <= Math.floor((x + r) / Z); i++) for (let j = Math.floor((z - r) / Z); j <= Math.floor((z + r) / Z); j++) { const k = key(i, j); let l = G.get(k); if (!l) G.set(k, l = []); l.push(q); } if (steig) STEIG.push(q); };
       const lift = (lx, lz, L) => { const [x, z] = W(lx, lz); LIFT.push({ x, z, L: L.map(([n, y, a, b]) => { const q = W(a, b); return { n, y, x: q[0], z: q[1] }; }) }); };
-      if (v === 'c_gasse') fl(0, (it.n || 1) * 1.95, w / 2 + .4, 1.6, it.hoehe); else if (v === 'c_ueber') fl(0, 1.95, w / 2 + .6, 1.5, it.hoehe);
+      if (v === 'c_gasse') fl(0, (it.n || 1) * 1.95, w / 2 + .4, 1.6, it.hoehe); else if (v === 'c_ueber') fl(0, 1.95, w / 2 + 1.6, 1.5, it.hoehe);
       else if (v === 'c_knoten') { fl(0, 0, 3.7, 3.7, it.hoehe); fl(9.7, -9.7, 6.2, 6.2, h + .4); lift(2.4, -2.4, [['Straße', 0, 2.4, -.6], ['Gassendeck', it.hoehe, .6, -2.4], ['Dachterrasse', h + .4, 5, -5]]); }
       else for (const e of [-1, 1]) { fl(e * 5.7, 0, 1.7, d / 2, it.hoehe + .15, !it.nass); if (!it.nass) lift(e * 8.2, 0, [['Straße', 0, e * 8.2, 1.8], ['Bahnsteig', it.hoehe + .15, e * 5.8, 0]]); } } }
   function frisch() { let s = HXW.TILES.size + ':'; for (const [k, a] of HXW.TILES) s += k + a.length; if (s !== stand) { stand = s; neu(); } }
