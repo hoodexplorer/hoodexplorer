@@ -24,3 +24,8 @@ if (typeof THREE !== 'undefined') { const V = (() => { try { const v = +localSto
     glsl: 'float hxDunst(float d, float r) { float e = d * r; return min(1.0 - exp(-e * e), mix(1.0, 0.34 + 0.36 * smoothstep(200.0, 1600.0, r), 1.0 - smoothstep(' + A.toFixed(6) + ', ' + B.toFixed(6) + ', d))); }\n' };
   THREE.ShaderChunk.fog_pars_fragment += '\n#if defined( USE_FOG ) && defined( FOG_EXP2 )\n' + HXDUNST.glsl + '#endif\n';
   THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(/1\.0 - exp\(\s*-\s*fogDensity \* fogDensity \* (\w+) \* \1\s*\)/, 'hxDunst( fogDensity, $1 )'); }
+/* Runde 705: a short hiccup of the web server (503, broken connection) left out the animals or the trees until the next start - own files are
+   asked for again after 0.5 and 1.5 s; missing files (404) and the servers of others keep their own rules. For the page and the workers. */
+{ const f0 = self.fetch.bind(self), wart = t => new Promise(r => setTimeout(r, t)); self.fetch = (u, o) => { const q = typeof u === 'string' ? u : ''; if (!q || o && o.method && o.method !== 'GET' || /^[a-z]+:/i.test(q) && !/^https?:\/\/(hoodexplorer\.github\.io|127\.0\.0\.1|localhost)[:/]/.test(q)) return f0(u, o);
+    const los = n => f0(u, o).then(r => n < 2 && (r.status >= 500 || r.status === 429) ? wart(500 + n * 1000).then(() => los(n + 1)) : r, e => { if (n >= 2 || e && e.name === 'AbortError' || o && o.signal && o.signal.aborted) throw e; return wart(500 + n * 1000).then(() => los(n + 1)); }); return los(0); };
+  self.HXBILD = (i, url) => { const weg = i.onerror; let n = 0; i.onerror = e => { if (n++ < 2) setTimeout(() => { i.src = url + '&w=' + n; }, n * 700); else if (weg) weg(e); }; i.src = url; }; }

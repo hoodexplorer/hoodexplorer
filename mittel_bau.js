@@ -10,7 +10,7 @@
   /* Atlas aus Blender, dazu gemalte Zellen (Runde 696): Rauch, Feuer, Rad, Beete, Marktware, Wäsche */
   const ware = (cs, n) => m => { m.r(0, 9, m.w, 7, '#8a6238'); m.r(0, 12, m.w, 1, '#5f4022'); for (let i = 0; i < n; i++) { const x = 1 + m.z() * (m.w - 5), y = 2 + m.z() * 6, c = cs[(m.z() * cs.length) | 0]; m.r(x, y, 4, 4, c); m.p(x + 1, y, '#fff0d0'); } };
   const pick0 = (m, a) => a[(m.z() * a.length) | 0], aus = (m, c, f) => { m.r(1, 0, 16, 2, '#4a3322'); m.r(3, 2, 1, 2, '#6a6a70'); m.r(14, 2, 1, 2, '#6a6a70'); m.dreh(9, 12, 8, '#d8a83a'); m.dreh(9, 12, 7, c); f(); };
-  Promise.all([new Promise((a, b) => { const i = new Image(); i.onload = () => a(i); i.onerror = b; i.src = 'welten/mittel_atlas.png?v=3'; }), fetch('welten/mittel_atlas.json?v=5').then(r => r.json())]).then(([im, alt]) => {
+  Promise.all([new Promise((a, b) => { const i = new Image(); i.onload = () => a(i); i.onerror = b; HXBILD(i, 'welten/mittel_atlas.png?v=3'); }), fetch('welten/mittel_atlas.json?v=5').then(r => r.json())]).then(([im, alt]) => {
     B.male(im.width, im.height + 192, Object.assign({}, B.TEILE, { rauch: B.RAUCH, c: [4, 4, m => m.all('#ffffff')],
       giebel: [32, 56, m => { m.all('#efe2c4'); m.r(0, 0, 32, 4, '#7a5030'); m.r(0, 52, 32, 4, '#6a4428'); m.r(0, 26, 32, 4, '#7a5030'); m.r(14, 0, 4, 56, '#7a5030'); for (let i = 0; i < 24; i++) for (const d of [0, 1, 2]) { m.p(i * .58 + d, 28 + i, '#6a4428'); m.p(31 - i * .58 - d, 28 + i, '#6a4428'); } m.korn(.07); }],
       balken: [32, 8, m => { m.all('#3f2a1a'); m.r(0, 0, 32, 2, '#8a5c38'); for (let x = 1; x < 32; x += 8) { m.r(x, 2, 4, 5, '#a8744a'); m.r(x, 2, 1, 5, '#c08c5c'); m.r(x, 6, 4, 1, '#6a4428'); } }],
