@@ -157,7 +157,7 @@
   /* Runde 159/696: buildings from the kit, one material for all; per tile merged meshes of 280 m squares (what is out of view is not drawn),
      built nearest first, a few milliseconds per frame. HXW.offen: squares near the player still to build (the world opens after them) */
   const KMESH = new Map(), KQ = []; let kaktiv = false;
-  const kweg = m => { X.scene.remove(m); m.geometry.dispose(); };
+  const kweg = m => { if (window.HXNH) HXNH.feinWeg(m); X.scene.remove(m); m.geometry.dispose(); };
   function kitTile(key) {
     if (!window.HXMB) return; for (let i = KQ.length - 1; i >= 0; i--) if (KQ[i].key === key) KQ.splice(i, 1);
     const alt = KMESH.get(key) || new Map(), arr = TILES.get(key); if (!arr) { for (const m of alt.values()) kweg(m); KMESH.delete(key); return; } if (!HXMB.ready) return;
@@ -167,7 +167,7 @@
   }
   const kfern = q => Math.hypot(q.x - X.P.x, q.z - X.P.z);
   function kbau() { const frei = window.HXD && HXD.worldReady, t0 = performance.now(); do { if (!KQ.length) { kaktiv = false; return; } let b = 0; for (let i = 1; i < KQ.length; i++) if (kfern(KQ[i]) < kfern(KQ[b])) b = i; const q = KQ.splice(b, 1)[0], M = KMESH.get(q.key); if (!M) continue;
-      const g = HXMB.build(q.list), alt = M.get(q.k); if (alt) { kweg(alt); M.delete(q.k); } if (g) { const m = new THREE.Mesh(g, HXMB.mat); X.scene.add(m); M.set(q.k, m); } } while (performance.now() - t0 < (frei ? 3 : 14)); if (frei) requestAnimationFrame(kbau); else setTimeout(kbau, 0); }
+      const g = HXMB.build(q.list, !!window.HXNH), alt = M.get(q.k); if (alt) { kweg(alt); M.delete(q.k); } if (g) { const m = new THREE.Mesh(g, HXMB.mat); X.scene.add(m); M.set(q.k, m); if (g.fein && g.fein.length) HXNH.feinDazu(m, g.fein); } } while (performance.now() - t0 < (frei ? 3 : 14)); if (frei) requestAnimationFrame(kbau); else setTimeout(kbau, 0); }
   function drop(prefix) { for (const k of [...TILES.keys()]) if (k.startsWith(prefix)) tile(k, null); for (const k of [...KMESH.keys()]) if (k.startsWith(prefix)) kitTile(k); }
   window.HXW = { tile, drop, welt: WELT, get offen() { let n = 0; for (const q of KQ) if (kfern(q) < 420) n++; return n + (window.HXMB && !HXMB.ready ? 1 : 0); }, get count() { let n = 0; for (const a of TILES.values()) n += a.length; return n; }, V, TILES };
 })();

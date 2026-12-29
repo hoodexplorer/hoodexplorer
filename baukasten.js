@@ -32,7 +32,7 @@
       const im = g.createImageData(w, h); im.data.set(m.d); g.putImageData(im, x, y); let r = 0, gg = 0, b = 0, a = 0, q = 0; for (let i = 0; i < m.d.length; i += 4) if (m.d[i + 3]) { r += m.d[i]; gg += m.d[i + 1]; b += m.d[i + 2]; a += m.d[i + 3]; q++; }
       const voll = q === w * h; q = (q || 1) * 255; if (!voll) r = -q; /* Sticker mit Löchern: nie die Mittelfarbe */ Z[n] = [x / W, 1 - (y + h) / H, w / W, h / H, w, h, r / q, gg / q, b / q, a / q]; x += w; }
     const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.repeat.set(1 / 256, 1 / 256);
-    uAtSz.value.set(W, H); mat.map = t; mat.needsUpdate = true; B.CELLS = Z; if (B.onReady) B.onReady(); };
+    uAtSz.value.set(W, H); mat.map = t; mat.needsUpdate = true; B.CELLS = Z; if (B.onReady && bereit()) B.onReady(); };
   const mat = B.mat = new THREE.MeshLambertMaterial({ alphaTest: .5, side: THREE.DoubleSide }); mat.extensions = { derivatives: true };
   { const c = document.createElement('canvas'); c.width = c.height = 2; mat.map = new THREE.CanvasTexture(c); }
 
@@ -42,6 +42,7 @@
   const V = { max: 0, i: new Uint32Array(0) };
   function platzFuer(n, ni) { if (n > V.max) { const m = Math.max(n, V.max * 2, 16384), A = { p: [Float32Array, 3], b: [Float32Array, 3], s: [Float32Array, 4], n: [Int8Array, 4], uv: [Uint16Array, 2], c: [Uint16Array, 4], g: [Uint8Array, 4], a: [Uint8Array, 4] }; for (const k in A) { const q = new A[k][0](m * A[k][1]); if (V[k]) q.set(V[k]); V[k] = q; } V.max = m; }
     if (ni > V.i.length) { const q = new Uint32Array(Math.max(ni, V.i.length * 2, 32768)); q.set(V.i); V.i = q; } }
+  const bereit = () => !!B.CELLS && (window.HX_WELT !== 'cyber' || !!window.HXNM); B.bereit = bereit; /* Runde 701: the cyber world also waits for its models */
   class K {
     constructor() { this.nv = 0; this.ni = 0; this.dr = false; this.bc = [0, 0, 0]; this.spin = [0, 0, 0, 0]; this.T = [[0, 0, 0, 0]]; this.ton = WEISS; this.y0 = 0; this.aoH = 3; this.sh = null; }
     push(x, y, z, r) { const [px, py, pz, pr] = this.T[this.T.length - 1], c = Math.cos(pr), s = Math.sin(pr); this.T.push([px + x * c + z * s, py + y, pz - x * s + z * c, pr + (r || 0)]); }
@@ -116,6 +117,13 @@
       this.poly([0, 1, 2, 3, 4, 5].map(i => [x + Math.cos(i / 6 * 6.2832) * r * .8, y + h, z + Math.sin(i / 6 * 6.2832) * r * .8]), [0, 1, 2, 3, 4, 5].map(i => [.3 + .1 * (i % 3), .75]), 'fassw'); }
     kiste(x, y, z, s = 1, rot = 0) { this.push(x, y, z, rot); const a = .45 * s, C = [[-a, a], [a, a], [a, -a], [-a, -a]]; for (let i = 0; i < 4; i++) this.wall(C[i], C[(i + 1) % 4], 0, a * 1.8, 'kistew'); this.poly([[-a, a * 1.8, a], [a, a * 1.8, a], [a, a * 1.8, -a], [-a, a * 1.8, -a]], [[.02, .02], [.98, .02], [.98, .98], [.02, .98]], 'kistew'); this.pop(); }
     haufen(x, y, z, r = 1, h = 1, cell = 'heuw') { for (let i = 0; i < 7; i++) { const a = i / 7 * 6.2832, b = (i + 1) / 7 * 6.2832, k0 = 1 + (i % 3) * .08, k1 = 1 + ((i + 1) % 7 % 3) * .08, P = (w, q, yy) => [x + Math.cos(w) * r * q, y + yy, z + Math.sin(w) * r * q]; this.poly([P(a, k0, 0), P(b, k1, 0), P(b, .62 * k1, h * .72), P(a, .62 * k0, h * .72)], [[i * .3, 0], [i * .3 + .3, 0], [i * .3 + .26, .5], [i * .3 + .04, .5]], cell); this.poly([P(a, .62 * k0, h * .72), P(b, .62 * k1, h * .72), P(0, 0, h)], [[i * .3, .5], [i * .3 + .3, .5], [i * .3 + .15, .8]], cell); } }
+    /* Runde 701: Modell aus Blender (neomodelle.js) – mit eigenen Normalen und eingebackener Schattierung; H, Z, N = Haupt-, Zweit- und Leuchtfarbe; je(t) vor jedem beweglichen Teil */
+    fein(fn) { if (!this.fl) return fn(this); this.fl.push({ T: this.T[this.T.length - 1].slice(), bc: this.bc, y0: this.y0, fn }); } // Feinheit: nur im Umkreis der Figur gebaut (neohoch.js)
+    modell(name, x, y, z, ry = 0, s = 1, H, Z, N, je) { const D = window.HXNM, Q = D && D.m && D.m[name]; if (!Q) return; if (!Q.p) { const b = t => Uint8Array.from(atob(t), c => c.charCodeAt(0)).buffer, d = b(Q.d), n = Q.n; Q.p = new Int16Array(d, 0, n * 3); Q.o = new Int8Array(d, n * 6, n * 3); Q.f = new Uint8Array(d, n * 9, n); Q.a = new Uint8Array(d, n * 10, n); Q.x = new Uint16Array(b(Q.i)); Q.d = Q.i = null; }
+      if (!B.CELLS.c.fest) this.poly([[0, 0, 0], [0, 0, 0], [0, 0, 0]], UQ, 'c'); const F = D.pal.slice(); if (H) F[0] = rgb(H); if (Z) F[1] = rgb(Z); if (N) F[2] = rgb(N); this.push(x, y, z, ry); const r = this.T[this.T.length - 1][3], cr = Math.cos(r), sr = Math.sin(r), q = B.CELLS.c.fest, bc = this.bc, k = Q.s / 100 * s, n = Q.n, M = this.mk && this.mk.length >= n ? this.mk : (this.mk = new Int32Array(Math.max(n, 8192))); let von = 0;
+      for (let t = 0; t < 3; t++) { const m = Q.t[t] * 3; if (!m) continue; if (je) je(t); const sp = this.spin; if (sp[3]) this.dr = true; M.fill(-1, 0, n); platzFuer(this.nv + Math.min(n, m), this.ni + m);
+        for (let i = von; i < von + m; i++) { const u = Q.x[i]; let v = M[u]; if (v < 0) { v = M[u] = this.nv++; const v3 = v * 3, v4 = v * 4, W = this.P(Q.p[u * 3] * k, Q.p[u * 3 + 1] * k, Q.p[u * 3 + 2] * k), nx = Q.o[u * 3], nz = Q.o[u * 3 + 2], c = F[Q.f[u]], g = D.glut[Q.f[u]], f = g ? 1 : Q.a[u] / 255; for (let j = 0; j < 3; j++) { V.p[v3 + j] = W[j]; V.b[v3 + j] = bc[j]; V.g[v4 + j] = c[j] * (j === 2 ? f + (1 - f) * .3 : f); } V.g[v4 + 3] = g * 255; V.n[v4] = nx * cr + nz * sr; V.n[v4 + 1] = Q.o[u * 3 + 1]; V.n[v4 + 2] = nz * cr - nx * sr; V.uv[v * 2] = V.uv[v * 2 + 1] = 128; for (let j = 0; j < 4; j++) { V.c[v4 + j] = q[j]; V.a[v4 + j] = q[4 + j]; V.s[v4 + j] = sp[j]; } } V.i[this.ni++] = v; }
+        von += m; } if (je) this.dreh(); this.pop(); }
     dreh(x, y, z, code) { if (code === undefined) { this.spin = [0, 0, 0, 0]; return; } const W = this.P(x, y, z), ry = this.T[this.T.length - 1][3]; this.spin = [W[0], W[1], W[2], code + ((ry % 6.2832) + 6.2832) % 6.2832]; }
     rauch(x, y, z, n = 3, k = .55, glow = 0) { // aufsteigende Wölkchen, immer zur Kamera gedreht (Shader)
       const W = this.P(x, y, z), T = this.T, s = this.spin, b = this.bc; this.T = [[0, 0, 0, 0]]; this.bc = [0, 0, 0]; const ph = Math.abs(W[0] * 7.3 + W[2] * 3.1) % 6.2;
@@ -137,7 +145,9 @@
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvCell = aCell; vTint = aTint; vBld = aBld; vAvg = aAvg;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;')
       .replace('#include <begin_vertex>', `vec3 transformed = vec3(position); vRauch = 0.0;
-        if (aSpin.w > 599.0) { vec3 q = transformed - aSpin.xyz; float r = aSpin.w - 600.0, a = sin(uTime * 1.1 + aSpin.x) * .24, c = cos(a), s = sin(a); vec3 n = vec3(cos(r), 0.0, -sin(r)); transformed = aSpin.xyz + q * c + cross(n, q) * s + n * dot(n, q) * (1.0 - c); } // pump jacks nod
+        if (aSpin.w > 799.0) transformed.y += sin(uTime * .5 + aSpin.x) * .6; // Runde 702: hovering
+        else if (aSpin.w > 699.0) { vec3 q = transformed - aSpin.xyz; float a = aSpin.w > 749.0 ? sin(uTime * .35 + aSpin.x) * 1.1 : uTime * .25, c = cos(a), s = sin(a); transformed = aSpin.xyz + vec3(q.x * c + q.z * s, q.y, q.z * c - q.x * s); } // turning about the upright axis
+        else if (aSpin.w > 599.0) { vec3 q = transformed - aSpin.xyz; float r = aSpin.w - 600.0, a = sin(uTime * 1.1 + aSpin.x) * .24, c = cos(a), s = sin(a); vec3 n = vec3(cos(r), 0.0, -sin(r)); transformed = aSpin.xyz + q * c + cross(n, q) * s + n * dot(n, q) * (1.0 - c); } // pump jacks nod
         else if (aSpin.w > 499.0) { vec3 q = transformed - aSpin.xyz; float a = sin(uTime * 2.1 + aSpin.x + aSpin.z + (aSpin.w - 500.0)) * .3, c = cos(a), s = sin(a); transformed = aSpin.xyz + vec3(q.x * c + q.z * s, q.y, q.z * c - q.x * s); } // flags, tails
         else if (aSpin.w > 5.0) { vec3 q = transformed - aSpin.xyz; float w = aSpin.w;
           if (w > 199.0 && w < 210.0) { float t = fract(uTime * .11 + (w - 200.0) / 6.2832); vec3 rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
@@ -172,8 +182,8 @@
   /* Ein Bausatz: { KIT: Set der Modellnamen, item(k, it), sign(it) } – welten.js ruft build je Kachel */
   const seedOf = B.seedOf = it => (Math.abs(Math.round(it.x * 7.31) * 73856093 ^ Math.round(it.z * 3.17) * 19349663) % 2147483646) + 1;
   B.rnd = s => () => (s = (s * 16807) % 2147483647) / 2147483647; B.pick = (r, a) => a[Math.floor(r() * a.length)];
-  B.setze = S => { window.HXMB = { KIT: S.KIT, sign: S.sign, mat, uNight, get ready() { return !!B.CELLS; }, get onReady() { return B.onReady; }, set onReady(f) { B.onReady = f; },
-    build(list) { if (!B.CELLS) return null; const k = new K(); for (const it of list) if (S.KIT.has(it.v)) { k.T = [[it.x, it.y, it.z, it.ry]]; k.farbe(); k.spin = [0, 0, 0, 0]; k.bc = [0, 0, 0]; k.y0 = it.y; k.aoH = 3; k.sh = null; S.item(k, it, seedOf(it)); } return k.nv ? k.netz() : null; } }; };
+  B.setze = S => { window.HXMB = { KIT: S.KIT, sign: S.sign, mat, uNight, get ready() { return bereit(); }, get onReady() { return B.onReady; }, set onReady(f) { B.onReady = f; },
+    feinbau(L) { const k = new K(); for (const q of L) { k.T = [q.T]; k.farbe(); k.spin = [0, 0, 0, 0]; k.bc = q.bc; k.y0 = q.y0; k.aoH = 3; k.sh = null; q.fn(k); } return k.nv ? k.netz() : null; }, build(list, fern) { if (!B.CELLS) return null; const k = new K(); if (fern) k.fl = []; for (const it of list) if (S.KIT.has(it.v)) { k.T = [[it.x, it.y, it.z, it.ry]]; k.farbe(); k.spin = [0, 0, 0, 0]; k.bc = [0, 0, 0]; k.y0 = it.y; k.aoH = 3; k.sh = null; S.item(k, it, seedOf(it)); } const g = k.nv ? k.netz() : null; if (g) g.fein = k.fl; return g; } }; };
   // ---- Tiere und Reiter (Runde 698): runde Körper mit weichem Lichtverlauf aus wenigen Ringen (Füße auf 0, Kopf +z); lauf: die Beine schwingen im Shader
   const FELL = ['#8a5230', '#5f3820', '#c08a52', '#4a352a', '#ded4c0', '#a8683c'];
   const mix = (a, b, t) => { const p = rgb(a), q = rgb(b); return '#' + p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
