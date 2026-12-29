@@ -534,7 +534,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1427' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1428' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1614,7 +1614,7 @@ bldMat.onBeforeCompile = sh => {
         float rnd = fract(sin(dot(cell + mod(floor(vCell29) + uOrgCell, 256.0), vec2(12.9898, 78.233))) * 43758.5453); // Runde 69: rounded per pixel (rounded per corner it smeared across walls: noise in the windows)
         float shade = tx.g * 2.0;
         if (brick > 0.5 && hxKit > 0.0 && tx.r < 0.5 && tx.b < 0.5) { // brick bond: courses and staggered joints in world space
-          float bq = mod(floor(vFac.x / 8.0), 2.0) > 0.5 && vWall.y > 25.0 && vWall.z > 20.0 ? 4.0 : 1.0; /* Runde 655: ramparts in big blocks */ float t0 = vAlong, by = floor(wy / (0.26 * bq)), bf = fract(wy / (0.26 * bq));
+          float bq = mod(floor(vFac.x / 8.0), 2.0) > 0.5 && vWall.y > 25.0 && vWall.z > 12.5 ? 4.0 : 1.0; /* Runde 655: ramparts in big blocks */ float t0 = vAlong, by = floor(wy / (0.26 * bq)), bf = fract(wy / (0.26 * bq));
           float bx = (t0 / bq + mod(by, 2.0) * 0.27) / 0.54;
           float mortar = max(step(bf, 0.18), step(fract(bx), 0.09));
           float bk = hxKit * (1.0 - smoothstep(0.035, 0.09, max(fwidth(wy), fwidth(t0)) / bq)); /* Runde 489: 26 cm courses below ~4 screen pixels flickered - they fade to their mean */
@@ -1935,7 +1935,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1427" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1428" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }

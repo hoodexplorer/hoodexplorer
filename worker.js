@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1427'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1428'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1427'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1427'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1428'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1428'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1427')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1428')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1168,7 +1168,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1427') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1428') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6443,12 +6443,12 @@ function parseB3dm(buf, tile) {
   for (const p of parts) {
     const n = p.pos.length / 3;
     for (let k = 0; k < n; k++) {
-      const X = col.ox + p.pos[k * 3], Y = col.oy - p.pos[k * 3 + 2], H = p.pos[k * 3 + 1] + col.oz;
+      const X = col.ox + p.pos[k * 3], Y = col.oy - p.pos[k * 3 + 2], H = (p.pos[k * 3 + 1] + col.oz) * c; /* Runde 691 (Nutzer, Schloss Iburg; Main Tower 316 m, Koelner Dom 261 m in the data): the tiles are stored in Web Mercator metres on all three axes - heights too are 1/cos(latitude) = 1.5-1.7 times too large. All height limits on LoD2 bodies in this file are real metres since then */
       pos[(v + k) * 3] = (X - O.X0) * c; pos[(v + k) * 3 + 1] = H; pos[(v + k) * 3 + 2] = -(Y - O.Y0) * c;
-      let nx = p.nor[k * 3] / c, ny = p.nor[k * 3 + 1], nz = p.nor[k * 3 + 2] / c; const l = Math.hypot(nx, ny, nz) || 1;
+      let nx = p.nor[k * 3], ny = p.nor[k * 3 + 1], nz = p.nor[k * 3 + 2]; const l = Math.hypot(nx, ny, nz) || 1;
       nor[(v + k) * 3] = nx / l; nor[(v + k) * 3 + 1] = ny / l; nor[(v + k) * 3 + 2] = nz / l;
       bid[v + k] = p.bid[k];
-      kind[v + k] = p.roof ? (ny / l > 0.97 ? 2 : 1) : 0; // 0 wall, 1 pitched roof, 2 flat roof
+      kind[v + k] = p.roof ? (ny / l > 0.988 ? 2 : 1) : 0; // 0 wall, 1 pitched roof, 2 flat roof
     }
     for (let k = 0; k < p.idx.length; k++) idx[ii + k] = p.idx[k] + v;
     v += n; ii += p.idx.length;
@@ -6492,9 +6492,9 @@ function thickWalls(d) { if (!d || !d.ng || !d.idx || !d.kind) return; const P =
   const spans = new Map(); for (const c of cols.values()) { if (c[1] - c[0] < .5) continue; let a = spans.get(c[2]); if (!a) spans.set(c[2], a = []); a.push(c[1] - c[0]); }
   const wallG = new Uint8Array(ng), off = new Float32Array(ng); let nw = 0;
   /* Runde 655 (Nutzer, Festung Königstein: the ramparts as a yellow block of flats): a body many times longer than wide (outline at least 60 x its width, up to 13 m wide) is a rampart */
-  const fortG = d.fortG = new Uint8Array(ng); for (let g = 0; g < ng; g++) { const H = hi[g] - lo[g]; if (H < 4) continue; const per = wallA[g] / H, wid = 2 * Math.max(roofA[g], upA[g]) / per; if (per >= 300 && wid >= 2 && wid <= 13 && per >= 60 * wid) fortG[g] = 1; }
+  const fortG = d.fortG = new Uint8Array(ng); for (let g = 0; g < ng; g++) { const H = hi[g] - lo[g]; if (H < 2.5) continue; const per = wallA[g] / H, wid = 2 * Math.max(roofA[g], upA[g]) / per; if (per >= 300 && wid >= 2 && wid <= 13 && per >= 60 * wid) fortG[g] = 1; }
   const hr = new Float32Array(ng);
-  for (let g = 0; g < ng; g++) { const a = spans.get(g); if (!a || a.length < 6 || !roofA[g]) continue; a.sort((u, v) => u - v); const H = a[a.length >> 1], lowH = a[Math.floor(a.length * .1)]; if (H < 2) continue;
+  for (let g = 0; g < ng; g++) { const a = spans.get(g); if (!a || a.length < 6 || !roofA[g]) continue; a.sort((u, v) => u - v); const H = a[a.length >> 1], lowH = a[Math.floor(a.length * .1)]; if (H < 1.3) continue;
     const per = wallA[g] / H, fp = Math.max(roofA[g], upA[g]), wid = 2 * fp / per; if (fortG[g] && wid >= 3) continue; /* v1006 (Nutzer, Ornbau: "merkwürdige Struktur"): ~50 ordinary houses passed as walls - their steep roof faces
       were not counted, the ground area came out 6-30 m2 for a 15 x 15 m house. The ground area is now everything facing up (projected) */
     if (per >= 60 && wid < 2 && wid > .05) { wallG[g] = 1; hr[g] = Math.max(2, Math.min(H, lowH, 9)); off[g] = Math.max(.15, Math.min(.75, (1.6 - wid) / 2)); nw++; } }
@@ -6541,16 +6541,16 @@ function colourLod2(t) {
     for (let b = 0; b < t.nb; b++) { const g = t.grp[b]; if (fortIn[g] && bn[b] && (pn[b] > bn[b] / 2 || w0[b] && bl[b] > (gl[g] + gh[g]) / 2)) fortH[b] = 1; } }
   const roofA = new Float32Array(t.ng || 0), flatA = new Float32Array(t.ng || 0); if (t.ng && t.idx && t.kind) { const P = t.pos, I = t.idx;
     for (let i = 0; i < I.length; i += 3) { const a = I[i], b2 = I[i + 1], c = I[i + 2]; if (t.kind[a] !== 2) continue; const ux = P[b2 * 3] - P[a * 3], uy = P[b2 * 3 + 1] - P[a * 3 + 1], uz = P[b2 * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz); if (l < 1e-6) continue; const g = t.grp[t.bid[a]], ar = Math.abs(ny) / 2; roofA[g] += ar; if (Math.abs(ny) / l > .97) flatA[g] += ar; } }
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz); if (l < 1e-6) continue; const g = t.grp[t.bid[a]], ar = Math.abs(ny) / 2; roofA[g] += ar; if (Math.abs(ny) / l > .988) flatA[g] += ar; } }
   let gM = null; if (t.roofM) { gM = new Int32Array(t.ng || 1).fill(-1); for (let b = 0; b < t.nb; b++) if (t.roofM[b * 3] >= 0 && gM[t.grp[b]] < 0) gM[t.grp[b]] = b; }
   for (let b = 0; b < t.nb; b++) {
     const s = t.seed[b], cx = t.cent[b * 2], cz = t.cent[b * 2 + 1], src = colourAt(cx, cz), fp = inheritFp(fpAt(cx, cz), cx, cz);
     own[b] = fp;
-    const gg = t.grp[b], lodHall = flatA[gg] >= .6 * roofA[gg] && ((roofA[gg] >= 2500 && t.top[b] < 22) || (roofA[gg] >= 1200 && t.top[b] < 16)) && /* like the map rule: > 1200 m2 under 16 m */ !(fp && ((fp.year && fp.year < 1950) || fp.btype || fp.levels > 3 || fp.landmark || fp.util));
-    const era = (fp && fp.hall || lodHall) && t.top[b] < 22 ? 6 : eraFromYear(fp && fp.year) || eraAt(cx, cz, s) || eraGuess(t.top[b], fp ? (fp.maxx - fp.minx) * (fp.maxz - fp.minz) : 200);
+    const gg = t.grp[b], lodHall = flatA[gg] >= .6 * roofA[gg] && ((roofA[gg] >= 2500 && t.top[b] < 14) || (roofA[gg] >= 1200 && t.top[b] < 10)) && !(fp && ((fp.year && fp.year < 1950) || fp.btype || fp.levels > 3 || fp.landmark || fp.util));
+    const era = (fp && fp.hall || lodHall) && t.top[b] < 16 ? 6 : eraFromYear(fp && fp.year) || eraAt(cx, cz, s) || eraGuess(t.top[b], fp ? (fp.maxx - fp.minx) * (fp.maxz - fp.minz) : 200);
     code[b] = era + (fp && fp.shop ? 16 : 0) + (hashStr('v' + s) < 0.5 ? 32 : 0) + ((fp && fp.btype) || 0) * 512; // building type -> facade style (church, tower, castle, hall, glass, civic)
     const fArea = fp ? Math.abs(ringArea(fp.p)) : 999;
-    if ((fp && fp.util) || (t.top[b] < 4.5 && fArea < 60)) code[b] += 8; // shed, garage, tiny annex: no windows (drawn like a party wall)
+    if ((fp && fp.util) || (t.top[b] < 3.2 && fArea < 60)) code[b] += 8; // shed, garage, tiny annex: no windows (drawn like a party wall)
     lvls[b] = (fp && fp.levels) || 0;
     const mb = t.roofM && t.roofM[b * 3] >= 0 ? b : gM ? gM[t.grp[b]] : -1; /* Runde 498: a roof part without its own measurement takes the one of its building */
     const m = mb >= 0 ? [t.roofM[mb * 3], t.roofM[mb * 3 + 1], t.roofM[mb * 3 + 2]] : null;
@@ -6561,7 +6561,7 @@ function colourLod2(t) {
     rT[b] = t.roofT ? t.roofT[b] : 255;
     if (t.wallG && t.wallG[t.grp[b]]) { wallC[b] = jitter(hex('#a1988a'), s); code[b] = (code[b] & ~128) | 8; roofC[b] = flatC[b] = t.wallG[t.grp[b]] === 2 ? jitter(hex('#a8553c'), s) : jitter(hex('#8e877c'), s); } /* Runde 362: town walls in stone, no windows */
     if (fortIn[t.grp[b]] && !fortH[b]) { wallC[b] = jitter(hex('#b8a888'), s); code[b] = code[b] | 136; roofC[b] = flatC[b] = jitter(hex('#a39a88'), s); } /* Runde 655: masonry, a paved walk on top */
-    if (wetG[t.grp[b]] && !hasFp[t.grp[b]] && t.top[b] > 3) { /* no OSM building on it: dams are man_made=dam, warehouses on a canal are buildings (Speicherstadt) */ wallC[b] = jitter(hex('#8f8d86'), s); code[b] = (code[b] & ~128) | 8; roofC[b] = flatC[b] = hex('#8a8880'); } // water structure: grey, no windows
+    if (wetG[t.grp[b]] && !hasFp[t.grp[b]] && t.top[b] > 2) { /* no OSM building on it: dams are man_made=dam, warehouses on a canal are buildings (Speicherstadt) */ wallC[b] = jitter(hex('#8f8d86'), s); code[b] = (code[b] & ~128) | 8; roofC[b] = flatC[b] = hex('#8a8880'); } // water structure: grey, no windows
     if (!m && !(src && src.roof)) { const g = flatGuess(era, fp && fp.util, s); if (g) { flatC[b] = g[0]; gT[b] = g[1]; } }
   }
   // party walls: a wall with another building right behind it gets no windows
@@ -6598,7 +6598,7 @@ function colourLod2(t) {
     const b = t.bid[k], kd = t.kind[k], c = kd === 0 ? wallC[b] : kd === 2 ? flatC[b] : roofC[b];
     col[k * 3] = c[0]; col[k * 3 + 1] = c[1]; col[k * 3 + 2] = c[2];
     if (kd === 0) {
-      const f = faceOf[k], e = eaveOf(b), gable = f && f.top > e + 1.0; // the wall reaches up into a gable -> side wall of a pitched roof
+      const f = faceOf[k], e = eaveOf(b), gable = f && f.top > e + .7; // the wall reaches up into a gable -> side wall of a pitched roof
       // aFac.y packs: eave height (m) + 500 if the roof is pitched (knee wall under the roof) + storeys from OSM * 1000
       const pitched = isFinite(gEave[t.grp[b]]);
       fac[k * 2] = code[b] + (party[k] && !(code[b] % 16 >= 8) ? 8 : 0) + (gable ? 64 : 0) + (f && f.street ? 256 : 0);
@@ -6615,7 +6615,7 @@ function lod2Props(t, id, shown, tid) { // shown: the index actually drawn (afte
   const G = new Geo(true), P = t.pos, I = shown, /* facade attributes (all 0): drawn with the house material, so they dissolve with their house (Runde 50) */ rnd = mulberry(hashStr('rp' + id) * 1e9 | 0), byG = new Map(), out = [];
   for (let i = 0; i < I.length; i += 3) {
     const a = I[i], b = I[i + 1], c = I[i + 2]; if (t.kind[a] !== 2) continue;
-    const y = (P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1]) / 3; if (y < 3) continue;
+    const y = (P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1]) / 3; if (y < 2) continue;
     const ux = P[b * 3] - P[a * 3], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vz = P[c * 3 + 2] - P[a * 3 + 2], ar = Math.abs(ux * vz - uz * vx) / 2;
     if (ar < 2) continue;
     const g = t.grp[t.bid[a]]; if (t.wallG && t.wallG[g]) continue; /* Runde 419 (Nutzer, Miltenberg Conradyweg: "da schwebt ein Teil" - a chimney 12 m in the sky): the town wall
@@ -7190,10 +7190,10 @@ function blockGroups(d, prev) {
   const hallM = new Map();
   const isHall = g => { if (!PLATP.size) return false; let r = hallM.get(g); if (r !== undefined) return r; r = false; const t = all.get(g);
     if (t) { let a = Infinity, b = -Infinity, c = Infinity, e = -Infinity; for (let k = 0; k < t.length; k += 7) for (let m = 0; m < 6; m += 2) { a = Math.min(a, t[k + m]); b = Math.max(b, t[k + m]); c = Math.min(c, t[k + m + 1]); e = Math.max(e, t[k + m + 1]); }
-      let n = 0; for (const [x, z, wt] of ptsIn(a, b, c, e)) { if (wt !== 2 || x < a || x > b || z < c || z > e) continue; const gl = gRel(g, x, z); for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gl > 4) { n++; break; } if (n >= 4) break; }
+      let n = 0; for (const [x, z, wt] of ptsIn(a, b, c, e)) { if (wt !== 2 || x < a || x > b || z < c || z > e) continue; const gl = gRel(g, x, z); for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gl > 2.5) { n++; break; } if (n >= 4) break; }
       /* Runde 570 (Koeln: a LoD2 structure 40 m up along the tracks to the Hohenzollernbruecke has platforms under one end and was kept
          as a "hall"): half or more of its roof (8 m samples) lies within 10 m of a platform - a hall stands over the platforms, not beside them */
-      if (n >= 4) { let tot = 0, cnt = 0; for (let x = a + 4; x < b; x += 8) for (let z = c + 4; z < e; z += 8) { const gl = gRel(g, x, z); let up = false; for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gl > 4) { up = true; break; } if (!up) continue; tot++;
+      if (n >= 4) { let tot = 0, cnt = 0; for (let x = a + 4; x < b; x += 8) for (let z = c + 4; z < e; z += 8) { const gl = gRel(g, x, z); let up = false; for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gl > 2.5) { up = true; break; } if (!up) continue; tot++;
           for (const [px, pz, wt] of ptsIn(x - 10, x + 10, z - 10, z + 10)) if (wt === 2 && (px - x) ** 2 + (pz - z) ** 2 < 100) { cnt++; break; } }
         r = tot > 0 && cnt >= tot * .5; } }
     hallM.set(g, r); return r; };
@@ -7204,7 +7204,7 @@ function blockGroups(d, prev) {
       for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const a = bridgeGrid.get(bk(ci + u, cj + v)); if (a) for (let i = 0; i < a.length; i += 2) if ((a[i] - x) ** 2 + (a[i + 1] - z) ** 2 < r * r) return true; }
       return false; };
     nearB = near; const hitB = new Set(), cand = new Map();
-    for (let i = 0; i < I.length; i += 3) { const a = I[i], b = d.bid[a]; if (lo[b] < 0.6 || hi[b] - lo[b] > 4 || hi[b] > 12) continue;
+    for (let i = 0; i < I.length; i += 3) { const a = I[i], b = d.bid[a]; if (lo[b] < 0.4 || hi[b] - lo[b] > 2.5 || hi[b] > 7.6) continue;
       const cx = (P[a * 3] + P[I[i + 1] * 3] + P[I[i + 2] * 3]) / 3, cz = (P[a * 3 + 2] + P[I[i + 1] * 3 + 2] + P[I[i + 2] * 3 + 2]) / 3;
       cand.set(b, [cx, cz]); if (!hitB.has(b) && near(cx, cz, 3)) hitB.add(b); }
     // neighbouring floating surfaces of the same structure (sides, underside) go with it
@@ -7214,7 +7214,7 @@ function blockGroups(d, prev) {
     for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], g = d.grp[d.bid[a]];
       const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz); if (l < 1e-6 || Math.abs(ny) / l < .8) continue;
-      const ar = l / 2, cy = (P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1]) / 3; if (cy < .5) continue; // floor faces are no top
+      const ar = l / 2, cy = (P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1]) / 3; if (cy < .3) continue; // floor faces are no top
       upA[g] += ar; if (near((P[a * 3] + P[b * 3] + P[c * 3]) / 3, (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3, 5)) upN[g] += ar; }
     for (let g = 0; g < d.ng; g++) if (upA[g] > 30 && upN[g] / upA[g] > .6 && !isHall(g)) { if (!set.has(g) && !(prev && prev.has(g))) post({ type: 'info', msg: 'LoD2-Brücke durch Kartenbrücke ersetzt: ' + upA[g].toFixed(0) + ' m²' }); set.add(g); }
     /* Runde 426 (Nutzer, Bielefeld Arndtstrasse: grey wedges 7-12 m high on the railway bridge): LoD2 holds some bridges as a 'building' with
@@ -7222,10 +7222,10 @@ function blockGroups(d, prev) {
        on bridge lines of the map (within 3 m) and that rises at most 16 m is the bridge itself - drawn from the map instead */
     { const on = new Float32Array(d.ng), an = new Float32Array(d.ng), gt = new Float32Array(d.ng).fill(-1e9);
       for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (P[k * 3 + 1] > gt[g]) gt[g] = P[k * 3 + 1]; }
-      for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], g = d.grp[d.bid[a]]; if (gt[g] > 16 || set.has(g)) continue; const ax = P[a * 3], az = P[a * 3 + 2], bx = P[b * 3], bz = P[b * 3 + 2], cx = P[c * 3], cz = P[c * 3 + 2];
+      for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], g = d.grp[d.bid[a]]; if (gt[g] > 10 || set.has(g)) continue; const ax = P[a * 3], az = P[a * 3 + 2], bx = P[b * 3], bz = P[b * 3 + 2], cx = P[c * 3], cz = P[c * 3 + 2];
         const ar = Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2; if (ar < .5) continue; const n = Math.min(6, Math.max(1, Math.ceil(Math.sqrt(ar) / 3)));
         for (let u0 = 0; u0 < n; u0++) for (let v0 = 0; u0 + v0 < n; v0++) { const u = (u0 + 1 / 3) / n, v = (v0 + 1 / 3) / n, w = ar / (n * (n + 1) / 2); an[g] += w; if (near(ax + (bx - ax) * u + (cx - ax) * v, az + (bz - az) * u + (cz - az) * v, 3)) on[g] += w; } }
-      for (let g = 0; g < d.ng; g++) if (gt[g] <= 16 && an[g] >= 40 && on[g] / an[g] >= .5 && !set.has(g) && !isHall(g)) { set.add(g); if (!prev || !prev.has(g)) post({ type: 'info', msg: 'LoD2-Brückenbauwerk ausgeblendet: ' + an[g].toFixed(0) + ' m², ' + gt[g].toFixed(1) + ' m' }); } }
+      for (let g = 0; g < d.ng; g++) if (gt[g] <= 10 && an[g] >= 40 && on[g] / an[g] >= .5 && !set.has(g) && !isHall(g)) { set.add(g); if (!prev || !prev.has(g)) post({ type: 'info', msg: 'LoD2-Brückenbauwerk ausgeblendet: ' + an[g].toFixed(0) + ' m², ' + gt[g].toFixed(1) + ' m' }); } }
     /* Runde 671 (Düsseldorf Färberstraße, Oberbilker Allee, Mannheim Dammstraße: a wall with windows across the street under the railway bridge): LoD2 holds the
        parapets and edge strips of some bridges as 'buildings' of their own - 0.3 m thick and 3-40 m2 (the rules above spare what is that small), or 1 m along
        a whole viaduct, beside the lines the rules above look at. Long and slender (thickness = 2 x area / perimeter, up to 1.3 m; perimeter over 14 times that) and nine tenths
@@ -7238,7 +7238,7 @@ function blockGroups(d, prev) {
         if (!q) { for (let g = 0; g < d.ng; g++) if (ar[g] >= 1 && pe[g] >= 8 && ar[g] / pe[g] <= 1.3 /* canopies are 2-3 m wide (Köln Hbf) */ && pe[g] >= 14 * ar[g] / pe[g] && !set.has(g)) { sl[g] = 1; ns++; } if (!ns) break; } }
       if (ns) for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (P[k * 3 + 1] > tp[g]) tp[g] = P[k * 3 + 1]; }
       /* Runde 673 (Düsseldorf Benzenbergstraße): on a wide bridge the edge is far from the lines on it - a wall up to 16 m across a carriageway counts beside the bridge's outline too (taller ones are strips of house fronts: Mannheim, Mainz) */
-      for (let g = 0; g < d.ng; g++) { if (!sl[g]) continue; if (dr[g] && tp[g] <= 16) on[g] += ou[g]; const A = ar[g] / 2; if (on[g] < (dr[g] ? .1 : .9) * ar[g] || A > 40 && !dr[g] || isHall(g)) continue; /* a free-standing wall across a carriageway: enough that it begins at the bridge */
+      for (let g = 0; g < d.ng; g++) { if (!sl[g]) continue; if (dr[g] && tp[g] <= 10) on[g] += ou[g]; const A = ar[g] / 2; if (on[g] < (dr[g] ? .1 : .9) * ar[g] || A > 40 && !dr[g] || isHall(g)) continue; /* a free-standing wall across a carriageway: enough that it begins at the bridge */
         set.add(g); if (!prev || !prev.has(g)) { const k = d.bid.findIndex(b => d.grp[b] === g); post({ type: 'info', msg: 'LoD2-Brückenrand ausgeblendet: ' + A.toFixed(0) + ' m², ' + (2 * A / pe[g]).toFixed(1) + ' m dick, Umfang ' + pe[g].toFixed(0) + ' m bei ' + toLatLon(P[k * 3], P[k * 3 + 2]).map(v => v.toFixed(5)) }); } } }
     if (bids.size && !(prev && prev.bids && prev.bids.size === bids.size)) post({ type: 'info', msg: 'LoD2-Brückenflächen ausgeblendet: ' + bids.size });
   }
@@ -7253,20 +7253,20 @@ function blockGroups(d, prev) {
     for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (P[k * 3 + 1] > gt[g]) gt[g] = P[k * 3 + 1]; }
     /* Runde 677 (Köln, Parkgürtel over the A 57: a red block 44 x 67 m across the crossing): the bridge lies as a 'house' 2 m high on the street, one small corner of it reaches up
        to 13 m. A structure of 200 m2 or more is low too when at most a twentieth of its area, 60 m2 at most, lies above 3.5 m */
-    { const lo = new Float32Array(d.ng), hi = new Float32Array(d.ng); for (let i = 0; i < I.length; i += 3) { const a = I[i], g = d.grp[d.bid[a]]; if (gt[g] < 3.5) continue; const b = I[i + 1] * 3, c = I[i + 2] * 3, q = a * 3, w = Math.abs((P[b] - P[q]) * (P[c + 2] - P[q + 2]) - (P[c] - P[q]) * (P[b + 2] - P[q + 2])) / 2; if (P[q + 1] + P[b + 1] + P[c + 1] < 10.5) lo[g] += w; else hi[g] += w; }
-      for (let g = 0; g < d.ng; g++) if (lo[g] >= 200 && hi[g] <= 60 && hi[g] <= .05 * lo[g]) gt[g] = 3.4; }
-    for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], g = d.grp[d.bid[a]]; if (gt[g] >= 3.5 && !(bf[g] && gt[g] < 16)) continue; const ax = P[a * 3], az = P[a * 3 + 2], bx = P[b * 3], bz = P[b * 3 + 2], cx = P[c * 3], cz = P[c * 3 + 2];
+    { const lo = new Float32Array(d.ng), hi = new Float32Array(d.ng); for (let i = 0; i < I.length; i += 3) { const a = I[i], g = d.grp[d.bid[a]]; if (gt[g] < 2.2) continue; const b = I[i + 1] * 3, c = I[i + 2] * 3, q = a * 3, w = Math.abs((P[b] - P[q]) * (P[c + 2] - P[q + 2]) - (P[c] - P[q]) * (P[b + 2] - P[q + 2])) / 2; if (P[q + 1] + P[b + 1] + P[c + 1] < 6.6) lo[g] += w; else hi[g] += w; }
+      for (let g = 0; g < d.ng; g++) if (lo[g] >= 200 && hi[g] <= 60 && hi[g] <= .05 * lo[g]) gt[g] = 2.1; }
+    for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], g = d.grp[d.bid[a]]; if (gt[g] >= 2.2 && !(bf[g] && gt[g] < 10)) continue; const ax = P[a * 3], az = P[a * 3 + 2], bx = P[b * 3], bz = P[b * 3 + 2], cx = P[c * 3], cz = P[c * 3 + 2];
       const ar = Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2; if (ar < .5) { if (nearB && !wq[g]) for (let t = 0; t <= 1; t += .125) if (DRVG.has(rg4(ax + (bx - ax) * t, az + (bz - az) * t))) { wq[g] = 1; break; } continue; } const n = Math.min(6, Math.max(1, Math.ceil(Math.sqrt(ar) / 3)));
-      for (let u0 = 0; u0 < n; u0++) for (let v0 = 0; u0 + v0 < n; v0++) { const u = (u0 + 1 / 3) / n, v = (v0 + 1 / 3) / n, x = ax + (bx - ax) * u + (cx - ax) * v, z = az + (bz - az) * u + (cz - az) * v, w = ar / (n * (n + 1) / 2); an[g] += w; if (gt[g] < 3.5) { if (nearB && nearB(x, z, 8)) ob[g] += w; } else if (BRFL.has(rg4(x, z))) uf[g] += w; if (DRVG.has(rg4(x, z))) on[g] += w; } }
-    for (let g = 0; g < d.ng; g++) if ((gt[g] >= 3.5 ? an[g] >= 10 && an[g] <= 300 /* roof and floor */ && uf[g] >= .9 * an[g] && on[g] >= .1 * an[g] && !isHall(g) : an[g] >= 20) && (on[g] / an[g] >= .1 || on[g] >= 40 || wq[g] && ob[g] >= .5 * an[g] /* Runde 671 (Duisburg): a wall of it across the carriageway and half of it along a bridge - the bridge's own box */) && !set.has(g)) { set.add(g); if (!prev || !prev.has(g)) { let sx = 0, sz = 0, sn = 0; for (let k = 0; k < P.length / 3; k++) if (d.grp[d.bid[k]] === g) { sx += P[k * 3]; sz += P[k * 3 + 2]; sn++; } post({ type: 'info', msg: (gt[g] >= 3.5 ? 'LoD2 auf Fahrbahn unter Brücke ausgeblendet: ' : 'LoD2 niedrig auf Fahrbahn ausgeblendet: ') + gt[g].toFixed(1) + ' m, ' + an[g].toFixed(0) + ' m2 bei ' + toLatLon(sx / sn, sz / sn).map(v => v.toFixed(5)) }); } } }
+      for (let u0 = 0; u0 < n; u0++) for (let v0 = 0; u0 + v0 < n; v0++) { const u = (u0 + 1 / 3) / n, v = (v0 + 1 / 3) / n, x = ax + (bx - ax) * u + (cx - ax) * v, z = az + (bz - az) * u + (cz - az) * v, w = ar / (n * (n + 1) / 2); an[g] += w; if (gt[g] < 2.2) { if (nearB && nearB(x, z, 8)) ob[g] += w; } else if (BRFL.has(rg4(x, z))) uf[g] += w; if (DRVG.has(rg4(x, z))) on[g] += w; } }
+    for (let g = 0; g < d.ng; g++) if ((gt[g] >= 2.2 ? an[g] >= 10 && an[g] <= 300 /* roof and floor */ && uf[g] >= .9 * an[g] && on[g] >= .1 * an[g] && !isHall(g) : an[g] >= 20) && (on[g] / an[g] >= .1 || on[g] >= 40 || wq[g] && ob[g] >= .5 * an[g] /* Runde 671 (Duisburg): a wall of it across the carriageway and half of it along a bridge - the bridge's own box */) && !set.has(g)) { set.add(g); if (!prev || !prev.has(g)) { let sx = 0, sz = 0, sn = 0; for (let k = 0; k < P.length / 3; k++) if (d.grp[d.bid[k]] === g) { sx += P[k * 3]; sz += P[k * 3 + 2]; sn++; } post({ type: 'info', msg: (gt[g] >= 2.2 ? 'LoD2 auf Fahrbahn unter Brücke ausgeblendet: ' : 'LoD2 niedrig auf Fahrbahn ausgeblendet: ') + gt[g].toFixed(1) + ' m, ' + an[g].toFixed(0) + ' m2 bei ' + toLatLon(sx / sn, sz / sn).map(v => v.toFixed(5)) }); } } }
   /* Runde 677 (Duisburg, Kreuz Kaiserberg: ramps of the old interchange stood as 'houses' 5-18 m high and up to 270 m long across the A 40; the map no longer has these bridges, so none
      of the bridge rules saw them). Two signs of a bridge without a bridge line: a body less than 7 m high standing on a motorway or trunk road (no house leaves room under it there),
      or a ramp across any carriageway - nine tenths of its top a surface rising gently (1-12 %), over 4 m or more */
   if (DRVG.size) { const A = new Float32Array(d.ng), R = new Float32Array(d.ng), lo = new Float32Array(d.ng).fill(1e9), hi = new Float32Array(d.ng).fill(-1e9), on = new Float32Array(d.ng), of = new Float32Array(d.ng), fo = new Float32Array(d.ng), cd = new Uint8Array(d.ng); let any = 0;
-    for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, y = (P[a + 1] + P[b + 1] + P[c + 1]) / 3; if (y < 1.5) continue; const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], ny = Math.abs(uz * vx - ux * vz); if (ny < .5) continue;
-      const g = d.grp[d.bid[I[i]]], sl = Math.hypot(uy * vz - uz * vy, ux * vy - uy * vx) / ny; if (sl > 1.5) continue; A[g] += ny / 2; if (sl > .01 && sl < .12) R[g] += ny / 2; if (y < lo[g]) lo[g] = y; if (y > hi[g]) hi[g] = y; }
-    for (let g = 0; g < d.ng; g++) { if (set.has(g) || A[g] < 60) continue; if (hi[g] < 7 && FASTG.size) cd[g] = 1; if (A[g] >= 200 && R[g] >= .9 * A[g] && hi[g] - lo[g] >= 4) cd[g] |= 2; if (cd[g]) any = 1; }
-    if (any) for (let i = 0; i < I.length; i += 3) { const g = d.grp[d.bid[I[i]]]; if (!cd[g]) continue; const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3; if (P[a + 1] + P[b + 1] + P[c + 1] < 4.5) continue; const ux = P[b] - P[a], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vz = P[c + 2] - P[a + 2], ar = Math.abs(ux * vz - uz * vx) / 2; if (ar < .5) continue;
+    for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, y = (P[a + 1] + P[b + 1] + P[c + 1]) / 3; if (y < 1) continue; const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], ny = Math.abs(uz * vx - ux * vz); if (ny < .5) continue;
+      const g = d.grp[d.bid[I[i]]], sl = Math.hypot(uy * vz - uz * vy, ux * vy - uy * vx) / ny; if (sl > .95) continue; A[g] += ny / 2; if (sl > .006 && sl < .076) R[g] += ny / 2; if (y < lo[g]) lo[g] = y; if (y > hi[g]) hi[g] = y; }
+    for (let g = 0; g < d.ng; g++) { if (set.has(g) || A[g] < 60) continue; if (hi[g] < 4.4 && FASTG.size) cd[g] = 1; if (A[g] >= 200 && R[g] >= .9 * A[g] && hi[g] - lo[g] >= 2.5) cd[g] |= 2; if (cd[g]) any = 1; }
+    if (any) for (let i = 0; i < I.length; i += 3) { const g = d.grp[d.bid[I[i]]]; if (!cd[g]) continue; const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3; if (P[a + 1] + P[b + 1] + P[c + 1] < 3) continue; const ux = P[b] - P[a], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vz = P[c + 2] - P[a + 2], ar = Math.abs(ux * vz - uz * vx) / 2; if (ar < .5) continue;
       const n = Math.min(8, Math.ceil(Math.sqrt(ar) / 2)), w = ar / (n * (n + 1) / 2); for (let u0 = 0; u0 < n; u0++) for (let v0 = 0; u0 + v0 < n; v0++) { const u = (u0 + 1 / 3) / n, v = (v0 + 1 / 3) / n, x = P[a] + ux * u + vx * v, z = P[a + 2] + uz * u + vz * v, k = rg4(x, z); if (DRVG.has(k)) { on[g] += w; if (fpAt(x, z)) fo[g] += w; /* the map knows a building there: it stays */ if (FASTG.has(k)) of[g] += w; } } }
     const RQ = []; if (any) for (let g = 0; g < d.ng; g++) if ((cd[g] & 1 && of[g] >= 40 || cd[g] & 2 && on[g] >= 40) && fo[g] < .5 * on[g] && !isHall(g)) { set.add(g); RQ.push(g); if (!prev || !prev.has(g)) { const k = d.bid.findIndex(b => d.grp[b] === g); post({ type: 'info', msg: 'LoD2-Rampe ohne Kartenbrücke ausgeblendet: ' + A[g].toFixed(0) + ' m², ' + lo[g].toFixed(1) + '-' + hi[g].toFixed(1) + ' m, Fahrbahn ' + on[g].toFixed(0) + ' m² (Autobahn ' + of[g].toFixed(0) + ') bei ' + toLatLon(P[k * 3], P[k * 3 + 2]).map(v => v.toFixed(5)) }); } }
     if (RQ.length) { const V = new Map(), VG = new Map(), key = (x, z) => Math.round(x / 2) * 100003 + Math.round(z / 2); /* the ramp goes on: gently rising bodies that touch one of them (corner to corner, 2 m) belong to it */
@@ -7287,13 +7287,16 @@ function blockGroups(d, prev) {
     for (let k = 0; k < P.length / 3; k += 2) { if (P[k * 3 + 1] > 1.5) continue; const g = d.grp[d.bid[k]], x = P[k * 3], z = P[k * 3 + 2]; cx[g] += x; cz[g] += z; cn[g]++;
       if (TERRAIN_ON) { const h = hAt(x, z); if (h < tLo[g]) tLo[g] = h; if (h > tHi[g]) tHi[g] = h; }
       const fp = fpAt(x, z) || (wallAt(x, z) ? { h: 0 } : null); if (fp) { cov[g]++; if (fp.h > oh[g]) oh[g] = fp.h; } }
-    for (const [g, t] of all) { if (set.has(g) || !cn[g] || top[g] < 20) continue;
+    for (const [g, t] of all) { if (set.has(g) || !cn[g] || top[g] < 12.5) continue;
       const x = cx[g] / cn[g], z = cz[g] / cn[g]; let inside = false;
       for (const a of castleAreas) if (x >= a.minx && x <= a.maxx && z >= a.minz && z <= a.maxz && inPoly(x, z, a.ring)) { inside = true; break; }
       if (!inside) continue;
       // height above the HIGHEST ground under it (a castle on a slope is legitimately tall on the valley side), flat top only
       const above = top[g] - (TERRAIN_ON && tHi[g] > -1e8 ? tHi[g] - tLo[g] : 0);
-      let flatA = 0, allA = 0; for (let k = 0; k < t.length; k += 7) { const ar = Math.abs((t[k + 2] - t[k]) * (t[k + 5] - t[k + 1]) - (t[k + 4] - t[k]) * (t[k + 3] - t[k + 1])) / 2; allA += ar; if (t[k + 6] > top[g] - 1.5) flatA += ar; }
+      let flatA = 0, allA = 0; for (let k = 0; k < t.length; k += 7) { const ar = Math.abs((t[k + 2] - t[k]) * (t[k + 5] - t[k + 1]) - (t[k + 4] - t[k]) * (t[k + 3] - t[k + 1])) / 2; allA += ar; if (t[k + 6] > top[g] - 1) flatA += ar; }
+      /* Runde 691 (Schloss Iburg: the whole palace gone for a few flat dormers): 'all' holds only the flat faces - the pitched roof of the body counts too */
+      let steil = 0; for (let i = 0; i < I.length; i += 3) { const a = I[i]; if (d.kind[a] !== 1 || d.grp[d.bid[a]] !== g) continue; const b = I[i + 1] * 3, c = I[i + 2] * 3, q = a * 3; steil += Math.abs((P[b] - P[q]) * (P[c + 2] - P[q + 2]) - (P[c] - P[q]) * (P[b + 2] - P[q + 2])) / 2; }
+      if (steil > allA) continue;
       if (cov[g] / cn[g] >= .5 && above > 2 * Math.max(oh[g], 6) && flatA > .7 * allA) { set.add(g); tris.set(g, t); if (!prev || !prev.has(g)) post({ type: 'info', msg: 'LoD2 im Burggelände ersetzt: ' + above.toFixed(0) + ' m über Kuppe (OSM ' + oh[g].toFixed(0) + ' m, Abdeckung ' + Math.round(cov[g] / cn[g] * 100) + ' %)' }); }
     }
   }
@@ -7309,7 +7312,7 @@ function blockGroups(d, prev) {
       const cov = []; /* Runde 245b (Schwalmstadion: a pitch in a hollow - ordinary roofs up the slope counted as stands): heights against the ground under each sample, half of the strip built on three sides */
       for (const [su, sv] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { let n = 0, hit = 0;
         for (let tt = -1; tt <= 1.001; tt += .1) for (let dd = 3; dd <= 25; dd += 4) { const [x, z] = W(su ? su * (iu + dd) : tt * iu, sv ? sv * (iv + dd) : tt * iv), gl = TERRAIN_ON ? hAt(x, z) : 0; n++;
-          for (const [g, t] of cand) { const gr = gRel(g, x, z); let on = false; for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gr > 5) { on = true; H = Math.max(H, t[k + 6] - gr); break; } if (on) { hit++; hitG.add(g); break; } } }
+          for (const [g, t] of cand) { const gr = gRel(g, x, z); let on = false; for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gr > 3.2) { on = true; H = Math.max(H, t[k + 6] - gr); break; } if (on) { hit++; hitG.add(g); break; } } }
         cov.push(+(hit / n).toFixed(2)); if (hit / n >= .5) full++; }
       if (full < 3) continue;
       let ou = iu + 8, ov = iv + 8; for (const [g, t] of cand) if (hitG.has(g)) for (let k = 0; k < t.length; k += 7) for (let m = 0; m < 6; m += 2) { const [pu, pv] = U(t[k + m], t[k + m + 1]); if (Math.abs(pu) < iu + 50 && Math.abs(pv) < iv + 50) { ou = Math.max(ou, Math.abs(pu)); ov = Math.max(ov, Math.abs(pv)); } }
@@ -7348,15 +7351,15 @@ function blockGroups(d, prev) {
       const shortP = o && o.w >= 12 && o.w < 40 && o.d <= 8 && o.w >= 3 * o.d; /* Runde 598 (Nutzer, Bielefeld Adenauerplatz: the glass shelter on the island platform, 23.6 x 6.5 m in LoD2, stood as a grey house on the platform): up to 8 m wide - the platform points under it and the tracks beside it still decide */
       /* Runde 657 (Nutzer, Bielefeld Jahnplatz: the waiting roofs of the bus stops stood as concrete blocks; Street View: open, on steel posts): a level box 5.5-14 m high, up to
          40 x 20 m, whose outline the map calls a utility building with ways or a stop under it (it.open: a shed in Münster has none), a stop within 15 m, is a roof on posts */
-      if (o && o.w <= 40 && o.d <= 20 && [0, -.25, .25].some(f => { const q = fpAt(o.cx + o.c * o.w * f, o.cz + o.s * o.w * f); return q && q.open && !q.btype; })) { let hi = -1e9, lo = 1e9; for (let k = 0; k < t.length; k += 7) { hi = Math.max(hi, t[k + 6]); if (t[k + 6] > gRel(g, o.cx, o.cz) + 2) lo = Math.min(lo, t[k + 6]); }
-        const h = hi - gRel(g, o.cx, o.cz); if (h >= 5.5 && h <= 14 && hi - lo < 1) { let near = false; for (const q of BUSP.values()) { const x = lx(q.X) - o.cx, z = lz(q.Y) - o.cz; if (Math.max(Math.abs(x * o.c + z * o.s) - o.w / 2, Math.abs(z * o.c - x * o.s) - o.d / 2) < 15) { near = true; break; } }
-          if (near || h < 12) BR.push({ g, o, H: Math.min(h, 12), bus: true, wait: false, ok: near }); if (near) continue; } }
-      if (!o || (o.w < 40 && !shortP) || o.d > 22 || o.w < 3 * o.d) continue; const gl = gRel(g, o.cx, o.cz); let hm = -1e9; for (let k = 0; k < t.length; k += 7) hm = Math.max(hm, t[k + 6]); const H0 = hm - gl; if (H0 < 2.5 || H0 > (shortP ? 10 : 30)) continue; const H = shortP ? Math.min(H0, 4.5) : H0;
+      if (o && o.w <= 40 && o.d <= 20 && [0, -.25, .25].some(f => { const q = fpAt(o.cx + o.c * o.w * f, o.cz + o.s * o.w * f); return q && q.open && !q.btype; })) { let hi = -1e9, lo = 1e9; for (let k = 0; k < t.length; k += 7) { hi = Math.max(hi, t[k + 6]); if (t[k + 6] > gRel(g, o.cx, o.cz) + 1.3) lo = Math.min(lo, t[k + 6]); }
+        const h = hi - gRel(g, o.cx, o.cz); if (h >= 3.5 && h <= 8.8 && hi - lo < .65) { let near = false; for (const q of BUSP.values()) { const x = lx(q.X) - o.cx, z = lz(q.Y) - o.cz; if (Math.max(Math.abs(x * o.c + z * o.s) - o.w / 2, Math.abs(z * o.c - x * o.s) - o.d / 2) < 15) { near = true; break; } }
+          if (near || h < 7.6) BR.push({ g, o, H: Math.min(h, 7.6), bus: true, wait: false, ok: near }); if (near) continue; } }
+      if (!o || (o.w < 40 && !shortP) || o.d > 22 || o.w < 3 * o.d) continue; const gl = gRel(g, o.cx, o.cz); let hm = -1e9; for (let k = 0; k < t.length; k += 7) hm = Math.max(hm, t[k + 6]); const H0 = hm - gl; if (H0 < 1.6 || H0 > (shortP ? 6.3 : 19)) continue; const H = Math.max(2.8, shortP ? Math.min(H0, 4.5) : H0); /* one can walk under it */
       let l = 0, r = 0, pn = 0; const rr = o.w / 2 + o.d / 2 + 8; for (const [x, z, wt] of ptsIn(o.cx - rr, o.cx + rr, o.cz - rr, o.cz + rr)) { const u = (x - o.cx) * o.c + (z - o.cz) * o.s, v = -(x - o.cx) * o.s + (z - o.cz) * o.c; if (Math.abs(u) > o.w / 2 || Math.abs(v) > o.d / 2 + 7) continue; if (wt !== 1) { if (Math.abs(v) < o.d / 2) pn++; continue; } if (v < -o.d / 2 + 1) l++; else if (v > o.d / 2 - 1) r++; }
       /* Runde 574 (Nutzer, Bielefeld Stadtbahn Krankenhaus Mitte, Handy beim Laden: Bahnsteigdächer als Häuser): the track and platform points come
          with the map tile; a LoD2 tile that is ready first drew the roof as a house until the map tile was done. A block of roof shape (low,
          narrow) whose map tile is still loading waits hidden - the map tile's end checks it again (roof, or the house after all). */
-      const wait = H0 <= 12 && o.d <= 14 && mvtWait(o.cx, o.cz);
+      const wait = H0 <= 7.6 && o.d <= 14 && mvtWait(o.cx, o.cz);
       CC.push({ g, o, H, wait, ok: shortP ? pn >= 2 && l + r >= 3 : (l >= 4 && r >= 4) || l >= 6 || r >= 6 || pn >= 2 }); }
     /* a roof that touches one of them (Jahnplatz: a lower one beside each high one) belongs to it */
     for (let grow = true; grow;) { grow = false; for (const q of BR) if (!q.ok && BR.some(A => { if (!A.ok) return false; for (let u = -.5; u <= .5; u += .125) for (const v of [-.5, 0, .5]) { const x = q.o.cx + q.o.c * q.o.w * u - q.o.s * q.o.d * v - A.o.cx, z = q.o.cz + q.o.s * q.o.w * u + q.o.c * q.o.d * v - A.o.cz; if (Math.abs(x * A.o.c + z * A.o.s) < A.o.w / 2 + 1 && Math.abs(z * A.o.c - x * A.o.s) < A.o.d / 2 + 1) return true; } return false; })) q.ok = grow = true; }
@@ -7369,10 +7372,10 @@ function blockGroups(d, prev) {
       let dup = false; for (let i = 0; i < CAN.length; i += 7) if (Math.hypot(CAN[i] - o.cx, CAN[i + 1] - o.cz) < 3 && Math.abs(CAN[i + 2] * o.c + CAN[i + 3] * o.s) > .98) { dup = true; break; }
       const osmR = !q.bus && [-.3, 0, .3].filter(f => { const x = o.cx + o.c * o.w * f, z = o.cz + o.s * o.w * f; const q = fpAt(x, z, null, true); return q && q.h - (q.minH || 0) > 6; }).length >= 2; /* Runde 598 (Bielefeld Adenauerplatz: the glass shelter mapped as building=yes, 5 m - again a house on the platform): any low outline, not only utility ones */
       if (osmR) tris.set(g, all.get(g) || []); /* Runde 596 (Herford: OSM roof outlines along the platforms, neither they nor the LoD2 roof drawn - a platform without roof): the LoD2 roof gives way to the mapped outline, so that outline is drawn here as a replaced block (like the other blocks the map replaces) */ /* Runde 597 (Nutzer, Bielefeld Hbf: "da stehen jetzt ganze Gebäude zwischen den Gleisen" - the OSM roof outlines (building=roof) come only as low utility buildings and were drawn as closed blocks with walls): a low utility outline (6 m or less) is a roof the map cannot draw as one - it no longer replaces the LoD2 roof; the measured roof on posts is drawn, and the outline still tells drawPD that this platform has a known roof. A real building there (the station hall) still replaces the group */
-      else if (!dup) CAN.push(o.cx, o.cz, o.c, o.s, o.w, o.d, H > 12 ? 5 : H); /* Runde 570 (Nutzer, Bielefeld Hbf: "die sind doppelt vorhanden" - a second roof on posts 3 m above the platform roofs): where the map already draws the roof (an OSM outline along it), the LoD2 roof is left out, not drawn a second time */ /* above 12 m: the roof of an upper level whose tracks lie on the ground in the game (Koeln Messe/Deutz) - at 5 m */ }
+      else if (!dup) CAN.push(o.cx, o.cz, o.c, o.s, o.w, o.d, H > 7.6 ? 5 : H); /* Runde 570 (Nutzer, Bielefeld Hbf: "die sind doppelt vorhanden" - a second roof on posts 3 m above the platform roofs): where the map already draws the roof (an OSM outline along it), the LoD2 roof is left out, not drawn a second time */ /* above 12 m: the roof of an upper level whose tracks lie on the ground in the game (Koeln Messe/Deutz) - at 5 m */ }
     for (const [g, t] of HT) { if (CANG.has(g)) continue; let a = Infinity, b = -Infinity, c = Infinity, e = -Infinity; for (let k = 0; k < t.length; k += 7) for (let m = 0; m < 6; m += 2) { a = Math.min(a, t[k + m]); b = Math.max(b, t[k + m]); c = Math.min(c, t[k + m + 1]); e = Math.max(e, t[k + m + 1]); }
       if (b - a < 15 && e - c < 15) continue; let n = 0;
-      let np = 0; for (const [x, z, wt] of ptsIn(a, b, c, e)) { if (x < a || x > b || z < c || z > e) continue; const gl = gRel(g, x, z); for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gl > 2.5) { n += wt; if (wt === 2) np++; break; } if (n >= 8 && np) break; }
+      let np = 0; for (const [x, z, wt] of ptsIn(a, b, c, e)) { if (x < a || x > b || z < c || z > e) continue; const gl = gRel(g, x, z); for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k) && t[k + 6] - gl > 1.6) { n += wt; if (wt === 2) np++; break; } if (n >= 8 && np) break; }
       if (n < 8 || !np) continue; /* Runde 570: every track has points now - a hall covers a platform too (a road bridge or a house over the tracks does not) */ const V = []; for (let k = 0; k < t.length; k += 7) for (let m = 0; m < 6; m += 2) V.push(t[k + m], t[k + m + 1]); const o = obb(Float32Array.from(V));
       if (o) hr.push(o.cx, o.cz, o.c, o.s, o.w / 2 + 1, o.d / 2 + 1); }
     if (hr.length) post({ type: 'arena', key: 'l:' + d.tid + ':halle', rects: hr, collide: new Float32Array(0) });
@@ -7395,14 +7398,14 @@ function blockGroups(d, prev) {
   /* Runde 238: some LoD2 models hold churches and castles as flat-topped blocks (Bardowick, Petruskirche). Where OSM has a church or
      castle footprint under a flat LoD2 top, it is drawn from OSM (with gable roof and tower) instead. */
   for (const [g, t] of all) { if (set.has(g)) continue;
-    let sx = 0, sz = 0, flatA = 0, allA = 0; for (let k = 0; k < t.length; k += 7) { const ar = Math.abs((t[k + 2] - t[k]) * (t[k + 5] - t[k + 1]) - (t[k + 4] - t[k]) * (t[k + 3] - t[k + 1])) / 2; allA += ar; sx += (t[k] + t[k + 2] + t[k + 4]) / 3 * ar; sz += (t[k + 1] + t[k + 3] + t[k + 5]) / 3 * ar; if (t[k + 6] > top[g] - 1) flatA += ar; }
+    let sx = 0, sz = 0, flatA = 0, allA = 0; for (let k = 0; k < t.length; k += 7) { const ar = Math.abs((t[k + 2] - t[k]) * (t[k + 5] - t[k + 1]) - (t[k + 4] - t[k]) * (t[k + 3] - t[k + 1])) / 2; allA += ar; sx += (t[k] + t[k + 2] + t[k + 4]) / 3 * ar; sz += (t[k + 1] + t[k + 3] + t[k + 5]) / 3 * ar; if (t[k + 6] > top[g] - .65) flatA += ar; }
     if (LHS && allA > 0 && allA < 3000) { const gx = sx / allA, gz = sz / allA; /* Runde 244: a LoD2 lighthouse (also joined with its keeper's house, Norderney) gives way to the tower model; the rest comes from OSM */
       if (LHS.some(L => { const x = lx(L.X), z = lz(L.Y); if (Math.abs(x - gx) > 60 || Math.abs(z - gz) > 60) return false; if (Math.hypot(x - gx, z - gz) < 15) return true; for (let k = 0; k < t.length; k += 7) if (inTri(x, z, t, k)) return true; return false; })) { set.add(g); tris.set(g, t); continue; } }
     if (allA < 10) continue;
-    const fp = fpAt(sx / allA, sz / allA); if (!fp || (allA < 60 && !fp.lh) || !(fp.lh || fp.btype === 7 || ((fp.btype === 1 || (fp.btype === 4 && fp.hall && top[g] < 20)) && flatA >= 0.85 * allA))) continue; /* Runde 242: flat LoD2 sports halls -> hall model (skylights, barrel) */ /* castles keep LoD2: OSM often lacks their height (Montfort became a stump) */ // ruins: always from OSM (open walls)
+    const fp = fpAt(sx / allA, sz / allA); if (!fp || (allA < 60 && !fp.lh) || !(fp.lh || fp.btype === 7 || ((fp.btype === 1 || (fp.btype === 4 && fp.hall && top[g] < 12.5)) && flatA >= 0.85 * allA))) continue; /* Runde 242: flat LoD2 sports halls -> hall model (skylights, barrel) */ /* castles keep LoD2: OSM often lacks their height (Montfort became a stump) */ // ruins: always from OSM (open walls)
     set.add(g); tris.set(g, t); if (!prev || !prev.has(g)) post({ type: 'info', msg: 'LoD2-Flachblock ' + (fp.btype === 1 ? 'Kirche' : 'Burg') + ' durch OSM ersetzt: ' + allA.toFixed(0) + ' m²' }); }
   for (const [g, t] of all) {
-    if (top[g] < 12 || set.has(g)) continue;
+    if (top[g] < 7.6 || set.has(g)) continue;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let k = 0; k < t.length; k += 7) for (let m = 0; m < 6; m += 2) { x0 = Math.min(x0, t[k + m]); x1 = Math.max(x1, t[k + m]); z0 = Math.min(z0, t[k + m + 1]); z1 = Math.max(z1, t[k + m + 1]); }
     if ((x1 - x0) * (z1 - z0) < 2500) continue;
@@ -7415,7 +7418,7 @@ function blockGroups(d, prev) {
       for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const o = i * NJ + j; if (hv > HG[o] && inTri(XS[i], ZS[j], t, k)) HG[o] = hv; } }
     for (let i = 0; i < XS.length; i++) for (let j = 0; j < NJ; j++) { const x = XS[i], z = ZS[j];
       const h = HG[i * NJ + j];
-      if (h < top[g] - 2) continue; plat++;
+      if (h < top[g] - 1.3) continue; plat++;
       const fp = fpAt(x, z, null, true); if (fp) { cov++; hs.push(fp.h); } /* Runde 479: building parts count (a building mapped in parts has no outline in the map tiles) */
     }
     if (plat * 9 < 2500) continue;
@@ -7439,7 +7442,7 @@ function blockGroups(d, prev) {
      the ground runs under a LoD2 roof and the map has a raised building (with its passage height) over that spot, the map building is drawn */
   if (DRVG.size) { const HZ = new Map(), gt = new Float32Array(d.ng).fill(-1e9); /* every face lying flat (roofs, also those whose material reads as wall) */
     for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (P[k * 3 + 1] > gt[g]) gt[g] = P[k * 3 + 1]; }
-    for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], g = d.grp[d.bid[a]]; if (gt[g] < 6 || set.has(g)) continue;
+    for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], g = d.grp[d.bid[a]]; if (gt[g] < 3.8 || set.has(g)) continue;
       const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
       const ny = uz * vx - ux * vz, l = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx); if (l < 1e-6 || Math.abs(ny) / l < .7) continue;
       let t = HZ.get(g); if (!t) HZ.set(g, t = []); t.push(P[a * 3], P[a * 3 + 2], P[b * 3], P[b * 3 + 2], P[c * 3], P[c * 3 + 2], 0); }
@@ -8607,7 +8610,7 @@ async function loadLod2(rec) {
   { // structures lower than 1.2 m (roofs of underground stations, garages under squares) are no buildings: with terrain they stuck
     // out of the street a few cm and turned into a dotted see-through area over road and cars (phone test, Augsburger Strasse)
     const gt = new Float32Array(d.ng).fill(-1e9); for (let k = 0; k < d.pos.length / 3; k++) { const g = d.grp[d.bid[k]]; if (d.pos[k * 3 + 1] > gt[g]) gt[g] = d.pos[k * 3 + 1]; }
-    const under = new Uint8Array(d.ng); rec.under = under; let low = 0; for (let g = 0; g < d.ng; g++) if (gt[g] < 1.2) { under[g] = 1; low++; }
+    const under = new Uint8Array(d.ng); rec.under = under; let low = 0; for (let g = 0; g < d.ng; g++) if (gt[g] < .75) { under[g] = 1; low++; }
     if (low) { const keep = []; for (let i = 0; i < idx2.length; i += 3) if (!under[d.grp[d.bid[idx2[i]]]]) keep.push(idx2[i], idx2[i + 1], idx2[i + 2]); idx2 = Uint32Array.from(keep); }
   }
   /* Runde 555: LoD2 also holds power towers as narrow blocks (a white house with windows inside the lattice tower) - a body under 16 m wide
@@ -8616,9 +8619,9 @@ async function loadLod2(rec) {
     if (bw.length || KT.length) { const P = d.pos, ng = d.ng, a = new Float64Array(ng).fill(1e9), b = new Float64Array(ng).fill(-1e9), c = new Float64Array(ng).fill(1e9), e = new Float64Array(ng).fill(-1e9), top = new Float64Array(ng).fill(-1e9);
       for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]], x = P[k * 3], z = P[k * 3 + 2]; if (x < a[g]) a[g] = x; if (x > b[g]) b[g] = x; if (z < c[g]) c[g] = z; if (z > e[g]) e[g] = z; if (P[k * 3 + 1] > top[g]) top[g] = P[k * 3 + 1]; }
       const PV = new Map(); for (const L of bw) for (let k = 0; k < L.pts.length; k += 2) { const ck = Math.floor(L.pts[k] / 16) * 100003 + Math.floor(L.pts[k + 1] / 16); let q = PV.get(ck); if (!q) PV.set(ck, q = []); q.push(L.pts[k], L.pts[k + 1]); }
-      const hide = new Uint8Array(ng); let nh = 0; for (let g = 0; g < ng; g++) { if (KT.length && b[g] - a[g] > 12 && inKuehl(KT, a[g], b[g], c[g], e[g])) { hide[g] = 1; nh++; continue; } if (top[g] < 20) continue; const x = (a[g] + b[g]) / 2, z = (c[g] + e[g]) / 2, wd = Math.max(b[g] - a[g], e[g] - c[g]);
+      const hide = new Uint8Array(ng); let nh = 0; for (let g = 0; g < ng; g++) { if (KT.length && b[g] - a[g] > 12 && inKuehl(KT, a[g], b[g], c[g], e[g])) { hide[g] = 1; nh++; continue; } if (top[g] < 12.5) continue; const x = (a[g] + b[g]) / 2, z = (c[g] + e[g]) / 2, wd = Math.max(b[g] - a[g], e[g] - c[g]);
         /* Runde 676 (Nutzer, Bad Laer: "das Windrad sieht komisch aus" - a cone 22 m wide and as high as the blade tips around it): over 40 m high round a wind turbine up to 32 m wide */
-        if (wd > 16) { if (wd < 32 && top[g] > 40 && top[g] > 2 * wd && bw.some(i => i.art === 2 && Math.hypot(i.pts[0] - x, i.pts[1] - z) < 8)) { hide[g] = 1; nh++; } continue; }
+        if (wd > 16) { if (wd < 32 && top[g] > 25 && top[g] > 1.25 * wd && bw.some(i => i.art === 2 && Math.hypot(i.pts[0] - x, i.pts[1] - z) < 8)) { hide[g] = 1; nh++; } continue; }
         for (let i = -1; i <= 1 && !hide[g]; i++) for (let j = -1; j <= 1 && !hide[g]; j++) for (let k = 0, q = PV.get((Math.floor(x / 16) + i) * 100003 + Math.floor(z / 16) + j) || []; k < q.length; k += 2) if (Math.hypot(q[k] - x, q[k + 1] - z) < 8) { hide[g] = 1; nh++; break; } }
       if (nh) { const keep = []; for (let i = 0; i < idx2.length; i += 3) if (!hide[d.grp[d.bid[idx2[i]]]]) keep.push(idx2[i], idx2[i + 1], idx2[i + 2]); idx2 = Uint32Array.from(keep); } } } catch (e) { }
   // landmarks mapped in parts (OSM Simple 3D Buildings) are drawn from those parts: hide the coarse LoD2 building
@@ -8665,17 +8668,17 @@ async function loadLod2(rec) {
     const gRaw = gm.slice(), gTop = new Float32Array(d.ng); /* strays reaching below the foot ring: the building was meant to stand - a data error, never a skyway */
     { const byG = new Map(); for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; let l = byG.get(g); if (!l) byG.set(g, l = []); l.push(k); }
       for (const [g, l] of byG) { l.sort((a, b) => P[a * 3 + 1] - P[b * 3 + 1]); gTop[g] = P[l[l.length - 1] * 3 + 1];
-        if (gTop[g] - P[l[0] * 3 + 1] < 6) continue; /* low pieces (roof parts on a neighbour) keep their lowest point */
+        if (gTop[g] - P[l[0] * 3 + 1] < 3.8) continue; /* low pieces (roof parts on a neighbour) keep their lowest point */
         for (let i = 0; i < l.length; i++) { const y0 = P[l[i] * 3 + 1], seen = new Set(); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, ok = false;
-          for (let j = i; j < l.length && P[l[j] * 3 + 1] <= y0 + 1.5; j++) { const x = P[l[j] * 3], z = P[l[j] * 3 + 2]; seen.add(Math.round(x * 2) * 65536 + Math.round(z * 2)); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
+          for (let j = i; j < l.length && P[l[j] * 3 + 1] <= y0 + 1; j++) { const x = P[l[j] * 3], z = P[l[j] * 3 + 2]; seen.add(Math.round(x * 2) * 65536 + Math.round(z * 2)); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
             if (seen.size >= 3 && (x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0) >= 4) { ok = true; break; } } /* Runde 418: numeric keys, stop as soon as the ring is proven */
-          if (ok) { if (gTop[g] - y0 >= 6) gm[g] = y0; break; } } } }
+          if (ok) { if (gTop[g] - y0 >= 3.8) gm[g] = y0; break; } } } }
     /* Runde 405 (Nutzer, Koeln Heumarkt: a hotel 60 m in the air, its ground plan an empty square): a group lying high above the zero of the
        data but at least 18 m wide both ways is no skyway or bridge between houses (those are narrow) - a data error: it stands on the ground too */
     const bx0 = new Float32Array(d.ng).fill(Infinity), bx1 = new Float32Array(d.ng).fill(-Infinity), bz0 = new Float32Array(d.ng).fill(Infinity), bz1 = new Float32Array(d.ng).fill(-Infinity);
     for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]], x = P[k * 3], z = P[k * 3 + 2]; if (x < bx0[g]) bx0[g] = x; if (x > bx1[g]) bx1[g] = x; if (z < bz0[g]) bz0[g] = z; if (z > bz1[g]) bz1[g] = z; }
-    const g0 = g => gm[g] > 1.5 && (gm[g] <= 6 || gRaw[g] < gm[g] - 1.5 || Math.min(bx1[g] - bx0[g], bz1[g] - bz0[g]) >= 18) ? gm[g] : 0;
-    for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (P[k * 3 + 1] > g0(g) + 1.5) continue; const h = hAt(P[k * 3], P[k * 3 + 2]); if (h < gb[g]) gb[g] = h; }
+    const g0 = g => gm[g] > 1 && (gm[g] <= 3.8 || gRaw[g] < gm[g] - 1 || Math.min(bx1[g] - bx0[g], bz1[g] - bz0[g]) >= 18) ? gm[g] : 0;
+    for (let k = 0; k < P.length / 3; k++) { const g = d.grp[d.bid[k]]; if (P[k * 3 + 1] > g0(g) + 1) continue; const h = hAt(P[k * 3], P[k * 3 + 2]); if (h < gb[g]) gb[g] = h; }
     for (let g = 0; g < d.ng; g++) if (isFinite(gb[g])) gb[g] -= g0(g);
     /* Runde 655 (Festung Königstein: rampart and officers' mess, one building in the data, 20 m too high - our terrain is smoother than the cliff it stands on):
        on a slope of 12 m or more a rampart hangs on its crest, which lies at the ground behind it */
@@ -8690,10 +8693,10 @@ async function loadLod2(rec) {
       let b = gb[g]; if (!isFinite(b)) { b = hAt(d.cent[d.bid[k] * 2], d.cent[d.bid[k] * 2 + 1]); gb[g] = b; } base[k] = b; pos2[k * 3 + 1] += b; }
     /* Runde 689 (Minden, the lock: a plate of 40 x 100 m at 80 m height on a few walls): walls that go only a part of the way round cannot carry such a roof. A closed house has a wall length of at
        least the circumference of a circle of its roof's area and twice its longest extent; a body over 20 m high with less than two thirds of that is a data error and is left out */
-    { const Rf = new Float64Array(d.ng), Rh = new Float64Array(d.ng), Wa = new Float64Array(d.ng); for (let i = 0; i < idx2.length; i += 3) { const a = idx2[i] * 3, b = idx2[i + 1] * 3, c = idx2[i + 2] * 3, g = d.grp[d.bid[idx2[i]]]; if (gTop[g] - gm[g] < 20 || gm[g] > 1.5) continue;
+    { const Rf = new Float64Array(d.ng), Rh = new Float64Array(d.ng), Wa = new Float64Array(d.ng); for (let i = 0; i < idx2.length; i += 3) { const a = idx2[i] * 3, b = idx2[i + 1] * 3, c = idx2[i + 2] * 3, g = d.grp[d.bid[idx2[i]]]; if (gTop[g] - gm[g] < 12.5 || gm[g] > 1) continue;
         const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, A = Math.hypot(nx, ny, nz) / 2, q = Math.abs(ny) / 2;
-        if (q > A * .3) { const y = (P[a + 1] + P[b + 1] + P[c + 1]) / 3 - gm[g]; if (y > 2) { Rf[g] += q; Rh[g] += q * y; } } else Wa[g] += A; }
-      const bad = new Uint8Array(d.ng); let nb = 0; for (let g = 0; g < d.ng; g++) if (Rf[g] > 400) { const h = Rh[g] / Rf[g], s = Wa[g] / h / Math.max(2 * Math.sqrt(Math.PI * Rf[g]), 2 * Math.hypot(bx1[g] - bx0[g], bz1[g] - bz0[g])); if (h > 20 && s < .67) { bad[g] = 1; nb++; post({ type: 'info', msg: 'LoD2: Dach ohne Waende weggelassen, ' + h.toFixed(0) + ' m hoch, ' + Rf[g].toFixed(0) + ' m2, Wandanteil ' + s.toFixed(2) + ' bei ' + bx0[g].toFixed(0) + ',' + bz0[g].toFixed(0) }); } }
+        if (q > A * .3) { const y = (P[a + 1] + P[b + 1] + P[c + 1]) / 3 - gm[g]; if (y > 1.3) { Rf[g] += q; Rh[g] += q * y; } } else Wa[g] += A; }
+      const bad = new Uint8Array(d.ng); let nb = 0; for (let g = 0; g < d.ng; g++) if (Rf[g] > 400) { const h = Rh[g] / Rf[g], s = Wa[g] / h / Math.max(2 * Math.sqrt(Math.PI * Rf[g]), 2 * Math.hypot(bx1[g] - bx0[g], bz1[g] - bz0[g])); if (h > 12.5 && s < .67) { bad[g] = 1; nb++; post({ type: 'info', msg: 'LoD2: Dach ohne Waende weggelassen, ' + h.toFixed(0) + ' m hoch, ' + Rf[g].toFixed(0) + ' m2, Wandanteil ' + s.toFixed(2) + ' bei ' + bx0[g].toFixed(0) + ',' + bz0[g].toFixed(0) }); } }
       if (nb) { const fl = I => { const keep = []; for (let i = 0; i < I.length; i += 3) if (!bad[d.grp[d.bid[I[i]]]]) keep.push(I[i], I[i + 1], I[i + 2]); return Uint32Array.from(keep); }; idx2 = fl(idx2); rec.idx0 = fl(rec.idx0); } }
     d.gBase = gb; d.gFoot = gm;
   }
