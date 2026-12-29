@@ -21,7 +21,7 @@ const O = { on: true, trips: new Map(), items: [], box: null, inFlight: 0, last:
 O.src = 'echt'; O.bus = true; O.bahn = true; O.zug = true;
 try { const j = JSON.parse(localStorage.getItem('hx.oepnv2') || 'null'); if (j) Object.assign(O, { on: j.on !== false, src: j.src === 'sim' ? 'sim' : 'echt', bus: j.bus !== false, bahn: j.bahn !== false, zug: j.zug !== false });
   else if (localStorage.getItem('hx.oepnv') === 'false') O.on = false; } catch (e) {}
-if (/^(west|mittel)$/.test(window.HX_WELT)) O.on = false; // Runde 93: no buses and trains in these worlds
+if (/^(west|mittel|cyber)$/.test(window.HX_WELT)) O.on = false; // Runde 93: no buses and trains in these worlds
 { const m = /[?&]oepnv=(\w+)/.exec(location.search); if (m) { if (m[1] === '0') O.on = false; else { O.on = true; if (m[1] === 'sim' || m[1] === 'echt') O.src = m[1]; } } }
 const CAT = mode => /BUS|COACH/.test(mode) ? 'bus' : /TRAM|SUBWAY|SUBURBAN/.test(mode) ? 'bahn' : 'zug';
 const want = mode => O.on && O[CAT(mode)];

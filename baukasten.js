@@ -137,7 +137,8 @@
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvCell = aCell; vTint = aTint; vBld = aBld; vAvg = aAvg;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;')
       .replace('#include <begin_vertex>', `vec3 transformed = vec3(position); vRauch = 0.0;
-        if (aSpin.w > 499.0) { vec3 q = transformed - aSpin.xyz; float a = sin(uTime * 2.1 + aSpin.x + aSpin.z + (aSpin.w - 500.0)) * .3, c = cos(a), s = sin(a); transformed = aSpin.xyz + vec3(q.x * c + q.z * s, q.y, q.z * c - q.x * s); } // flags, tails
+        if (aSpin.w > 599.0) { vec3 q = transformed - aSpin.xyz; float r = aSpin.w - 600.0, a = sin(uTime * 1.1 + aSpin.x) * .24, c = cos(a), s = sin(a); vec3 n = vec3(cos(r), 0.0, -sin(r)); transformed = aSpin.xyz + q * c + cross(n, q) * s + n * dot(n, q) * (1.0 - c); } // pump jacks nod
+        else if (aSpin.w > 499.0) { vec3 q = transformed - aSpin.xyz; float a = sin(uTime * 2.1 + aSpin.x + aSpin.z + (aSpin.w - 500.0)) * .3, c = cos(a), s = sin(a); transformed = aSpin.xyz + vec3(q.x * c + q.z * s, q.y, q.z * c - q.x * s); } // flags, tails
         else if (aSpin.w > 5.0) { vec3 q = transformed - aSpin.xyz; float w = aSpin.w;
           if (w > 199.0 && w < 210.0) { float t = fract(uTime * .11 + (w - 200.0) / 6.2832); vec3 rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
             transformed = aSpin.xyz + (rt * q.x + up * q.y) * (.6 + t * 1.7) + vec3(t * t * 3.5, t * 6.5, t * 1.2); vRauch = max(t, .01); }
@@ -159,14 +160,14 @@
         else { // far: the area of the screen pixel in four quarters, then more and more the mean colour - nothing sparkles
           vec2 hxQ = hxTp * .25 / hxZ, hxH = hxTp * .5;
           vec4 hxS = (hxTex(vUv + hxQ, hxZ, hxH) + hxTex(vUv - hxQ, hxZ, hxH) + hxTex(vUv + vec2(hxQ.x, -hxQ.y), hxZ, hxH) + hxTex(vUv + vec2(-hxQ.x, hxQ.y), hxZ, hxH)) * .25;
-          float hxF = smoothstep(${window.HX_WELT === 'cyber' ? '1.5, 3.4' : '2.2, 4.2'}, hxT); texelColor.rgb = mix(hxS.rgb, vAvg.rgb, hxF); texelColor.a = mix(max(hxS.a, .75), max(vAvg.a, .75), hxF);${window.HX_WELT === 'cyber' ? ` /* Runde 697: far towers keep whole groups of lit windows (4 x 2.7 m) until those get too small */ if (min(hxZ.x, hxZ.y) > 63.0) { vec2 hxC = floor(vUv * vec2(4.0, 3.0)) + floor(fract(vBld.xy * .137) * 97.0); float hxG = fract(sin(dot(hxC, vec2(12.9898, 78.233))) * 43758.5453), hxW = smoothstep(8.0, 4.5, hxT) * hxF; vec3 hxK = hxG > .975 ? vec3(.3, .62, .8) : hxG > .955 ? vec3(.78, .34, .62) : vec3(.95, .66, .3); if (hxG > .84) { texelColor.rgb = mix(texelColor.rgb, hxK, hxW * .6); texelColor.a = mix(texelColor.a, .86, hxW); } else { texelColor.rgb *= mix(1.0, .72 + hxG * .4, hxW); } }` : ''} }
+          float hxF = smoothstep(${window.HX_WELT === 'cyber' ? '1.5, 3.4' : '2.2, 4.2'}, hxT); texelColor.rgb = mix(hxS.rgb, vAvg.rgb, hxF); texelColor.a = mix(max(hxS.a, .75), max(vAvg.a, .75), hxF);${window.HX_WELT === 'cyber' ? ` /* Runde 697: far towers keep whole groups of lit windows (4 x 2.7 m) until those get too small */ if (min(hxZ.x, hxZ.y) > 63.0) { vec2 hxC = floor(vUv * vec2(4.0, 3.0)) + floor(fract(vBld.xy * .137) * 97.0); float hxG = fract(sin(dot(hxC, vec2(12.9898, 78.233))) * 43758.5453), hxW = smoothstep(8.0, 4.5, hxT) * hxF; vec3 hxK = hxG > .975 ? vec3(.3, .62, .8) : hxG > .955 ? vec3(.85, .78, .62) : vec3(.95, .66, .3); if (hxG > .84) { texelColor.rgb = mix(texelColor.rgb, hxK, hxW * .6); texelColor.a = mix(texelColor.a, .86, hxW); } else { texelColor.rgb *= mix(1.0, .72 + hxG * .4, hxW); } }` : ''} }
         vec2 hxD = fwidth(vUv); float hxDuenn = min(1.0, 1.0 / max(hxD.x, hxD.y)); // a neon strip thinner than one screen pixel glows only as much as it covers
         if (vAvg.a < .998 && texelColor.a > .6) { hxLeucht = clamp((1.0 - texelColor.a) * 4.0, 0.0, 1.0); texelColor.a = 1.0; }
         texelColor.rgb *= mix(vTint.rgb, vec3(1.0), hxLeucht);
         texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor; diffuseColor.rgb *= mix(1.0, .3 + .7 * hxDuenn, vTint.a);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vTint.a * hxDuenn * (.35 + uNight * .8) + hxLeucht * (.12 + uNight * ${window.HX_WELT === 'cyber' ? '.72' : '1.15'}));`);
   };
-  mat.onBeforeCompile = sh => B.prep(sh, X.bldU); mat.customProgramCacheKey = () => 'hxbaukasten3';
+  mat.onBeforeCompile = sh => B.prep(sh, X.bldU); mat.customProgramCacheKey = () => 'hxbaukasten4';
 
   /* Ein Bausatz: { KIT: Set der Modellnamen, item(k, it), sign(it) } – welten.js ruft build je Kachel */
   const seedOf = B.seedOf = it => (Math.abs(Math.round(it.x * 7.31) * 73856093 ^ Math.round(it.z * 3.17) * 19349663) % 2147483646) + 1;

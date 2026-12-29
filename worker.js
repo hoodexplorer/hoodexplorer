@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1433'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1434'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1433'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1433'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1434'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1434'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1433')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1434')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -293,7 +293,7 @@ async function terrFetch(url) { let buf = await cget(url); if (!buf) { const t0 
 function terrBig(z, x, y, url) { const k = z + '/' + x + '/' + y; if (!tBig.has(k)) { const p = terrFetch(url.replace('{z}', z).replace('{x}', x).replace('{y}', y)).then(b => terrDecode(b, 'image/webp')); tBig.set(k, p); p.catch(() => tBig.delete(k)); setTimeout(() => tBig.delete(k), 120000); } return tBig.get(k); }
 function terrTile(tx, ty, z) {
   z = z || TZ; const k = (z === TZ ? '' : z + ':') + tx + '_' + ty;
-  if (!tFiles.has(k)) tFiles.set(k, (async () => {
+  if (!tFiles.has(k)) tFiles.set(k, (async () => { if (NEO) { const h = new Float32Array(65536); tReady.set(k, h); post({ type: 'terrain', tx, ty, z, h: h.slice() }); return h; } /* Runde 699: flat city */
     const q = QUELLEN && QUELLEN.basis && QUELLEN.basis.gelaende; if (!q || typeof OffscreenCanvas === 'undefined') return null;
     let h = null;
     if (z === TZ && q.kachel === 512) { try { const B = await terrBig(z - 1, tx >> 1, ty >> 1, q.url); if (B.w !== 512) throw new Error('Kachelgroesse ' + B.w); h = new Float32Array(65536); const ox = (tx & 1) * 256, oy = (ty & 1) * 256;
@@ -1017,7 +1017,7 @@ const SHOPRX =/shop|store|grocery|clothing|restaurant|cafe|fast_food|bar|pub|ban
    so the main worker can build the next tile meanwhile. No helpers (few cores, or a helper fails): laid here as before. */
 /* Runde 340: the settings of the start message, also for the helper that works out bridge pieces (it must work exactly like this worker) */
 let INITMSG = null;
-function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
+function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; if (WELT === 'cyber' && !NEO) { importScripts((self.HX_HELFER || '') + 'neostadt.js?v=1434'); NEO = self.HXNEO; } TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false && !NEO; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
     { const v = Math.max(1, Math.min(3, m.view || 1)) - 1; MVT_RADIUS = [750, 1100, 1500][v]; MVT_DROP = [2600, 3000, 3400][v]; L2_RADIUS = WELT === 'heute' ? [450, 700, 950][v] : 0; L2_DROP = [1000, 1350, 1700][v]; } /* view distance setting */ const o = merc(m.lat, m.lon); O = { X0: o.X, Y0: o.Y, c: Math.cos(m.lat * Math.PI / 180) }; pos = { X: o.X, Y: o.Y }; }
 /* Runde 340 (Köln Deutz: the deck stood up to 1.8 m higher after a detour to the east - the bridge net took every piece entered in the
    session so far): the net of a tile is the bridge structure it belongs to and nothing else. Which tiles that is follows from the map data
@@ -1168,7 +1168,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1433') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1434') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -2349,7 +2349,7 @@ function readLayer(pb, end) {
   return L;
 }
 function readFeature(L, rng) {
-  const pb = L.pb; pb.p = rng[0]; const ft = { props: {}, type: 0, geom: null };
+  if (L.syn) return { props: rng.props, type: rng.type, geom: rng.geom }; const pb = L.pb; pb.p = rng[0]; const ft = { props: {}, type: 0, geom: null };
   while (pb.p < rng[1]) {
     const tag = pb.v(), f = tag >> 3, w = tag & 7;
     if (f === 2) { const l = pb.v(), e = pb.p + l; while (pb.p < e) { const k = pb.v(), v = pb.v(); ft.props[L.keys[k]] = L.vals[v]; } }
@@ -2734,7 +2734,8 @@ function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let 
 /* Runde 93: world switch (Heute / Western / Cyberpunk / Mittelalter). Same OSM map, other rules: streets are filtered and
    recoloured, buildings are replaced by a few models from Blender (demo/welten/*.glb, placed by the app), trees become cacti.
    General rules only (POI class, distance to the street, spacing, building blocks), so it works everywhere. */
-let WELT = 'heute', WOUT = null;
+let WELT = 'heute', WOUT = null, NEO = null, NEOT = null; /* Runde 699: NEO = the invented city of the cyber world (neostadt.js) */
+const neoKachel = (L, tx, ty) => NEO ? NEO.kachel(L, tx, ty, { readFeature, geomLines, polygons, pointsOf }) : L;
 function weltRoad(cls, sub, spec) {
   if (WELT === 'heute') return spec;
   const ped = cls === 'path' && (sub === 'pedestrian' || sub === 'living_street');
@@ -2745,10 +2746,10 @@ function weltRoad(cls, sub, spec) {
     if (cls === 'track' || cls === 'service') return [Math.min(spec[0], 4), '#a88d64', spec[2]];
     return [Math.min(spec[0], 7), '#a08e78', spec[2]]; }
   if (WELT === 'cyber') { if (/^(track|service|bridleway)$/.test(cls) || (cls === 'path' && !ped)) return null;
-    if (cls === 'rail' || cls === 'transit') return spec; return [spec[0], ped ? '#5c5884' : '#454870', spec[2]]; }
+    if (cls === 'rail' || cls === 'transit') return spec; return [spec[0], ped ? '#8a8274' : '#565452', spec[2]]; }
   return spec;
 }
-function weltArea(c, dens) { return WELT === 'west' ? (dens > 1 / 300 ? '#d0a868' : '#e0b984') : WELT === 'cyber' ? (dens > 1 / 300 ? '#41446a' : '#3a3c60') : c; }
+function weltArea(c, dens) { return WELT === 'west' ? (dens > 1 / 300 ? '#d0a868' : '#e0b984') : WELT === 'cyber' ? (dens > 1 / 300 ? '#4c5c3c' : '#5c6c48') : c; }
 function weltBase(x, z) { return TERRAIN_ON ? dzLift(x, z, hAt(x, z)) : 0; }
 const W_WEST = { pub: 'SALOON', bar: 'SALOON', restaurant: 'SALOON', biergarten: 'SALOON', nightclub: 'SALOON', fast_food: 'CHUCK WAGON', bank: 'BANK', police: 'SHERIFF', townhall: 'SHERIFF',
   hotel: 'HOTEL', guest_house: 'HOTEL', pharmacy: 'DOC', doctors: 'DOC', dentist: 'DOC', cafe: 'COFFEE', bakery: 'BAKERY', hairdresser: 'BARBER', clothes: 'GENERAL STORE', shoes: 'BOOTS',
@@ -3205,15 +3206,19 @@ function weltBauten(items, roads, collide, map, plazas, box, wet, leute) {
     /* Every house of today becomes a house of its own on the same lot, so the streets stay streets; long or crooked ones are cut into lots.
        Height from the real one, stretched; one in six large lots a tower. The front looks at the nearest street */
     let pi = 0; const AX = [[0, 1], [1, 0], [0, -1], [-1, 0]];
-    for (const it of items) { if (it.ar < 55 || !inB(it.cx, it.cz)) continue; const o = obb(it.p); if (!o) continue; const voll = it.ar / Math.max(1, o.w * o.d) > .74, ZL = voll ? 34 : 17, nx = Math.max(1, Math.round(o.w / ZL)), nz = Math.max(1, Math.round(o.d / ZL)), cw = o.w / nx, cd = o.d / nz; if (cw < 4.5 || cd < 4.5) continue;
+    for (const it of items) { if (it.ar < 55 || !inB(it.cx, it.cz)) continue; const o = obb(it.p); if (!o) continue; const voll = it.ar / Math.max(1, o.w * o.d) > .74, ZL = NEOT ? 60 : voll ? 34 : 17, nx = Math.max(1, Math.round(o.w / ZL)), nz = Math.max(1, Math.round(o.d / ZL)), cw = o.w / nx, cd = o.d / nz; if (cw < 4.5 || cd < 4.5) continue;
       for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const u = (i + .5) / nx * o.w - o.w / 2, v = (j + .5) / nz * o.d - o.d / 2, x = o.cx + u * o.c - v * o.s, z = o.cz + u * o.s + v * o.c; if (nx * nz > 1 && !inPoly(x, z, it.p)) continue;
-        const k = hashStr('c' + x.toFixed(1) + z.toFixed(1)), k2 = hashStr('d' + z.toFixed(1) + x.toFixed(1)), gr = cw * cd, basis = Math.max(7, Math.min(26, (it.h || 9) * (.85 + k * .75))), H = gr > 170 && k2 < .17 ? 44 + k * 88 : gr > 90 && k2 < .4 ? basis + 9 + k * 14 : basis;
+        const k = hashStr('c' + x.toFixed(1) + z.toFixed(1)), k2 = hashStr('d' + z.toFixed(1) + x.toFixed(1)), gr = cw * cd, basis = Math.max(7, Math.min(26, (it.h || 9) * (.85 + k * .75))), H = NEOT ? it.h : gr > 170 && k2 < .17 ? 44 + k * 88 : gr > 90 && k2 < .4 ? basis + 9 + k * 14 : basis;
         const nr = near(x, z, 60), base = Math.atan2(o.c, o.s); let q = 0; if (nr) { let bd = -2; const l = Math.hypot(nr.x - x, nr.z - z) || 1; for (let a = 0; a < 4; a++) { const r = base + a * Math.PI / 2, d = (Math.sin(r) * (nr.x - x) + Math.cos(r) * (nr.z - z)) / l; if (d > bd) { bd = d; q = a; } } }
         const quer = q % 2 === 0, w = (quer ? cd : cw) - .3, d = (quer ? cw : cd) - .3, vorn = nr && nr.d < d / 2 + 24, t = !vorn ? '' : i + j === 0 && W_CYBER[it.poi] ? W_CYBER[it.poi] : k < .55 ? W_POOL[Math.floor(k2 * 997) % W_POOL.length] : ''; pi++;
-        putM('c_haus', x, z, base + q * Math.PI / 2, t, [+w.toFixed(1), +d.toFixed(1), Math.round(H)]); if (t && k < .4) { const r = base + q * Math.PI / 2; for (let a = 0; a < (it.poi ? 3 : 1); a++) leute(x + Math.sin(r) * (d / 2 + 1.6) + Math.cos(r) * (a - 1) * 2, z + Math.cos(r) * (d / 2 + 1.6) - Math.sin(r) * (a - 1) * 2); } } }
-    let lc = 0; for (const r of R) { if (r.w < 4 || r.t || r.b) continue; sampleLineDir(r.p, 24, (x, z, dx, dz) => { const sd = lc++ % 2 ? 1 : -1, o = r.w / 2 + 1, px = x - dz * o * sd, pz = z + dx * o * sd, ry = Math.atan2(dz * sd, -dx * sd); if (!inB(px, pz) || wet(px, pz)) return; const q = near(px, pz, 12); if (q && q.d < q.w / 2 + .4) return;
-      put('c_licht', px, pz, ry, ''); if (lc % 13 === 0) out.push({ v: 'c_dampf', x: x - dz * r.w * .25, y: weltBase(x - dz * r.w * .25, z + dx * r.w * .25), z: z + dx * r.w * .25, ry, sx: 1, sy: 1, sz: 1, t: '' });
-      if (lc % 11 === 0) { const sx = x + dz * (o + 2.6) * sd, sz = z - dx * (o + 2.6) * sd, q2 = near(sx, sz, 14); if (!wet(sx, sz) && !(q2 && q2.d < q2.w / 2 + 2) && !items.some(it => sx > it.minx - 2 && sx < it.maxx + 2 && sz > it.minz - 2 && sz < it.maxz + 2)) { putM(lc % 22 ? 'c_stand' : 'c_holo', sx, sz, Math.atan2(-dz * sd, dx * sd), '', lc % 22 ? [3.6, 2, 2.6] : [3, 3, 2]); if (lc % 22) for (let a = 0; a < 3; a++) leute(sx - dx * (a - 1) * 1.3 - dz * -sd * -2, sz - dz * (a - 1) * 1.3 + dx * -sd * -2); } } }); }
+        putM('c_haus', x, z, base + q * Math.PI / 2, t, [+w.toFixed(1), +d.toFixed(1), Math.round(H)]); if (NEOT) out[out.length - 1].zo = NEOT.zo(x, z); if (t && k < .4) { const r = base + q * Math.PI / 2; for (let a = 0; a < (it.poi ? 3 : 1); a++) leute(x + Math.sin(r) * (d / 2 + 1.6) + Math.cos(r) * (a - 1) * 2, z + Math.cos(r) * (d / 2 + 1.6) - Math.sin(r) * (a - 1) * 2); } } }
+    let lc = 0; for (const r of R) { if (r.w < 4 || r.t || r.b) continue; sampleLineDir(r.p, 24, (x, z, dx, dz) => { const sd = lc++ % 2 ? 1 : -1, o = r.w / 2 + 1, px = x - dz * o * sd, pz = z + dx * o * sd, ry = Math.atan2(dz * sd, -dx * sd); if (!inB(px, pz) || wet(px, pz)) return; const q = near(px, pz, 12); if (q && q.d < q.w / 2 + .4) return; const zo = NEOT ? NEOT.zo(px, pz) : 1; if (zo > 9) return;
+      put('c_licht', px, pz, ry, ''); out[out.length - 1].zo = zo; if (lc % 13 === 0) out.push({ v: 'c_dampf', x: x - dz * r.w * .25, y: weltBase(x - dz * r.w * .25, z + dx * r.w * .25), z: z + dx * r.w * .25, ry, sx: 1, sy: 1, sz: 1, t: '' });
+      if (lc % 11 === 0 && (lc % 22 ? /^[127]$/ : /^[015]$/).test(zo)) { const sx = x + dz * (o + 2.6) * sd, sz = z - dx * (o + 2.6) * sd, q2 = near(sx, sz, 14); if (!wet(sx, sz) && !(q2 && q2.d < q2.w / 2 + 2) && !items.some(it => sx > it.minx - 2 && sx < it.maxx + 2 && sz > it.minz - 2 && sz < it.maxz + 2)) { putM(lc % 22 ? 'c_stand' : 'c_holo', sx, sz, Math.atan2(-dz * sd, dx * sd), '', lc % 22 ? [3.6, 2, 2.6] : [3, 3, 2]); if (lc % 22) for (let a = 0; a < 3; a++) leute(sx - dx * (a - 1) * 1.3 - dz * -sd * -2, sz - dz * (a - 1) * 1.3 + dx * -sd * -2); } } }); }
+    if (NEOT) for (const b of NEOT.bahn) { const [x, z] = NEOT.toL(b.x, b.y);
+      if (b.bau) { const ry = Math.atan2(-b.uy, b.ux), c = Math.cos(ry), s = Math.sin(ry); out.push({ v: b.v, x, y: 0, z, ry, sx: 1, sy: 1, sz: 1, t: b.t || '', m: b.m, sd: b.sd, hoehe: b.hoehe, zo: NEOT.zo(x, z) }); /* Runde 699: things of the open country, same plan as in the kit */ for (const p of NEO.plan(b.v, b.m, b.sd)) collide.push(-4, p.h, -4, ...rechteck(x + p.x * c + p.z * s, z - p.x * s + p.z * c, ry + (p.r || 0), p.w / 2, p.d / 2)); continue; }
+      const ry = Math.atan2(b.ux, b.uy), o = { v: b.v, x, y: 0, z, ry, sx: 1, sy: 1, sz: 1, t: b.t || '', m: b.m }; if (b.v === 'c_halle') { putM('c_halle', x, z, ry, b.t, b.m); continue; } o.hoehe = b.hoehe; o.n = b.n; o.sd = b.sd; o.pf = b.pf ? 1 : 0; out.push(o); /* the tracks, their pillars and stops */
+      if (b.pf) { const [a, c] = NEOT.toL(b.px, b.py); collide.push(-4, b.hoehe, -4, ...rechteck(a, c, ry, .6, .6)); } o.nass = b.nass; if (b.v === 'c_halt' && !b.nass) for (const e of [-1, 1]) { const a = x + Math.cos(ry) * e * 8.2, c = z - Math.sin(ry) * e * 8.2; collide.push(-4, b.hoehe + 3, -4, ...rechteck(a, c, ry, 1.1, 1.1)); } }
     for (const pl of plazas) { if (Math.abs(ringArea(pl)) < 400) continue; let x = 0, z = 0; for (let i = 0; i < pl.length; i += 2) { x += pl[i]; z += pl[i + 1]; } x /= pl.length / 2; z /= pl.length / 2; if (!inPoly(x, z, pl) || !inB(x, z) || wet(x, z) || items.some(it => x > it.minx - 3 && x < it.maxx + 3 && z > it.minz - 3 && z < it.maxz + 3)) continue;
       putM('c_holo', x, z, 0, '', [3, 3, 2]); for (let a = 0; a < 6; a++) { const w = a / 6 * 6.283, q = 5 + hashStr('hp' + a + Math.round(x)) * 4; if (inPoly(x + Math.cos(w) * q, z + Math.sin(w) * q, pl)) leute(x + Math.cos(w) * q, z + Math.sin(w) * q); } }
   }
@@ -3356,7 +3361,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
           // (the area of the piece gave the two halves of one lake different colours with a straight seam - phone test, Schwangau)
           col = cut ? hex('#56808a') : ar < 400000 ? hex('#5e8068') : ar < 3e6 ? hex('#56808a') : WCOL.lake; } } // small lakes murky green, big lakes blue
       else { if (WELT === 'heute' && (f.props.class === 'track' || f.props.subclass === 'track')) { for (const poly of polygons(geomLines(f, toL))) trackPolys.push(poly[0]); continue; } // Runde 238: running tracks drawn as red rings below
-        const a = AREA[f.props.class] || AREA[f.props.subclass]; if (!a) continue; col = hex(weltArea(a[0], a[2])); y = a[1]; dens = a[2]; kind = dens > 1 / 300 ? 'f' : 'g';
+        const a = f.props.class === 'neo' ? [f.props.c, f.props.y || .002, 0] : AREA[f.props.class] || AREA[f.props.subclass]; if (!a) continue; col = hex(f.props.class === 'neo' ? a[0] : weltArea(a[0], a[2])); y = a[1]; dens = a[2]; kind = dens > 1 / 300 ? 'f' : 'g';
         if (MED && /^(residential|commercial|industrial|retail|railway|construction|garages|brownfield|landfill|military|parking|cemetery|school|university|hospital)$/.test(f.props.class)) { const g0 = geomLines(f, toL)[0]; if (g0) { let x = 0, z = 0; for (let i = 0; i < g0.length; i += 2) { x += g0[i]; z += g0[i + 1]; } if (MED.townD(x / (g0.length / 2), z / (g0.length / 2)) > 1.05) continue; } } }
       const G0 = ln === 'water' ? waterG : ground;
       for (const poly of polygons(geomLines(f, toL))) {
@@ -3675,7 +3680,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
         else if (f.type === 2) for (const line of geomLines(f, toL)) { ribbon(pierG, line, 2.4, .45 - WL() * .6, PLANK); pierLines.push(line, 2.4); dryLines.push(line, 2.4);
           sampleLineDir(line, 3, (x, z, dx, dz) => { for (const sd of [-1, 1]) pierG.box(x - dz * 1.25 * sd, -.4 - WL(), z + dx * 1.25 * sd, .22, .95 + WL() * .4, .22, hex('#4a3a2a')); }); }
         continue; }
-      if (f.type === 3) { for (const poly of polygons(geomLines(f, toL))) { if (f.props.brunnel !== 'bridge') dryPolys.push(poly); /* Runde 303 (Bremen: a bright shore patch under a bridge): the water under a walking area on a bridge stays water */ /* Runde 296: a square or footway area on a bridge lies on the deck (Koeln Hohenzollernbruecke: it lay at the river, people walked under the deck) */ if (f.props.brunnel === 'bridge') brRings.push(poly[0]); const t = (f.props.brunnel === 'bridge' ? brAreaG : ground).flat(poly, f.props.brunnel === 'bridge' ? .06 : .03, WELT === 'heute' ? PEDESTRIAN : hex(WELT === 'west' ? '#c9a06a' : WELT === 'cyber' ? '#262638' : '#8f8577')); if (f.props.brunnel !== 'bridge') SQP.push(poly[0]); plazaPolys.push(Float32Array.from(poly[0])); map.areas.push({ k: 'p', rings: [Float32Array.from(poly[0])] }); /* squares for the app (Runde 82: pigeons) */ const fa = t.flatArr, ix = t.idx;
+      if (f.type === 3) { for (const poly of polygons(geomLines(f, toL))) { if (f.props.brunnel !== 'bridge') dryPolys.push(poly); /* Runde 303 (Bremen: a bright shore patch under a bridge): the water under a walking area on a bridge stays water */ /* Runde 296: a square or footway area on a bridge lies on the deck (Koeln Hohenzollernbruecke: it lay at the river, people walked under the deck) */ if (f.props.brunnel === 'bridge') brRings.push(poly[0]); const t = (f.props.brunnel === 'bridge' ? brAreaG : ground).flat(poly, f.props.brunnel === 'bridge' ? .06 : .03, WELT === 'heute' ? PEDESTRIAN : hex(WELT === 'west' ? '#c9a06a' : WELT === 'cyber' ? '#8d8371' : '#8f8577')); if (f.props.brunnel !== 'bridge') SQP.push(poly[0]); plazaPolys.push(Float32Array.from(poly[0])); map.areas.push({ k: 'p', rings: [Float32Array.from(poly[0])] }); /* squares for the app (Runde 82: pigeons) */ const fa = t.flatArr, ix = t.idx;
           for (let i = 0; i < ix.length; i += 3) { const a = ix[i] * 2, b = ix[i + 1] * 2, c = ix[i + 2] * 2; // squares and pedestrian zones count as street
             for (let u = 0; u <= 1; u += .2) for (let v = 0; u + v <= 1; v += .2) roadGrid.add(rg(fa[a] + u * (fa[b] - fa[a]) + v * (fa[c] - fa[a]), fa[a + 1] + u * (fa[b + 1] - fa[a + 1]) + v * (fa[c + 1] - fa[a + 1]))); } } continue; }
       if (f.type !== 2) continue;
@@ -4644,7 +4649,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
     if (WELT === 'heute' && osm.bauwerke) for (const L of osm.bauwerke) { if (L.art !== 4 || L.a !== 1) continue; const q = L.pts;
       for (let k = 0; k < q.length; k += 2) for (const it of items) { if (q[k] < it.minx || q[k] > it.maxx || q[k + 1] < it.minz || q[k + 1] > it.maxz || Math.abs(ringArea(it.p)) >= 250) continue; if (inPoly(q[k], q[k + 1], it.p)) it.pyl = true; } }
     const KTM = WELT === 'heute' ? kuehlt(osm.bauwerke) : []; if (KTM.length) for (const it of items) if (it.maxx - it.minx > 12 && inKuehl(KTM, it.minx, it.maxx, it.minz, it.maxz)) it.pyl = true; /* Runde 614 */
-    if (WELT !== 'heute') { const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0); weltBauten(items.filter(it => it.minH < 2), map.roads, collide, map, plazaPolys, [Math.min(c0[0], c1[0]), Math.min(c0[1], c1[1]), Math.max(c0[0], c1[0]), Math.max(c0[1], c1[1])], (x, z) => waterRings.some(q => inPoly(x, z, q)), (x, z) => ground.spr.push(x, z, 1.9, 1.9, 18, sprY(x, z, hashStr('p' + x.toFixed(1) + ',' + z.toFixed(1))))); gRemove(fpgrid, i => i.tile === tkey); fpItems = []; }
+    if (WELT !== 'heute') { NEOT = null; if (osm.neo) { const t = mk(NEO.E), a = t(0, 0), b = t(NEO.E, NEO.E); NEOT = { bahn: osm.neo.bahn, toL: t, zo: (x, z) => NEO.zoneBei((tx + (x - a[0]) / (b[0] - a[0])) * NEO.E, (ty + (z - a[1]) / (b[1] - a[1])) * NEO.E) }; } const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0); weltBauten(items.filter(it => it.minH < 2), map.roads, collide, map, plazaPolys, [Math.min(c0[0], c1[0]), Math.min(c0[1], c1[1]), Math.max(c0[0], c1[0]), Math.max(c0[1], c1[1])], (x, z) => waterRings.some(q => inPoly(x, z, q)), (x, z) => ground.spr.push(x, z, 1.9, 1.9, 18, sprY(x, z, hashStr('p' + x.toFixed(1) + ',' + z.toFixed(1))))); gRemove(fpgrid, i => i.tile === tkey); fpItems = []; }
     else for (const it of items) {
       const { poly, p: outer, minH, wallTag } = it; let H = it.h;
       let cx = 0, cz = 0; for (let i = 0; i < outer.length; i += 2) { cx += outer[i]; cz += outer[i + 1]; } cx /= outer.length / 2; cz /= outer.length / 2;
@@ -7166,7 +7171,7 @@ function* waterField(polys, lines, toL, cls, G) {
 }
 // base ground of a tile with terrain: meadow quads per row run of land cells, so the lowered water is not covered
 function meadow(G, toL, f) {
-  const c0 = toL(0, 0), c1 = toL(4096, 4096), x0 = Math.min(c0[0], c1[0]), x1 = Math.max(c0[0], c1[0]), z0 = Math.min(c0[1], c1[1]), z1 = Math.max(c0[1], c1[1]), MW = hex(WELT === 'west' ? '#e0b984' : WELT === 'cyber' ? '#3a3c60' : '#8fa067');
+  const c0 = toL(0, 0), c1 = toL(4096, 4096), x0 = Math.min(c0[0], c1[0]), x1 = Math.max(c0[0], c1[0]), z0 = Math.min(c0[1], c1[1]), z1 = Math.max(c0[1], c1[1]), MW = hex(WELT === 'west' ? '#e0b984' : WELT === 'cyber' ? '#7a6248' : '#8fa067');
   if (!f) { const n = 8; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const ax = x0 + (x1 - x0) * i / n, bx = x0 + (x1 - x0) * (i + 1) / n, az = z0 + (z1 - z0) * j / n, bz = z0 + (z1 - z0) * (j + 1) / n;
       G.quad([ax, -0.08, az], [bx, -0.08, az], [bx, -0.08, bz], [ax, -0.08, bz], MW, 0, 1, 0); } return; }
   // land as polygons from the simplified shore outline (outer loops with their lakes as holes) - smooth banks, far fewer triangles
@@ -8519,6 +8524,8 @@ async function mvtGather(rec, key, kompP) {
   const url = tilesUrl.replace('{z}', Z).replace('{x}', rec.tx).replace('{y}', rec.ty);
   bauMeld(key, .02, 'Lade Kartenkachel'); let buf = await cget(url);
   if (!buf) { buf = await (await fetchOk(url)).arrayBuffer(); cput(url, buf); }
+  if (NEO) { const n = 1 << Z, cx = (rec.tx + .5) / n * WORLD - HALF, cy = HALF - (rec.ty + .5) / n * WORLD, hb = WORLD / n / 2 + 60; await ensureTerrain(lx(cx - hb), lz(cy + hb), lx(cx + hb), lz(cy - hb)); bauMeld(key, .2, 'Entwirf die Stadt');
+    const layers = neoKachel(decodeMVT(buf), rec.tx, rec.ty), toL = tileMk(rec.tx, rec.ty, NEO.E), trees = []; for (const p of layers.neo.baum) trees.push(...toL(p[0], p[1])); return { layers, l2: [], osm: { blds: [], pts: [], parts: [], areas: [], streets: [], trees, daemme: [], bauwerke: [], neo: layers.neo }, komp: null }; }
   bauMeld(key, .1, 'Hole Gelände, Häuser und Bäume'); let nQ = 0; const q = p => Promise.resolve(p).then(v => { bauMeld(key, .1 + .2 * ++nQ / 8, 'Hole Gelände, Häuser und Bäume'); return v; }); /* Runde 480 */
   // which LoD2 tiles touch this vector tile? (needed to know which fallback buildings to hold back)
   const n = 1 << Z, cx = (rec.tx + .5) / n * WORLD - HALF, cy = HALF - (rec.ty + .5) / n * WORLD;
@@ -8803,7 +8810,7 @@ async function mapTile(z, x, y) {
   if (!tilesUrl || !O) return;
   const url = tilesUrl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
   let buf = await cget(url); if (!buf) { buf = await (await fetchOk(url)).arrayBuffer(); cput(url, buf); }
-  const layers = decodeMVT(buf), n = 1 << z, md = { areas: [], roads: [], blds: [] };
+  let layers = decodeMVT(buf); if (z === 14) layers = neoKachel(layers, x, y); const n = 1 << z, md = { areas: [], roads: [], blds: [] };
   const mk = ext => (px, py) => { const X = (x + px / ext) / n * WORLD - HALF, Y = HALF - (y + py / ext) / n * WORLD; return [lx(X), lz(Y)]; };
   // Runde 165: the big map of the medieval world shows the same countryside - through roads, towns of the castles known so far
   const MT = WELT === 'mittel' ? [...BURGS.values()].filter(Boolean).map(b => ({ x: lx(b.tX), z: lz(b.tY), R: b.R })) : null;
@@ -8845,7 +8852,7 @@ async function rtTile(tx, ty) {
   const key = tx + '/' + ty; if (rtLines.has(key)) return rtLines.get(key);
   const url = tilesUrl.replace('{z}', 14).replace('{x}', tx).replace('{y}', ty), n = 1 << 14, out = [];
   try { let buf = await cget(url); if (!buf) { buf = await (await fetchOk(url)).arrayBuffer(); cput(url, buf); }
-    const L = decodeMVT(buf).transportation;
+    const L = neoKachel(decodeMVT(buf), tx, ty).transportation;
     if (L) { const ext = L.extent || 4096, toL = (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; };
       for (const r of L.feats) { const f = readFeature(L, r), w = RT_W[f.props.class]; if (f.type !== 2 || !w || f.props.access === 'no') continue;
         for (const line of geomLines(f, toL)) out.push({ p: line, w: f.props.class === 'motorway' ? 1012 : w, o: +f.props.oneway || 0 }); } }

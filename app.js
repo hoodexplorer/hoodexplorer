@@ -534,7 +534,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1433' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1434' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -731,8 +731,8 @@ const WELT_BODEN = WELT === 'heute' ? '' : `{ vec3 wN = normalize(cross(dFdx(vGW
 ` + (WELT === 'west' ? `  if (wC.r > wC.b * 1.15) { wC *= 1.0 + (floor(wB * 5.0) / 5.0 - .4) * .2; float wR = sin(wP.x * 1.7 + wP.y * .6 + wB * 9.0); wC *= 1.0 + wF * (step(.93, wK) * -.11 + step(wK, .06) * .07 + step(.86, wR) * .05); }
 ` : WELT === 'mittel' ? `  if (wC.g > wC.r * 1.03) { wC *= mix(vec3(.9, .97, .86), vec3(1.14, 1.08, .9), floor(wB * 5.0) / 4.0); wC *= 1.0 + wF * (step(.88, wK) * .07 - step(wK, .12) * .06); float wS = hxH(floor(wP * 6.0) + 71.0); if (wF > .5 && wS > .994) wC = wS > .998 ? vec3(.93, .85, .4) : vec3(.95, .93, .92); }
   else if (wC.r > wC.b * 1.02) wC *= 1.0 + (wB - .5) * .16 + wF * (step(.85, wK) * .05 - step(wK, .12) * .06);
-` : `  vec2 wZ = floor(wP / 21.0), wO = (vec2(hxH(wZ), hxH(wZ + 9.0)) * .4 + .3) * 21.0 + wZ * 21.0; float wD = max(0.0, 1.0 - length(wP - wO) / 11.0), wH = hxH(wZ + 33.0); wD = floor(wD * 6.0 + .32 + hxH(floor(wP * 6.0)) * .36 * wF) / 6.0; vec3 wNe = wH < .3 ? vec3(1.0, .22, .7) : wH < .58 ? vec3(.15, .8, 1.0) : wH < .75 ? vec3(1.0, .7, .25) : wH < .88 ? vec3(.5, .35, 1.0) : vec3(.25, 1.0, .6);
-  float wT = step(.62, wB); wC *= 1.0 - wT * .25 + wF * (wK - .5) * .1; totalEmissiveRadiance += wNe * wL * wD * (.24 + wT * .2);
+` : `  vec2 wZ = floor(wP / 21.0), wO = (vec2(hxH(wZ), hxH(wZ + 9.0)) * .4 + .3) * 21.0 + wZ * 21.0; float wD = max(0.0, 1.0 - length(wP - wO) / 11.0), wH = hxH(wZ + 33.0); wD = floor(wD * 6.0 + .32 + hxH(floor(wP * 6.0)) * .36 * wF) / 6.0; vec3 wNe = wH < .4 ? vec3(1.0, .62, .26) : wH < .62 ? vec3(.2, .75, .85) : wH < .82 ? vec3(.8, .78, .7) : wH < .92 ? vec3(1.0, .3, .36) : vec3(.4, .9, .5); float wSa = smoothstep(1.3, 1.38, wC.r / max(wC.b, .001)); /* open country: sand without neon light */
+  float wT = step(.62, wB);  totalEmissiveRadiance += wNe * wL * wD * (1.0 - wSa) * .15 * step(wC.g, max(wC.r, wC.b) * 1.04); wC *= 1.0 + (1.0 - wSa) * ((floor(wB * 5.0) / 5.0 - .4) * .12 + wF * (wK - .5) * .1); wC *= 1.0 + wSa * ((floor(wB * 5.0) / 5.0 - .4) * .16 + wF * (step(.86, sin(wP.x * 1.7 + wP.y * .6 + wB * 9.0)) * .05 - step(.93, wK) * .09));
 `) + `  diffuseColor.rgb = mix(diffuseColor.rgb, wC, wL); }
 `;
 groundMat.onBeforeCompile = sh => {
@@ -1957,7 +1957,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1433" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1434" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2378,9 +2378,18 @@ const MOODS = [
       nacht: { sky: '#1c2a5a', fog: '#2c3a6c', fogD: .0065, hs: '#8fa6ee', hg: '#5a4668', hi: .84, sun: '#c0ccff', si: .5, tint: '#e0e2ff', ps: .35 } },
     mittel: { morgen: { fogD: .007, sat: 1 }, gold: { sky: '#f8bc88', fog: '#eec8a0', fogD: .005, hs: '#ffeed4', hg: '#a09a72', hi: 1.05, sun: '#ffdca8', si: 1, tint: '#fff6ea', sat: 1.05, ps: .12 }, mittag: { sky: '#8ccbe8', fog: '#c8e0e0', fogD: .005, hs: '#e2f0ff', hg: '#a8a478', hi: .74, si: 1, tint: '#fffaf0', sat: 1.1, con: 1.05, ps: .3, dith: .04, pal: ['#2a2420', '#4c4238', '#7a6a56', '#a8483a', '#cc7a4c', '#f4ead4', '#e6c878', '#b0c060', '#74a048', '#3f6a3c', '#6fa8c0', '#c0dce4'] },
       nacht: { sky: '#16244e', fog: '#24386a', fogD: .0075, hs: '#86a4ea', hg: '#3f4a5c', hi: 1, sun: '#bccaff', si: .5, tint: '#dce4ff', ps: .35 } },
-    cyber: { nacht: { sky: '#1c1240', fog: '#3a1f5e', fogD: .0085, hs: '#8a86e8', hg: '#4a2a6a', hi: 1.2, sun: '#ff9ae0', si: .3, glass: '#2a2a5c', tint: '#f0e6ff', sat: 1.22, con: 1.06, ps: .25, dith: .05, lamp: 1.5, pal: ['#0c0a20', '#1e1a42', '#352f6a', '#5a4a9a', '#8a6cc8', '#c8b8f0', '#38c8e8', '#ff4fb4', '#ffb35c', '#2a6a7a', '#9a2f7a', '#f0f0ff'] },
-      gold: { sky: '#d8508a', fog: '#b0508a', hs: '#ffb0d0', hg: '#4a2a6a', lamp: 1 } } }[WELT];
+    cyber: { nacht: { sky: '#101a26', fog: '#24323c', fogD: .0075, hs: '#ccd0d0', hg: '#5c5448', hi: 1.5, sun: '#ffd8b0', si: .35, glass: '#24303c', tint: '#fff8f0', sat: 1.12, con: 1.06, ps: .18, dith: .05, lamp: 1.5, pal: ['#0b0e14', '#1b222c', '#343c46', '#5a5f62', '#8c8a84', '#cfcabc', '#46b8cc', '#e8506a', '#ffb35c', '#3f6a4a', '#a8623a', '#f4f0e6'] },
+      gold: { sky: '#d88850', fog: '#c08860', hs: '#ffdcb0', hg: '#6a5040', lamp: 1 } } }[WELT];
   if (M) for (const m of MOODS) if (M[m.id]) Object.assign(m, M[m.id]); }
+/* Runde 699: every zone of the cyber world has its own light; crossing into another one blends within a few seconds (neostadt.js, zone) */
+const NEOM = { 0: { sky: '#12222c', fog: '#34505a', hs: '#ccd6da', tint: '#f4fcff' }, 1: { sky: '#101a22', fog: '#2c3c40', hs: '#d0ccc4', sun: '#ff9a88' }, 2: { sky: '#241c18', fog: '#54402c', hs: '#ccb698', sun: '#ffb870', tint: '#fff4e4' }, 3: { sky: '#26241a', fog: '#56502e', hs: '#c4bc98', sun: '#ffd080', tint: '#fffae4' },
+  4: { sky: '#10262a', fog: '#2e5048', hs: '#b0d0bc', sun: '#ffe4b0', tint: '#f6fff2' }, 5: { sky: '#1c2630', fog: '#545048', hs: '#dcd0c0', sun: '#ffdca8', tint: '#fffaec' }, 6: { sky: '#18262c', fog: '#40524e', hs: '#b4beb8', tint: '#fbfaf0' }, 7: { sky: '#40505c', fog: '#a07450', fogD: .0055, hs: '#ecdcc8', hg: '#8a5c3a', sun: '#ffb474', si: .55 },
+  10: { sky: '#4a5c68', fog: '#b88858', fogD: .0045, hs: '#ecdcc8', hg: '#8a5c3a', hi: 1.3, sun: '#ffb474', si: .7 }, 11: { sky: '#3c5868', fog: '#a89068', fogD: .0045, hs: '#f4e0c0', hg: '#7a6248', hi: 1.3, sun: '#ffd090', si: .7 }, 12: { sky: '#2c4448', fog: '#6c7a54', fogD: .0055, hs: '#dce4c0', hg: '#5c6040', hi: 1.2, sun: '#ffe0a0', si: .5 },
+  13: { sky: '#443c34', fog: '#8c6444', fogD: .007, hs: '#dcd0c0', hg: '#6c4c34', hi: 1.2, sun: '#ff9c5c', si: .55 }, 14: { sky: '#40342c', fog: '#9c5c34', fogD: .0065, hs: '#e4d0bc', hg: '#7c4c30', hi: 1.2, sun: '#ff9050', si: .6 }, 15: { sky: '#486878', fog: '#94a49e', fogD: .0045, hs: '#d0d4cc', hg: '#706c60', hi: 1.0, sun: '#ffe8c8', si: .6 }, 16: { sky: '#58606c', fog: '#c07c54', fogD: .0045, hs: '#ecd8c4', hg: '#94543a', hi: 1.3, sun: '#ffa468', si: .8 } };
+let neoZo = null, neoT = 0, neoNeu = null, neoN = 0; const neoMood = m => window.HXNEO && m.id === 'nacht' && NEOM[neoZo] ? Object.assign({}, m, NEOM[neoZo]) : m;
+function neoLicht(now) { if (!window.HXNEO || now < neoT || !window.HXD || !HXD.toLatLon) return; neoT = now + 500; const l = HXD.toLatLon(P.x, P.z); if (!l) return; const k = l[0] * Math.PI / 180, G = 16384 * 16384, z = HXNEO.zoneBei((l[1] + 180) / 360 * G, (1 - Math.asinh(Math.tan(k)) / Math.PI) / 2 * G);
+  if (z === neoZo) { neoN = 0; return; } if (z !== neoNeu) { neoNeu = z; neoN = 0; } if (neoZo !== null && ++neoN < 4) return; const erst = neoZo === null; neoZo = z; neoN = 0; if (moodId !== 'nacht') return; from = clone(cur); to = flat(neoMood(MOODS.find(x => x.id === moodId))); tMix = erst ? .9 : 0; tDau = 4; }
+let tDau = 1.4;
 const C = new THREE.Color(), rgb = h => { C.set(h); return [C.r, C.g, C.b]; };
 function flat(m) { const o = { mx: 0 }; for (const k in m) { const v = m[k];
   if (k === 'pal') { o.pal = []; v.forEach(h => o.pal.push(...rgb(h))); }
@@ -2421,7 +2430,7 @@ const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>';
 function setMood(id, quiet) {
   const m = MOODS.find(x => x.id === id); if (!m) return;
-  moodId = id; store.set('hx.mood', id); from = clone(cur); to = flat(m); tMix = 0;
+  moodId = id; store.set('hx.mood', id); from = clone(cur); to = flat(neoMood(m)); tMix = 0; tDau = 1.4;
   document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.id === id));
   /* Runde 519: drawing styles draw at pixel size 2 (finer lines); the chosen size is kept in hx.px and comes back with the next mood */
   if (PRUEF === null && ISO === null) { const np = m.px || store.get('hx.px') || 3; if (np !== userPx) { userPx = pxSize = np; if (rt) { makeRT(); markPx(); } } }
@@ -4008,7 +4017,7 @@ function step(now) {
   { const U = farMat.uniforms; U.uPendN.value = worldReady ? 0 : PENDN; } /* Runde 466: Matrix over tiles in the making only while loading (start, teleport) */
   veil = Math.max(0, veil - dt / (worldReady ? 1.5 : 9)); post.uniforms.uVeil.value = (PRUEF === null && ISO === null) ? veil * veil * (3 - 2 * veil) : 0; // loading veil: full at the start, thins as the world fills, gone soon after it is ready
   { const iv = mxIntro * mxIntro * (3 - 2 * mxIntro); post.uniforms.uMx.value = Math.max(cur.mx || 0, (PRUEF === null && ISO === null) ? iv : 0); }
-  if (tMix < 1) { tMix = Math.min(1, tMix + dt / 1.4); const e = tMix * tMix * (3 - 2 * tMix);
+  neoLicht(performance.now()); if (tMix < 1) { tMix = Math.min(1, tMix + dt / tDau); const e = tMix * tMix * (3 - 2 * tMix);
     for (const k in to) { const a = from[k], b = to[k]; if (Array.isArray(b)) { for (let i = 0; i < b.length; i++) cur[k][i] = a[i] + (b[i] - a[i]) * e; } else cur[k] = a + (b - a) * e; }
     applyMood(cur); }
 
@@ -4263,8 +4272,8 @@ function coastCar(i, dx, dz, v) { // Runde 126: the car left while moving rolls 
 const RIDE = { on: false, key: null, pose: null, out: false, cam: null, glow: null, from: null };
 const RIDE_N = { bus: 'Bus', bahn: 'Bahn', zug: 'Zug' };
 function rideUnder(cx, cy) {
-  const O = window.OEPNV; if (!O || !O.items || !O.items.length) return null; const r = view.getBoundingClientRect(), v = new THREE.Vector3(), w = new THREE.Vector3(); let best = null, bs = 1;
-  for (const o of O.items) { if (!o.key || Math.hypot(o.x - P.x, o.z - P.z) > 600) continue; const y = o.y || 0;
+  const O = window.OEPNV; if (!O || !O.items || !O.items.length && !window.HXNB) return null; const r = view.getBoundingClientRect(), v = new THREE.Vector3(), w = new THREE.Vector3(); let best = null, bs = 1;
+  for (const o of window.HXNB ? O.items.concat(HXNB.items) : O.items) { if (!o.key || Math.hypot(o.x - P.x, o.z - P.z) > 600) continue; const y = o.y || 0;
     v.set(o.x, y + 1.5, o.z).project(cam); if (v.z > 1 || v.z < -1) continue; w.set(o.x, y + 1.5 + (o.len || 10) / 2, o.z).project(cam);
     const px = (v.x + 1) / 2 * r.width + r.left, py = (1 - v.y) / 2 * r.height + r.top, rad = Math.max(30, Math.abs(w.y - v.y) / 2 * r.height), sc = Math.hypot(px - cx, py - cy) / rad;
     if (sc < bs) { bs = sc; best = o; } }
@@ -4324,7 +4333,7 @@ function rideGlow(ps) {
 function rideStep(dt) {
   const O = window.OEPNV, ps = O && RIDE.key ? O.pose(RIDE.key) : null;
   if (!ps) { rideExit('Endstation – ausgestiegen'); return; }
-  rnxDraw(); RIDE.pose = ps; P.x = ps.x; P.z = ps.z; P.y = terrainH(ps.x, ps.z); P.yaw = Math.atan2(ps.dx, ps.dz); P.speed = 0; P.vy = 0; P.ground = true; rideGlow(ps);
+  rnxDraw(); RIDE.pose = ps; P.x = ps.x; P.z = ps.z; P.y = ps.y !== undefined ? ps.y : terrainH(ps.x, ps.z); P.yaw = Math.atan2(ps.dx, ps.dz); P.speed = 0; P.vy = 0; P.ground = true; rideGlow(ps);
   if (ps.v < .5 && (RIDE.out && ps.steht || ps.end)) rideExit(ps.end && !RIDE.out ? 'Endstation – ausgestiegen' : 'Ausgestiegen'); }
 /* Runde 541 (Nutzer: "wenn man drinsitzt, das nach Fahrplan fährt, sollen die nächsten Haltestellen angezeigt werden"): on boarding a
    real-timetable trip the whole trip is fetched once (Transitous v5/trip: every stop with arrival/departure, real time where known);
@@ -4347,6 +4356,7 @@ function rnxPlace() { const el = RNX.el; if (!el || el.hidden) { rnxBtnsAt(null)
     if (getComputedStyle(o).visibility === 'hidden') continue; if (r.left + r.width / 2 > (L + R) / 2) R = Math.min(R, r.left - 6); else L = Math.max(L, r.right + 6); }
   el.style.left = L + 'px'; el.style.width = Math.max(160, R - L) + 'px'; el.style.top = Math.max(4, T) + 'px'; rnxBtnsAt(innerHeight - T + 10); }
 async function rnxLoad(key, ps) { Object.assign(RNX, { key, stops: null, head: '', name: ps.name || '', drawn: 0 }); rnxHide();
+  if (key && key.startsWith('neo:')) { Object.assign(RNX, OEPNV.halte(key)); rnxDraw(); return; } /* Runde 699 */
   if (!key || (window.OEPNV && OEPNV.src === 'sim')) return;
   try { const r = await fetch(TRN + 'v5/trip?tripId=' + encodeURIComponent(key)); if (!r.ok) return; const d = await r.json();
     const legs = (d.legs || []).filter(l => l.tripId === key || !l.tripId); if (!legs.length || RNX.key !== key || !RIDE.on) return;
