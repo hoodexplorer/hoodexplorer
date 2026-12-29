@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1430'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1431'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1430'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1430'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1431'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1431'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1430')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1431')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1168,7 +1168,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1430') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1431') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -2739,16 +2739,16 @@ function weltRoad(cls, sub, spec) {
   if (WELT === 'heute') return spec;
   const ped = cls === 'path' && (sub === 'pedestrian' || sub === 'living_street');
   if (WELT === 'west') { if (/^(motorway|trunk|service|transit|busway|raceway|bridleway)$/.test(cls) || (cls === 'path' && !ped)) return null;
-    if (cls === 'rail') return spec; return [Math.max(6, spec[0]), cls === 'track' ? '#c4955f' : '#b98a58', spec[2]]; }
+    if (cls === 'rail') return spec; return [Math.max(6, spec[0]), cls === 'track' ? '#cf9f68' : '#c08a54', spec[2]]; }
   if (WELT === 'mittel') { if (/^(motorway|trunk|rail|transit|busway|raceway)$/.test(cls) || (cls === 'path' && /cycle/.test(sub || ''))) return null;
-    if (cls === 'path') return [ped ? 5 : 2.6, ped ? '#8f8577' : '#9a8466', spec[2]];
+    if (cls === 'path') return [ped ? 5 : 2.6, ped ? '#a08e78' : '#a88a64', spec[2]];
     if (cls === 'track' || cls === 'service') return [Math.min(spec[0], 4), '#a88d64', spec[2]];
-    return [Math.min(spec[0], 7), '#8f8577', spec[2]]; }
+    return [Math.min(spec[0], 7), '#a08e78', spec[2]]; }
   if (WELT === 'cyber') { if (/^(track|service|bridleway)$/.test(cls) || (cls === 'path' && !ped)) return null;
-    if (cls === 'rail' || cls === 'transit') return spec; return [spec[0], ped ? '#262638' : '#1c1c28', spec[2]]; }
+    if (cls === 'rail' || cls === 'transit') return spec; return [spec[0], ped ? '#5c5884' : '#454870', spec[2]]; }
   return spec;
 }
-function weltArea(c, dens) { return WELT === 'west' ? (dens > 1 / 300 ? '#cfa56a' : '#d8ad74') : WELT === 'cyber' ? (dens > 1 / 300 ? '#171724' : '#12121a') : c; }
+function weltArea(c, dens) { return WELT === 'west' ? (dens > 1 / 300 ? '#d0a868' : '#e0b984') : WELT === 'cyber' ? (dens > 1 / 300 ? '#41446a' : '#3a3c60') : c; }
 function weltBase(x, z) { return TERRAIN_ON ? dzLift(x, z, hAt(x, z)) : 0; }
 const W_WEST = { pub: 'SALOON', bar: 'SALOON', restaurant: 'SALOON', biergarten: 'SALOON', nightclub: 'SALOON', fast_food: 'CHUCK WAGON', bank: 'BANK', police: 'SHERIFF', townhall: 'SHERIFF',
   hotel: 'HOTEL', guest_house: 'HOTEL', pharmacy: 'DOC', doctors: 'DOC', dentist: 'DOC', cafe: 'COFFEE', bakery: 'BAKERY', hairdresser: 'BARBER', clothes: 'GENERAL STORE', shoes: 'BOOTS',
@@ -2759,9 +2759,9 @@ const W_MITTEL = { restaurant: 'TAVERNE', pub: 'TAVERNE', bar: 'TAVERNE', cafe: 
   bank: 'WECHSLER', books: 'SCHREIBER', stationery: 'SCHREIBER', pottery: 'TÖPFER', houseware: 'TÖPFER', weapons: 'SCHMIED', hardware: 'SCHMIED', furniture: 'SCHREINER', butcher: 'METZGER', townhall: 'RATHAUS', hotel: 'HERBERGE' };
 const W_CYBER = { restaurant: 'RAMEN', fast_food: 'NUDELN 24/7', cafe: 'KAFFEE', bar: 'BAR', pub: 'BAR', nightclub: 'CLUB', bank: 'KREDIT', pharmacy: 'APOTHEKE', doctors: 'KLINIK',
   hotel: 'KAPSELHOTEL', clothes: 'MODE', mobile_phone: 'IMPLANTATE', electronics: 'CHIPS', optician: 'OPTIK', jewelry: 'CHROM', books: 'DATEN', hairdresser: 'STYLE', bakery: 'SYNTHBROT', supermarket: 'MARKT 24/7' };
-const W_POOL = ['NEXUS', 'SYNTH', 'OMNI', 'DATEN', 'ARCADE', 'NEON', 'KAIROS', 'VOLT'], W_GEN = ['STORE', 'FEED & SEED', 'STABLES', 'LAUNDRY', 'SUPPLY', 'SALOON'];
+const W_POOL = ['NEXUS', 'SYNTH', 'OMNI', 'DATEN', 'ARCADE', 'NEON', 'KAIROS', 'VOLT', 'RAMEN', 'CLUB 9', 'CHROM', 'ORBIT', 'TOKEN', 'LUNA', 'PULS', 'KARAOKE'], W_GEN = ['STORE', 'FEED & SEED', 'DRY GOODS', 'LAUNDRY', 'SUPPLY', 'SADDLES', 'UNDERTAKER', 'LAND OFFICE', 'WELLS & CO', 'HATS', 'ASSAYER', 'BOOTS', 'GAZETTE', 'TOBACCO'];
 // model sizes (local x = width along the front, z = depth; front faces +z), height for collision
-const W_DIM = { w_saloon: [12, 12, 10], w_bank: [11, 11, 10], w_sheriff: [9, 10, 7], w_store: [14, 12, 7], w_hotel: [13, 12, 10], w_laden_a: [10, 10, 7], w_laden_b: [10, 11, 7], w_laden_c: [11, 10, 10],
+const W_DIM = { w_haus: [8, 8, 6], w_adobe: [9, 9, 6], w_stall: [11, 13, 8], w_schmied: [8, 8, 5], w_mine: [7, 7, 5], w_wasserturm: [4, 4, 11], w_windpumpe: [3, 3, 9], w_kutsche: [2, 4, 2.4], w_planwagen: [2, 4, 3], m_garten: [6, 5.2, .9], w_saloon: [12, 12, 10], w_bank: [11, 11, 10], w_sheriff: [9, 10, 7], w_store: [14, 12, 7], w_hotel: [13, 12, 10], w_laden_a: [9, 10, 7], w_laden_b: [10, 11, 7], w_laden_c: [9, 11, 10],
   w_kapelle: [8, 14, 9], m_haus_a: [8.7, 10.7, 12], m_haus_b: [7.7, 11.7, 14], m_haus_c: [9.7, 10.7, 12], m_haus_d: [8.7, 12.7, 14], m_laden_a: [8.7, 10.7, 12], m_laden_b: [9.7, 11.7, 14],
   m_taverne: [10.7, 12.7, 15], m_rathaus: [14.7, 12.7, 15], c_turm: [19, 19, 110], m_burg: [38, 38, 22], m_windmuehle: [7.4, 7.4, 14], m_wassermuehle: [8.4, 9.6, 12], m_scheune: [10, 14, 9], m_bauernhaus: [8.4, 9.6, 11], m_schloss: [33, 42, 16], m_gutshof: [44, 40, 13], m_kapelle: [7, 15.2, 9], m_remise: [12.4, 6.4, 6], m_orangerie: [26.4, 8.4, 8] };
 /* Runde 154: Mittelalter - castles and their towns. One chance per cell of a global grid (3600 mercator metres, ~2.2 km in Germany).
@@ -3033,16 +3033,18 @@ function burgsNear(x0, z0, x1, z1) { // sites as local coordinates, for one tile
     if (Math.min(x, tx) > x1 + 1000 || Math.max(x, tx) < x0 - 1000 || Math.min(z, tz) > z1 + 1000 || Math.max(z, tz) < z0 - 1000) continue; out.push({ x, z, tx, tz, R: b.R, name: b.name, key: b.key, nb: b.nb, hz: b.hz }); }
   return out;
 }
-function weltBauten(items, roads, collide, map, plazas, box, wet) {
+/* Runde 696: the three worlds are built from kits (baukasten.js, mittel_bau.js, welt_bau.js); the worker only says what stands where.
+   leute(x, z): a standing person (a shop front, a well, a stall) */
+function weltBauten(items, roads, collide, map, plazas, box, wet, leute) {
   const out = WOUT, R = roads.filter(r => r.k === 'm' || (r.k === 'p' && r.w >= 5)), grid = new Map(), C = 24;
   for (const r of R) { const p = r.p; for (let i = 0; i + 3 < p.length; i += 2) { const x0 = Math.min(p[i], p[i + 2]), x1 = Math.max(p[i], p[i + 2]), z0 = Math.min(p[i + 1], p[i + 3]), z1 = Math.max(p[i + 1], p[i + 3]);
     if ((x1 - x0) * (z1 - z0) > 300 * 300) continue;
     for (let a = Math.floor(x0 / C); a <= Math.floor(x1 / C); a++) for (let b = Math.floor(z0 / C); b <= Math.floor(z1 / C); b++) { const k = a * 100003 + b; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(r, i); } } }
-  const near = (x, z, md) => { let bd = md, bx = 0, bz = 0, bw = 0; const n = Math.ceil(md / C);
+  const near = (x, z, md) => { let bd = md, bx = 0, bz = 0, bw = 0, rx = 0, rz = 0; const n = Math.ceil(md / C);
     for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) { const l = grid.get((Math.floor(x / C) + a) * 100003 + Math.floor(z / C) + b); if (!l) continue;
       for (let k = 0; k < l.length; k += 2) { const p = l[k].p, i = l[k + 1], ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
-        const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - x, pz - z); if (d < bd) { bd = d; bx = px; bz = pz; bw = l[k].w; } } }
-    return bd < md ? { d: bd, x: bx, z: bz, w: bw } : null; };
+        const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - x, pz - z); if (d < bd) { bd = d; bx = px; bz = pz; bw = l[k].w; const q = Math.sqrt(l2); rx = dx / q; rz = dz / q; } } }
+    return bd < md ? { d: bd, x: bx, z: bz, w: bw, dx: rx, dz: rz } : null; };
   const chosen = [], free = (x, z, r) => !chosen.some(c => Math.hypot(c.x - x, c.z - z) < Math.max(r, c.r));
   const put = (v, x, z, ry, t, sx, sy, sz, r) => { let y = weltBase(x, z); if (v === 'm_burg') for (let a = -19; a <= 19; a += 9.5) for (let b = -19; b <= 19; b += 9.5) y = Math.max(y, weltBase(x + a, z + b)); /* the castle floor: the highest ground under it, nothing pokes through */ out.push({ v, x, y, z, ry, sx: sx || 1, sy: sy || 1, sz: sz || 1, t: t || '' }); if (r) chosen.push({ x, z, r });
     if (v === 'm_burg') { // Runde 154: the castle collides piece by piece - rock base (walk on it), walls, towers, keep, hall; the gate stays open
@@ -3058,21 +3060,38 @@ function weltBauten(items, roads, collide, map, plazas, box, wet) {
     const w = D[0] * (sx || 1) / 2, d = D[1] * (sz || 1) / 2, c = Math.cos(ry), s = Math.sin(ry), ring = [];
     for (const [u, v2] of [[-w, -d], [w, -d], [w, d], [-w, d]]) ring.push(x + u * c + v2 * s, z - u * s + v2 * c);
     collide.push(-4, D[2] * (sy || 1) + y, y, ...ring); map.blds.push(Float32Array.from(ring)); };
+  /* Runde 696: a piece with its own size m = [width, depth, height] (solid from the ground); room by the half widths of both houses */
+  const inB = (x, z) => box && x >= box[0] && x < box[2] && z >= box[1] && z < box[3], rechteck = (x, z, ry, w, d) => { const c = Math.cos(ry), s = Math.sin(ry), R0 = []; for (const [u, v] of [[-w, -d], [w, -d], [w, d], [-w, d]]) R0.push(x + u * c + v * s, z - u * s + v * c); return R0; };
+  const putM = (v, x, z, ry, t, m, hart = true, y = weltBase(x, z)) => { out.push({ v, x, y, z, ry, sx: 1, sy: 1, sz: 1, t: t || '', m }); if (hart) { const q = rechteck(x, z, ry, m[0] / 2, m[1] / 2); collide.push(-4, y + m[2], y - 4, ...q); map.blds.push(Float32Array.from(q)); } };
+  const RG = new Map(), platz = (x, z, r) => { const i = Math.floor(x / 20), j = Math.floor(z / 20); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const c of RG.get((i + a) * 100003 + j + b) || []) if (Math.hypot(c[0] - x, c[1] - z) < r + c[2]) return false; return true; },
+    nimm = (x, z, r) => { const k = Math.floor(x / 20) * 100003 + Math.floor(z / 20); let l = RG.get(k); if (!l) RG.set(k, l = []); l.push([x, z, r]); };
+  const DG = new Map(), dk0 = (x, z) => Math.floor(x / 50) * 100003 + Math.floor(z / 50), dicht = (x, z) => { let n = 0; const i = Math.floor(x / 50 - .5), j = Math.floor(z / 50 - .5); for (const a of [0, 1]) for (const b of [0, 1]) n += DG.get((i + a) * 100003 + j + b) || 0; return n / 4; }; // houses of today per 50 m cell, four cells around
   // in front of the street: the model's front (+z) looks at the nearest street, set back to the street edge
   const front = (it, v, md) => { const nr = near(it.cx, it.cz, md); if (!nr) return null; const D = W_DIM[v]; let dx = nr.x - it.cx, dz = nr.z - it.cz; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
     const back = nr.w / 2 + D[1] / 2 + (v.startsWith('w_') ? 4.5 : 1.5); return { x: nr.x - dx * back, z: nr.z - dz * back, ry: Math.atan2(dx, dz), dx, dz }; };
   for (const it of items) { let cx = 0, cz = 0; for (let i = 0; i < it.p.length; i += 2) { cx += it.p[i]; cz += it.p[i + 1]; } it.cx = cx / (it.p.length / 2); it.cz = cz / (it.p.length / 2); it.ar = Math.abs(ringArea(it.p)); it.hs = hashStr('w' + it.cx.toFixed(1) + ',' + it.cz.toFixed(1)); }
+  for (const it of items) if (it.ar > 30) DG.set(dk0(it.cx, it.cz), (DG.get(dk0(it.cx, it.cz)) || 0) + Math.min(9, Math.max(1, it.ar / 160))); // a big city block counts like the houses that would fit on it
   if (WELT === 'west') {
-    const cand = [];
-    for (const it of items) { if (it.ar < 40) continue; const n = W_WEST[it.poi] || (it.poi ? 'STORE' : null); cand.push({ it, n, pr: n ? (W_PRIO[n] || 3) + it.hs : it.ar > 120 ? it.hs * .5 : -1 }); }
-    cand.sort((a, b) => b.pr - a.pr); let ns = 0;
-    for (const c of cand) { if (c.pr < 0) break; const poi = !!c.n, sp = poi ? 34 : 70;
-      const v = c.n === 'SALOON' ? 'w_saloon' : c.n === 'BANK' ? 'w_bank' : c.n === 'SHERIFF' ? 'w_sheriff' : c.n === 'HOTEL' ? 'w_hotel' : c.n === 'GENERAL STORE' ? 'w_store' : ['w_laden_a', 'w_laden_b', 'w_laden_c'][Math.floor(c.it.hs * 3)];
-      const f = front(c.it, v, poi ? 28 : 22); if (!f || !free(f.x, f.z, sp)) continue;
-      put(v, f.x, f.z, f.ry, c.n || W_GEN[Math.floor(c.it.hs * 7) % W_GEN.length], 1, 1, 1, sp);
-      if (c.n === 'SALOON' && ns++ % 2 === 0) put('w_kutsche', f.x + f.dx * 14 - f.dz * 6, f.z + f.dz * 14 + f.dx * 6, f.ry + Math.PI / 2);
-      if (poi && c.it.hs > .85) put(c.it.hs > .9 ? 'w_wasserturm' : 'w_windpumpe', f.x - f.dx * 14 + f.dz * 6, f.z - f.dz * 14 - f.dx * 6, c.it.hs * 6, '', 1, 1, 1, 10);
-    }
+    /* Where today many houses stand there is a town: named shops first, then the lots along both sides of its streets, front beside front.
+       Outside: ranches, camps, mines, few and far between */
+    let n = 0; const VQ = new Map(), vk = (x, z) => Math.floor(x / 200) * 100003 + Math.floor(z / 200), MAX = 650, strasse = (v, x, z, ry, t) => { const D = W_DIM[v], r = Math.max(D[0], D[1]) / 2 + .2; if (!platz(x, z, r) || wet(x, z) || !inB(x, z)) return false; put(v, x, z, ry, t, 1, 1, 1, 0); nimm(x, z, r); n++; VQ.set(vk(x, z), (VQ.get(vk(x, z)) || 0) + 1); return true; };
+    const frei = (x, z, r) => { const nr = near(x, z, r + 8); return !nr || nr.d > nr.w / 2 + r; }, vorn = (x, z, dx, dz, nx, nz, w, v) => { const o = w / 2 + W_DIM[v][1] / 2 + 3.4; return { x: x + nx * o, z: z + nz * o, ry: Math.atan2(-nx, -nz) }; };
+    const NAME = { SALOON: 'w_saloon', OPERA: 'w_saloon', BANK: 'w_bank', SHERIFF: 'w_sheriff', HOTEL: 'w_hotel', 'GENERAL STORE': 'w_store', GUNSMITH: 'w_laden_b' }, gast = (x, z, ry, k) => { const c = Math.cos(ry), s2 = Math.sin(ry); for (let i = 0; i < k; i++) { const u = (hashStr('g' + i + x.toFixed(1)) - .5) * 9, w = 8.6 + hashStr('h' + i + z.toFixed(1)) * 2.5; leute(x + u * c + w * s2, z - u * s2 + w * c); } };
+    const cand = items.filter(it => it.ar > 40 && W_WEST[it.poi]).map(it => ({ it, n: W_WEST[it.poi], pr: (W_PRIO[W_WEST[it.poi]] || 3) + it.hs })).sort((a, b) => b.pr - a.pr), zahl = {};
+    for (const c of cand) { if (n > MAX * .5) break; zahl[c.n] = (zahl[c.n] || 0) + 1; const t = zahl[c.n] > (c.n === 'SALOON' ? 7 : 2) ? W_GEN[Math.floor(c.it.hs * 97) % W_GEN.length] : c.n, v = NAME[t] || ['w_laden_a', 'w_laden_b', 'w_laden_c'][Math.floor(c.it.hs * 3)], nr = near(c.it.cx, c.it.cz, 30); if (!nr) continue;
+      const sd = (c.it.cx - nr.x) * -nr.dz + (c.it.cz - nr.z) * nr.dx > 0 ? 1 : -1, f = vorn(nr.x, nr.z, nr.dx, nr.dz, -nr.dz * sd, nr.dx * sd, nr.w, v), q = near(f.x, f.z, 14); if (q && q.d < q.w / 2 + W_DIM[v][1] / 2 + .5) continue; if (!strasse(v, f.x, f.z, f.ry, t)) continue;
+      if (t === 'SALOON' || c.it.hs < .4) gast(f.x, f.z, f.ry, t === 'SALOON' ? 3 : 1); }
+    for (const it of items) if ((it.btype === 1 || it.poi === 'place_of_worship') && it.ar > 80) { const nr = near(it.cx, it.cz, 60), ry = nr ? Math.atan2(nr.x - it.cx, nr.z - it.cz) : 0; if (platz(it.cx, it.cz, 13) && frei(it.cx, it.cz, 8) && inB(it.cx, it.cz) && !wet(it.cx, it.cz)) { put('w_kapelle', it.cx, it.cz, ry, '', 1, 1, 1, 0); nimm(it.cx, it.cz, 13); } }
+    const RS = R.filter(r => (r.k === 'm' || r.w >= 4.8 && r.k !== 'r' && r.k !== 't') && !r.b && !r.a && !r.t).map(r => { const i = (r.p.length >> 2) * 2; return [r, Math.min(7, dicht(r.p[i], r.p[i + 1])) + (r.k === 'p' ? 4 : Math.min(4, r.w * .4)) + 1.5 * hashStr('ws' + r.p[i].toFixed(0) + ',' + r.p[i + 1].toFixed(0))]; }).sort((a, b) => b[1] - a[1]).map(q => q[0]); let mast = 0; // pedestrian streets (the old centre) and the main streets first, whole streets at a time
+    for (const r of RS) sampleLineDir(r.p, 5.2, (x, z, dx, dz) => { const g = dicht(x, z); for (const sd of [-1, 1]) { const k = hashStr('wl' + x.toFixed(0) + ',' + z.toFixed(0) + sd), k2 = hashStr('wm' + x.toFixed(0) + ',' + z.toFixed(0) + sd);
+        if (n >= MAX || g < 3 || (VQ.get(vk(x, z)) || 0) >= 22 /* at most so many houses per quarter of 200 m, so that every settlement gets its street */ || k > .35 + g * .09) continue; const kern = g > 6; const v = kern ? (k2 < .62 ? ['w_laden_a', 'w_laden_b', 'w_laden_c'][Math.floor(k2 * 30) % 3] : k2 < .68 ? 'w_store' : k2 < .72 ? 'w_hotel' : k2 < .76 ? 'w_saloon' : k2 < .84 ? 'w_adobe' : k2 < .88 ? 'w_schmied' : 'w_haus') : (k2 < .5 ? 'w_haus' : k2 < .7 ? 'w_adobe' : k2 < .8 ? 'w_laden_a' : k2 < .87 ? 'w_schmied' : k2 < .93 ? 'w_wasserturm' : 'w_zelt');
+        const w0 = W_DIM[v] || [8, 6], o = r.w / 2 + w0[1] / 2 + (kern ? 3.4 : 5 + k * 3), hx = x - dz * o * sd, hz = z + dx * o * sd, q = near(hx, hz, o + 6); if (q && q.d < q.w / 2 + w0[1] / 2 + .8) continue; const ry = Math.atan2(dz * sd, -dx * sd);
+        if (W_DIM[v]) { if (strasse(v, hx, hz, ry, /laden|store/.test(v) ? W_GEN[Math.floor(k * 9973) % W_GEN.length] : v === 'w_hotel' ? 'HOTEL' : v === 'w_saloon' ? 'SALOON' : '') && k2 < .4) gast(hx, hz, ry, 1); } else if (platz(hx, hz, 6) && !wet(hx, hz)) { put(v, hx, hz, ry, '', 1, 1, 1, 0); nimm(hx, hz, 6); leute(hx + dx * 2, hz + dz * 2); } } });
+    for (const r of RS) { if (r.w < 7) continue; sampleLineDir(r.p, 34, (x, z, dx, dz) => { const o = r.w / 2 + .9, mx = x - dz * o, mz = z + dx * o; if (mast++ < 160 && platz(mx, mz, .6) && inB(mx, mz)) put('w_mast', mx, mz, Math.atan2(dx, dz), '', 1, 1, 1, 0); }); }
+    // the open country: one thing per 130 m cell at most
+    if (box) for (let i = Math.ceil(box[0] / 130); i * 130 < box[2]; i++) for (let j = Math.ceil(box[1] / 130); j * 130 < box[3]; j++) { const k = hashStr('wf' + i + ',' + j), x = (i + .2 + .6 * hashStr('wx' + i + ',' + j)) * 130, z = (j + .2 + .6 * hashStr('wz' + i + ',' + j)) * 130; if (!inB(x, z) || k > .62 || wet(x, z) || dicht(x, z) > 3) continue;
+        const v = k < .1 ? 'w_stall' : k < .18 ? 'w_zelt' : k < .25 ? 'w_mine' : k < .32 ? 'w_windpumpe' : k < .36 ? 'w_friedhof' : k < .44 ? 'w_planwagen' : 'w_kram', rr = v === 'w_stall' ? 17 : v === 'w_kram' ? 2 : 8; if (!platz(x, z, rr) || !frei(x, z, rr * .8)) continue; const nr = near(x, z, 90), ry = nr ? Math.atan2(nr.x - x, nr.z - z) : k * 60; put(v, x, z, ry, '', 1, 1, 1, 0); nimm(x, z, rr);
+        if (v === 'w_stall' && !wet(x + 22, z + 8) && platz(x + 22, z + 8, 7) && frei(x + 22, z + 8, 7)) { put('w_haus', x + 22, z + 8, ry, '', 1, 1, 1, 0); nimm(x + 22, z + 8, 7); } if (v === 'w_zelt' || v === 'w_stall') leute(x + 2.5 * Math.sin(ry) * 3, z + 2.5 * Math.cos(ry) * 3); }
   } else if (WELT === 'mittel') {
     const TW = box ? burgsNear(box[0], box[1], box[2], box[3]) : [];
     const townD = (x, z) => { let best = 9; for (const t of TW) { const d = Math.hypot(x - t.tx, z - t.tz) / t.R; if (d < best) best = d; } return best; }; // distance to the nearest town centre, in town radii
@@ -3146,12 +3165,21 @@ function weltBauten(items, roads, collide, map, plazas, box, wet) {
     if (ch && ch.ar > 150) { const o = obb(ch.p); if (o) kirche(o.cx, o.cz, Math.atan2(o.c, o.s), false); }
     for (const pl of plazas.slice().sort((a, b) => Math.abs(ringArea(b)) - Math.abs(ringArea(a))).slice(0, 2)) { if (Math.abs(ringArea(pl)) < 600) break;
       let x = 0, z = 0; for (let i = 0; i < pl.length; i += 2) { x += pl[i]; z += pl[i + 1]; } x /= pl.length / 2; z /= pl.length / 2; if (!inPoly(x, z, pl) || !free(x, z, 18) || townD(x, z) > .8) continue;
-      put('m_brunnen', x, z, 0, '', 1, 1, 1, 18); for (let k = 0; k < 5; k++) { const a = k / 5 * 6.283 + .4, sx = x + Math.cos(a) * 9, sz = z + Math.sin(a) * 9; if (inPoly(sx, sz, pl)) put(k % 2 ? 'm_stand_a' : 'm_stand_b', sx, sz, Math.atan2(x - sx, z - sz)); } }
+      put('m_brunnen', x, z, 0, '', 1, 1, 1, 18); for (let k = 0; k < 5; k++) { const a = k / 5 * 6.283 + .4, sx = x + Math.cos(a) * 9, sz = z + Math.sin(a) * 9; if (inPoly(sx, sz, pl)) { put(k % 2 ? 'm_stand_a' : 'm_stand_b', sx, sz, Math.atan2(x - sx, z - sz)); leute(x + Math.cos(a) * 6.6, z + Math.sin(a) * 6.6); if (k % 2) leute(x + Math.cos(a + .5) * 5, z + Math.sin(a + .5) * 5); } } }
+    /* Runde 696: a town wall round every town - a ring of 13 m chords at .92 of its radius, gates where a street passes, open at water and on steep ground */
+    for (const t of TW) { const r0 = t.R * .92, n = Math.round(6.2832 * r0 / 13); for (let i = 0; i < n; i++) { const a0 = i / n * 6.2832, a1 = (i + 1) / n * 6.2832, ax = t.tx + Math.cos(a0) * r0, az = t.tz + Math.sin(a0) * r0, bx = t.tx + Math.cos(a1) * r0, bz = t.tz + Math.sin(a1) * r0, mx = (ax + bx) / 2, mz = (az + bz) / 2;
+        if (!inBox(mx, mz) || wet(ax, az) || wet(bx, bz) || wet(mx, mz) || !free(mx, mz, 14)) continue; const y0 = weltBase(ax, az), y1 = weltBase(bx, bz), ym = weltBase(mx, mz), hi = Math.max(y0, y1, ym), lo = Math.min(y0, y1, ym); if (hi - lo > 5) continue; const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, ry = Math.atan2(-uz, ux);
+        const stueck = (u0, u1, turm) => { if (u1 - u0 < 1) return; const u = (u0 + u1) / 2, x = ax + ux * u, z = az + uz * u; putM('m_mauer', x, z, ry, turm ? 'T' : '', [u1 - u0, 5.4, hi - lo + 1.5], false, hi); const q = rechteck(x, z, ry, (u1 - u0) / 2, .6); collide.push(-4, hi + 5.4, lo - 2, ...q); map.blds.push(Float32Array.from(q)); };
+        const nr = near(mx, mz, 14); if (nr && nr.d < L / 2 + nr.w / 2 + 1) { const q = Math.abs(nr.dx * -uz + nr.dz * ux); if (q < .5) continue; /* where the street cuts the chord */ const den = nr.dx * -uz + nr.dz * ux, tt = ((ax - nr.x) * -uz + (az - nr.z) * ux) / den, gx = nr.x + nr.dx * tt, gz = nr.z + nr.dz * tt, gu = (gx - ax) * ux + (gz - az) * uz, gw = nr.w / q + 1.4;
+          if (gu < 0 || gu > L) { if (gu > -gw / 2 - 3 && gu < 0) stueck(gu + gw / 2 + 3, L, false); else if (gu > L && gu < L + gw / 2 + 3) stueck(0, gu - gw / 2 - 3, i % 3 === 0); else stueck(0, L, i % 3 === 0); continue; }
+          const y = weltBase(gx, gz); putM('m_tor', gx, gz, ry, '', [gw], false, y); for (const e of [-1, 1]) { const q2 = rechteck(gx + ux * e * (gw / 2 + 1.5), gz + uz * e * (gw / 2 + 1.5), ry, 1.5, 2); collide.push(-4, y + 9, y - 2, ...q2); map.blds.push(Float32Array.from(q2)); } stueck(0, gu - gw / 2 - 3, i % 3 === 0); stueck(gu + gw / 2 + 3, L, false); leute(gx + ux * (gw / 2 - .6), gz + uz * (gw / 2 - .6)); continue; }
+        stueck(0, L, i % 3 === 0); }
+      const la = hashStr('lg' + t.key) * 6.283, lx0 = t.tx + Math.cos(la) * t.R * 1.12, lz0 = t.tz + Math.sin(la) * t.R * 1.12; if (inBox(lx0, lz0) && !wet(lx0, lz0) && free(lx0, lz0, 14) && offRoad(lx0, lz0, 8) && !forest(lx0, lz0)) { put('m_lager', lx0, lz0, la, '', 1, 1, 1, 14); BURG_CLR.push(lx0, lz0); for (let i = 0; i < 3; i++) leute(lx0 - 2 + i * 2, lz0 + 4 + (i % 2)); } }
     const farm = new Set(), isFarm = it => { const k = Math.floor(it.cx / 250) + ',' + Math.floor(it.cz / 250); if (farm.has(k) || hashStr('fh' + k) > .25 || it.ar < 60) return false; farm.add(k); return true; }; // farmsteads: at most one per 250 m cell, in a quarter of the cells
     const cand = items.filter(it => it !== ch && it.ar > 30 && (inTown(it.cx, it.cz, it.hs) || (it.farm = isFarm(it)))).map(it => ({ it, n: W_MITTEL[it.poi] || null })) /* Runde 154: only in towns, plus a few farmsteads */.map(c => Object.assign(c, { pr: (c.n === 'RATHAUS' ? 5 : c.n ? 2 : 0) + c.it.hs })).sort((a, b) => b.pr - a.pr);
     const used = {}, dg = new Map(), dk = (x, z) => Math.floor(x / 50) * 100003 + Math.floor(z / 50); // building density: dense old cores keep their houses close together
     for (const it of items) dg.set(dk(it.cx, it.cz), (dg.get(dk(it.cx, it.cz)) || 0) + 1);
-    for (const c of cand) { let n = c.n; const dense = (dg.get(dk(c.it.cx, c.it.cz)) || 0) >= 9, sp = n ? 13 : dense ? 15 : 60; if (n && (used[n] || 0) >= (n === 'TAVERNE' ? 3 : 1)) n = null;
+    for (const c of cand) { let n = c.n; const dense = (dg.get(dk(c.it.cx, c.it.cz)) || 0) >= 9, sp = n ? 13 : dense ? 11 : 60; if (n && (used[n] || 0) >= (n === 'TAVERNE' ? 3 : 1)) n = null;
       const v = n === 'RATHAUS' ? 'm_rathaus' : n === 'TAVERNE' ? 'm_taverne' : n ? (c.it.hs < .5 ? 'm_laden_a' : 'm_laden_b') : ['m_haus_a', 'm_haus_b', 'm_haus_c', 'm_haus_d'][Math.floor(c.it.hs * 4)];
       if (c.it.farm) { const f = front(c.it, 'm_bauernhaus', 30); if (!f || !free(f.x, f.z, 20) || !inBox(f.x, f.z)) continue; // Runde 166: a building on the tile edge is in both tiles - only the tile that holds the farm builds it // Runde 160: a farmstead - farmhouse to the road, barn beside it, set back
         if (hashStr('gh' + c.it.hs) < .2 && !forest(f.x, f.z)) { const gx = f.x - f.dx * 14.7, gz = f.z - f.dz * 14.7; // Runde 166: every fifth farmstead on open land is a manor, its gate to the road
@@ -3165,29 +3193,29 @@ function weltBauten(items, roads, collide, map, plazas, box, wet) {
         const v = ['m_haus_a', 'm_haus_b', 'm_haus_c', 'm_haus_d'][Math.floor(hashStr('hv' + i + Math.round(h.z)) * 4)]; if (!free(x, z, 12) || wet(x, z)) continue; put(v, x, z, Math.atan2(h.x - x, h.z - z), '', 1, 1, 1, 12); } }
     // the town is a town even where today there are few buildings: houses along its streets, dense in the core, thinning out
     for (const t of TW) { for (const r of R) { if (r.k !== 'm' || r.b || r.a || r.t) continue;
-      sampleLineDir(r.p, 15, (x, z, dx, dz) => { const d = Math.hypot(x - t.tx, z - t.tz) / t.R; if (d > .8) return;
-        for (const sd of [-1, 1]) { const hs = hashStr('mh' + x.toFixed(0) + ',' + z.toFixed(0) + sd); if (hs > 1.15 - d) continue;
+      sampleLineDir(r.p, 5.3, (x, z, dx, dz) => { const d = Math.hypot(x - t.tx, z - t.tz) / t.R; if (d > .86) return;
+        for (const sd of [-1, 1]) { const hs = hashStr('mh' + x.toFixed(0) + ',' + z.toFixed(0) + sd); if (hs > 1.2 - d) continue;
           const v = ['m_haus_a', 'm_haus_b', 'm_haus_c', 'm_haus_d'][Math.floor(hashStr('mv' + x.toFixed(0) + z.toFixed(0) + sd) * 4)], D = W_DIM[v], o = r.w / 2 + D[1] / 2 + 1.5;
-          const hx = x - dz * o * sd, hz = z + dx * o * sd; if (!free(hx, hz, 13) || wet(hx, hz)) continue; const nr = near(hx, hz, o + 4); if (nr && nr.d < nr.w / 2 + D[1] / 2) continue; // not on another street
-          put(v, hx, hz, Math.atan2(dz * sd, -dx * sd), '', 1, 1, 1, 13); } }); } }
+          const hx = x - dz * o * sd, hz = z + dx * o * sd; if (!free(hx, hz, 10.4) || wet(hx, hz)) continue; const nr = near(hx, hz, o + 4); if (nr && nr.d < nr.w / 2 + D[1] / 2) continue; // not on another street
+          put(v, hx, hz, Math.atan2(dz * sd, -dx * sd), '', 1, 1, 1, 10.4); if (hs < .3) leute(x - dz * sd * (r.w / 2 - .4), z + dx * sd * (r.w / 2 - .4)); /* Runde 696: behind every third house a garden */
+          const gx = hx - dz * sd * (D[1] / 2 + 4.5), gz = hz + dx * sd * (D[1] / 2 + 4.5); if (hashStr('mg' + x.toFixed(0) + z.toFixed(0) + sd) < .36 && free(gx, gz, 5.5) && !wet(gx, gz) && offRoad(gx, gz, 4)) { put('m_garten', gx, gz, Math.atan2(dz * sd, -dx * sd), '', 1, 1, 1, 5.5); BURG_CLR.push(gx, gz); } } }); } }
+    if (box) for (let i = Math.ceil(box[0] / 90); i * 90 < box[2]; i++) for (let j = Math.ceil(box[1] / 90); j * 90 < box[3]; j++) { const k = hashStr('ma' + i + ',' + j), x = (i + .5 * k) * 90, z = (j + .5 * hashStr('mb' + i + ',' + j)) * 90; if (k < .45 && inBox(x, z) && !wet(x, z) && free(x, z, 6) && offRoad(x, z, 2) && !forest(x, z)) put('m_anger', x, z, k * 40, '', 1, 1, 1, 4); }
     if (TW.some(t => t.hz)) for (const it of out) if (/^m_(haus|laden|taverne|rathaus)/.test(it.v)) { let bt = null, bd = 1.25; for (const t of TW) { const d = Math.hypot(it.x - t.tx, it.z - t.tz) / t.R; if (d < bd) { bd = d; bt = t; } } if (bt && bt.hz) it.f = 'h'; } // Runde 167: brick houses in Hanse towns
   } else if (WELT === 'cyber') {
-    const n = items.length, par = items.map((_, i) => i), fd = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const a = items[i], b = items[j]; if (a.minx - 2 < b.maxx + 2 && b.minx - 2 < a.maxx + 2 && a.minz - 2 < b.maxz + 2 && b.minz - 2 < a.maxz + 2) par[fd(i)] = fd(j); }
-    const groups = new Map(); items.forEach((it, i) => { const k = fd(i); let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(it); });
-    let pi = 0;
-    for (const bs of groups.values()) { const A = bs.reduce((s2, b) => s2 + b.ar, 0); if (A <= 60) continue;
-      const pts = []; for (const b of bs) for (let i = 0; i < b.p.length; i++) pts.push(b.p[i]); const o = obb(Float32Array.from(pts)); if (!o) continue;
-      const named = (bs.find(b => W_CYBER[b.poi]) || {}).poi, nx = Math.max(1, Math.round(o.w / 55)), nz = Math.max(1, Math.round(o.d / 55));
-      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const u = (i + .5) / nx * o.w - o.w / 2, v = (j + .5) / nz * o.d - o.d / 2, x = o.cx + u * o.c - v * o.s, z = o.cz + u * o.s + v * o.c, k = hashStr('c' + x.toFixed(1) + z.toFixed(1));
-        if (nx * nz > 1 && k < .4) continue;
-        const cw = o.w / nx, cd = o.d / nz, w = Math.max(10, Math.min(22, cw - 8)), d = Math.max(10, Math.min(22, cd - 8)), H = Math.min(150, 35 + Math.sqrt(cw * cd) * 1.6 + k * 55);
-        const t = named && (i + j === 0 || k > .5) ? W_CYBER[named] : W_POOL[pi++ % W_POOL.length];
-        const nr = near(x, z, 80), ry = nr ? Math.atan2(nr.x - x, nr.z - z) : Math.atan2(o.c, o.s);
-        put(['c_turm_a', 'c_turm_b', 'c_turm_c', 'c_stufen_a', 'c_stufen_b'][Math.floor(k * 5)], x, z, ry, t, w / 16, H / 100, d / 16, 0); } }
-    let lc = 0; for (const r of R) { if (r.k !== 'm' || r.w < 5) continue; sampleLineDir(r.p, 30, (x, z, dx, dz) => { const sd = lc % 2 ? 1 : -1, o = r.w / 2 + 1.2; put(lc++ % 2 ? 'c_laterne_a' : 'c_laterne_b', x - dz * o * sd, z + dx * o * sd, Math.atan2(dz * sd, -dx * sd));
-      if (lc % 9 === 0) { const y = weltBase(x, z) + 24 + hashStr('h' + lc) * 50; out.push({ v: lc % 18 ? 'c_auto_a' : 'c_auto_b', x, y, z, ry: Math.atan2(dx, dz), sx: 1, sy: 1, sz: 1, t: '' }); }
-      if (lc % 23 === 0) put(lc % 46 ? 'c_ramen' : 'c_holo', x - dz * (o + 3) * -sd, z + dx * (o + 3) * -sd, Math.atan2(-dz * sd, dx * sd), lc % 46 ? 'RAMEN' : W_POOL[lc % W_POOL.length]); }); }
+    /* Every house of today becomes a house of its own on the same lot, so the streets stay streets; long or crooked ones are cut into lots.
+       Height from the real one, stretched; one in six large lots a tower. The front looks at the nearest street */
+    let pi = 0; const AX = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+    for (const it of items) { if (it.ar < 55 || !inB(it.cx, it.cz)) continue; const o = obb(it.p); if (!o) continue; const voll = it.ar / Math.max(1, o.w * o.d) > .74, ZL = voll ? 34 : 17, nx = Math.max(1, Math.round(o.w / ZL)), nz = Math.max(1, Math.round(o.d / ZL)), cw = o.w / nx, cd = o.d / nz; if (cw < 4.5 || cd < 4.5) continue;
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const u = (i + .5) / nx * o.w - o.w / 2, v = (j + .5) / nz * o.d - o.d / 2, x = o.cx + u * o.c - v * o.s, z = o.cz + u * o.s + v * o.c; if (nx * nz > 1 && !inPoly(x, z, it.p)) continue;
+        const k = hashStr('c' + x.toFixed(1) + z.toFixed(1)), k2 = hashStr('d' + z.toFixed(1) + x.toFixed(1)), gr = cw * cd, basis = Math.max(7, Math.min(26, (it.h || 9) * (.85 + k * .75))), H = gr > 170 && k2 < .17 ? 44 + k * 88 : gr > 90 && k2 < .4 ? basis + 9 + k * 14 : basis;
+        const nr = near(x, z, 60), base = Math.atan2(o.c, o.s); let q = 0; if (nr) { let bd = -2; const l = Math.hypot(nr.x - x, nr.z - z) || 1; for (let a = 0; a < 4; a++) { const r = base + a * Math.PI / 2, d = (Math.sin(r) * (nr.x - x) + Math.cos(r) * (nr.z - z)) / l; if (d > bd) { bd = d; q = a; } } }
+        const quer = q % 2 === 0, w = (quer ? cd : cw) - .3, d = (quer ? cw : cd) - .3, vorn = nr && nr.d < d / 2 + 24, t = !vorn ? '' : i + j === 0 && W_CYBER[it.poi] ? W_CYBER[it.poi] : k < .55 ? W_POOL[Math.floor(k2 * 997) % W_POOL.length] : ''; pi++;
+        putM('c_haus', x, z, base + q * Math.PI / 2, t, [+w.toFixed(1), +d.toFixed(1), Math.round(H)]); if (t && k < .4) { const r = base + q * Math.PI / 2; for (let a = 0; a < (it.poi ? 3 : 1); a++) leute(x + Math.sin(r) * (d / 2 + 1.6) + Math.cos(r) * (a - 1) * 2, z + Math.cos(r) * (d / 2 + 1.6) - Math.sin(r) * (a - 1) * 2); } } }
+    let lc = 0; for (const r of R) { if (r.w < 4 || r.t || r.b) continue; sampleLineDir(r.p, 24, (x, z, dx, dz) => { const sd = lc++ % 2 ? 1 : -1, o = r.w / 2 + 1, px = x - dz * o * sd, pz = z + dx * o * sd, ry = Math.atan2(dz * sd, -dx * sd); if (!inB(px, pz) || wet(px, pz)) return; const q = near(px, pz, 12); if (q && q.d < q.w / 2 + .4) return;
+      put('c_licht', px, pz, ry, ''); if (lc % 13 === 0) out.push({ v: 'c_dampf', x: x - dz * r.w * .25, y: weltBase(x - dz * r.w * .25, z + dx * r.w * .25), z: z + dx * r.w * .25, ry, sx: 1, sy: 1, sz: 1, t: '' });
+      if (lc % 11 === 0) { const sx = x + dz * (o + 2.6) * sd, sz = z - dx * (o + 2.6) * sd, q2 = near(sx, sz, 14); if (!wet(sx, sz) && !(q2 && q2.d < q2.w / 2 + 2) && !items.some(it => sx > it.minx - 2 && sx < it.maxx + 2 && sz > it.minz - 2 && sz < it.maxz + 2)) { putM(lc % 22 ? 'c_stand' : 'c_holo', sx, sz, Math.atan2(-dz * sd, dx * sd), '', lc % 22 ? [3.6, 2, 2.6] : [3, 3, 2]); if (lc % 22) for (let a = 0; a < 3; a++) leute(sx - dx * (a - 1) * 1.3 - dz * -sd * -2, sz - dz * (a - 1) * 1.3 + dx * -sd * -2); } } }); }
+    for (const pl of plazas) { if (Math.abs(ringArea(pl)) < 400) continue; let x = 0, z = 0; for (let i = 0; i < pl.length; i += 2) { x += pl[i]; z += pl[i + 1]; } x /= pl.length / 2; z /= pl.length / 2; if (!inPoly(x, z, pl) || !inB(x, z) || wet(x, z) || items.some(it => x > it.minx - 3 && x < it.maxx + 3 && z > it.minz - 3 && z < it.maxz + 3)) continue;
+      putM('c_holo', x, z, 0, '', [3, 3, 2]); for (let a = 0; a < 6; a++) { const w = a / 6 * 6.283, q = 5 + hashStr('hp' + a + Math.round(x)) * 4; if (inPoly(x + Math.cos(w) * q, z + Math.sin(w) * q, pl)) leute(x + Math.cos(w) * q, z + Math.sin(w) * q); } }
   }
 }
 /* Runde 654: the build is a generator - it stops once, where the heights of its streets at the tile's edge are known, and may take over those of a
@@ -4616,7 +4644,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
     if (WELT === 'heute' && osm.bauwerke) for (const L of osm.bauwerke) { if (L.art !== 4 || L.a !== 1) continue; const q = L.pts;
       for (let k = 0; k < q.length; k += 2) for (const it of items) { if (q[k] < it.minx || q[k] > it.maxx || q[k + 1] < it.minz || q[k + 1] > it.maxz || Math.abs(ringArea(it.p)) >= 250) continue; if (inPoly(q[k], q[k + 1], it.p)) it.pyl = true; } }
     const KTM = WELT === 'heute' ? kuehlt(osm.bauwerke) : []; if (KTM.length) for (const it of items) if (it.maxx - it.minx > 12 && inKuehl(KTM, it.minx, it.maxx, it.minz, it.maxz)) it.pyl = true; /* Runde 614 */
-    if (WELT !== 'heute') { const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0); weltBauten(items.filter(it => it.minH < 2), map.roads, collide, map, plazaPolys, [Math.min(c0[0], c1[0]), Math.min(c0[1], c1[1]), Math.max(c0[0], c1[0]), Math.max(c0[1], c1[1])], (x, z) => waterRings.some(q => inPoly(x, z, q))); gRemove(fpgrid, i => i.tile === tkey); fpItems = []; }
+    if (WELT !== 'heute') { const c0 = mk(ext0)(0, 0), c1 = mk(ext0)(ext0, ext0); weltBauten(items.filter(it => it.minH < 2), map.roads, collide, map, plazaPolys, [Math.min(c0[0], c1[0]), Math.min(c0[1], c1[1]), Math.max(c0[0], c1[0]), Math.max(c0[1], c1[1])], (x, z) => waterRings.some(q => inPoly(x, z, q)), (x, z) => ground.spr.push(x, z, 1.9, 1.9, 18, sprY(x, z, hashStr('p' + x.toFixed(1) + ',' + z.toFixed(1))))); gRemove(fpgrid, i => i.tile === tkey); fpItems = []; }
     else for (const it of items) {
       const { poly, p: outer, minH, wallTag } = it; let H = it.h;
       let cx = 0, cz = 0; for (let i = 0; i < outer.length; i += 2) { cx += outer[i]; cz += outer[i + 1]; } cx /= outer.length / 2; cz /= outer.length / 2;
@@ -4765,7 +4793,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
      the game had lawn between the street and the houses): a street without sidewalks (living street, minor, service, pedestrian) gets its
      front strip paved where houses stand along it - within 6 m of the edge (12 m between two rows of houses), on at least 3 of 5 samples (2.5 m apart) on that side.
      Gardens further back and single houses keep their lawn */
-  { const PV = hex('#b4aea4'); for (let li = 0; li < PAVEL.length; li += 2) { const line = PAVEL[li], w = PAVEL[li + 1], S = [];
+  { const PV = hex('#b4aea4'); if (WELT === 'west' || WELT === 'mittel') PAVEL.length = 0; for (let li = 0; li < PAVEL.length; li += 2) { const line = PAVEL[li], w = PAVEL[li + 1], S = [];
       sampleLineDir(line, 2.5, (x, z, dx, dz) => { const h = [0, 0]; for (let k = 0; k < 2; k++) { const sd = k ? 1 : -1, nx = -dz * sd, nz = dx * sd, d = firstBld(x, z, nx, nz, w / 2 + .25, w / 2 + 12, .5); if (d < Infinity) h[k] = d; } if (!(h[0] && h[1])) for (let k = 0; k < 2; k++) if (h[k] > w / 2 + 6) h[k] = 0; S.push([x, z, dx, dz, h]); }); /* within 12 m where houses stand on both sides (the street space between two rows), else within 6 m */
       for (let i = 0; i < S.length; i++) { const [x, z, dx, dz, h] = S[i]; for (let k = 0; k < 2; k++) { if (!h[k]) continue; let c = 0; for (let j = Math.max(0, i - 2); j <= Math.min(S.length - 1, i + 2); j++) if (S[j][4][k]) c++; if (c < 3) continue;
           const sd = k ? 1 : -1, nx = -dz * sd, nz = dx * sd, e0 = w / 2 - .1, h2 = h[k] + .3, a0 = x - dx * 1.3, b0 = z - dz * 1.3, a1 = x + dx * 1.3, b1 = z + dz * 1.3;
@@ -6258,13 +6286,16 @@ function jitter(c, s) { const j = 0.95 + s * 0.1; return [Math.min(1, c[0] * j),
 function baseOf(p) { let m = Infinity; const st = Math.max(2, Math.floor(p.length / 24) * 2); for (let i = 0; i < p.length; i += st) m = Math.min(m, dzLift(p[i], p[i + 1], hAt(p[i], p[i + 1]))); return isFinite(m) ? m : 0; }
 const sprY = (x, z, sd) => Math.floor(dzLift(x, z, hAt(x, z)) * 4) + sd * 0.999; // base height (in quarter metres) + seed, see sprites.js
 function shrub(G, x, z, r, h, col) {
-  if (WELT === 'cyber' || WELT === 'west') return;
+  if (WELT === 'cyber') return;
+  if (WELT === 'west') { if (G.spr) { const sd = hashStr('s' + Math.round(x * 10) + ',' + Math.round(z * 10)); if (sd < .5) G.spr.push(x, z, 1.4 + sd * 2, 1 + sd * 1.6, sd < .2 ? 14 : sd < .32 ? 6 : sd < .42 ? 7 : 8, sprY(x, z, sd * 2)); } return; }
   if (G.spr) { const sd = hashStr('s' + Math.round(x * 10) + ',' + Math.round(z * 10)); G.spr.push(x, z, 2.3 * r, Math.max(1, h * .95), sd < .15 ? 7 : sd < .5 ? 14 : 6, sprY(x, z, sd)); return; }
   G.crown(x, -h * 0.4, z, r, h * 1.3, col);
 }
 function tree(G, x, z, s, rnd, conifer) {
-  if (WELT === 'cyber') return;
-  if (WELT === 'west') { if (WOUT && rnd() < .3) { const r = rnd(); WOUT.push({ v: r < .2 ? 'w_kaktus_b' : r < .4 ? 'w_kaktus_a' : r < .55 ? 'w_kaktus_c' : r < .7 ? 'w_fels_a' : r < .8 ? 'w_fels_b' : 'w_strauch', x, y: weltBase(x, z), z, ry: rnd() * 6.283, sx: s, sy: s, sz: s, t: '' }); } return; }
+  /* Runde 696: the plants of the west (cacti, agaves, rocks, dry wood) and the light trees of the neon city are pixel sprites like every tree (sprites.js) */
+  if (WELT === 'cyber') { if (G.spr && rnd() < .45) { const r = rnd(), q = 4.4 * s; G.spr.push(x, z, q, q * (r < .5 ? 1.1 : 1.35), r < .5 ? 0 : r < .75 ? 1 : 2, sprY(x, z, rnd())); } return; }
+  if (WELT === 'west') { if (G.spr && rnd() < .42) { const r = rnd(), sd = rnd(), T = r < .2 ? [0, 4, 6] : r < .34 ? [1, 3.4, 5.4] : r < .42 ? [2, 2, 4.4] : r < .52 ? [3, 2.2, 1.9] : r < .6 ? [4, 4.6, 5] : r < .68 ? [5, 3.6, 4.6] : r < .8 ? [6, 2.2, 1.7] : r < .85 ? [10, 5.4, 4.4] : r < .92 ? [11, 2.4, 1.8] : r < .96 ? [12, 6, 6.6] : [9, 1.7, 1.6];
+      G.spr.push(x, z, T[1] * s, T[2] * s, T[0], sprY(x, z, sd)); } return; }
   if (G.spr) {
     const r = rnd(), sd = rnd();
     // sprite sorts (see sprites.js): [type, width, height] per size unit, picked by weight
@@ -7135,7 +7166,7 @@ function* waterField(polys, lines, toL, cls, G) {
 }
 // base ground of a tile with terrain: meadow quads per row run of land cells, so the lowered water is not covered
 function meadow(G, toL, f) {
-  const c0 = toL(0, 0), c1 = toL(4096, 4096), x0 = Math.min(c0[0], c1[0]), x1 = Math.max(c0[0], c1[0]), z0 = Math.min(c0[1], c1[1]), z1 = Math.max(c0[1], c1[1]), MW = hex(WELT === 'west' ? '#dcb27a' : WELT === 'cyber' ? '#101018' : '#8fa067');
+  const c0 = toL(0, 0), c1 = toL(4096, 4096), x0 = Math.min(c0[0], c1[0]), x1 = Math.max(c0[0], c1[0]), z0 = Math.min(c0[1], c1[1]), z1 = Math.max(c0[1], c1[1]), MW = hex(WELT === 'west' ? '#e0b984' : WELT === 'cyber' ? '#3a3c60' : '#8fa067');
   if (!f) { const n = 8; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const ax = x0 + (x1 - x0) * i / n, bx = x0 + (x1 - x0) * (i + 1) / n, az = z0 + (z1 - z0) * j / n, bz = z0 + (z1 - z0) * (j + 1) / n;
       G.quad([ax, -0.08, az], [bx, -0.08, az], [bx, -0.08, bz], [ax, -0.08, bz], MW, 0, 1, 0); } return; }
   // land as polygons from the simplified shore outline (outer loops with their lakes as holes) - smooth banks, far fewer triangles

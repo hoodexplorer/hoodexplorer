@@ -54,7 +54,7 @@ function openNow(oh, d) { if (!oh || oh === '24/7') return true; let known = fal
 function advent(d) { const m = d.getMonth(), day = d.getDate(); return (m === 10 && day >= 20) || (m === 11 && day <= 30); }
 function sitesFor(els) { const out = [], d = new Date(), km = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * .62) * 111;
   const size = e => { if (!e.poly) return 0; let ar = 0; const P = e.poly; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) ar += (P[j + 1] * P[i] - P[i + 1] * P[j]); return Math.abs(ar) / 2 * 111e3 * 68e3; };
-  for (const e of els) { if (e.sq) continue; /* squares only carry christmas markets (below) */ if (e.xm && !MK.xmas) continue; if (!e.xm && !MK.on) continue; if (MK.tage) { if (e.xm ? !advent(d) : !openNow(e.oh, d)) continue; } out.push(Object.assign({ kind: e.xm ? 'x' : 'w' }, e)); }
+  for (const e of els) { if (e.sq) continue; /* squares only carry christmas markets (below) */ if (e.xm && (!MK.xmas || /^(west|cyber|mittel)$/.test(window.HX_WELT))) continue; /* Runde 696: no Christmas huts in the other worlds */ if (!e.xm && !MK.on) continue; if (MK.tage) { if (e.xm ? !advent(d) : !openNow(e.oh, d)) continue; } out.push(Object.assign({ kind: e.xm ? 'x' : 'w' }, e)); }
   /* Runde 383c: christmas markets come ready from the data (real ones from OSM and Wikidata, one stand-in per town without: werkzeuge/maerkte_bauen.py) */
   return out; }
 

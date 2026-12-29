@@ -534,7 +534,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1430' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1431' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -725,12 +725,22 @@ function roofUpdate() { let id = 0; hxRoofN.value = 0; if (hxCov.value.w <= 0) r
 const hxPwOff = { value: (() => { try { return localStorage.getItem('hx.strom') === '0' ? 1 : 0; } catch (e) { return 0; } })() }; /* Runde 589 (Nutzer: Stromleitungen per Menue an und aus): 1 - power lines, towers and contact lines hidden in the ground shader (worker marks them in aThin) */
 const hxRH = { value: 258 }; /* Runde 286: render target height for the thin-piece fade (set in makeRT) */
 // squares and pedestrian zones: a paving pattern drawn in the shader (no extra geometry); recognised by their sand colour
+/* Runde 696: ground patterns of the other worlds (today: nothing). 17 cm grains fade out before they get smaller than a pixel, patches stay */
+const WELT_BODEN = WELT === 'heute' ? '' : `{ vec3 wN = normalize(cross(dFdx(vGW), dFdy(vGW))); vec2 wP = vGW.xz, wW = fwidth(wP); float wF = clamp(1.3 - max(wW.x, wW.y) * 8.0, 0.0, 1.0), wK = hxH(floor(wP * 6.0)), wL = step(.6, abs(wN.y));
+  vec2 wG = wP / 7.0, wI = floor(wG), wQ = fract(wG); wQ = wQ * wQ * (3.0 - 2.0 * wQ); float wB = mix(mix(hxH(wI), hxH(wI + vec2(1, 0)), wQ.x), mix(hxH(wI + vec2(0, 1)), hxH(wI + vec2(1, 1)), wQ.x), wQ.y); vec3 wC = diffuseColor.rgb;
+` + (WELT === 'west' ? `  if (wC.r > wC.b * 1.15) { wC *= 1.0 + (floor(wB * 5.0) / 5.0 - .4) * .2; float wR = sin(wP.x * 1.7 + wP.y * .6 + wB * 9.0); wC *= 1.0 + wF * (step(.93, wK) * -.11 + step(wK, .06) * .07 + step(.86, wR) * .05); }
+` : WELT === 'mittel' ? `  if (wC.g > wC.r * 1.03) { wC *= mix(vec3(.9, .97, .86), vec3(1.14, 1.08, .9), floor(wB * 5.0) / 4.0); wC *= 1.0 + wF * (step(.88, wK) * .07 - step(wK, .12) * .06); float wS = hxH(floor(wP * 6.0) + 71.0); if (wF > .5 && wS > .994) wC = wS > .998 ? vec3(.93, .85, .4) : vec3(.95, .93, .92); }
+  else if (wC.r > wC.b * 1.02) wC *= 1.0 + (wB - .5) * .16 + wF * (step(.85, wK) * .05 - step(wK, .12) * .06);
+` : `  vec2 wZ = floor(wP / 21.0), wO = (vec2(hxH(wZ), hxH(wZ + 9.0)) * .4 + .3) * 21.0 + wZ * 21.0; float wD = max(0.0, 1.0 - length(wP - wO) / 11.0), wH = hxH(wZ + 33.0); wD = floor(wD * 6.0 + .32 + hxH(floor(wP * 6.0)) * .36 * wF) / 6.0; vec3 wNe = wH < .3 ? vec3(1.0, .22, .7) : wH < .58 ? vec3(.15, .8, 1.0) : wH < .75 ? vec3(1.0, .7, .25) : wH < .88 ? vec3(.5, .35, 1.0) : vec3(.25, 1.0, .6);
+  float wT = step(.62, wB); wC *= 1.0 - wT * .25 + wF * (wK - .5) * .1; totalEmissiveRadiance += wNe * wL * wD * (.24 + wT * .2);
+`) + `  diffuseColor.rgb = mix(diffuseColor.rgb, wC, wL); }
+`;
 groundMat.onBeforeCompile = sh => {
   sh.uniforms.uFT = waterTime; sh.uniforms.uCausG = { value: causticTex }; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFT; uniform sampler2D uCausG;\nfloat hxH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }');
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; attribute float aThin; varying float vThin; varying float vLat; uniform float uRH; uniform float uPwOff;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_COLOR\nif (abs(color.b * 255.0 - 4.0) < .6) gl_Position.z += 6e-5 * gl_Position.w;\n#endif\nfloat aT = aThin, aPw = 0.0; if (aT > .1 && aT < .2) { aPw = 1.0; aT = 0.0; } else if (aT > .78 && aT < .92) { aPw = 1.0; aT = 1.0; } else if (aT > .3 && aT < .7) aPw = 1.0; if (aPw * uPwOff > .5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);\nvLat = aT > .3 && aT < .7 ? 1.0 : aT > .02 && aT < .08 ? -1.0 : 0.0; if (vLat < -.5) aT = 0.0; /* Runde 649: -1 a wall over a tunnel opening, not cut out there */ vThin = vLat > .5 ? 0.0 : aT * (projectionMatrix[2][3] != 0.0 ? -mvPosition.z : 1.0) * 2.0 / (projectionMatrix[1][1] * uRH);'); /* metres per render pixel at this corner (0: not thin) */
   sh.uniforms.uMouA = MOUTH.a; sh.uniforms.uMouB = MOUTH.b; sh.uniforms.uMouN = MOUTH.n; sh.uniforms.uMouT = MOUTH.t; sh.uniforms.uMouE = MOUTH.e;
-  sh.uniforms.uAOT = hxAOT; sh.uniforms.uAOH = hxAOH; sh.uniforms.uAOB = hxAOB; sh.uniforms.uAOY = hxAOY; sh.uniforms.uAOS = hxAOS; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nfloat hxKl = .5;\n' + AO_GLSL_DEC).replace('#include <emissivemap_fragment>', '{ vec3 kc = diffuseColor.rgb; float kx = max(kc.r, max(kc.g, kc.b)), kn = min(kc.r, min(kc.g, kc.b)); hxKl = kx - kn < .06 && kx > .2 && kx < .46 && kc.b >= kc.r - .004 ? .56 : kn > .72 && kx - kn < .12 ? .44 : .5; }\n' + AO_GLSL + '\n#include <emissivemap_fragment>'); /* Runde 604; Runde 621 (Nutzer: Zeichenstil - "dass man auch Straßen sieht"): flat ground says what it is in the mark of the picture - asphalt .56, white marking .44, else .5 */
+  sh.uniforms.uAOT = hxAOT; sh.uniforms.uAOH = hxAOH; sh.uniforms.uAOB = hxAOB; sh.uniforms.uAOY = hxAOY; sh.uniforms.uAOS = hxAOS; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nfloat hxKl = .5;\n' + AO_GLSL_DEC).replace('#include <emissivemap_fragment>', WELT_BODEN + '{ vec3 kc = diffuseColor.rgb; float kx = max(kc.r, max(kc.g, kc.b)), kn = min(kc.r, min(kc.g, kc.b)); hxKl = kx - kn < .06 && kx > .2 && kx < .46 && kc.b >= kc.r - .004 ? .56 : kn > .72 && kx - kn < .12 ? .44 : .5; }\n' + AO_GLSL + '\n#include <emissivemap_fragment>'); /* Runde 604; Runde 621 (Nutzer: Zeichenstil - "dass man auch Straßen sieht"): flat ground says what it is in the mark of the picture - asphalt .56, white marking .44, else .5 */
   sh.uniforms.uRH = hxRH; sh.uniforms.uPwOff = hxPwOff; sh.uniforms.uCov = hxCov; sh.uniforms.uCovD = hxCovD; sh.uniforms.uRoofA = hxRoofA; sh.uniforms.uRoofB = hxRoofB; sh.uniforms.uRoofN = hxRoofN;
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vThin; varying float vLat; uniform vec4 uCov; uniform vec3 uCovD; uniform vec4 uRoofA[24]; uniform vec3 uRoofB[24]; uniform int uRoofN; uniform vec4 uMouA[8]; uniform vec4 uMouB[8]; uniform int uMouN; uniform vec3 uMouT[8]; uniform float uMouE[8];').replace('#include <color_fragment>', `#include <color_fragment>
     /* Runde 621: the slope in front of a tunnel mouth is left out, the street runs on into the tube */
@@ -1947,7 +1957,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1430" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1431" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2361,6 +2371,16 @@ const MOODS = [
  /* Runde 519/520: pencil sketch - only the post pass changes (hand-drawn outlines, flat faces), px: pixel size 2 */
  { id: 'bleistift', name: 'Bleistift', hint: 'Handgezeichnete Umrisse auf Papier', sky: '#f4efe4', fog: '#f4efe4', fogD: .011, hs: '#ffffff', hg: '#6a6a6a', hi: .75, sun: '#ffffff', si: .95, dir: [.5, .75, .35], glass: '#5a5a5a', glow: '#8a8a8a', stars: 0, lamp: 0, disc: '#f4efe4', orb: '#ffd35c', tint: '#ffffff', sat: 1, con: 1, ps: 0, dith: 0, sin: 0, edge: 0, sketch: 1, fill: 2, thick: .3, over: 1, px: 2, pal: GRAY, sw: ['#f4efe4', '#e8c4a8', '#cfd9a8', '#b4cbd6', '#5c5c62', '#2e2e34'] }
 ];
+/* Runde 696: the other worlds have their own light for the same hours */
+{ const M = { west: { morgen: { sky: '#f0c9a4', fog: '#eccaa6', fogD: .006, hs: '#ffe6cc', hg: '#a8764e', sun: '#ffd0a0', si: .8, tint: '#fff2e2', sat: 1.05, ps: .3 },
+      mittag: { sky: '#5fc4d0', fog: '#e6cfa4', fogD: .0042, hs: '#e8f6ff', hg: '#c89a66', hi: .72, sun: '#fff0cc', si: 1, tint: '#fff8ec', sat: 1.12, con: 1.06, ps: .28, dith: .04, pal: ['#2c1c16', '#54362a', '#85523a', '#b5523a', '#d88a52', '#f2e6cc', '#e8bc7e', '#c8a05e', '#7f9a56', '#48684a', '#5fa8b4', '#a8d8d8'] },
+      gold: { sky: '#f8b87c', fog: '#f0c290', fogD: .005, hs: '#ffeacc', hg: '#b08a68', hi: 1.05, sun: '#ffd49c', si: 1, tint: '#fff4e6', sat: 1.05, ps: .12 },
+      nacht: { sky: '#1c2a5a', fog: '#2c3a6c', fogD: .0065, hs: '#8fa6ee', hg: '#5a4668', hi: .84, sun: '#c0ccff', si: .5, tint: '#e0e2ff', ps: .35 } },
+    mittel: { morgen: { fogD: .007, sat: 1 }, gold: { sky: '#f8bc88', fog: '#eec8a0', fogD: .005, hs: '#ffeed4', hg: '#a09a72', hi: 1.05, sun: '#ffdca8', si: 1, tint: '#fff6ea', sat: 1.05, ps: .12 }, mittag: { sky: '#8ccbe8', fog: '#c8e0e0', fogD: .005, hs: '#e2f0ff', hg: '#a8a478', hi: .74, si: 1, tint: '#fffaf0', sat: 1.1, con: 1.05, ps: .3, dith: .04, pal: ['#2a2420', '#4c4238', '#7a6a56', '#a8483a', '#cc7a4c', '#f4ead4', '#e6c878', '#b0c060', '#74a048', '#3f6a3c', '#6fa8c0', '#c0dce4'] },
+      nacht: { sky: '#16244e', fog: '#24386a', fogD: .0075, hs: '#86a4ea', hg: '#3f4a5c', hi: 1, sun: '#bccaff', si: .5, tint: '#dce4ff', ps: .35 } },
+    cyber: { nacht: { sky: '#1c1240', fog: '#3a1f5e', fogD: .0085, hs: '#8a86e8', hg: '#4a2a6a', hi: 1.2, sun: '#ff9ae0', si: .3, glass: '#2a2a5c', tint: '#f0e6ff', sat: 1.22, con: 1.06, ps: .25, dith: .05, lamp: 1.5, pal: ['#0c0a20', '#1e1a42', '#352f6a', '#5a4a9a', '#8a6cc8', '#c8b8f0', '#38c8e8', '#ff4fb4', '#ffb35c', '#2a6a7a', '#9a2f7a', '#f0f0ff'] },
+      gold: { sky: '#d8508a', fog: '#b0508a', hs: '#ffb0d0', hg: '#4a2a6a', lamp: 1 } } }[WELT];
+  if (M) for (const m of MOODS) if (M[m.id]) Object.assign(m, M[m.id]); }
 const C = new THREE.Color(), rgb = h => { C.set(h); return [C.r, C.g, C.b]; };
 function flat(m) { const o = { mx: 0 }; for (const k in m) { const v = m[k];
   if (k === 'pal') { o.pal = []; v.forEach(h => o.pal.push(...rgb(h))); }
@@ -3249,7 +3269,7 @@ function passLining(L) { if (PASSV.mesh) { scene.remove(PASSV.mesh); PASSV.mesh.
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
   PASSV.mesh = new THREE.Mesh(g, PASSMAT); PASSV.mesh.frustumCulled = false; scene.add(PASSV.mesh); }
 function buildingAt(x, z) {
-  if (PASS_APP.size && inPassage(x, z)) return null; /* Runde 248: through a building passage */
+  if (PASS_APP.size && WELT !== 'mittel' && WELT !== 'west' && inPassage(x, z)) return null; /* Runde 696: no gateways through the houses of the kit */ /* Runde 248: through a building passage */
   return rawBuildingAt(x, z);
 }
 /* Runde 356 (Nutzer, Ornbau Altstadt 4/5 against Google Earth: an open lane between two houses became a gateway - the left edge lay in one
@@ -3690,7 +3710,7 @@ function checkReady() {
   /* Runde 465 (Nutzer: man konnte schon laufen, sah aber nur graue und grüne Fernlandschaft, der Rest kam viel später): ready only when
      built ground really lies under the figure and all around it (150 m, every point) and no blocks wait; the 30 s limit no longer
      lets an empty world through - after 45 s the near ground (60 m) is enough, after 120 s it is shown anyway */
-  if (waited < 120000 && !(loaded.ground && (loaded.bld || waited > 8000) && JOBQ[0].length + JOBQ[1].length < 4 && groundAround(150) >= 9) && !(waited > 45000 && groundAround(60) >= 7)) return;
+  if (waited < 120000 && !(loaded.ground && (loaded.bld || WELT !== 'heute' /* Runde 696: no LoD2 there - the houses come with the ground; it always waited the full 8 s */ && !(window.HXW && HXW.offen) || waited > 8000) && JOBQ[0].length + JOBQ[1].length < 4 && groundAround(150) >= 9) && !(waited > 45000 && groundAround(60) >= 7)) return;
   {
     hxLog('Welt frei nach ' + ((Date.now() - readyTimer) / 1000).toFixed(1) + ' s (Boden 150 m: ' + groundAround(150) + '/9, wartend ' + JOBQ[0].length + '/' + JOBQ[1].length + ')');
     if (!P.placed) placePlayer(true); worldReady = true; if (worker) worker.postMessage({ type: 'frei', on: true }); /* Runde 505 */ if (!LOADT.ready) LOADT.ready = performance.now(); $('stick').closest('.hud').classList.remove('laden'); // Runde 125: controls fade in

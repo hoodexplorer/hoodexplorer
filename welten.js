@@ -7,7 +7,7 @@
 (() => {
   const X = window.HXTR, WELT = window.HX_WELT || 'heute';
   const NAMES = { heute: 'Heute', west: 'Western', cyber: 'Cyberpunk', mittel: 'Mittelalter' };
-  const MOOD = { heute: null, west: 'mittag', cyber: 'nacht', mittel: 'morgen' };
+  const MOOD = { heute: null, west: 'mittag', cyber: 'nacht', mittel: 'mittag' };
   // ---- switch in the options sheet
   const seg = document.getElementById('weltSeg');
   if (seg) for (const id in NAMES) {
@@ -35,7 +35,7 @@
       .replace('void main() {', 'void main() {\n  { vec3 rel = vRelW - vec3(0.0, 1.0, 0.0); float s = dot(rel, uToCam);\n    if (s > 0.3 && s < uCamDist && dot(rel.xz, uToCam.xz) > 0.4) { float dl = length(rel - uToCam * s); if (dl < 5.0 && hxBayer(gl_FragCoord.xy) < 0.85 * (1.0 - smoothstep(3.0, 5.0, dl))) discard; } }'); // Runde 167: a small dithered hole instead of a hard 12 m cylinder
   }; }
   if (U) [matBody, matGlow].forEach(seeThrough);
-  let MAN = null; fetch('welten/welten.json?v=441').then(r => r.json()).then(j => { MAN = j; for (const k of dirty) load(k); });
+  const MAN = {}; /* Runde 696: every model of the three worlds comes from the kits */
   /* Runde 154: the castle of the medieval world is built here in code (no Blender model): rock base, curtain wall with battlements,
      four corner towers, gatehouse facing the town (+z), keep with lit windows and a banner, a hall with a steep roof */
   function burgParts() {
@@ -131,7 +131,7 @@
   const signMeshes = new Map();
   function signs(key) {
     const old = signMeshes.get(key); if (old) { X.scene.remove(old); old.geometry.dispose(); signMeshes.delete(key); }
-    const arr = TILES.get(key); if (!arr || !MAN) return;
+    const arr = TILES.get(key); if (!arr) return;
     const pos = [], uv = [];
     for (const it of arr) {
       if (!it.t) continue; const s = KITN(it.v) ? HXMB.sign(it) : MAN[it.v] && MAN[it.v].schild; if (!s) continue;
@@ -154,16 +154,20 @@
     if (list && list.length) { TILES.set(key, list); for (const it of list) dirty.add(it.v); } else TILES.delete(key);
     kitTile(key); signs(key); if (!pend) { pend = true; setTimeout(flush, 120); }
   }
-  /* Runde 159: medieval buildings from the kit - one merged mesh per tile, one material (atlas) for all */
-  const KMESH = new Map();
+  /* Runde 159/696: buildings from the kit, one material for all; per tile merged meshes of 280 m squares (what is out of view is not drawn),
+     built nearest first, a few milliseconds per frame. HXW.offen: squares near the player still to build (the world opens after them) */
+  const KMESH = new Map(), KQ = []; let kaktiv = false;
+  const kweg = m => { X.scene.remove(m); m.geometry.dispose(); };
   function kitTile(key) {
-    if (!window.HXMB) return; const old = KMESH.get(key); if (old) { X.scene.remove(old); old.geometry.dispose(); KMESH.delete(key); }
-    const arr = TILES.get(key); if (!arr) return; const g = HXMB.build(arr); if (!g) return;
-    const m = new THREE.Mesh(g, HXMB.mat); m.frustumCulled = true; X.scene.add(m); KMESH.set(key, m);
+    if (!window.HXMB) return; for (let i = KQ.length - 1; i >= 0; i--) if (KQ[i].key === key) KQ.splice(i, 1);
+    const alt = KMESH.get(key) || new Map(), arr = TILES.get(key); if (!arr) { for (const m of alt.values()) kweg(m); KMESH.delete(key); return; } if (!HXMB.ready) return;
+    const G = new Map(); for (const it of arr) { if (!HXMB.KIT.has(it.v)) continue; const k = Math.floor(it.x / 280) + ',' + Math.floor(it.z / 280); let g = G.get(k); if (!g) G.set(k, g = []); g.push(it); }
+    for (const [k, m] of alt) if (!G.has(k)) { kweg(m); alt.delete(k); }
+    KMESH.set(key, alt); for (const [k, list] of G) { const [a, b] = k.split(',').map(Number); KQ.push({ key, k, list, x: (a + .5) * 280, z: (b + .5) * 280 }); } if (!kaktiv) { kaktiv = true; setTimeout(kbau, 0); }
   }
-  if (window.HXMB) { HXMB.mat.onBeforeCompile = sh => HXMB.prep(sh, U); HXMB.mat.customProgramCacheKey = () => 'hxmittelkit2'; // Runde 167: see-through per building (in prep)
-    HXMB.onReady = () => { for (const k of TILES.keys()) { kitTile(k); signs(k); } }; }
+  const kfern = q => Math.hypot(q.x - X.P.x, q.z - X.P.z);
+  function kbau() { const frei = window.HXD && HXD.worldReady, t0 = performance.now(); do { if (!KQ.length) { kaktiv = false; return; } let b = 0; for (let i = 1; i < KQ.length; i++) if (kfern(KQ[i]) < kfern(KQ[b])) b = i; const q = KQ.splice(b, 1)[0], M = KMESH.get(q.key); if (!M) continue;
+      const g = HXMB.build(q.list), alt = M.get(q.k); if (alt) { kweg(alt); M.delete(q.k); } if (g) { const m = new THREE.Mesh(g, HXMB.mat); X.scene.add(m); M.set(q.k, m); } } while (performance.now() - t0 < (frei ? 3 : 14)); if (frei) requestAnimationFrame(kbau); else setTimeout(kbau, 0); }
   function drop(prefix) { for (const k of [...TILES.keys()]) if (k.startsWith(prefix)) tile(k, null); for (const k of [...KMESH.keys()]) if (k.startsWith(prefix)) kitTile(k); }
-  const wait = setInterval(() => { if (!MAN) return; clearInterval(wait); for (const k of TILES.keys()) signs(k); }, 300);
-  window.HXW = { tile, drop, welt: WELT, get count() { let n = 0; for (const a of TILES.values()) n += a.length; return n; }, V, TILES };
+  window.HXW = { tile, drop, welt: WELT, get offen() { let n = 0; for (const q of KQ) if (kfern(q) < 420) n++; return n + (window.HXMB && !HXMB.ready ? 1 : 0); }, get count() { let n = 0; for (const a of TILES.values()) n += a.length; return n; }, V, TILES };
 })();

@@ -6,56 +6,19 @@
    Shader: Zelle des Atlas per Vertex-Attribut (aCell), Wiederholung per fract(), Alpha-Schnitt für Sticker,
    aGlow = leuchtet nachts (Fenster, Laternen, Esse). */
 (() => {
-  const X = window.HXTR; if (!X || !window.THREE || (window.HX_WELT || 'heute') !== 'mittel') return;
-  let CELLS = null; const atlas = new THREE.TextureLoader().load('welten/mittel_atlas.png?v=3', t => { t.needsUpdate = true; });
-  atlas.magFilter = atlas.minFilter = THREE.NearestFilter; atlas.onUpdate = () => { if (atlas.image) uAtSz.value.set(atlas.image.width, atlas.image.height); }; atlas.generateMipmaps = false; atlas.encoding = THREE.sRGBEncoding;
-  fetch('welten/mittel_atlas.json?v=5').then(r => r.json()).then(j => { CELLS = j; if (window.HXMB) HXMB.onReady && HXMB.onReady(); });
-  const uNight = { value: 0 }, uTime = { value: 0 }, uAtSz = { value: new THREE.Vector2(512, 512) };
-  const mat = new THREE.MeshLambertMaterial({ map: atlas, alphaTest: .5, side: THREE.DoubleSide }); mat.extensions = { derivatives: true }; // fwidth for the fade below
-
-  // ------------------------------------------------------------------ Geometrie-Sammler mit Lage-Stapel
-  class K {
-    constructor() { this.p = []; this.uv = []; this.c = []; this.g = []; this.s = []; this.b = []; this.a = []; this.bc = [0, 0, 0]; this.spin = [0, 0, 0, 0]; this.T = [[0, 0, 0, 0]]; }
-    push(x, y, z, r) { const [px, py, pz, pr] = this.T[this.T.length - 1], c = Math.cos(pr), s = Math.sin(pr); this.T.push([px + x * c + z * s, py + y, pz - x * s + z * c, pr + r]); }
-    pop() { this.T.pop(); }
-    P(x, y, z) { const [px, py, pz, pr] = this.T[this.T.length - 1], c = Math.cos(pr), s = Math.sin(pr); return [px + x * c + z * s, py + y, pz - x * s + z * c]; }
-    poly(pts, uvs, cell, glow) { // Dreiecksfächer
-      const C = CELLS[cell] || CELLS.c_putz; const W = pts.map(p => this.P(p[0], p[1], p[2]));
-      for (let i = 1; i + 1 < W.length; i++) for (const k of [0, i, i + 1]) { this.p.push(...W[k]); this.uv.push(uvs[k][0], uvs[k][1]); this.c.push(C[0], C[1], C[2], C[3]); this.g.push(glow || 0); this.s.push(...this.spin); this.b.push(...this.bc); this.a.push(C[6] === undefined ? .5 : C[6], C[7] === undefined ? .5 : C[7], C[8] === undefined ? .5 : C[8]); }
-    }
-    wall(a, b, y0, h, cell, rep) { // senkrechtes Viereck a=(x,z) → b; rep = [Meter je Kachel] → Wiederholung
-      const L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = rep ? L / rep[0] : .998, v = rep ? h / rep[1] : .998, o = rep ? 0 : .002;
-      this.poly([[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y0 + h, b[1]], [a[0], y0 + h, a[1]]], [[o, o], [u, o], [u, v], [o, v]], cell);
-    }
-    box(w, d, h, x, y, z, cell, rep, top = true) {
-      const a = [x - w / 2, z + d / 2], b = [x + w / 2, z + d / 2], c = [x + w / 2, z - d / 2], e = [x - w / 2, z - d / 2];
-      for (const [p, q] of [[a, b], [b, c], [c, e], [e, a]]) this.wall(p, q, y, h, cell, rep);
-      if (top) this.poly([[a[0], y + h, a[1]], [b[0], y + h, b[1]], [c[0], y + h, c[1]], [e[0], y + h, e[1]]], [[0, 0], [w / (rep ? rep[0] : w), 0], [w / (rep ? rep[0] : w), d / (rep ? rep[1] : d)], [0, d / (rep ? rep[1] : d)]], cell);
-    }
-    prism(r, h, x, y, z, n, cell, rep = [3.2, 3.2]) {
-      for (let i = 0; i < n; i++) { const a0 = i / n * 6.2832, a1 = (i + 1) / n * 6.2832, s = 2 * Math.PI * r / n / rep[0];
-        this.poly([[x + Math.cos(a0) * r, y, z + Math.sin(a0) * r], [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r], [x + Math.cos(a1) * r, y + h, z + Math.sin(a1) * r], [x + Math.cos(a0) * r, y + h, z + Math.sin(a0) * r]],
-          [[i * s, 0], [(i + 1) * s, 0], [(i + 1) * s, h / rep[1]], [i * s, h / rep[1]]], cell); }
-    }
-    cone(r, h, x, y, z, n, cell, rot = 0) {
-      const sl = Math.hypot(r, h), wb = 2 * r * Math.sin(Math.PI / n) / 1.6;
-      for (let i = 0; i < n; i++) { const a0 = rot + i / n * 6.2832, a1 = rot + (i + 1) / n * 6.2832;
-        this.poly([[x + Math.cos(a0) * r, y, z + Math.sin(a0) * r], [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r], [x, y + h, z]], [[0, 0], [wb, 0], [wb / 2, sl / 1.6]], cell); }
-    }
-    sticker(name, x, y, z, rot = 0, w, h, out = .04, glow = 0) { // Bild auf der Wand, Blick +z (lokal), Mitte unten bei (x, y, z)
-      const C = CELLS[name]; if (!C) return; w = w || C[4] / 20; h = h || C[5] / 20;
-      this.push(x, y, z, rot); this.poly([[-w / 2, 0, out], [w / 2, 0, out], [w / 2, h, out], [-w / 2, h, out]], [[.002, .002], [.998, .002], [.998, .998], [.002, .998]], name, glow); this.pop();
-    }
-    sprite(name, x, y, z, k = 1, rot = 0) { // Kreuz aus zwei Bildern
-      const C = CELLS[name]; if (!C) return; const w = C[4] / 20 * k, h = C[5] / 20 * k;
-      for (const a of [rot, rot + Math.PI / 2]) { const c = Math.cos(a) * w / 2, s = Math.sin(a) * w / 2;
-        this.poly([[x - c, y, z - s], [x + c, y, z + s], [x + c, y + h, z + s], [x - c, y + h, z - s]], [[.002, .002], [.998, .002], [.998, .998], [.002, .998]], name); }
-    }
-  }
+  const B = window.HXBK; if (!B || window.HX_WELT !== 'mittel') return; const { FELL, pferd, reiter } = B; let CELLS = null;
+  /* Atlas aus Blender, dazu gemalte Zellen (Runde 696): Rauch, Feuer, Rad, Beete, Marktware, Wäsche */
+  const ware = (cs, n) => m => { m.r(0, 9, m.w, 7, '#8a6238'); m.r(0, 12, m.w, 1, '#5f4022'); for (let i = 0; i < n; i++) { const x = 1 + m.z() * (m.w - 5), y = 2 + m.z() * 6, c = cs[(m.z() * cs.length) | 0]; m.r(x, y, 4, 4, c); m.p(x + 1, y, '#fff0d0'); } };
+  Promise.all([new Promise((a, b) => { const i = new Image(); i.onload = () => a(i); i.onerror = b; i.src = 'welten/mittel_atlas.png?v=3'; }), fetch('welten/mittel_atlas.json?v=5').then(r => r.json())]).then(([im, alt]) => {
+    B.male(im.width, im.height + 128, Object.assign({}, B.TEILE, { rauch: B.RAUCH, c: [4, 4, m => m.all('#ffffff')],
+      beet: [32, 32, m => { m.all('#6b4a2e'); for (let y = 2; y < 32; y += 6) { m.r(0, y + 3, 32, 2, '#573a22'); for (let x = 1; x < 32; x += 4) { const c = ['#5f8f3e', '#7fae4c', '#4c7a36', '#a4b84e'][(y / 6 | 0) % 4]; m.r(x, y, 3, 3, c); m.p(x + 1, y, '#b8d878'); } } }],
+      obst: [28, 16, ware(['#c8342c', '#e07a2a', '#7fae3c', '#e8c23a'], 26)], brot: [28, 16, ware(['#c88a42', '#a8682c', '#e0ac62'], 18)], tuch: [28, 16, ware(['#8e2f3a', '#2f5a8a', '#d8a83a', '#5a7a3a'], 14)],
+      flecht: [32, 20, m => { for (let x = 1; x < 32; x += 6) m.r(x, 0, 2, 20, '#6e4b2b'); for (let y = 5; y < 19; y += 3) for (let x = 0; x < 32; x++) m.p(x, y + ((x / 6 | 0) + y) % 2, '#9a7444'); }],
+      wimpel: [64, 12, m => { m.r(0, 0, 64, 1, '#8a6238'); ['#c8342c', '#f0e6cc', '#2f5a8a', '#e8b83a'].forEach((c, i) => { for (const o of [0, 32]) for (let y = 0; y < 9; y++) m.r(o + i * 8 + 1 + (y >> 1), 1 + y, 7 - (y >> 1) * 2, 1, c); }); }]
+    }), im, alt); CELLS = B.CELLS; });
 
   // ------------------------------------------------------------------ Bauteile
-  const rnd = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const pick = (r, a) => a[Math.floor(r() * a.length)];
+  const { rnd, pick } = B, ZIEGEL = ['#ffffff', '#ffffff', '#d8b0a0', '#b8a090', '#e8c8a0', '#a88878', '#c8b8a8'], PASTELL = ['#ffffff', '#ffffff', '#ffe2b0', '#ffd0b8', '#e8f0d0', '#f4dcdc', '#dce8f0', '#fff0c8'];
   const FACH = ['fach_x', 'fach_k', 'fach_leer', 'fach_raute'], GLAS = ['fenster_teal_gruen', 'fenster_blau_rot', 'fenster_teal_blau'];
   function walls(k, w, d, y, h, r, stone, putz2, hz) { // hz (Runde 167): Hansestadt - Backstein statt Bruchstein, Fachwerk mit Backstein // vier Wände: Stein als eine Fläche je Seite, Fachwerk ein Viereck je Feld
     const P = [[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]];
@@ -67,11 +30,12 @@
   }
   /* Runde 164 (phone test: gaps between roof and wall): the roof planes run exactly through the top edge of the long walls and
      the ridge - the eaves hang below the wall top - so the gable triangle (wall top → ridge) closes against the roof */
-  function roof(k, w, d, h, y, tex, over = .35) { // Satteldach, First entlang x; Giebel, Windbretter mit hochgebogenen Enden
+  function roof(k, w, d, h, y, tex, over = .35, gi, df) { const ton = k.ton; k.farbe(df); // Satteldach, First entlang x; Giebel, Windbretter mit hochgebogenen Enden
     const L = w + over * 2, S = d / 2 + over, ye = y - h * over / (d / 2), sl = Math.hypot(S, h + y - ye);
     for (const sd of [-1, 1]) k.poly([[-L / 2, ye, sd * S], [L / 2, ye, sd * S], [L / 2, y + h, 0], [-L / 2, y + h, 0]], [[0, 0], [L / 1.6, 0], [L / 1.6, sl / 1.6], [0, sl / 1.6]], tex);
-    for (const e of [-1, 1]) { const x = e * w / 2;
-      k.poly([[x, y, -d / 2], [x, y, d / 2], [x, y + h, 0]], [[0, 0], [d / 1.6, 0], [d / 3.2, h / 1.6]], 'putz'); // textured plaster gable, apex = ridge
+    for (const e of [-1, 1]) { const x = e * w / 2; k.ton = gi && gi !== 'b' ? gi : ton;
+      k.poly([[x, y, -d / 2], [x, y, d / 2], [x, y + h, 0]], [[0, 0], [d / 1.6, 0], [d / 3.2, h / (gi ? 2.8 : 1.6)]], gi === 'b' ? 'fachbs_leer' : gi ? 'fach_leer' : 'putz'); k.farbe(); // Runde 696: half-timbered gable (or plaster), apex = ridge
+      if (gi && d > 5) { k.push(x, y + .25, 0, e * Math.PI / 2); k.sticker('fenster_licht', 0, 0, 0, 0, 1.2, .8, .05, 1); k.pop(); }
       const xb = e * (L / 2 + .02);
       for (const sd of [-1, 1]) { const z0 = sd * (S + .02);
         k.poly([[xb, ye - .02, z0], [xb, y + h, 0], [xb, y + h + .18, 0], [xb, ye + .16, z0]], [[0, 0], [1, 0], [1, 1], [0, 1]], 'c_holz_d'); // slim brown boards
@@ -80,11 +44,11 @@
   }
   const ROOFS = ['dach_rot', 'dach_rot', 'dach_braun', 'dach_blau'], RED = ['dach_rot', 'dach_rot2', 'dach_rot3'];
   function house(k, o) { // o: {w, d, fl, seed, kind, roofs, sign}
-    const r = rnd(o.seed), w = o.w, d = o.d, fl = o.fl, fh = 2.8, tex = pick(r, o.roofs || (o.hz ? RED : ROOFS)), putz2 = r() < .35, glas = pick(r, GLAS), kind = o.kind || 'haus';
+    const r = rnd(o.seed), w = o.w, d = o.d, fl = o.fl, fh = 2.8, tex = pick(r, o.roofs || (o.hz ? RED : ROOFS)), putz2 = r() < .35, glas = pick(r, GLAS), kind = o.kind || 'haus', ton = rnd(o.seed + 77), pu = o.hz ? '#ffffff' : pick(ton, PASTELL);
     const jet = kind === 'haus' ? .5 * (fl - 1) : 0; let y = 0, ww = w - jet, dd = d - jet; // Runde 164: the top floor ends at the collision edge (camera did not clip into overhangs)
     for (let f = 0; f < fl; f++) {
       const stone = f === 0 && (r() < .55 || kind === 'turm' || kind === 'rathaus' || kind === 'taverne');
-      walls(k, ww, dd, y, fh, r, stone || (o.hz && f === 0), putz2, o.hz);
+      if (!stone) k.farbe(pu); walls(k, ww, dd, y, fh, r, stone || (o.hz && f === 0), putz2, o.hz); k.farbe();
       const nb = Math.max(1, Math.round(ww / 1.6));
       for (let i = 0; i < nb; i++) { const u = -ww / 2 + ww * (i + .5) / nb;
         if (f === 0 && i === Math.floor(nb / 2)) { k.sticker(stone ? 'tuer' : 'tuer_holz', u, y, dd / 2, 0); continue; }
@@ -97,7 +61,8 @@
       if (f < fl - 1 && kind === 'haus') { ww += .5; dd += .5; k.poly([[-ww / 2, y, dd / 2], [ww / 2, y, dd / 2], [ww / 2, y, -dd / 2], [-ww / 2, y, -dd / 2]], [[0, 0], [1, 0], [1, 1], [0, 1]], 'c_balken'); } // closed underside of the jetty
     }
     if (kind === 'turm') k.cone(ww * .78, ww * 1.3, 0, y, 0, 4, tex, Math.PI / 4);
-    else { roof(k, ww, dd, Math.max(2.4, dd * .42), y, tex); const cx = ww * .25 * (r() < .5 ? -1 : 1); k.box(.9, .9, 2.4 + dd * .3, cx, y, -dd * .15, 'stein', [3.2, 3.2]); }
+    else { k.farbe(pu); const gt = k.ton; roof(k, ww, dd, Math.max(2.4, dd * .42), y, tex, .35, kind === 'rathaus' ? null : o.hz ? 'b' : gt, pick(ton, ZIEGEL)); k.farbe(); const cx = ww * .25 * (r() < .5 ? -1 : 1); k.box(.9, .9, 2.4 + dd * .3, cx, y, -dd * .15, 'stein', [3.2, 3.2]); if (ton() < .45) k.rauch(cx, y + 3 + dd * .3, -dd * .15, 3, .6);
+      if (kind === 'haus') { const q = ton(); if (q < .3) k.sprite(pick(ton, ['fass', 'kiste', 'blumen']), ww * .34, 0, dd / 2 + .7); else if (q < .45) k.sprite('blumen', -ww * .36, 0, dd / 2 + .5, 1.5); } }
     if (kind === 'rathaus') k.sticker('uhr', 0, y + .6, dd / 2 + .05, 0, 1.4, 1.4);
     if (r() < .6) k.sticker('laterne', -ww / 4, 2.0, dd / 2, 0, 0, 0, .1, 1);
     if (o.sign) k.sticker('c_holz_d', 0, fh - .55, dd / 2, 0, Math.min(ww - 1.2, 4.4), .8, .07); // Brett hinter dem Schildtext
@@ -149,7 +114,7 @@
     k.box(3, 1.3, .9, 0, 0, 0, 'bretter_holz', [1.6, 1.6]);
     for (let i = 0; i < 6; i++) { const u0 = -1.6 + i * 3.2 / 6; k.poly([[u0, 2.4, 1.0], [u0 + 3.2 / 6, 2.4, 1.0], [u0 + 3.2 / 6, 2.9, -.8], [u0, 2.9, -.8]], [[0, 0], [1, 0], [1, 1], [0, 1]], cs[i % 2]); }
     for (const sx of [-1.45, 1.45]) k.box(.12, .12, 2.6, sx, 0, .6, 'c_holz_d', null, false);
-    k.sprite('blumen', -.8, .9, 0, 1.2); k.sprite('heu', .7, .9, 0, .45); }
+    const wa = pick(r, ['obst', 'obst', 'brot', 'tuch']); for (const x of [-.75, .75]) k.sticker(wa, x, .9, .42, 0, 1.4, .8, 0); k.sprite(pick(r, ['kiste', 'fass', 'blumen']), 1.9, 0, .3); }
 
   // ------------------------------------------------------------------ Runde 160: Mühlen und Höfe
   function spinOn(k, x, y, z, code) { const W = k.P(x, y, z), ry = k.T[k.T.length - 1][3]; k.spin = [W[0], W[1], W[2], code + ((ry % 6.2832) + 6.2832) % 6.2832]; }
@@ -196,9 +161,9 @@
       poly(pts, uvs, cell, glow) { k.poly(pts.map(p => [p[0], p[2], -p[1]]), uvs, cell, glow); },
       wall(a, c, z0, h, cell, rep, uvs) { const L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (rep) uvs = [[0, 0], [L / rep[0], 0], [L / rep[0], h / rep[1]], [0, h / rep[1]]];
         b.poly([[a[0], a[1], z0], [c[0], c[1], z0], [c[0], c[1], z0 + h], [a[0], a[1], z0 + h]], uvs || U1, cell); },
-      sticker(name, x, y, z, rz = 0, w, h, out = .04) { const C = CELLS[name]; if (!C) return; w = w || C[4] / 20; h = h || C[5] / 20;
+      sticker(name, x, y, z, rz = 0, w, h, out = .04) { const C = B.CELLS[name]; if (!C) return; w = w || C[4] / 20; h = h || C[5] / 20;
         b.at(x, y, z, rz, () => b.poly([[-w / 2, -out, 0], [w / 2, -out, 0], [w / 2, -out, h], [-w / 2, -out, h]], U1, name, GL(name))); },
-      sprite(name, x, y, z = 0, kk = 1, rz = 0) { const C = CELLS[name]; if (!C) return; const w = C[4] / 20 * kk, h = C[5] / 20 * kk;
+      sprite(name, x, y, z = 0, kk = 1, rz = 0) { const C = B.CELLS[name]; if (!C) return; const w = C[4] / 20 * kk, h = C[5] / 20 * kk;
         for (const a of [rz, rz + Math.PI / 2]) { const c = Math.cos(a) * w / 2, s = Math.sin(a) * w / 2; b.poly([[x - c, y - s, z], [x + c, y + s, z], [x + c, y + s, z + h], [x - c, y - s, z + h]], U1, name); } },
       prism(r, h, x, y, z, n, cell, rep = [3.2, 3.2], top) { const Q = a => [x + Math.cos(a) * r, y + Math.sin(a) * r];
         for (let i = 0; i < n; i++) { const p = Q(i / n * TAU), q = Q((i + 1) / n * TAU), u0 = i * TAU * r / n / rep[0], u1 = (i + 1) * TAU * r / n / rep[0];
@@ -416,16 +381,28 @@
     for (const s of [-1, 1]) { k.push(s * W / 2, 0, 0, s * Math.PI / 2); k.sticker('fenster_bogen', 0, 1.2, 0, 0, 1.6, 2.8, .05); k.pop(); }
   }
   // ------------------------------------------------------------------ Modell-Namen des Workers → Baukasten
+  /* Runde 696: Stadtmauer (ein Abschnitt je Sehne des Rings), Stadttor, Hausgarten, Söldnerlager, Dorfanger-Kleinkram, Wagen */
+  function mauer(k, it) { const [L, h, un] = it.m; k.wall([-L / 2, .55], [L / 2, .55], -un, h + un, 'stein', [3.2, 3.2]); k.wall([L / 2, -.55], [-L / 2, -.55], -un, h + un, 'stein', [3.2, 3.2]); k.platte(-L / 2, -.55, L / 2, .55, h, 'stein', 3.2); const n = Math.max(1, Math.round(L / 1.6)); for (let i = 0; i < n; i++) k.sticker('zinnen', -L / 2 + L * (i + .5) / n, h, .5, 0, L / n, 1, 0);
+    if (it.t === 'T') { k.prism(2.3, h + 3 + un, -L / 2, -un, 0, 8, 'stein_turm'); k.cone(2.8, 4, -L / 2, h + 3, 0, 8, 'dach_rot', Math.PI / 8); k.sticker('fenster_bogen_licht', -L / 2, h, 2.2, 0, .9, 1.6, .06, 1); } }
+  function stadttor(k, it) { const w = it.m[0]; for (const e of [-1, 1]) { k.box(3, 4, 9.4, e * (w / 2 + 1.5), -1, 0, 'stein_turm', [3.2, 3.2]); k.cone(2.7, 3.6, e * (w / 2 + 1.5), 8.4, 0, 4, 'dach_rot2', Math.PI / 4); for (const s of [0, Math.PI]) { k.push(0, 0, 0, s); k.sticker('banner', e * (w / 2 + 1.5), 3, 2, 0, 0, 0, .08); k.pop(); } }
+    k.box(w + .2, 3.4, 2.6, 0, 5.2, 0, 'stein_turm', [3.2, 3.2]); k.poly([[-w / 2, 5.2, 1.7], [w / 2, 5.2, 1.7], [w / 2, 5.2, -1.7], [-w / 2, 5.2, -1.7]], [[0, 0], [1, 0], [1, 1], [0, 1]], 'c_balken'); for (const s of [0, Math.PI]) { k.push(0, 0, 0, s); const n = Math.round(w / 1.6); for (let i = 0; i < n; i++) k.sticker('zinnen', -w / 2 + w * (i + .5) / n, 7.8, 1.7, 0, w / n, 1, 0); k.sticker('wappen', 0, 5.7, 1.7, 0, 1.4, 1.6, .06); k.pop(); } }
+  function garten(k, s) { const r = rnd(s), a = 5.6, b = 4.8; k.platte(-a / 2, -b / 2, a / 2, b / 2, .1, 'beet', 1.6); for (let i = 0; i < 4; i++) k.sticker('flecht', -a / 2 + a * (i + .5) / 4, 0, -b / 2 - .2, 0, a / 4, .9, 0); for (const e of [-1, 1]) for (let i = 0; i < 3; i++) k.sticker('flecht', e * (a / 2 + .2), 0, -b / 2 + b * (i + .5) / 3, Math.PI / 2, b / 3, .9, 0); k.sprite(pick(r, ['heu', 'busch', 'fass']), a / 2 + 1, 0, 1, .8); if (r() < .5) k.sticker('waesche', -a / 2 - 2.6, .9, 0, .5, 4, 1.6, 0); if (r() < .6) k.sprite('huehner', 1, 0, b / 2 + .8); }
+  function lager(k, s) { const r = rnd(s), c = pick(r, [['#c8342c', '#f4ecd8'], ['#2f5a8a', '#f4ecd8'], ['#e8b83a', '#8e2f3a']]); for (const [x, z] of [[-4, -1], [3.6, -2.4]]) { const n = 8, R = 2.3; for (let i = 0; i < n; i++) { const a0 = i / n * 6.2832, a1 = (i + 1) / n * 6.2832, P = (a, q, y) => [x + Math.cos(a) * q, y, z + Math.sin(a) * q]; k.farbe(c[i % 2]); k.poly([P(a0, R, 0), P(a1, R, 0), P(a1, R, 1.9), P(a0, R, 1.9)], U1, 'c'); k.poly([P(a0, R + .3, 1.8), P(a1, R + .3, 1.8), [x, 4.3, z]], [[0, 0], [1, 0], [.5, 1]], 'c'); } k.farbe(c[0]); k.box(1, .06, .5, x + .5, 4.4, z, 'c'); k.farbe(); k.box(.1, .1, 1, x, 4.1, z, 'c_holz_d'); } k.sprite('feuer', 0, 0, 2.6, 1); k.rauch(0, 1.8, 2.6, 3, .5); k.sprite('kiste', 1.8, 0, 3.4); k.sprite('fass', -1.8, 0, 3.2); k.sprite('strohballen', -6.6, 0, 2, 1); if (r() < .6) pferd(k, 5.6, 2.6, 2 + r() * 2, pick(r, FELL), true); }
+  function rad2(k, x, y, z, r, f) { if (f) { k.push(0, 0, 0, Math.PI / 2); k.dreh(-z, y, x, 400); k.pop(); } k.push(x, y - r, z, Math.PI / 2); k.sticker('rad', 0, 0, 0, 0, r * 2, r * 2, 0); k.pop(); k.dreh(); }
+  function karren(k, art, steht) { k.box(1.6, 2.6, .55, 0, .85, 0, 'bretter_holz', [1.6, 1.6]); if (art) { k.sprite('fass', 0, 1.3, .6, .9); k.sprite('kiste', .1, 1.3, -.6, .9); } else k.sprite('heu', 0, 1.3, 0, .85); for (const e of [-1, 1]) { rad2(k, e * .95, .75, -.1, .72, !steht); k.box(.1, 2.2, .1, e * .6, .95, 2.2, 'c_holz_d'); } }
+  function ochse(k, x, z) { k.push(x, 0, z, 0); k.farbe('#a8785a'); k.box(.85, 1.8, .85, 0, .75, 0, 'c'); k.box(.5, .6, .55, 0, 1.0, 1.15, 'c'); k.farbe('#f0e2c8'); k.box(1.0, .1, .1, 0, 1.55, 1.1, 'c'); k.box(.4, .1, .22, 0, 1.0, 1.46, 'c'); for (const [a, b] of [[-.3, .65], [.3, .65], [-.3, -.65], [.3, -.65]]) { k.farbe('#8a5f46'); const W = k.P(a, .8, b); k.push(0, 0, 0, Math.PI / 2); k.dreh(-b, .8, a, 300); k.pop(); k.spin = [W[0], W[1], W[2], k.spin[3]]; k.box(.26, .28, .8, a, 0, b, 'c', null, false); k.dreh(); } k.farbe(); k.pop(); }
+  function anger(k, s) { const r = rnd(s), a = r(); if (a < .25) karren(k, 0, true); else if (a < .4) karren(k, 1, true); else if (a < .6) { k.sprite('heu', 0, 0, 0, 1); k.sprite('heu', 1.8, 0, .6, .7); } else if (a < .75) { for (let i = 0; i < 5; i++) k.sprite(pick(r, ['fass', 'kiste']), r() * 3 - 1.5, 0, r() * 2 - 1); } else { k.sprite('huehner', 0, 0, 0, 1); k.sprite('huehner', 1.4, 0, .8, .9); k.sprite('strohballen', -1.4, 0, -.6); } }
+  B.LEBEN = { pferd, reiter, karren, ochse, FELL };
   const DIM = { m_haus_a: [8.7, 10.7, 2], m_haus_b: [7.7, 11.7, 3], m_haus_c: [9.7, 10.7, 2], m_haus_d: [8.7, 12.7, 3], m_laden_a: [8.7, 10.7, 2], m_laden_b: [9.7, 11.7, 3],
     m_taverne: [10.7, 12.7, 3], m_rathaus: [14.7, 12.7, 3] };
-  const KIT = new Set([...Object.keys(DIM), 'm_burg', 'm_kirche', 'm_brunnen', 'm_stand_a', 'm_stand_b', 'm_stufe', 'm_windmuehle', 'm_wassermuehle', 'm_scheune', 'm_bauernhaus', 'm_schloss', 'm_gutshof', 'm_kapelle', 'm_remise', 'm_orangerie']);
-  const BR = { m_burg: -1, m_schloss: -1, m_gutshof: -1, m_kirche: 10, m_orangerie: 13, m_windmuehle: 4.5, m_wassermuehle: 6, m_scheune: 8, m_bauernhaus: 6, m_kapelle: 6, m_remise: 6.5, m_brunnen: 0, m_stand_a: 0, m_stand_b: 0, m_stufe: 0 };
-  const seedOf = it => (Math.abs(Math.round(it.x * 7.31) * 73856093 ^ Math.round(it.z * 3.17) * 19349663) % 2147483646) + 1;
-  function item(k, it) {
-    k.T = [[it.x, it.y, it.z, it.ry]]; const s = seedOf(it), D0 = DIM[it.v];
+  const KIT = new Set([...Object.keys(DIM), 'm_burg', 'm_kirche', 'm_brunnen', 'm_stand_a', 'm_stand_b', 'm_stufe', 'm_windmuehle', 'm_wassermuehle', 'm_scheune', 'm_bauernhaus', 'm_schloss', 'm_gutshof', 'm_kapelle', 'm_remise', 'm_orangerie', 'm_mauer', 'm_tor', 'm_garten', 'm_lager', 'm_anger']);
+  const BR = { m_burg: -1, m_schloss: -1, m_gutshof: -1, m_kirche: 10, m_orangerie: 13, m_windmuehle: 4.5, m_wassermuehle: 6, m_scheune: 8, m_bauernhaus: 6, m_kapelle: 6, m_remise: 6.5, m_brunnen: 0, m_stand_a: 0, m_stand_b: 0, m_stufe: 0, m_mauer: -1, m_tor: -1, m_garten: 0, m_lager: 0, m_anger: 0 };
+  function item(k, it, s) {
+    const D0 = DIM[it.v];
     k.bc = [it.x, it.z, D0 ? Math.hypot(D0[0], D0[1]) / 2 * .85 : BR[it.v] !== undefined ? BR[it.v] : 5]; // Runde 167: see-through per building, like today's world
     if (DIM[it.v]) { const [w, d, fl] = DIM[it.v], kind = it.v === 'm_taverne' ? 'taverne' : it.v === 'm_rathaus' ? 'rathaus' : 'haus';
-      house(k, { w: w - .4, d: d - .6, fl: kind === 'haus' ? fl - (fl === 3 && (s % 3 === 0) ? 1 : 0) : fl, seed: s, kind, sign: !!it.t, hz: it.f === 'h' }); }
+      house(k, { w: w - .4, d: d - .6, fl: kind === 'haus' ? fl - (fl === 3 && (s % 3 === 0) ? 1 : 0) : fl, seed: s, kind, sign: !!it.t, hz: it.f === 'h' && (it.t || s % 7 < 3) }); } /* Runde 696: brick towns mix with plaster houses */
+    else if (it.v === 'm_mauer') mauer(k, it); else if (it.v === 'm_tor') stadttor(k, it); else if (it.v === 'm_garten') garten(k, s); else if (it.v === 'm_lager') lager(k, s); else if (it.v === 'm_anger') anger(k, s);
     else if (it.v === 'm_burg') castle(k, s);
     else if (it.v === 'm_kirche') church(k, s, it.f === 'h');
     else if (it.v === 'm_kapelle') chapel(k, s);
@@ -441,50 +418,8 @@
     else if (it.v === 'm_schloss') schloss(k, s, it.f && it.f[0] === 'p' ? 'pavillon' : 'fluegel', !!(it.f && it.f[1] === 'w')); // Grundform vom Worker (passt zur Kollision)
     else if (it.v === 'm_gutshof') gutshof(k, s, it.f && it.f[0] === 'l' ? -1 : 1, it.f ? +it.f[1] : 0, !!(it.f && it.f[2] === 't'));
   }
-  function build(list) {
-    if (!CELLS) return null; const k = new K();
-    for (const it of list) if (KIT.has(it.v)) item(k, it);
-    if (!k.p.length) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(k.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(k.uv, 2));
-    g.setAttribute('aCell', new THREE.Float32BufferAttribute(k.c, 4)); g.setAttribute('aGlow', new THREE.Float32BufferAttribute(k.g, 1));
-    g.setAttribute('aSpin', new THREE.Float32BufferAttribute(k.s, 4)); g.setAttribute('aBld', new THREE.Float32BufferAttribute(k.b, 3)); g.setAttribute('aAvg', new THREE.Float32BufferAttribute(k.a, 3));
-    g.computeVertexNormals(); g.computeBoundingSphere(); return g;
-  }
   // Schildanker für Text des Workers (welten.js): auf dem Brett über der Tür
   function sign(it) { const D = DIM[it.v]; if (!D) return null; return { x: 0, y: 2.8 - .15, z: (D[1] - .6) / 2 + .1, w: Math.min(D[0] - 1.6, 4.2), h: .6, st: 'mittel' }; }
 
-  // ------------------------------------------------------------------ Material: Atlas-Zelle, Wiederholung, Nachtglühen
-  /* Runde 167 (phone test: houses cut open when turning, a circle in the diorama): like today's world, a building that really stands
-     between the figure and the camera dissolves as a whole into a pixel pattern (72 % of its pixels); big estates (castle, palace,
-     manor) only get a small dithered hole along the line of sight. Before, a hard 12 m cylinder cut everything near the view line. */
-  function prep(sh, U) {
-    sh.uniforms.uNight = uNight; sh.uniforms.uTime = uTime; sh.uniforms.uAtSz = uAtSz;
-    const see = !!(U && U.uPlayer); if (see) { sh.uniforms.uPlayer = U.uPlayer; sh.uniforms.uToCam = U.uToCam; sh.uniforms.uCamDist = U.uCamDist; }
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aCell; attribute float aGlow; attribute vec4 aSpin; attribute vec3 aBld; attribute vec3 aAvg; uniform float uTime; varying vec4 vCell; varying float vGlow; varying vec3 vBld; varying vec3 vWp; varying vec3 vAvg;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvCell = aCell; vGlow = aGlow; vBld = aBld; vAvg = aAvg;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;')
-      .replace('#include <begin_vertex>', `vec3 transformed = vec3(position);
-        if (aSpin.w > 5.0) { bool wh = aSpin.w > 50.0; float ry = aSpin.w - (wh ? 100.0 : 10.0), a = uTime * (wh ? -.7 : .45);
-          vec3 n = vec3(sin(ry), 0.0, cos(ry)), q = transformed - aSpin.xyz; float c = cos(a), s = sin(a);
-          transformed = aSpin.xyz + q * c + cross(n, q) * s + n * dot(n, q) * (1.0 - c); }`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vCell; varying float vGlow; uniform float uNight; varying vec3 vBld; varying vec3 vWp; varying vec3 vAvg; uniform vec2 uAtSz;' + (see ? '\nuniform vec3 uPlayer; uniform vec3 uToCam; uniform float uCamDist;\nfloat hxB2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);} float hxBayer(vec2 a){return hxB2(0.5*a)*0.25+hxB2(a);}' : ''))
-      .replace('void main() {', see ? `void main() {
-        if (vBld.z != 0.0 && uCamDist > 0.5) { float hl = max(length(uToCam.xz), 1e-4); vec2 tc = uToCam.xz / hl; float ch = uCamDist * hl;
-          if (vBld.z > 0.0) { vec2 c = vBld.xy - uPlayer.xz; float s = dot(c, tc), d = abs(c.x * tc.y - c.y * tc.x);
-            if (s > 0.0 && s - vBld.z < min(ch, vBld.z + 16.0) && d < vBld.z * 0.8 && hxBayer(gl_FragCoord.xy) < 0.72) discard; }
-          else { vec3 rel = vWp - uPlayer - vec3(0.0, 1.0, 0.0); float s = dot(rel, uToCam);
-            if (s > 0.3 && s < uCamDist && dot(rel.xz, uToCam.xz) > 0.4) { float dl = length(rel - uToCam * s); if (dl < 4.5 && hxBayer(gl_FragCoord.xy) < 0.85 * (1.0 - smoothstep(2.5, 4.5, dl))) discard; } } }` : 'void main() {')
-      .replace('#include <map_fragment>', `vec4 texelColor = texture2D(map, vCell.xy + fract(vUv) * vCell.zw);
-        vec2 hxTp = fwidth(vUv) * vCell.zw * uAtSz; float hxT = sqrt(hxTp.x * hxTp.y); // texels per screen pixel (far away, Px 2 on phones)
-        if (vAvg.r >= 0.0 && hxT > 0.75) { // Runde 169: four samples across the pixel - thin mortar lines soften, timber beams stay readable from far away
-          vec2 hxA = dFdx(vUv) * 0.3, hxB = dFdy(vUv) * 0.3;
-          vec3 hxS = texture2D(map, vCell.xy + fract(vUv + hxA + hxB) * vCell.zw).rgb + texture2D(map, vCell.xy + fract(vUv - hxA + hxB) * vCell.zw).rgb
-                   + texture2D(map, vCell.xy + fract(vUv + hxA - hxB) * vCell.zw).rgb + texture2D(map, vCell.xy + fract(vUv - hxA - hxB) * vCell.zw).rgb;
-          texelColor.rgb = mix(hxS * 0.25, vAvg, smoothstep(2.5, 4.5, hxT)); } // only where even the beams get smaller than a pixel: the mean colour
-        texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor;`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow * (.35 + uNight * 1.2);');
-  }
-  (function tick(t) { uNight.value = X.night || 0; uTime.value = (t || 0) / 1000; requestAnimationFrame(tick); })();
-  window.HXMB = { KIT, build, sign, mat, prep, uNight, get ready() { return !!CELLS; }, onReady: null };
+  B.setze({ KIT, item, sign });
 })();

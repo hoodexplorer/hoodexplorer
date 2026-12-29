@@ -6,12 +6,22 @@
    Kosten: Varianten × 4 Draw Calls (nur belegte), Bewegung O(n) pro Bild. Schalter: Stimmung → Passanten (hx.passanten). */
 (() => {
   const X = window.HXTR, F = window.HXFIG; if (!X || !F) return;
-  const PHONE = matchMedia('(pointer:coarse)').matches, MAXN = PHONE ? 22 : 45, NV = PHONE ? 8 : 12, FR = 4;
+  const PHONE = matchMedia('(pointer:coarse)').matches, MAXN = PHONE ? (/^(west|mittel)$/.test(window.HX_WELT) ? 32 : 26) : 45, NV = PHONE ? 8 : 12, FR = 4;
   const S = { on: true, list: [], meshes: [], built: false, t: 0, next: 0 };
   try { const v = localStorage.getItem('hx.passanten'); if (v === 'false') S.on = false; } catch (e) {}
   const W = window.HX_WELT || 'heute';
   const POOL = { heute: ['wanderer', 'postbotin', 'paketbote', 'detektiv', 'journalistin', 'foersterin', 'bauarbeiter', 'koechin', 'aerztin', 'taxifahrer', 'pizzabote', 'touristin', 'skaterin', 'gaertner', 'diva', 'agentin', 'partygast'],
-    west: ['cowboy', 'sheriff', 'cowboy', 'haendlerin'], mittel: ['haendlerin', 'ritter', 'haendlerin', 'haendlerin'], cyber: ['runner', 'androide', 'agentin', 'partygast'] }[W] || [];
+    /* Runde 696: [definition for fromDef, further pieces of clothing] */
+    west: [[{ oben: '#8a5a36', besatz: '#c4262a', hose: '#3a4a6a', stil: 'weste' }, { kopf: 'hut', kopfFarbe: '#7a5232', schal: '#c4262a', holster: '#3a2418', stiefel: true }], [{ oben: '#3a2a1a', besatz: '#e9dcc0', hose: '#5a4a38', stil: 'weste', bau: 'kraeftig' }, { kopf: 'hut', kopfFarbe: '#2a1f18', holster: '#2a1a10', bart: '#6a5a4a', stiefel: true }],
+      [{ oben: '#b5506a', stil: 'kleid', bau: 'feminin', frisur: 'dutt', haar: '#5a3420' }, { schuerze: '#f0e8d8' }], [{ oben: '#4f7f8c', stil: 'kleid', bau: 'feminin', frisur: 'lang', haar: '#c08a42' }, { kopf: 'hut', kopfFarbe: '#e8d8b0' }], [{ oben: '#8f2f3a', stil: 'kleid', bau: 'feminin', frisur: 'dutt', haar: '#2a1a14', kurz: true }, {}],
+      [{ oben: '#2a2a30', besatz: '#efe8da', hose: '#3a3a42', stil: 'mantel' }, { kopf: 'hut', kopfFarbe: '#1f1f24', bart: '#4a3a2a' }], [{ oben: '#b58a4a', hose: '#4a5a78', stil: 'hemd', haar: '#c8c0b0' }, { latz: '#4a5a78', bart: '#d8d0c0', kopf: 'hut', kopfFarbe: '#9a7a4a' }], [{ oben: '#5f7a4a', besatz: '#e0cfa8', hose: '#6a4a30', stil: 'weste' }, { kopf: 'hut', kopfFarbe: '#c8a468', holster: '#3a2418', stiefel: true }],
+      [{ oben: '#d8cdb8', hose: '#7a5a3c', stil: 'hemd' }, { schuerze: '#6a4a30' }], [{ oben: '#4a6a94', hose: '#c8b088', stil: 'hemd' }, { schal: '#e8b83a', kopf: 'hut', kopfFarbe: '#5a3a24', stiefel: true }]],
+    mittel: [[{ oben: '#7a5a3c', hose: '#5a4a34', stil: 'hemd' }, { kopf: 'hut', kopfFarbe: '#c8a860' }], [{ oben: '#8e2f3a', stil: 'kleid', bau: 'feminin', frisur: 'zopf', haar: '#b07a3a' }, { schuerze: '#efe6d2' }], [{ oben: '#3f6a4a', stil: 'kleid', bau: 'feminin', frisur: 'dutt', haar: '#5a3a24' }, { schuerze: '#d8c8a0' }], [{ oben: '#6a4a30', stil: 'kleid', frisur: 'glatze', haar: '#7a5a3a' }, { bart: '#7a5a3a' }],
+      [{ oben: '#9aa0a8', hose: '#5a5e66', stil: 'uniform', bau: 'kraeftig' }, { kopf: 'stahlhelm', kopfFarbe: '#a8aeb6', streifen: '#b5303a', stiefel: true }], [{ oben: '#2f4f8a', hose: '#5a5e66', stil: 'uniform', bau: 'kraeftig' }, { kopf: 'stahlhelm', kopfFarbe: '#a8aeb6', streifen: '#e8b83a', stiefel: true }], [{ oben: '#5a2f6a', besatz: '#e8c860', hose: '#3a2a4a', stil: 'mantel' }, { kopf: 'barett', kopfFarbe: '#8a2f4a', bart: '#4a3424' }], [{ oben: '#c89a3a', stil: 'kleid', bau: 'feminin', frisur: 'lang', haar: '#d9b05a' }, {}],
+      [{ oben: '#d8cdb4', hose: '#6a4a30', stil: 'hemd', bau: 'kraeftig' }, { schuerze: '#5a3a24', bart: '#3a2a1a' }], [{ oben: '#4f7a3a', hose: '#6a5a34', stil: 'weste', besatz: '#e0d4b4' }, { kopf: 'barett', kopfFarbe: '#3a5a2a', stiefel: true }], [{ oben: '#b5653a', hose: '#4a4a3a', stil: 'hemd' }, { kopf: 'muetze', kopfFarbe: '#7a3a2a' }]],
+    cyber: [[{ oben: '#1f2438', besatz: '#ff3fb4', hose: '#14161f', stil: 'jacke', haar: '#ff3fb4' }, { oberteil: 'hoodie', streifen: '#ff3fb4', brille: '#38e1ff' }], [{ oben: '#2a2f4a', hose: '#1a1c28', stil: 'jacke', haar: '#38e1ff', frisur: 'buersten' }, { streifen: '#38e1ff', stiefel: true }], [{ oben: '#c8ccdc', hose: '#8a90a8', stil: 'uniform', frisur: 'glatze', haut: '#d8e0ea', haar: '#d8e0ea' }, { streifen: '#38e1ff', brille: '#38e1ff' }], [{ oben: '#3a1f4a', besatz: '#8a5bff', hose: '#1a1424', stil: 'mantel', haar: '#e8e8f0', bau: 'feminin', frisur: 'bob' }, { stiefel: true }],
+      [{ oben: '#ffd23f', hose: '#2a2e3a', stil: 'jacke', haar: '#1a1410' }, { oberteil: 'jacke', jacke: '#ffd23f', oben: '#2a2e3a', kopf: 'kappe', kopfFarbe: '#ff7038', streifen: '#ffffff', rucksack: '#2a2e3a' }], [{ oben: '#1a1c24', besatz: '#e8ecf4', hose: '#1a1c24', stil: 'mantel', haar: '#3a3a40' }, { krawatte: '#38e1ff', brille: '#ff3fb4' }], [{ oben: '#4dff9a', stil: 'kleid', kurz: true, bau: 'feminin', frisur: 'lang', haar: '#8a5bff' }, { stiefel: true }], [{ oben: '#a83f5a', hose: '#3a3f58', stil: 'jacke', haar: '#4dff9a', frisur: 'kurz' }, { oberteil: 'jacke', jacke: '#a83f5a', oben: '#e8ecf4', schal: '#4dff9a' }],
+      [{ oben: '#3a6a8a', hose: '#4a4e62', stil: 'jacke' }, { kopf: 'bauhelm', kopfFarbe: '#ffd23f', streifen: '#ffd23f' }], [{ oben: '#e8ecf4', hose: '#ff3fb4', stil: 'hemd', bau: 'feminin', frisur: 'zopf', haar: '#ff9ad8' }, { brille: '#1a1c24' }]] }[W] || [];
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = a => a[(rnd() * a.length) | 0];
   const tint = (hex, k) => { const c = new THREE.Color(hex); c.offsetHSL((rnd() - .5) * .12 * k, (rnd() - .5) * .3 * k, (rnd() - .5) * .25 * k); return '#' + c.getHexString(); };
 
@@ -28,9 +38,9 @@
     const FS = window.HXFS, L = [], sd = (Date.now() % 99991) + 1, NS = PHONE ? 10 : 16, A = { art: 'gehen', stand: 'stehen' };
     if (W === 'heute') for (let v = 0; v < NS; v++) L.push(Object.assign({}, A, FS.passant(sd + v * 31))); /* Runde 681: some stand with a phone, a hand on the hip or folded arms */
     else for (let v = 0; v < Math.max(POOL.length, NS - 4); v++) { /* Runde 350 (Nutzer: the other worlds too): their roles from the catalog in the new kit, colours varied past the first round */
-      const d = Object.assign({}, F.byId(POOL[v % POOL.length])); d.item = null; d.schrift = null;
+      const [d0, plus] = POOL[v % POOL.length], d = Object.assign({ schuhe: '#3a2418', haut: '#d8a27a', haar: '#3a2a1a', hose: '#4a4038' }, d0);
       if (v >= POOL.length) { d.oben = tint(d.oben, 1); d.hose = tint(d.hose, .7); d.haar = pick(['#1a1410', '#3a2a1a', '#7a4a22', '#b07a3a', '#d9b05a', '#9a9a9a', d.haar]); d.haut = pick(['#f0c8a8', '#e2b08c', '#d8a27a', '#c98d66', '#8d5a3a', d.haut]); }
-      const f = FS.fromDef(d); f.r.groesse += (rnd() - .5) * .14; f.r.fuelle += (rnd() - .5) * .5; L.push(Object.assign(f, A)); }
+      const f = FS.fromDef(d); Object.assign(f.kl, plus); f.r.groesse += (rnd() - .5) * .14; f.r.fuelle += (rnd() - .5) * .5; L.push(Object.assign(f, A)); }
     S.nv = L.length; S.fig = {}; const r = FS.rng(sd + 977);
     if (W !== 'heute' && W !== 'cyber') { S.sprite = FS.crowd(L, MAXN + 40, X.scene); S.cols = S.sprite.cols; return; }
     S.fig.polizist = L.length; L.push(Object.assign(FS.beruf('Polizei', r, { weib: 0 }), A)); S.fig.polizistin = L.length; L.push(Object.assign(FS.beruf('Polizei', r, { weib: 1 }), A));
@@ -99,12 +109,12 @@
   }
   /* Runde 350: standing people from the worker's spots (squares, shop fronts) as sprite figures, the nearest up to a cap, turned at random */
   const STAT = new Map();
-  function statics(px, pz) { const inL = new Set(S.list), cap = PHONE ? 12 : 22, near = [];
+  function statics(px, pz) { const inL = new Set(S.list), cap = (PHONE ? 12 : 22) + (W === 'heute' ? 0 : 6), near = [];
     for (const [key, a] of window.HX_STATIC) { if (!X.tiles.has(key)) continue; for (let i = 0; i < a.length; i += 2) { const d = Math.hypot(a[i] - px, a[i + 1] - pz); if (d < 120) near.push([d, key + ':' + i, a[i], a[i + 1]]); } }
     near.sort((u, v) => u[0] - v[0]); const want = new Set(near.slice(0, cap).map(n => n[1]));
     for (const [k, p] of STAT) if (!want.has(k) || !inL.has(p)) { const j = S.list.indexOf(p); if (j >= 0 && !want.has(k)) S.list.splice(j, 1); if (!want.has(k) || j < 0) STAT.delete(k); }
     for (const n of near.slice(0, cap)) if (!STAT.has(n[1])) { let h = 0; for (const c of n[1]) h = (h * 31 + c.charCodeAt(0)) | 0;
-      const p = S.add({ x: n[2], z: n[3], h: (h & 1023) / 1023 * 6.283, v: 0, var: Math.abs(h >> 3) % S.nv, stat: true }); if (p) STAT.set(n[1], p); else STAT.set(n[1], { dead: 1 }); } }
+      const p = S.add({ x: n[2], z: n[3], h: (h & 1023) / 1023 * 6.283, v: 0, var: (Math.imul(h, 0x9E3779B1) >>> 9) % S.nv /* Runde 696: neighbours no longer look the same */, stat: true }); if (p) STAT.set(n[1], p); else STAT.set(n[1], { dead: 1 }); } }
   let last = performance.now();
   function loop(now) {
     const dt = Math.min(.1, (now - last) / 1000); last = now; requestAnimationFrame(loop);

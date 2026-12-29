@@ -162,6 +162,22 @@ function makeSpriteAtlas() {
     () => { const L = P(['#3f6a34', '#56843e', '#74a04a', '#8cb85a']); for (let i = 0; i < 40; i++) { const x = 10 + rnd() * 28, y1 = 44 - rnd() * 4, h = 10 + rnd() * 18, lean = (x - 24) * .35;
         for (let k = 0; k < h; k++) put(x + lean * k / h, y1 - k, L[Math.min(3, (k / h * 4) | 0)]); } },                      // 46 grass / fern tuft
     () => plant(['#b0508e', '#c86aa8', '#9a3c7c'], ['#3a4a2a', '#4a5e30', '#5f7438', '#7a8a44']));                          // 47 heather
+  /* Runde 696: other worlds, other plants in cells 0-15 (no downloads): the west gets cacti, agaves, rocks and dry wood, the neon city trees of light */
+  const WELTP = window.HX_WELT === 'west' ? (() => { const K = ['#2f5a34', '#467a42', '#64994f', '#8cbb66'], F = ['#e2607a', '#f4c84a', '#f6ece0'];
+    const arm = (x, y0, y1, w) => { for (let y = y0; y <= y1; y++) for (let a = 0; a < w; a++) { const r = y < y0 + 2 ? Math.abs(a - (w - 1) / 2) > w / 2 - 1.5 + (y - y0) * .5 : false; if (r) continue; put(x + a, y, hx(K[a === 0 ? 3 : a < w * .35 ? 2 : a % 2 ? 1 : a > w - 2 ? 0 : 2])); } }, fels = (cx, base, rx, ry, P2) => { for (let y = -ry; y <= 0; y++) { const w = rx * Math.sqrt(1 - (y / ry) ** 2) * (.86 + .14 * Math.sin(y * 1.9)); for (let x = -w; x <= w; x++) { const v = x / rx * .6 + y / ry * -.9 + (rnd() - .5) * .25 + (Math.abs(y) % 6 < 1 ? .25 : 0); put(cx + x, base + y, hx(P2[v < -.1 ? 3 : v < .3 ? 2 : v < .7 ? 1 : 0].length ? P2[v > .55 ? 3 : v > .15 ? 2 : v > -.25 ? 1 : 0] : P2[0])); } } }, ROT = ['#8a4a30', '#a85f3c', '#c47a4c', '#e09a66'];
+    return [() => { arm(20, 2, 47, 8); arm(7, 14, 26, 6); arm(7, 24, 29, 14); arm(35, 8, 21, 6); arm(27, 19, 24, 14); put(23, 1, hx(F[2])); put(25, 1, hx(F[0])); put(9, 13, hx(F[0])); put(37, 7, hx(F[1])); }, () => { arm(21, 4, 47, 7); arm(33, 16, 29, 5); arm(27, 27, 31, 11); put(24, 3, hx(F[0])); put(35, 15, hx(F[1])); }, () => { arm(18, 5, 47, 12); for (let i = 0; i < 7; i++) put(19 + i * 1.6, 4, hx(F[i % 2])); },
+      () => { for (const [x, y, r] of [[24, 38, 9], [13, 30, 7], [34, 28, 8], [22, 20, 7], [38, 16, 5], [10, 19, 5]]) { disc(x, y, r, hx(K[1])); disc(x - 1, y - 1, r - 2, hx(K[2])); for (let i = 0; i < 9; i++) put(x + (rnd() - .5) * r * 1.5, y + (rnd() - .5) * r * 1.5, hx('#e8e0b0')); put(x, y - r, hx(F[(x + y) % 2])); } rect(20, 44, 28, 47, hx(K[0])); },
+      () => { const T = hx('#8a6a4a'), T2 = hx('#5f4530'); for (let i = 0; i < 4; i++) { line(22 + i, 47, 23 + i * .4, 24, i < 2 ? T : T2); } for (const [a, b, c, d] of [[23, 28, 8, 12], [24, 24, 38, 8], [23, 26, 20, 3], [31, 16, 44, 16], [14, 18, 4, 20], [36, 11, 32, 2]]) { line(a, b, c, d, T); line(a + 1, b, c + 1, d, T2); line(a, b + 1, c, d + 1, T2); } },
+      () => { const T = hx('#7a5a3c'), T2 = hx('#5a4028'); for (const [a, b, c, d] of [[24, 47, 24, 26], [24, 30, 12, 18], [24, 28, 36, 14], [24, 26, 23, 10]]) for (let i = 0; i < 3; i++) line(a + i, b, c + i, d, i < 2 ? T : T2); for (const [x, y] of [[13, 15], [37, 11], [24, 8], [33, 20]]) for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; line(x, y, x + Math.cos(a) * 8, y + Math.sin(a) * 7, hx(K[1 + i % 3])); } },
+      () => { for (let i = 0; i < 90; i++) { const x = 24 + (rnd() - .5) * 38, h = 26 * (1 - Math.abs(x - 24) / 24); line(24 + (x - 24) * .4, 47, x, 47 - h * (.5 + rnd() * .5), hx(['#7d8a5a', '#98a470', '#6a7548', '#b4b884'][i % 4])); } },
+      () => { for (let i = -7; i <= 7; i++) { line(24, 46, 24 + i * 3.1, 24 + Math.abs(i) * 2.2, hx(K[1 + Math.abs(i) % 3])); line(25, 46, 25 + i * 3, 26 + Math.abs(i) * 2.2, hx(K[Math.abs(i) % 3])); } rect(23, 4, 25, 40, hx('#a8a05a')); for (let i = 0; i < 26; i++) disc(24 + (rnd() - .5) * 10, 4 + rnd() * 14, 1, hx(F[1])); },
+      () => { for (let i = 0; i < 70; i++) { const x = 8 + rnd() * 32, h = 8 + rnd() * 22; line(x, 47, x + (x - 24) * .3, 47 - h, hx(['#d8b45a', '#c09a44', '#e8cc7c', '#a8843a'][i % 4])); } },
+      () => { for (let i = 0; i < 150; i++) { const a = rnd() * 6.283, r = 15 + rnd() * 5, b = a + 1 + rnd(); line(24 + Math.cos(a) * r, 27 + Math.sin(a) * r, 24 + Math.cos(b) * r * .8, 27 + Math.sin(b) * r * .8, hx(['#a87c48', '#c49a5a', '#8a6238', '#dcb878'][i % 4])); } },
+      () => { fels(24, 47, 22, 40, ROT); fels(38, 47, 10, 18, ROT); }, () => { fels(22, 47, 18, 26, ROT); fels(36, 47, 9, 14, ROT); }, () => { trunk(24, 28, 47, 5, hx('#6a4a30'), hx('#9a7450')); crown(24, 17, 20, 15, P(['#5a6a30', '#7a8a3c', '#a0a84c', '#ccc468']), 130); },
+      () => { arm(20, 10, 47, 9); }, () => { for (let i = 0; i < 46; i++) { const x = 12 + rnd() * 24, h = 10 + rnd() * 24; line(24 + (x - 24) * .5, 47, x, 47 - h, hx(['#c8b468', '#a89a50', '#e0cc88', '#8a8a4c'][i % 4])); } }, () => { fels(24, 47, 22, 30, ROT); }]; })()
+    : window.HX_WELT === 'cyber' ? (() => { const licht = C => () => { trunk(24, 26, 47, 3, hx('#4a4468'), hx('#8a80b8'), { fork: 1 }); crown(24, 17, 18, 14, P(C), 120, [C[3], '#ffffff', C[3]]); }; const A = licht(['#6a1f6a', '#a8328a', '#e0509c', '#ff9ad0']), Bl = licht(['#1c3f7a', '#2a6ab0', '#38a8e0', '#9ae8ff']);
+      const palme = () => { rect(23, 14, 25, 47, hx('#6a5a98')); for (let y = 16; y < 47; y += 4) rect(23, y, 25, y, hx('#38e1ff')); for (let i = 0; i < 9; i++) { const a = Math.PI + i / 8 * Math.PI; for (let k = 0; k < 20; k++) { const x = 24 + Math.cos(a) * k, y = 13 + Math.sin(a) * k * .5 + k * k * .035; put(x, y, hx(k > 14 ? '#c8ffe8' : '#4dff9a')); put(x, y + 1, hx('#1f9a78')); } } }; return [A, Bl, palme]; })() : null;
+  if (WELTP) WELTP.forEach((f, i) => { draw[i] = f; });
   draw.forEach((f, t) => { if (!f) return; ox = (t % SPRITE_COLS) * SPRITE_PX; oy = Math.floor(t / SPRITE_COLS) * SPRITE_PX; f(); });
   // 1-px dark outline around every sprite: reads as crisp pixel art at any distance
   const a0 = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) a0[i] = d[i * 4 + 3];
@@ -175,7 +191,7 @@ function makeSpriteAtlas() {
   const tex = new THREE.CanvasTexture(cv);
   // pixel-art cells rendered in Blender replace the hand-coded ones once loaded (the game runs with the coded ones meanwhile)
   fetch('daten/sprites.json?v=7').then(r => r.ok ? r.json() : null).then(meta => { if (!meta) return;
-    const im = new Image(); im.onload = () => { for (const n of meta.cells) { const x = (n % SPRITE_COLS) * SPRITE_PX, y = Math.floor(n / SPRITE_COLS) * SPRITE_PX; g.clearRect(x, y, SPRITE_PX, SPRITE_PX); g.drawImage(im, x, y, SPRITE_PX, SPRITE_PX, x, y, SPRITE_PX, SPRITE_PX); if (self.HXPAL) HXPAL.canvas(cv, x, y, SPRITE_PX, SPRITE_PX); } tex.needsUpdate = true; tex.hxThickReady = 1; };
+    const im = new Image(); im.onload = () => { for (const n of meta.cells) { if (window.HX_WELT !== 'heute' && window.HX_WELT !== 'mittel' && n < 16) continue; /* Runde 696 */ const x = (n % SPRITE_COLS) * SPRITE_PX, y = Math.floor(n / SPRITE_COLS) * SPRITE_PX; g.clearRect(x, y, SPRITE_PX, SPRITE_PX); g.drawImage(im, x, y, SPRITE_PX, SPRITE_PX, x, y, SPRITE_PX, SPRITE_PX); if (self.HXPAL) HXPAL.canvas(cv, x, y, SPRITE_PX, SPRITE_PX); } tex.needsUpdate = true; tex.hxThickReady = 1; };
     im.src = 'daten/sprites.png?v=8'; }).catch(() => {});
   tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -203,7 +219,7 @@ const spriteUniforms = { uRS: HXRS,
    just around the switch, so crowns don't jump when the camera turns. Same cost as before: one quad per object, one more texture. */
 fetch('daten/dirs16.json?v=6').then(r => r.ok ? r.json() : null).then(meta => { if (!meta) return;
   new THREE.TextureLoader().load('daten/dirs16.png?v=8', t => { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    const sl = new Array(48).fill(-1); for (const k in meta.slots) sl[+k] = meta.slots[k];
+    const sl = new Array(48).fill(-1); for (const k in meta.slots) if (+k > 15 || !/^(west|cyber)$/.test(window.HX_WELT)) sl[+k] = meta.slots[k]; /* Runde 696 */
     spriteUniforms.uSlot.value = sl; spriteUniforms.uDirRows.value = meta.rows; spriteUniforms.uTrees.value = t; spriteUniforms.uTSz.value.set(t.image.width, t.image.height); spriteUniforms.uTreesF.value = thickTex(t.image, 64); spriteUniforms.uTreesOn.value = 1; window.HX_DIRS = true; }); }).catch(() => {});
 const spriteMat = new THREE.ShaderMaterial({
   uniforms: spriteUniforms, side: THREE.DoubleSide, extensions: { derivatives: true },
@@ -337,7 +353,7 @@ const spriteMat = new THREE.ShaderMaterial({
       if (vProp < 0.5 && vH < 0.07 && hxBayer(floor(vUv * vec2(${SPRITE_COLS * SPRITE_PX}.0, ${SPRITE_ROWS * SPRITE_PX}.0))) > vH / 0.07) discard;
       // each tree a little different: brightness and a slight shift towards yellow or blue-green
       vec3 tint = vProp > 0.5 ? vec3(1.0) : vec3(0.9 + vSeed * 0.2, 0.92 + fract(vSeed * 7.0) * 0.16, 0.88 + fract(vSeed * 13.0) * 0.18);
-      vec3 col = c.rgb * tint * uLight;
+      vec3 col = c.rgb * tint * uLight;` + (window.HX_WELT === 'cyber' ? ' if (vProp < 0.5) col = max(col, c.rgb * .85);' : '') + `
       if (vChar > 0.0 && vProp < 0.5) { float ch = vChar > 1.5 ? vChar - 2.0 : vChar; if (ch > .5 && vH > .3 && hxBayer(gl_FragCoord.xy) < (ch - .5) * 1.3) discard; /* Runde 404: a burnt crown thins out */
         col = mix(col, vec3(.07, .06, .05) * (.6 + .4 * dot(uLight, vec3(.333))), clamp(ch * 1.1, 0.0, .92)); if (vChar > 1.5) { vec2 gq = floor(gl_FragCoord.xy / 2.0); col += vec3(.75, .28, .04) * (1.0 - ch * .6) * step(.9, fract(sin(dot(gq, vec2(12.9898, 78.233)) + floor(uTime * 7.0 + vSeed * 13.0) * 1.7) * 43758.5)); } } /* Runde 413 (Nutzer: Querbalken über brennenden Bäumen): embers glow in single pixels at random, not in bands moving up the crown */
       if (vLamp > 0.5 && c.r > 0.9 && c.g > 0.7) col = max(col, c.rgb * (1.0 + 0.6 * (1.0 - min(1.0, dot(uLight, vec3(.333)))))); // the flame keeps its light at night
