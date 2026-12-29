@@ -3,20 +3,23 @@
    je Art ein InstancedMesh, dazu höchstens 14 Fahrende im Umkreis von 170 m. Rechenaufwand je Bild: eine Matrix je Fahrzeug. */
 (() => {
   const B = window.HXBK, X = window.HXTR, W = window.HX_WELT; if (!B || !X) return;
-  const PHONE = matchMedia('(pointer:coarse)').matches, N = PHONE ? 9 : 14, R = 170, L = [], ART = []; let bereit = false, seed = Date.now() % 99991 + 1;
+  const U1 = [[.002, .002], [.998, .002], [.998, .998], [.002, .998]], PHONE = matchMedia('(pointer:coarse)').matches, N = PHONE ? 9 : 14, R = 170, L = [], ART = []; let bereit = false, seed = Date.now() % 99991 + 1;
   const z = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = a => a[(z() * a.length) | 0];
   function art(name, n, f, o) { const k = new B.K(); f(k); if (!k.nv) return; const m = new THREE.InstancedMesh(k.netz(), B.mat, n); m.count = 0; m.frustumCulled = false; X.scene.add(m); ART.push(Object.assign({ name, n, m }, o)); }
   function bau() { bereit = true; const Q = B.LEBEN; if (!Q) return;
-    if (W === 'west') { const { pferd, reiter, wagen, FELL } = Q;
-      art('plan', 4, k => { wagen(k, 'plan', true); for (const e of [-1, 1]) pferd(k, e * .6, 4.1, 0, FELL[e > 0 ? 0 : 3], false, true); reiter(k, 0, 1.55, 0, '#8a5a36', '#5b3a24'); }, { v: 1.5 });
-      art('kutsche', 3, k => { wagen(k, 'kutsche', true); for (const e of [-1, 1]) for (const q of [3.7, 6.3]) pferd(k, e * .6, q, 0, FELL[q > 4 ? 1 : 5], false, true); k.push(0, .75, 1.3, 0); reiter(k, 0, 0, 0, '#3f5a52', '#2a1c14'); k.pop(); }, { v: 2.6 });
-      ['#b5432f', '#4f6f8f', '#d8cdb8'].forEach((c, i) => art('reiter' + i, 4, k => { pferd(k, 0, 0, 0, FELL[i * 2], true, true); reiter(k, 0, 0, 0, c, i ? '#5b3a24' : '#d8c49a'); }, { v: 2.4 }));
-      art('busch', 6, k => { k.farbe('#c49a5a'); k.sprite('heu', 0, 0, 0, .55); k.push(0, .33, 0, 0); k.sprite('heu', 0, -.33, 0, .55, .8); k.pop(); }, { v: 2.8, roll: true }); }
+    if (W === 'west') { const { pferd, reiter, rind, wagen, FELL } = Q;
+      art('plan', 3, k => { wagen(k, 'plan', true); for (const e of [-1, 1]) pferd(k, e * .6, 4.3, 0, FELL[e > 0 ? 0 : 3], false, true); reiter(k, 0, 2.0, 0, '#8a5a36', '#5b3a24', 'hut', { bart: '#6a5a4a' }); }, { v: 1.5 });
+      art('kutsche', 3, k => { wagen(k, 'kutsche', true); for (const e of [-1, 1]) for (const q of [3.7, 6.3]) pferd(k, e * .6, q, 0, FELL[q > 4 ? 1 : 5], false, true); k.push(0, .32, 1.35, 0); reiter(k, 0, 0, 0, '#3f5a52', '#2a1c14'); k.pop(); }, { v: 2.6 });
+      art('herde', 2, k => { for (const [x, z, f, h] of [[-.9, 0, '#8a5638', .75], [.8, 1.3, '#c9a57c', .85], [-.3, 3.6, '#5a4032', .7]]) rind(k, x, z, (x + .2) * .12, f, true, h); pferd(k, .2, -3.6, 0, FELL[2], true, true); reiter(k, .2, -3.6, 0, '#4a6a94', '#c8a468', 'hut', { hose: '#7a5a3c' }); }, { v: 1.1 });
+      ['#b5432f', '#4f6f8f', '#e0d4bc'].forEach((c, i) => art('reiter' + i, 3, k => { pferd(k, 0, 0, 0, FELL[[0, 4, 1][i]], true, true); reiter(k, 0, 0, 0, c, ['#d8c49a', '#5b3a24', '#2a2420'][i], 'hut', { hose: ['#3f4a5c', '#6a4a30', '#2e2e34'][i], bart: i === 2 ? '#3a2a1a' : undefined }); }, { v: 2.4 }));
+      art('busch', 6, k => { k.push(0, .55, 0, 0); for (let i = 0; i < 3; i++) { k.farbe(['#c49a5a', '#a87c42', '#d8b070'][i]); const a = i * 1.047; k.poly([[Math.cos(a) * -.55, -.55, Math.sin(a) * -.55], [Math.cos(a) * .55, -.55, Math.sin(a) * .55], [Math.cos(a) * .55, .55, Math.sin(a) * .55], [Math.cos(a) * -.55, .55, Math.sin(a) * -.55]], U1, 'ballen'); } k.farbe('#b88a4c'); k.poly([[-.5, 0, .5], [.5, 0, .5], [.5, 0, -.5], [-.5, 0, -.5]], U1, 'ballen'); k.pop(); }, { v: 2.8, roll: true }); }
     else if (W === 'mittel') { const { pferd, reiter, karren, ochse, FELL } = Q;
-      art('karren', 5, k => { karren(k); ochse(k, 0, 3.0); }, { v: .9 }); art('ross', 4, k => { karren(k, 1); pferd(k, 0, 3.1, 0, FELL[0], false, true); }, { v: 1.3 });
-      ['#8e1f2a', '#2f4f7a', '#3d5a2e'].forEach((c, i) => art('reiter' + i, 3, k => { pferd(k, 0, 0, 0, FELL[(i * 2 + 1) % 6], true, true); reiter(k, 0, 0, 0, c, i === 1 ? '#9aa0a6' : c); }, { v: 2.2 })); }
-    else { const F = ['#c8ccdc', '#a83f5a', '#3f7a9a', '#d8a83a', '#5a4a9a']; F.forEach((c, i) => art('auto' + i, 5, k => Q.auto(k, c, Q.NEON[i]), { v: 13 + i * 2, luft: true }));
-      art('koi', 1, k => { k.farbe(); for (const e of [-.06, .06]) k.sticker('koi', e, 0, 0, Math.PI / 2, 30, 13, 0, .3); }, { v: 3, fisch: true }); } }
+      art('karren', 4, k => { karren(k); ochse(k, 0, 3.0); }, { v: .9 }); art('ross', 3, k => { karren(k, 1); pferd(k, 0, 3.1, 0, FELL[0], false, true); }, { v: 1.3 }); art('haendler', 3, k => { karren(k, 2); pferd(k, 0, 3.1, 0, FELL[2], false, true); }, { v: 1.3 });
+      art('ritter0', 2, k => { pferd(k, 0, 0, 0, FELL[3], true, true, '#a8242f'); reiter(k, 0, 0, 0, '#a8242f', '#e8b83a', 'helm', { hose: '#9aa2ac', lanze: '#a8242f', umhang: '#8a1c28' }); }, { v: 2.0 });
+      art('ritter1', 2, k => { pferd(k, 0, 0, 0, FELL[4], true, true, '#2f5a94'); reiter(k, 0, 0, 0, '#2f5a94', '#f0e6cc', 'helm', { hose: '#9aa2ac', lanze: '#e8b83a', umhang: '#24467a' }); }, { v: 2.0 });
+      art('bote', 3, k => { pferd(k, 0, 0, 0, FELL[0], true, true); reiter(k, 0, 0, 0, '#4f7a3a', '#3a5a2a', 'feder', { hose: '#6a5638', umhang: '#365428' }); }, { v: 2.6 }); art('pilger', 3, k => { pferd(k, 0, 0, 0, FELL[1], true, true); reiter(k, 0, 0, 0, '#6a4a34', '#5a3e2c', 'kapuze', { hose: '#4a3626', umhang: '#5a3e2c' }); }, { v: 1.6 }); }
+    else { [['#c8ccdc', 'keil', 1], ['#a83f5a', 'keil', 0], ['#3f7a9a', 'keil', 2], ['#ffc23a', 'taxi', 5], ['#e8ecf8', 'polizei', 1], ['#5a4a9a', 'bus', 4]].forEach(([c, f, n], i) => art('auto' + i, i > 3 ? 2 : 4, k => Q.auto(k, c, Q.NEON[n], f), { v: f === 'bus' ? 9 : 13 + i * 2, luft: true }));
+      art('drohne', 4, k => Q.drohne(k, Q.NEON[1]), { v: 5, luft: true, tief: true }); art('koi', 1, k => Q.koi(k), { v: 3, fisch: true }); } }
   /* Straßen im Umkreis, neu gesammelt nach 40 m Weg oder wenn Kacheln dazukamen */
   let NAH = [], nx = 1e9, nz = 0, nt = 0;
   function nahe(px, pz) { if (Math.hypot(px - nx, pz - nz) < 40 && nt === X.tiles.size && NAH.length) return; nx = px; nz = pz; nt = X.tiles.size; NAH = [];
@@ -24,7 +27,7 @@
   function neu(px, pz) { const a = pick(ART); if (a.fisch) { if (L.some(q => q.a === a)) return; const w = z() * 6.28; L.push({ a, w, x: px, z: pz, y: X.terrainH(px, pz) + 62, h: 0 }); return; }
     if (L.reduce((n, q) => n + (q.a === a ? 1 : 0), 0) >= a.n) return; nahe(px, pz); if (!NAH.length) return;
     for (let tr = 0; tr < 30; tr++) { const r = pick(NAH); const i = 1 + ((z() * (r.p.length / 2 - 1)) | 0), x = r.p[i * 2 - 2], q = r.p[i * 2 - 1], d = Math.hypot(x - px, q - pz); if (d < 45 || d > R) continue;
-      const o = { a, r, i, dir: z() < .5 ? 1 : -1, u: 0, x, z: q, y: 0, h: 0, sw: z() * 6, hoch: a.luft ? 13 + z() * 34 : 0, erst: 1 }; if (o.dir < 0) o.i--; L.push(o); return; } }
+      const o = { a, r, i, dir: z() < .5 ? 1 : -1, u: 0, x, z: q, y: 0, h: 0, sw: z() * 6, hoch: a.tief ? 5.5 + z() * 3 : a.luft ? 13 + z() * 34 : 0, erst: 1 }; if (o.dir < 0) o.i--; L.push(o); return; } }
   function weiter(o) { // Straßen, die am Ende der jetzigen beginnen und nicht zurückführen: [Straße, Richtung, Punkt]
     const out = []; for (const t of X.tiles.values()) for (const r of t.roads || []) { if (r === o.r || r.k !== 'm' || r.t || r.w < 4 || r.p.length < 4) continue; const p = r.p, n = p.length;
       for (const e of [0, 1]) { const ax = p[e ? n - 2 : 0], az = p[e ? n - 1 : 1]; if (Math.abs(ax - o.mx) > .6 || Math.abs(az - o.mz) > .6) continue; const w = Math.atan2(p[e ? n - 4 : 2] - ax, p[e ? n - 3 : 3] - az) - o.hm; if (Math.abs(Math.atan2(Math.sin(w), Math.cos(w))) < 1.9) out.push([r, e ? -1 : 1, e ? n / 2 - 1 : 0]); } } return out; }
