@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1428'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1429'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1428'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1428'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1429'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1429'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1428')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1429')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1168,7 +1168,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1428') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1429') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -6582,6 +6582,12 @@ function colourLod2(t) {
   const gTop = new Float32Array(t.ng), gEave = new Float32Array(t.ng).fill(Infinity);
   for (let k = 0; k < n; k++) { const g = t.grp[t.bid[k]], y = P[k * 3 + 1]; if (y > gTop[g]) gTop[g] = y; }
   for (let k = 0; k < n; k++) { const g = t.grp[t.bid[k]], y = P[k * 3 + 1]; if (t.kind[k] === 1 && y >= gTop[g] * 0.5 && y < gEave[g]) gEave[g] = y; }
+  /* Runde 694 (Nutzer, Riester Strasse: windows cut by the roof slope): a steep roof over one storey begins below half the height - its eave was not found, the storeys ran up the whole gable. A large roof face (a quarter
+     of the largest) that climbs to the ridge (three quarters of the height) begins at the eave, however low; canopies and garages do not climb that far */
+  { const PL = new Map(), big = new Float32Array(t.ng); for (let i = 0; i < I.length; i += 3) { const a = I[i], b2 = I[i + 1], c = I[i + 2]; if (t.kind[a] !== 1) continue; const g = t.grp[t.bid[a]], nx = N[a * 3], ny = N[a * 3 + 1], nz = N[a * 3 + 2];
+      const ar = Math.abs((P[b2 * 3] - P[a * 3]) * (P[c * 3 + 2] - P[a * 3 + 2]) - (P[c * 3] - P[a * 3]) * (P[b2 * 3 + 2] - P[a * 3 + 2])) / 2, key = g + '|' + Math.round(nx * 10) + '|' + Math.round(nz * 10) + '|' + Math.round((nx * P[a * 3] + ny * P[a * 3 + 1] + nz * P[a * 3 + 2]) * 2);
+      let q = PL.get(key); if (!q) PL.set(key, q = [g, 0, Infinity, -Infinity]); q[1] += ar; for (const v of [a, b2, c]) { const y = P[v * 3 + 1]; if (y < q[2]) q[2] = y; if (y > q[3]) q[3] = y; } if (q[1] > big[g]) big[g] = q[1]; }
+    for (const [g, ar, lo, hi] of PL.values()) if (ar >= big[g] * .25 && hi >= gTop[g] * .75 && lo > 1.8 && lo < gEave[g]) gEave[g] = lo; }
   const eaveOf = b => { const g = t.grp[b]; return isFinite(gEave[g]) ? gEave[g] : gTop[g]; };
   const faceOf = new Array(n), faces = new Map();
   for (let i = 0; i < I.length; i += 3) {
@@ -6592,6 +6598,9 @@ function colourLod2(t) {
     let f = faces.get(key); if (!f) faces.set(key, f = { lo: Infinity, hi: -Infinity, top: -Infinity, tgx, tgz, ux, uz, sx: 0, sz: 0, k: 0 });
     for (const v of [a, I[i + 1], I[i + 2]]) { const tt = P[v * 3] * f.tgx + P[v * 3 + 2] * f.tgz; if (tt < f.lo) f.lo = tt; if (tt > f.hi) f.hi = tt; if (P[v * 3 + 1] > f.top) f.top = P[v * 3 + 1]; f.sx += P[v * 3]; f.sz += P[v * 3 + 2]; f.k++; faceOf[v] = f; }
   }
+  /* Runde 694: gable windows only where the gable is symmetrical (its peak within a tenth of the middle) - otherwise the slope would cut them */
+  for (let k = 0; k < n; k++) { const f = faceOf[k]; if (!f || P[k * 3 + 1] < f.top - .15) continue; const tt = P[k * 3] * f.tgx + P[k * 3 + 2] * f.tgz; if (!(f.a0 <= tt)) f.a0 = tt; if (!(f.a1 >= tt)) f.a1 = tt; }
+  for (const f of faces.values()) { const L = f.hi - f.lo, m = (f.hi + f.lo) / 2; f.sym = L > 3 && f.a1 - f.a0 < L * .3 && Math.abs((f.a0 + f.a1) / 2 - m) < L * .1; }
   for (const f of faces.values()) f.street = facesStreet(f.sx / f.k, f.sz / f.k, f.ux, f.uz);
   const wal = new Float32Array(n * 3);
   for (let k = 0; k < n; k++) {
@@ -6601,7 +6610,7 @@ function colourLod2(t) {
       const f = faceOf[k], e = eaveOf(b), gable = f && f.top > e + .7; // the wall reaches up into a gable -> side wall of a pitched roof
       // aFac.y packs: eave height (m) + 500 if the roof is pitched (knee wall under the roof) + storeys from OSM * 1000
       const pitched = isFinite(gEave[t.grp[b]]);
-      fac[k * 2] = code[b] + (party[k] && !(code[b] % 16 >= 8) ? 8 : 0) + (gable ? 64 : 0) + (f && f.street ? 256 : 0);
+      fac[k * 2] = code[b] + (party[k] && !(code[b] % 16 >= 8) ? 8 : 0) + (gable ? 64 : 0) + (gable && f.sym ? 4096 : 0) + (f && f.street ? 256 : 0);
       fac[k * 2 + 1] = Math.min(e, 499) + (pitched ? 500 : 0) + lvls[b] * 1000;
       if (f) { wal[k * 3] = f.lo; wal[k * 3 + 1] = f.hi - f.lo; wal[k * 3 + 2] = f.top; }
     }

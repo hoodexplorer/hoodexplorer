@@ -534,7 +534,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1428' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1429' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1143,7 +1143,7 @@ function makeAtlas() {
   const fill = (cx, cy, g0) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) set(cx, cy, x, y, 0, g0, 0); };
   const rect = (cx, cy, x0, y0, x1, y1, r, gg, b) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(cx, cy, x, y, r, gg, b); };
   const frame = (cx, cy, x0, y0, x1, y1, r, gg, b) => { for (let x = x0; x <= x1; x++) { set(cx, cy, x, y0, r, gg, b); set(cx, cy, x, y1, r, gg, b); } for (let y = y0; y <= y1; y++) { set(cx, cy, x0, y, r, gg, b); set(cx, cy, x1, y, r, gg, b); } };
-  const win = (cx, cy, x0, y0, x1, y1) => rect(cx, cy, x0, y0, x1, y1, 255, 60, 0);
+  const win = (cx, cy, x0, y0, x1, y1) => { rect(cx, cy, x0, y0, x1, y1, 255, 128, 0); if (y1 > y0 + 2) rect(cx, cy, x0, y0, x1, y0, 255, 84, 0); }; /* Runde 694: G also shades the glass - a shadow row under the lintel gives the window depth */
   for (let row = 0; row < 5; row++) for (let col = 0; col < 4; col++) fill(col, row, 128);
   // 1: Gründerzeit – tall windows, light frames, lintel and cornice
   frame(0, 0, 4, 2, 11, 13, 0, 128, 255); win(0, 0, 5, 3, 10, 12); rect(0, 0, 3, 1, 12, 1, 0, 140, 255); rect(0, 0, 4, 14, 11, 14, 0, 128, 255); rect(0, 0, 0, 15, 15, 15, 0, 112, 0);
@@ -1162,8 +1162,7 @@ function makeAtlas() {
   frame(1, 4, 1, 1, 14, 14, 0, 72, 0); win(1, 4, 2, 2, 13, 13);
   // shopfront (all ages): sign band, big shop window
   for (let row = 0; row < 5; row++) { rect(2, row, 0, 1, 15, 3, 0, 80, 0); win(2, row, 1, 5, 14, 14); frame(2, row, 0, 4, 15, 15, 0, 128, 255); }
-  // party walls: plain, a faint texture so they don't look empty
-  for (let row = 0; row < 5; row++) if (row !== 1) for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) set(3, row, x, y, 0, 122 + Math.floor(rnd() * 10), 0);
+  // Runde 694: party walls and blank bays plain - the blotches of the old texture stopped around every window
   // variants (col 4 upper floor, col 5 ground floor) and the front door (col 6)
   for (let row = 0; row < 5; row++) for (const col of [4, 5, 6]) {
     fill(col, row, 128);
@@ -1187,8 +1186,16 @@ function makeAtlas() {
   for (let row = 0; row < 5; row++) { const modern = row >= 3;
     frame(6, row, 4, 2, 11, 15, 0, modern ? 72 : 128, modern ? 0 : 255); rect(6, row, 5, 6, 10, 15, 0, modern ? 60 : 70, 0); win(6, row, 5, 3, 10, 4);
     if (!modern) { rect(6, row, 7, 6, 8, 15, 0, 82, 0); set(6, row, 9, 11, 0, 150, 255); } else win(6, row, 6, 7, 9, 13); }
+  // Runde 694: sash bars - transom light (before 1919), two unequal casements (after the war)
+  rect(0, 0, 5, 6, 10, 6, 0, 128, 255); rect(1, 0, 5, 7, 10, 7, 0, 128, 255); rect(4, 0, 3, 7, 6, 7, 0, 128, 255); rect(4, 0, 9, 7, 12, 7, 0, 128, 255); rect(5, 0, 5, 7, 10, 7, 0, 128, 255);
+  for (const cc of [0, 1]) { rect(cc, 2, 8, 6, 8, 11, 150, 128, 110); rect(cc, 3, 8, 5, 8, 11, 120, 90, 0); rect(cc, 4, 5, 3, 5, 12 + cc, 120, 90, 0); }
+  rect(5, 3, 8, 5, 8, 11, 120, 90, 0); rect(5, 4, 5, 3, 5, 13, 120, 90, 0);
   // plinth on all ground-floor modules (not the shopfront)
   for (let row = 0; row < 5; row++) for (const c of [1, 5]) rect(c, row, 0, 15, 15, 15, 0, 96, 0);
+  // Runde 694: blank bays (col 7 upper floor, row 5 ground floor by age) and the wall beside the door carry the bands of their storey on - they used to stop next to each window
+  for (let row = 0; row < 5; row++) for (let y = 0; y < 16; y++) { const at = (cx, x) => { const o = ((row * 16 + y) * S + cx * 16 + x) * 4; return [d[o], d[o + 1], d[o + 2]]; }, up = at(0, 0), gr = at(1, 0);
+    if (row === 4) up[0] = gr[0] = 0; rect(7, row, 0, y, 15, y, up[0], up[1], up[2]); rect(row, 5, 0, y, 15, y, gr[0], gr[1], gr[2]);
+    rect(6, row, 0, y, 3, y, gr[0], gr[1], gr[2]); rect(6, row, 12, y, 15, y, gr[0], gr[1], gr[2]); if (y < 2) rect(6, row, 4, y, 11, y, gr[0], gr[1], gr[2]); }
   // roofs
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
     set(0, 7, x, y, 0, y % 4 === 3 ? 96 : ((x + (y >> 2) % 2 * 4) % 8 === 0 ? 112 : 124 + Math.floor(rnd() * 12)), 0);   // tiles
@@ -1396,7 +1403,7 @@ bldMat.onBeforeCompile = sh => {
   // then only works with small numbers, which also stays exact on phone GPUs with reduced precision
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aFac;\nattribute vec3 aWall;\nattribute float aBase;\nvarying float vBase;\nvarying vec2 vFac;\nvarying vec3 vWall;\nvarying vec3 vWNor;\nvarying vec3 vRel;\nvarying float vAlong;\nvarying vec2 vCell29;\nvarying vec2 vRoof;\nuniform vec3 uPlayer;\nuniform vec3 uOrg;\nattribute float aGid;\nuniform vec2 uOccG[8];\nvarying float vGo;\nuniform vec4 uBurnA[16];\nuniform vec4 uBurnB[16];\nuniform vec4 uBurnD[16];\nuniform float uBurnG[16];\nvarying float vDrop;\nvarying float vHxGid;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDrop=0.0;\nvHxGid=aGid;\n{ vec3 hxW=(modelMatrix*vec4(transformed,1.0)).xyz-uPlayer; for(int i=0;i<16;i++){ if(uBurnD[i].y<=0.0) continue; if(uBurnG[i]>0.5&&abs(aGid-uBurnG[i])>0.5) continue; vec2 bd=hxW.xz-uBurnA[i].xy; vec2 bl=vec2(dot(bd,uBurnA[i].zw),dot(bd,vec2(-uBurnA[i].w,uBurnA[i].z))); if(abs(bl.x)>uBurnB[i].x||abs(bl.y)>uBurnB[i].y) continue; vDrop=max(0.0,uBurnD[i].y+uBurnD[i].w*bl.x); transformed.y-=vDrop; break; } }\nvBase=aBase;\nvFac=aFac;\nvWall=aWall;\nvec3 vWPos=(modelMatrix*vec4(transformed,1.0)).xyz;\nvRel=vWPos-uPlayer;\nvWNor=normalize(mat3(modelMatrix)*objectNormal);\nvec2 hxT=normalize(vec2(-vWNor.z,vWNor.x)+1e-5);\nvAlong=dot(vWPos.xz,hxT)-aWall.x;\nvCell29=(vWPos.xz-uOrg.xz)/29.0;\nvec2 hxS=length(vWNor.xz)>0.05?normalize(vWNor.xz):vec2(0.0,1.0);\nvec3 hxL=vWPos-uOrg;\nvRoof=vec2(dot(hxL.xz,vec2(-hxS.y,hxS.x)),dot(hxL.xz,hxS))/1.6;\nvGo=0.0;\nif(aGid>0.5){for(int i=0;i<8;i++){if(abs(aGid-uOccG[i].x)<0.5)vGo=max(vGo,uOccG[i].y);}}');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uBurnA[16];\nuniform vec4 uBurnB[16];\nuniform vec4 uBurnC[16];\nuniform vec4 uBurnD[16];\nuniform float uBurnG[16];\nvarying float vDrop;\nvarying float vHxGid;\nuniform float uFireT;\nfloat hxH3(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }\nfloat hxVn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(hxH3(i), hxH3(i + vec3(1,0,0)), f.x), mix(hxH3(i + vec3(0,1,0)), hxH3(i + vec3(1,1,0)), f.x), f.y), mix(mix(hxH3(i + vec3(0,0,1)), hxH3(i + vec3(1,0,1)), f.x), mix(hxH3(i + vec3(0,1,1)), hxH3(i + vec3(1,1,1)), f.x), f.y), f.z); }\nuniform vec3 uPlayer;\nvarying float vGo;\nvarying float vAlong;\nvarying vec2 vCell29;\nuniform vec2 uOrgCell;\nvarying vec2 vRoof;\nuniform vec3 uCamRel;\nuniform vec3 uFocusRel;\nvarying float vBase;\nvarying vec2 vFac;\nvarying vec3 vWall;\nvarying vec3 vWNor;\nvarying vec3 vRel;\nuniform vec3 uGlass;\nuniform vec3 uGlow;\nuniform sampler2D uAtlas;\nuniform vec3 uToCam;\nuniform float uCamDist;\nuniform vec3 uFocus;\nuniform float uSeeR;\nuniform float uSimple;\nuniform float uIsoDots;\nuniform float uOccFull;\nuniform vec4 uOccA[8];\nuniform vec4 uOccB[8];\nuniform vec4 uPassA[8];\nuniform vec2 uPassB[8];\nfloat hxB2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);}\nfloat hxBayer(vec2 a){return hxB2(0.5*a)*0.25+hxB2(a);}\nvec4 hxAtl(vec2 c, vec2 q){ vec2 p = (c + fract(q)) / 8.0;\n#if __VERSION__ >= 300\n/* Runde 489 (Nutzer: Flimmern auch an Hausfassaden): close up a kit pixel covers several screen pixels and its edge jumped from one screen pixel to the next while walking - there the edge is blended over one screen pixel (the texture reads linear when magnified, the coordinate is held on the texel centre elsewhere) */\n/* Runde 610 (Nutzer: Fassaden vorne unscharf, hinten Flimmern): each axis on its own - a wall seen at a slant is small along and large across, one small axis made both soft */ vec2 qx = dFdx(q), qy = dFdy(q), t = fract(q) * 16.0, fw = max(sqrt(qx * qx + qy * qy) * 16.0, vec2(1e-4)), fl = floor(t + .5); p = (c * 16.0 + clamp(mix(fl + clamp((t - fl) / fw, -.5, .5), t, step(1.0, fw)), vec2(.5), vec2(15.5))) / 128.0;\n/* Runde 570 (Nutzer: Daecher und Fassaden wurden beim Drehen und von weitem ganz plan - rausnehmen ist die falsche Methode): instead of switching the pattern off while the view turns, it is filtered a step wider wherever a kit pixel is about one screen pixel or smaller (twice the footprint: the texture level above) - what stays is stable under any sub-pixel motion (turning, driving, standing), sharp only where a kit pixel covers several screen pixels */\nfloat gb = 1.0 + .5 * smoothstep(1.0, 1.6, min(fw.x, fw.y)); /* Runde 572 (Nutzer: Fassaden blurry): only when the pattern is small in BOTH directions - a wall seen at a slant is small along and large across, the wider filter blurred its windows */ vec4 r0 = textureGrad(uAtlas, p, dFdx(q) * gb / 8.0, dFdy(q) * gb / 8.0);\n/* Runde 491 (Nutzer: die Struktur auf den Dächern flimmert): roofs are seen at a grazing angle - across the view a tile course is many pixels, along it a fraction of one; the mip level follows the larger step and the pattern crawled along the other. Once a kit pixel is smaller than ~1/2 screen pixel in either direction the module fades to its own mean (level 4: one texel per module) */\nfloat mf = max(fw.x, fw.y); return mf > 1.5 ? mix(r0, textureLod(uAtlas, (c + .5) / 8.0, 4.0), smoothstep(1.5, 4.0, mf)) : r0;\n#else\nreturn texture2D(uAtlas, p, -16.0);\n#endif\n}\n/* Runde 610: share of a pixel (width w round x) covered by the stretch a..b; hxPer: the same for a stretch repeating every 1.0 (exact at any distance) */\nfloat hxBox(float x, float a, float b, float w){ return clamp((min(x + w * .5, b) - max(x - w * .5, a)) / w, 0.0, 1.0); }\nfloat hxPer(float x, float a, float b, float w){ float p = x + w * .5, q = x - w * .5; return clamp(((floor(p) - floor(q)) * (b - a) + clamp(fract(p) - a, 0.0, b - a) - clamp(fract(q) - a, 0.0, b - a)) / w, 0.0, 1.0); }')
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uBurnA[16];\nuniform vec4 uBurnB[16];\nuniform vec4 uBurnC[16];\nuniform vec4 uBurnD[16];\nuniform float uBurnG[16];\nvarying float vDrop;\nvarying float vHxGid;\nuniform float uFireT;\nfloat hxH3(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }\nfloat hxVn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(hxH3(i), hxH3(i + vec3(1,0,0)), f.x), mix(hxH3(i + vec3(0,1,0)), hxH3(i + vec3(1,1,0)), f.x), f.y), mix(mix(hxH3(i + vec3(0,0,1)), hxH3(i + vec3(1,0,1)), f.x), mix(hxH3(i + vec3(0,1,1)), hxH3(i + vec3(1,1,1)), f.x), f.y), f.z); }\nuniform vec3 uPlayer;\nvarying float vGo;\nvarying float vAlong;\nvarying vec2 vCell29;\nuniform vec2 uOrgCell;\nvarying vec2 vRoof;\nuniform vec3 uCamRel;\nuniform vec3 uFocusRel;\nvarying float vBase;\nvarying vec2 vFac;\nvarying vec3 vWall;\nvarying vec3 vWNor;\nvarying vec3 vRel;\nuniform vec3 uGlass;\nuniform vec3 uGlow;\nuniform sampler2D uAtlas;\nuniform vec3 uToCam;\nuniform float uCamDist;\nuniform vec3 uFocus;\nuniform float uSeeR;\nuniform float uSimple;\nuniform float uIsoDots;\nuniform float uOccFull;\nuniform vec4 uOccA[8];\nuniform vec4 uOccB[8];\nuniform vec4 uPassA[8];\nuniform vec2 uPassB[8];\nfloat hxB2(vec2 a){a=floor(a);return fract(a.x*0.5+a.y*a.y*0.75);}\nfloat hxBayer(vec2 a){return hxB2(0.5*a)*0.25+hxB2(a);}\nvec4 hxAtl(vec2 c, vec2 q){ vec2 p = (c + fract(q)) / 8.0;\n#if __VERSION__ >= 300\n/* Runde 489 (Nutzer: Flimmern auch an Hausfassaden): close up a kit pixel covers several screen pixels and its edge jumped from one screen pixel to the next while walking - there the edge is blended over one screen pixel (the texture reads linear when magnified, the coordinate is held on the texel centre elsewhere) */\n/* Runde 610 (Nutzer: Fassaden vorne unscharf, hinten Flimmern): each axis on its own - a wall seen at a slant is small along and large across, one small axis made both soft */ vec2 qx = dFdx(q), qy = dFdy(q), t = fract(q) * 16.0, fw = max(sqrt(qx * qx + qy * qy) * 16.0, vec2(1e-4)), fl = floor(t + .5); p = (c * 16.0 + clamp(mix(fl + clamp((t - fl) / fw, -.5, .5), t, step(1.0, fw)), vec2(.5), vec2(15.5))) / 128.0;\n/* Runde 570 (Nutzer: Daecher und Fassaden wurden beim Drehen und von weitem ganz plan - rausnehmen ist die falsche Methode): instead of switching the pattern off while the view turns, it is filtered a step wider wherever a kit pixel is about one screen pixel or smaller (twice the footprint: the texture level above) - what stays is stable under any sub-pixel motion (turning, driving, standing), sharp only where a kit pixel covers several screen pixels */\nfloat gb = 1.0 + .5 * smoothstep(1.0, 1.6, min(fw.x, fw.y)); /* Runde 572 (Nutzer: Fassaden blurry): only when the pattern is small in BOTH directions - a wall seen at a slant is small along and large across, the wider filter blurred its windows */ vec4 r0 = textureGrad(uAtlas, p, dFdx(q) * gb / 8.0, dFdy(q) * gb / 8.0);\n/* Runde 491 (Nutzer: die Struktur auf den Dächern flimmert): roofs are seen at a grazing angle - across the view a tile course is many pixels, along it a fraction of one; the mip level follows the larger step and the pattern crawled along the other. Once a kit pixel is smaller than ~1/2 screen pixel in either direction the module fades to its own mean (level 4: one texel per module) */\nfloat mf = max(fw.x, fw.y); return mf > 1.5 ? mix(r0, textureLod(uAtlas, (c + .5) / 8.0, 4.0), smoothstep(1.5, 4.0, mf)) : r0;\n#else\nreturn texture2D(uAtlas, p, -16.0);\n#endif\n}\n/* Runde 610: share of a pixel (width w round x) covered by the stretch a..b; hxPer: the same for a stretch repeating every 1.0 (exact at any distance) */\nfloat hxBox(float x, float a, float b, float w){ return clamp((min(x + w * .5, b) - max(x - w * .5, a)) / w, 0.0, 1.0); }\nfloat hxPer(float x, float a, float b, float w){ float p = x + w * .5, q = x - w * .5; return clamp(((floor(p) - floor(q)) * (b - a) + clamp(fract(p) - a, 0.0, b - a) - clamp(fract(q) - a, 0.0, b - a)) / w, 0.0, 1.0); }\n/* Runde 694: share of a pixel covered by an arched window of half width r in the middle of every bay (width bw), from y0 to y1 */\nfloat hxArch(float t, float bw, float r, float y0, float y1, float y, vec2 pw){ float a = hxPer(t / bw, .5 - r / bw, .5 + r / bw, pw.x / bw) * hxBox(y, y0, y1, pw.y), yc = y1 - r; if (y > yc) { float ax = abs(fract(t / bw) - .5) * bw; a = min(a, mix(clamp((r - length(vec2(ax, y - yc))) / max(pw.x, pw.y) + .5, 0.0, 1.0), a, smoothstep(.5, .7, pw.x / bw))); } return a; }')
     .replace('#include <color_fragment>', `#include <color_fragment>
       /* Runde 501 (Nutzer: flackernde Flaechen auf Flachdaechern): the underside of an upper building part lies exactly on the roof of the part below
          (OSM building:part, minH = roof height there); drawn double-sided, both fought for the pixel. An underside (normal down) is only drawn
@@ -1473,7 +1480,7 @@ bldMat.onBeforeCompile = sh => {
         float gable = mod(floor(vFac.x / 64.0), 2.0);
         float brick = mod(floor(vFac.x / 128.0), 2.0);
         float street = mod(floor(vFac.x / 256.0), 2.0);
-        float style = floor(vFac.x / 512.0); // 1 church, 2 tower, 3 castle, 4 station/hall, 5 glass, 6 civic
+        float gabW = step(4095.5, vFac.x), style = floor((vFac.x - gabW * 4096.0) / 512.0); /* Runde 694: 4096 = symmetrical gable */ // 1 church, 2 tower, 3 castle, 4 station/hall, 5 glass, 6 civic
         // window axes as measured on Street View: German residential facades have a window every 2.0-2.6 m
         vec2 bay = era < 1.5 ? vec2(2.2, 3.5) : era < 2.5 ? vec2(2.2, 3.1) : era < 3.5 ? vec2(2.4, 2.85) : era < 4.5 ? vec2(2.6, 2.85) : vec2(3.0, 3.1);
         vec2 tg = normalize(vec2(-nn.z, nn.x) + 1e-5);
@@ -1488,7 +1495,7 @@ bldMat.onBeforeCompile = sh => {
         float lvOsm = floor(vFac.y / 1000.0), rest = mod(vFac.y, 1000.0);
         float pitchedRoof = step(500.0, rest);
         float eave = max(rest - pitchedRoof * 500.0, 2.5);
-        float plinth = era < 2.5 ? 0.6 : 0.9, knee = pitchedRoof * 0.9;
+        float plinth = min(era < 2.5 ? 0.6 : era < 3.5 ? 0.9 : 0.45, eave * 0.12), knee = pitchedRoof * min(0.9, eave * 0.12); /* Runde 694: low houses have a low plinth, new ones stand nearly level */
         float usable = max(eave - plinth - knee, 2.2);
         float ns = lvOsm > 0.5 ? lvOsm : max(1.0, floor(usable / bay.y + 0.3));
         float sh = usable / ns;
@@ -1497,23 +1504,22 @@ bldMat.onBeforeCompile = sh => {
            There the bays run on a fixed world grid along the main axis the wall faces, so the windows continue across the facets */
         if (!noWall && L < bay.x * 0.6) { u = (abs(nn.x) > abs(nn.z) ? vRel.z + uPlayer.z : vRel.x + uPlayer.x) / bay.x + 4096.0; nb = 1e5; L = 1e5; }
         vec2 cell = floor(vec2(u, v));
-        bool plain = noWall || party > 0.5 || u < 0.0 || u >= nb || v < 0.0;
+        bool plain = noWall || party > 0.5 || u < 0.0 || u >= nb || v < 0.0, blank = false;
         if (v >= ns) {
-          // above the top storey: knee wall stays plain; inside a gable that faces the street (old-town houses)
-          // windows continue, but only where the gable is wide enough
-          float top = max(vWall.z, eave + 0.1);
-          float rowBottom = plinth + cell.y * sh;
-          float frac = clamp((rowBottom + sh - eave) / (top - eave), 0.0, 1.0);
-          float off = abs((cell.x + 0.5) * (L / nb) - L * 0.5) + (L / nb) * 0.5;
-          if (!(gable > 0.5 && street > 0.5 && rowBottom >= eave - 0.3 && off <= L * 0.5 * (1.0 - frac))) plain = true;
+          /* Runde 694 (Nutzer, Riester Strasse: windows cut by the roof slope): the knee wall stays plain; inside a symmetrical gable the storeys start again at the eave, a window only where its upper corners keep clear of the slope */
+          plain = true;
+          if (gabW > 0.5 && style < 0.5 && era < 5.5 && wy > eave) { float gv = (wy - eave) / 2.6, gr = floor(gv), top = max(vWall.z, eave + 0.1);
+            v = ns + gv; cell.y = ns + gr; sh = 2.6;
+            float off = abs((cell.x + 0.5) * (L / nb) - L * 0.5) + (L / nb) * 0.42, frac = clamp((gr * 2.6 + 2.5) / (top - eave), 0.0, 1.0);
+            if (party < 0.5 && u >= 0.0 && u < nb && off <= L * 0.5 * (1.0 - frac)) plain = false; }
         }
         // side and back gables: only every second bay gets a window
-        if (gable > 0.5 && street < 0.5 && mod(cell.x, 2.0) < 0.5) plain = true;
+        if (gable > 0.5 && street < 0.5 && mod(cell.x, 2.0) < 0.5) blank = true;
         // front door and shops only towards the street; balconies rather on the garden side of newer blocks
         float door = (street > 0.5 && cell.x == floor(nb * 0.5) && nb > 1.5) ? 1.0 : 0.0;
         float alt = era > 2.5 ? (street > 0.5 ? 0.0 : step(0.35, fract(vWall.x * 0.137))) : variant;
-        float colI = plain ? 3.0 : (cell.y < 0.5 ? (shop > 0.5 && street > 0.5 ? 2.0 : (door > 0.5 ? 6.0 : 1.0 + alt * 4.0)) : alt * 4.0);
-        vec4 tx; float refl = 0.0, stain = 0.0;
+        float colI = plain ? 3.0 : blank ? 7.0 : (cell.y < 0.5 ? (shop > 0.5 && street > 0.5 ? 2.0 : (door > 0.5 ? 6.0 : 1.0 + alt * 4.0)) : alt * 4.0);
+        vec4 tx; float refl = 0.0, stain = 0.0; vec2 sCell = vec2(-1.0);
         vec2 hxUV = vec2(u, v), hxW = max(sqrt(dFdx(hxUV) * dFdx(hxUV) + dFdy(hxUV) * dFdy(hxUV)), vec2(1e-4));
         if (hxKit < 1.0) {
           // isometric view: a storey is only ~13 screen pixels, the detailed kit would turn into noise.
@@ -1544,7 +1550,7 @@ bldMat.onBeforeCompile = sh => {
             float farX = smoothstep(.5, .7, pw.x), farY = smoothstep(.5, .7, pw.y);
             if (uIsoDots > 0.5 && farX + farY > 0.0) tx.r = mix(tx.r, mix(step(ax, hw), 2.0 * hw, farX) * mix(step(y0, f.y) * step(f.y, y1), y1 - y0, farY), max(farX, farY));
             if (colI > 3.5 && era > 2.5 && f.y < 0.26) { tx.r = 0.0; tx.b = 0.55; tx.g = 0.55; } // balcony parapet
-          } else if (colI > 5.5) {
+          } else if (colI > 5.5 && colI < 6.5) {
             if (abs(f.x - 0.5) < 0.17 && f.y < 0.72) tx.g = 0.33; // front door
           } else if (colI > 1.5 && colI < 2.5) {
             if (uIsoDots < 0.5) tx.r = hxPer(u, .06, .94, hxW.x) * hxPer(v, .04, .62, hxW.y); else if (f.x > 0.06 && f.x < 0.94 && f.y > 0.04 && f.y < 0.62) tx.r = 1.0;                  // shop window
@@ -1552,47 +1558,51 @@ bldMat.onBeforeCompile = sh => {
           if (cell.y < 0.5) tx.g = mix(tx.g, 0.42, clamp((0.07 - f.y) / hxW.y + .5, 0.0, 1.0));                                              // plinth
           if (det && era < 2.5 && cell.y > 0.5 && f.y > 1.0 - pw.y * 1.2) tx = vec4(0.0, 0.5, 0.6, 1.0);   // storey cornice
         }
-        if (hxKit > 0.0) { vec4 ta = hxAtl(vec2(colI, 8.0 - era), vec2(u, v)); tx = hxKit < 1.0 ? mix(tx, ta, hxKit) : ta; }
+        if (hxKit > 0.0) { vec4 ta = hxAtl(blank && cell.y < 0.5 ? vec2(era - 1.0, 2.0) : vec2(colI, 8.0 - era), vec2(u, v)); tx = hxKit < 1.0 ? mix(tx, ta, hxKit) : ta; }
+        /* Runde 694: below the ground floor the plinth goes on down to the ground (a band used to hang 60-90 cm above it, and the door with it); steps lead up to the door */
+        if (!noWall && party < 0.5 && v < 0.0 && era < 5.5) { tx = vec4(0.0, 0.376, 0.0, 1.0);
+          if (street > 0.5 && nb > 1.5 && shop < 0.5) { float pd = max(fwidth(wy), 1e-3), st = (0.30 + 0.12 * (1.0 - clamp(wy / plinth, 0.0, 1.0))), sc = hxBox(u, floor(nb * 0.5) + 0.5 - st, floor(nb * 0.5) + 0.5 + st, hxW.x); tx = mix(tx, vec4(0.0, 0.5, 1.0 - 0.75 * hxPer(wy / 0.22, 0.0, 0.3, pd / 0.22), 1.0), sc); } }
         // facades by building type (OSM building/amenity/historic): no residential window grid on churches, towers, castles …
         if (style > 0.5 && era < 5.5) {
-          float t0 = vAlong, pwx = max(fwidth(t0), 0.02), pwy = max(fwidth(wy), 0.02);
-          tx = vec4(0.0, 0.5, 0.0, 1.0); colI = 0.0;
-          if (style < 1.5) { // church: tall arched windows every ~4.5 m, stained glass, no storeys
-            float nbw = max(1.0, floor(L / 4.5 + 0.3)), bw = L / nbw, fu = fract(t0 / bw) - 0.5, ax2 = abs(fu) * bw;
-            float y0 = 2.2, y1 = max(4.0, min(eave * 0.78, eave - 1.2)), r = 0.55;
-            bool inArch = wy > y1 - r ? (ax2 * ax2 + (wy - (y1 - r)) * (wy - (y1 - r)) < r * r) : true;
-            /* Runde 497 (Gegenprobe mit Earth, Reichstag/Frauenkirche: glatte Wände): the 1-px frame took the whole window once a pixel was wider than a third of it - far off
-               and on walls seen at a slant the windows vanished. The frame only where it can be drawn, below ~2 px per bay the glass share of the bay (as the plain kit) */
-            float fX = smoothstep(.5, .7, pwx / bw);
-            if (party < 0.5 && L > 3.0 && wy > y0 && wy < y1) { float wx = uIsoDots > 0.5 ? mix(ax2 < r && inArch ? 1.0 : 0.0, 2.0 * r / bw, fX) : mix(hxPer(t0 / bw, .5 - r / bw, .5 + r / bw, pwx / bw), clamp((r - length(vec2(ax2, wy - y1 + r))) / max(pwx, pwy) + .5, 0.0, 1.0), wy > y1 - r ? 1.0 - fX : 0.0); if (wx > 0.0) { tx.r = wx; stain = 1.0; if (pwx < r * 0.5 && ax2 < r && ax2 > r - pwx * 1.2) { tx.r = 0.0; tx.b = 0.9; } } }
-            if (wy < 0.6) tx.g = 0.42;
-          } else if (style < 2.5) { // tower: narrow slits every ~6 m of height, louvre band below the top
-            float row = floor(wy / 6.0), fy = wy - row * 6.0, ac = abs(t0 - L * 0.5);
-            if (party < 0.5 && ac < 0.3 && fy > 2.2 && fy < 3.8 && wy > 4.0) tx.r = 1.0;
-            if (vWall.z - wy < 3.2 && vWall.z - wy > 1.0 && ac < max(0.8, L * 0.25)) { tx.r = 0.0; tx.g = mod(floor(wy / 0.25), 2.0) > 0.5 ? 0.28 : 0.36; }
-          } else if (style < 3.5) { // castle / palace: dressed stone blocks, small windows
-            float by = floor(wy / 0.45), bx2 = floor((t0 + mod(by, 2.0) * 0.4) / 0.8);
-            tx.g = 0.46 + 0.08 * fract(sin(by * 12.9 + bx2 * 7.3) * 4375.5);
-            if (fract(wy / 0.45) < 0.12 || fract((t0 + mod(by, 2.0) * 0.4) / 0.8) < 0.06) tx.g = 0.4;
-            float fu = fract(t0 / 3.4) - 0.5, fv = fract(wy / 3.6);
-            if (party < 0.5 && fv > 0.35 && fv < 0.75 && wy > 2.0 && wy < eave - 0.8) { float wx = uIsoDots > 0.5 ? mix(step(abs(fu), 0.12), 0.24, smoothstep(.5, .7, pwx / 3.4)) : hxPer(t0 / 3.4, .38, .62, pwx / 3.4); if (wx > 0.0) tx = vec4(wx, 0.5, 0.0, 1.0); } // Runde 497: far off the glass share
-          } else if (style < 4.5) { // station / hall: tall arched glass bays at ground level
-            float fu = fract(t0 / 6.0) - 0.5, ax2 = abs(fu) * 6.0, top = min(eave - 1.0, 9.0);
-            if (party < 0.5 && ax2 < 2.2 && wy > 0.8 && (wy < top - 2.2 || ax2 * ax2 + (wy - (top - 2.2)) * (wy - (top - 2.2)) < 4.84)) { tx.r = 1.0; if (mod(floor(t0 / 0.75), 2.0) < 0.5 && fract(t0 / 0.75) < 0.15) tx.r = 0.0; }
-          } else if (style < 5.5) { // glass: glazed wall in a fine concrete grid (e.g. new Kaiser Wilhelm Memorial Church)
-            /* Runde 503 (Nutzer-Bild Berlin Bellevuestrasse, Handy Px 2: Moiré auf einer Glasfassade): the 14 cm grid lines every 1.2 m were set per pixel -
-               under a pixel wide they hit or missed by chance and beat into stripes. Each line is box-filtered over the pixel's footprint
-               (exact coverage): sharp where a line is wider than a pixel, its mean share where it is not */
-            tx.r = 1.0; stain = 2.0;
-            vec2 gq = vec2(t0, wy) / 1.2, gh = max(vec2(pwx, pwy) / 1.2, vec2(1e-4)) * 0.5;
-            vec2 gc = ((floor(gq + gh) * 0.12 + min(fract(gq + gh), vec2(0.12))) - (floor(gq - gh) * 0.12 + min(fract(gq - gh), vec2(0.12)))) / (2.0 * gh);
-            float gl = 1.0 - (1.0 - clamp(gc.x, 0.0, 1.0)) * (1.0 - clamp(gc.y, 0.0, 1.0));
-            tx.r = 1.0 - gl; tx.b = 0.7 * gl;
-          } else { // civic (town hall, museum, theatre): high storeys, tall windows, cornices
-            float sh2 = 4.6, row = floor(wy / sh2), fy = fract(wy / sh2), fu = fract(t0 / 3.2) - 0.5;
-            if (party < 0.5 && fy > 0.25 && fy < 0.8 && wy < eave - 0.8) { float wx = uIsoDots > 0.5 ? mix(step(abs(fu), 0.17), 0.34, smoothstep(.5, .7, pwx / 3.2)) : hxPer(t0 / 3.2, .33, .67, pwx / 3.2); // Runde 497: frame only where it can be drawn
-              if (wx > 0.0) { tx.r = wx; if (pwx < 0.27 && abs(fu) < 0.17 && abs(fu) > 0.17 - pwx / 3.2 * 1.2) { tx.r = 0.0; tx.b = 0.9; } } }
-            if (fy > 0.95 && row > 0.5) tx.b = 0.7;
+          /* Runde 694: every edge by its share of the pixel (stone joints, louvres, bars, arches were set per pixel and flickered); whole bays and rows, so no window is cut at the corner or the eave */
+          float t0 = vAlong, pwx = max(length(vec2(dFdx(t0), dFdy(t0))), 0.005), pwy = max(length(vec2(dFdx(wy), dFdy(wy))), 0.005), pm = max(pwx, pwy); vec2 pw2 = vec2(pwx, pwy);
+          tx = vec4(0.0, 0.5, 0.0, 1.0); colI = 0.0; bool op = party < 0.5 && !noWall;
+          if (style < 1.5) { // church: tall arched windows every ~4.5 m, stained glass, light stone surround
+            float bw = L / max(1.0, floor(L / 4.5 + 0.3)), y1 = max(4.0, min(eave * 0.78, eave - 1.2));
+            if (op && L > 3.0) { float g0 = hxArch(t0, bw, 0.55, 2.2, y1, wy, pw2), g1 = hxArch(t0, bw, 0.78, 1.95, y1 + 0.23, wy, pw2); tx.r = g0; tx.b = max(g1 - g0, 0.0); stain = 1.0; sCell = vec2(floor(t0 / bw), 0.0); }
+            tx.g = mix(0.5, 0.42, hxBox(wy, -9.0, 0.7, pwy));
+          } else if (style < 2.5) { // tower: narrow slits every ~6 m of height, louvred bell openings below the top
+            float ac = t0 - L * 0.5, lw = min(max(0.8, L * 0.2), 1.5), tp = vWall.z;
+            if (op) { float sy = hxPer(wy / 6.0, 0.4, 0.66, pwy / 6.0) * step(5.0, wy) * step(wy, tp - 5.5); tx.r = hxBox(ac, -0.3, 0.3, pwx) * sy; tx.b = max(hxBox(ac, -0.5, 0.5, pwx) * sy - tx.r, 0.0);
+              float lo = hxBox(ac, -lw, lw, pwx) * hxBox(wy, tp - 3.6, tp - 1.2, pwy); tx.b = max(tx.b, hxBox(ac, -lw - 0.25, lw + 0.25, pwx) * hxBox(wy, tp - 3.85, tp - 0.95, pwy) - lo);
+              tx.g = mix(0.5, mix(0.36, 0.26, hxPer(wy / 0.6, 0.0, 0.5, pwy / 0.6)), lo); }
+          } else if (style < 3.5) { // castle / palace: dressed stone blocks, small windows with a stone frame
+            float by = floor(wy / 0.45), bx2 = (t0 + mod(by, 2.0) * 0.4) / 0.8, bk = 1.0 - smoothstep(0.05, 0.15, pm);
+            if (bk > 0.0) tx.g = mix(0.485, mix(0.47 + 0.05 * fract(sin(by * 12.9 + floor(bx2) * 7.3) * 4375.5), 0.42, max(hxPer(wy / 0.45, 0.0, 0.14, pwy / 0.45), hxPer(bx2, 0.0, 0.08, pwx / 0.8))), bk); else tx.g = 0.485;
+            float bw = L / max(1.0, floor(L / 3.4 + 0.3)), rh = max(eave - 1.4, 2.2); rh /= max(1.0, floor(rh / 3.6 + 0.3));
+            if (op && L > 2.0 && wy > 1.0 && wy < eave - 0.2) { float rv = (wy - 1.0) / rh; sCell = floor(vec2(t0 / bw, rv));
+              float g0 = hxPer(t0 / bw, 0.5 - 0.42 / bw, 0.5 + 0.42 / bw, pwx / bw) * hxPer(rv, 0.8 - 1.35 / rh, 0.8, pwy / rh), g1 = hxPer(t0 / bw, 0.5 - 0.62 / bw, 0.5 + 0.62 / bw, pwx / bw) * hxPer(rv, 0.8 - 1.6 / rh, 0.8 + 0.2 / rh, pwy / rh); tx.r = g0; tx.b = max(g1 - g0, 0.0); tx.g = mix(tx.g, 0.5, g1); }
+          } else if (style < 4.5) { // station / hall: tall arched glass bays with glazing bars
+            float bw = L / max(1.0, floor(L / 6.0 + 0.3)), top = max(min(eave - 1.0, 9.0), 2.4), r = min(min(2.2, bw * 0.38), (top - 0.8) * 0.6);
+            if (op && L > 2.5) { float g0 = hxArch(t0, bw, r, 0.8, top, wy, pw2), g1 = hxArch(t0, bw, r + 0.28, 0.55, top + 0.28, wy, pw2), q = (fract(t0 / bw) - 0.5) * bw;
+              float bar = max(hxPer(q / 1.1, 0.44, 0.56, pwx / 1.1), hxPer((top - r - wy) / 2.4, 0.0, 0.05, pwy / 2.4)) * 0.8; tx.r = g0 * (1.0 - bar); tx.b = max(g1 - g0, 0.0) + g0 * bar * 0.6; sCell = vec2(floor(t0 / bw), 0.0); }
+            tx.g = mix(0.5, 0.42, hxBox(wy, -9.0, 0.5, pwy));
+          } else if (style < 5.5) { // glass: storey-high panes between floor slabs, slim posts
+            float gx = hxPer(t0 / 1.5, 0.0, 0.07, pwx / 1.5), gy = hxPer(wy / 3.6, 0.0, 0.13, pwy / 3.6);
+            stain = 2.0; sCell = floor(vec2(t0 / 3.0, wy / 3.6)); tx.r = (1.0 - gx * 0.75) * (1.0 - gy); tx.g = 0.44; tx.b = gy * 0.35;
+          } else { // civic (town hall, museum, theatre): high storeys, tall framed windows with a cross, cornices, a portal to the street
+            float bn = max(1.0, floor(L / 3.2 + 0.3)), bw = L / bn, rh = max(eave - 1.5, 2.6), rn = max(1.0, floor(rh / 4.2 + 0.3)); rh /= rn;
+            float rv = (wy - 0.9) / rh, wh = min(2.5, rh * 0.68), fv = fract(rv); vec2 cc = floor(vec2(t0 / bw, rv));
+            if (op && L > 2.0 && wy < eave - 0.2) { sCell = cc; float mid = floor(bn * 0.5), por = street > 0.5 && bn > 2.5 && cc.x == mid && rv < 1.0 ? 1.0 : 0.0;
+              if (por > 0.5) { float q = t0 - (mid + 0.5) * bw, dh = 0.9 + min(rh * 0.72, 3.4), d0 = hxBox(q, -0.85, 0.85, pwx) * hxBox(wy, -9.0, dh, pwy), d1 = hxBox(q, -1.2, 1.2, pwx) * hxBox(wy, -9.0, dh + 0.35, pwy);
+                tx.g = mix(0.5, 0.2, d0); tx.b = max(d1 - d0, 0.0); tx.r = d0 * hxBox(wy, dh - 0.75, dh - 0.15, pwy) * 0.9; }
+              else if (rv > 0.0) { float g0 = hxPer(t0 / bw, 0.5 - 0.56 / bw, 0.5 + 0.56 / bw, pwx / bw) * hxPer(rv, 0.84 - wh / rh, 0.84, pwy / rh), g1 = hxPer(t0 / bw, 0.5 - 0.78 / bw, 0.5 + 0.78 / bw, pwx / bw) * hxPer(rv, 0.84 - (wh + 0.25) / rh, 0.84 + 0.25 / rh, pwy / rh);
+                float bar = max(hxPer(t0 / bw, 0.5 - 0.05 / bw, 0.5 + 0.05 / bw, pwx / bw), hxPer(rv, 0.84 - (wh * 0.32 + 0.05) / rh, 0.84 - (wh * 0.32 - 0.05) / rh, pwy / rh)); tx.r = g0 * (1.0 - bar); tx.b = max(g1 - g0, 0.0) + g0 * bar; } }
+            if (op && gabW > 0.5 && wy > eave + 0.4) { float gv = (wy - eave - 0.4) / 3.0, gr = floor(gv), off = abs(cc.x + 0.5 - bn * 0.5) * bw + 0.8; /* big gables: rows as long as the slope leaves room */
+              if (off <= L * 0.5 * (1.0 - clamp((gr * 3.0 + 3.0) / max(vWall.z - eave, 0.1), 0.0, 1.0))) { sCell = vec2(cc.x, 40.0 + gr);
+                float g0 = hxPer(t0 / bw, 0.5 - 0.5 / bw, 0.5 + 0.5 / bw, pwx / bw) * hxPer(gv, 0.22, 0.78, pwy / 3.0), g1 = hxPer(t0 / bw, 0.5 - 0.7 / bw, 0.5 + 0.7 / bw, pwx / bw) * hxPer(gv, 0.15, 0.85, pwy / 3.0); tx.r = g0; tx.b = max(g1 - g0, 0.0); } }
+            if (cc.y > 0.5 && rn > 1.5) tx.b = max(tx.b, 0.7 * hxPer(rv, 0.0, 0.2 / rh, pwy / rh) * step(wy, eave - 0.4));
+            tx.g = mix(tx.g, tx.g * 0.8, hxBox(wy, -9.0, 0.9, pwy) * (1.0 - tx.b));
           }
         }
         // pixel-art edges of the whole wall: dark shadow band under the eaves, light parapet edge on flat roofs
@@ -1602,39 +1612,40 @@ bldMat.onBeforeCompile = sh => {
           if (pitchedRoof < 0.5) tx = mix(tx, vec4(0.0, 0.5, 0.9, 1.0), clamp((wy - vWall.z + 0.35) / hxWy + .5, 0.0, 1.0));
         }
         if (era > 5.5) {
-          // hall (industrial/commercial): trapezoidal sheet, one ribbon window, roller gates towards the street
-          float t0 = vAlong;
-          tx = vec4(0.0, mix(0.485, mod(floor(t0 / 0.45), 2.0) > 0.5 ? 0.5 : 0.47, hxKit), 0.0, 1.0);
-          float hxWh = max(length(vec2(dFdx(wy), dFdy(wy))), 1e-4); if (L > 8.0 && party < 0.5) tx.r = hxBox(wy, 3.4, 4.3, hxWh);
-          float gate = mod(t0, 16.0);
-          if (street > 0.5 && L > 12.0 && gate > 6.0 && gate < 10.5 && wy < 4.0) { tx.r = 0.0; tx.g = mix(0.345, mod(floor(wy / 0.3), 2.0) > 0.5 ? 0.36 : 0.33, hxKit); }
-          if (wy < 0.45) tx.g = 0.4;
-          if (wy > vWall.z - 0.6) tx.g = 0.58;   // light top edge (attic)
+          // hall (industrial/commercial): trapezoidal sheet, a ribbon window above the roller gates towards the street (Runde 694: ribs, gates and posts by their share of the pixel; the gate no longer cuts into the ribbon)
+          float t0 = vAlong, hxWh = max(length(vec2(dFdx(wy), dFdy(wy))), 1e-4), hxWt = max(length(vec2(dFdx(t0), dFdy(t0))), 1e-4), rb = clamp(vWall.z - 2.2, 2.6, 4.6);
+          tx = vec4(0.0, 0.487 - 0.022 * (hxPer(t0 / 0.9, 0.0, 0.5, hxWt / 0.9) - 0.5), 0.0, 1.0);
+          if (L > 8.0 && party < 0.5 && vWall.z > 4.4) { float rib = hxBox(wy, rb, rb + 1.0, hxWh); tx.r = rib * (1.0 - 0.8 * hxPer(t0 / 2.4, 0.0, 0.06, hxWt / 2.4)); }
+          sCell = vec2(floor(t0 / 2.4), 0.0);
+          if (street > 0.5 && L > 12.0 && party < 0.5) { float gh = min(4.0, rb - 0.3), gn = max(1.0, floor(L / 16.0 + 0.3)), gb2 = L / gn, q = (fract(t0 / gb2) - 0.5) * gb2, g0 = hxBox(q, -2.0, 2.0, hxWt) * hxBox(wy, -9.0, gh, hxWh), g1 = hxBox(q, -2.25, 2.25, hxWt) * hxBox(wy, -9.0, gh + 0.25, hxWh);
+            tx.g = mix(tx.g, 0.40, g1); tx.g = mix(tx.g, 0.35 - 0.035 * (hxPer(wy / 0.6, 0.0, 0.3, hxWh / 0.6) - 0.3), g0); }
+          tx.g = mix(tx.g, 0.4, hxBox(wy, -9.0, 0.45, hxWh) * (1.0 - step(tx.g, 0.42)));
+          tx.g = mix(tx.g, 0.58, hxBox(wy, vWall.z - 0.6, vWall.z + 9.0, hxWh)); tx.r *= step(wy, vWall.z - 0.6);   // light top edge (attic)
         }
-        float rnd = fract(sin(dot(cell + mod(floor(vCell29) + uOrgCell, 256.0), vec2(12.9898, 78.233))) * 43758.5453); // Runde 69: rounded per pixel (rounded per corner it smeared across walls: noise in the windows)
+        float rnd = fract(sin(dot((sCell.x > -0.5 ? sCell : cell) + mod(floor(vCell29) + uOrgCell, 256.0), vec2(12.9898, 78.233))) * 43758.5453); // Runde 69: rounded per pixel (rounded per corner it smeared across walls: noise in the windows)
         float shade = tx.g * 2.0;
         if (brick > 0.5 && hxKit > 0.0 && tx.r < 0.5 && tx.b < 0.5) { // brick bond: courses and staggered joints in world space
           float bq = mod(floor(vFac.x / 8.0), 2.0) > 0.5 && vWall.y > 25.0 && vWall.z > 12.5 ? 4.0 : 1.0; /* Runde 655: ramparts in big blocks */ float t0 = vAlong, by = floor(wy / (0.26 * bq)), bf = fract(wy / (0.26 * bq));
           float bx = (t0 / bq + mod(by, 2.0) * 0.27) / 0.54;
-          float mortar = max(step(bf, 0.18), step(fract(bx), 0.09));
+          float mortar = max(hxPer(wy / (0.26 * bq), 0.0, 0.18, fwidth(wy) / (0.26 * bq)), hxPer(bx, 0.0, 0.09, fwidth(t0) / (0.54 * bq))); /* Runde 694: joints by their share of the pixel */
           float bk = hxKit * (1.0 - smoothstep(0.035, 0.09, max(fwidth(wy), fwidth(t0)) / bq)); /* Runde 489: 26 cm courses below ~4 screen pixels flickered - they fade to their mean */
-          shade *= mix(1.03, mortar > 0.5 ? 1.14 : 0.93 + 0.1 * fract(sin(by * 12.9 + floor(bx) * 7.1) * 4375.5), bk);
+          shade *= mix(1.03, mix(0.95 + 0.07 * fract(sin(by * 12.9 + floor(bx) * 7.1) * 4375.5), 1.13, mortar), bk);
         }
         vec3 wall = diffuseColor.rgb * shade;
-        wall = mix(wall, mix(diffuseColor.rgb, vec3(0.95, 0.93, 0.88), 0.75), tx.b * smoothstep(2.0, 4.0, hxPm)); // light trim only where a window has room for it (below ~3 px per metre the 1-px frames turned the small windows into pale blocks)
+        vec3 trim = mix(mix(diffuseColor.rgb, vec3(0.95, 0.93, 0.88), 0.8), diffuseColor.rgb * vec3(0.74, 0.735, 0.73), smoothstep(0.82, 0.98, min(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), diffuseColor.b * 1.15))); /* Runde 694: on a white wall light frames and sills were invisible - there they are stone grey */ wall = mix(wall, trim, tx.b * smoothstep(3.0, 7.0, hxPm)); /* frames narrower than a pixel fade out - they were the liveliest part of far walls */ // light trim only where a window has room for it (below ~3 px per metre the 1-px frames turned the small windows into pale blocks)
         vec3 glass = uGlass * (0.8 + 0.45 * rnd);
         glass = mix(glass, vec3(0.82, 0.9, 0.98), refl * 0.65);
-        if (stain > 1.5) glass = mix(vec3(0.10, 0.22, 0.55), vec3(0.2, 0.38, 0.75), mix(fract(sin(dot(floor(vec2(vAlong, wy) / 1.2), vec2(3.7, 9.1))) * 437.5), 0.5, smoothstep(0.2, 0.35, max(fwidth(vAlong), fwidth(wy)) / 1.2))); /* Runde 503: panes under ~4 px get their mean tint - a random tint per 2-3 px was noise */ // blue glass blocks
-        else if (stain > 0.5) { float k = fract(sin(dot(floor(vec2(vAlong, wy) / 0.45), vec2(12.9, 78.2))) * 43758.5);
-          glass = k < 0.3 ? vec3(0.2, 0.3, 0.62) : k < 0.55 ? vec3(0.62, 0.18, 0.18) : k < 0.75 ? vec3(0.78, 0.62, 0.22) : vec3(0.25, 0.45, 0.32); } // stained glass
+        if (stain > 1.5) { vec2 gc = floor(vec2(vAlong / 1.5, wy / 3.6)); float gm = smoothstep(0.25, 0.5, fwidth(vAlong) / 1.5); glass = mix(vec3(0.27, 0.38, 0.50), vec3(0.42, 0.55, 0.67), mix(fract(sin(dot(gc, vec2(3.7, 9.1))) * 437.5), 0.5, gm)) * (0.88 + 0.22 * clamp(wy / max(vWall.z, 3.0), 0.0, 1.0)); } // Runde 694: glass wall in the tone of the sky (was a deep church blue), brighter towards the top, panes to their mean before they get small
+        else if (stain > 0.5) { float k = fract(sin(dot(floor(vec2(vAlong, wy) / 0.28), vec2(12.9, 78.2))) * 43758.5);
+          glass = k < 0.3 ? vec3(0.2, 0.3, 0.62) : k < 0.55 ? vec3(0.62, 0.18, 0.18) : k < 0.75 ? vec3(0.78, 0.62, 0.22) : vec3(0.25, 0.45, 0.32); glass = mix(mix(glass, vec3(0.40, 0.40, 0.46), smoothstep(0.25, 0.5, max(fwidth(vAlong), fwidth(wy)) / 0.28)), vec3(0.20, 0.26, 0.40), 0.3); glass *= 1.0 - 0.35 * max(hxPer(vAlong / 0.28, 0.0, 0.14, fwidth(vAlong) / 0.28), hxPer(wy / 0.28, 0.0, 0.14, fwidth(wy) / 0.28)); } // stained glass (Runde 694: darker as seen from outside, its mean when small)
         if (stain < 0.5) glass = mix(glass, vec3(0.78, 0.74, 0.66), step(0.86, rnd) * 0.55); // some curtains (Runde 504: not on glass walls and stained glass)
         // roller shutters (very common in Germany): pulled down by a random amount, more often on newer buildings
-        float closure = fract(rnd * 7.31) * (era > 2.5 ? 0.9 : 0.5);
+        float shT = era > 2.5 ? 0.6 : 0.85, closure = max(fract(rnd * 7.31) - shT, 0.0) / (1.0 - shT) * 0.9; /* Runde 694: by day most shutters are up (nearly every window hung half closed, new houses looked grey) */
         float fy = fract(v);
-        if ((colI > 1.5 && colI < 2.5) || era > 5.5 || hxKit <= 0.0 || stain > 0.5) closure = 0.0; /* Runde 504 (Nutzer-Bild Center am Potsdamer Platz: graue Stufenbaender auf der Glasfassade): shutters cut per office bay and storey ran across the glass wall - a glass wall and stained glass have none */ // no shutters on shop windows; none in the plain kit either (a closed shutter filled the whole small window light grey: pale blotches at night)
-        { float yb = 0.8 - closure * 0.55, sc = clamp((fy - yb) / hxW.y + .5, 0.0, 1.0) * hxKit; // shutter: one flat colour with a dark bottom edge (stripes turned into noise on the phone); Runde 610: its edge blended over one pixel, faded in with the detailed kit
-          if (closure > 0.0 || fy > 0.8) glass = mix(glass, vec3(0.80, 0.79, 0.76) * (1.0 - .38 * hxBox(fy, yb, yb + hxW.y * 1.1, hxW.y)), sc); }
-        wall = mix(wall, glass, tx.r);
+        if ((colI > 1.5 && colI < 2.5) || era > 5.5 || hxKit <= 0.0 || stain > 0.5 || style > 0.5 || colI > 5.5) closure = 0.0; /* Runde 694: nor doors, halls and special buildings */ /* Runde 504 (Nutzer-Bild Center am Potsdamer Platz: graue Stufenbaender auf der Glasfassade): shutters cut per office bay and storey ran across the glass wall - a glass wall and stained glass have none */ // no shutters on shop windows; none in the plain kit either (a closed shutter filled the whole small window light grey: pale blotches at night)
+        { float yb = 0.86 - closure * 0.6, sc = clamp((fy - yb) / hxW.y + .5, 0.0, 1.0) * hxKit; // shutter: one flat colour with a dark bottom edge (stripes turned into noise on the phone); Runde 610: its edge blended over one pixel, faded in with the detailed kit
+          if (closure > 0.0) glass = mix(glass, vec3(0.80, 0.79, 0.76) * (1.0 - .38 * hxBox(fy, yb, yb + hxW.y * 1.1, hxW.y)), sc); }
+        wall = mix(wall, glass * (style > 0.5 || era > 5.5 ? 1.0 : min(tx.g * 2.0, 1.05)), tx.r);
         float signGlow = 0.0;
         if (colI > 1.5 && colI < 2.5) {
           // shops: a colourful sign band and a striped awning; neighbouring bays share one shop
@@ -1655,7 +1666,7 @@ bldMat.onBeforeCompile = sh => {
           float pf = hxC.w - length(vec3(wc.x - hxC.x, (vRel.y + uPlayer.y + plinth + (pc.y + .5) * sh - wy - hxC.y) * .55, wc.y - hxC.z)) + (hxH3(vec3(pc, 5.0)) - .5) * 3.0;
           if (pc.y >= 0.0 && pf > 0.0 && tx.r < .5 && abs(fract(u) - .5) < .17 + ab * .09) wall = mix(wall, vec3(.07, .06, .055), (1.0 - smoothstep(.0, 2.7, ab)) * smoothstep(0.0, 2.0, pf) * .95); }
         diffuseColor.rgb = mix(diffuseColor.rgb, wall, fd);
-        totalEmissiveRadiance += (tx.r * step(0.45, rnd) + signGlow * 0.6) * uGlow * fd;
+        totalEmissiveRadiance += (tx.r * step(0.45, rnd) + signGlow * 0.6) * uGlow * fd * (stain > 0.5 && stain < 1.5 ? min(glass * 2.6, vec3(1.0)) : vec3(1.0)); /* Runde 694: stained glass glows in its own colours */
       } else if (fd > 0.0 && nn.y >= 0.3) {
         vec2 sd = length(nn.xz) > 0.05 ? normalize(nn.xz) : vec2(0.0, 1.0);
         vec2 uv = vRoof;
@@ -1935,7 +1946,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1428" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1429" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
