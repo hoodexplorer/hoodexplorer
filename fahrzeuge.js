@@ -11,19 +11,24 @@ const CY = window.HXFZC, D = window.HXFZM, HG = D.h + (CY ? CY.h : 0), PACKS = [
 const ALIAS = CY ? { hochdach: 'schraeg', spoiler: 'super', cabrio: 'sport', mafia: 'limousine', kleinbus: 'firma2', pritsche: 'firma0', pflege: 'firma2', pizza: 'firma1', pLieferwagen: 'transporter', polBulli: 'polSuv', gwExpedition: 'suv', gwSafari: 'suv', gwJeep: 'suv', gwVerdeck: 'suv', gwKlassik: 'suv', gwZelt: 'suv', gwPickup: 'suv', gwFoerster: 'suv', firma3: 'firma0', firma4: 'firma1', firma5: 'firma2', firma6: 'firma1', firma7: 'firma2', firma8: 'firma0' } : {};
 const bytes = s => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
 /* ---------------- Textur ---------------- */
-const tex = (() => { const px = new Uint8Array(D.w * HG * 4);
+const bogen = (PACKS, HG) => { const px = new Uint8Array(D.w * HG * 4);
   for (const [Q, y] of PACKS) { const R = bytes(Q.bild), P = Q.pal; let o = y * D.w * 4; for (let i = 0; i < R.length; i += 2) { const k = R[i + 1] * 4, e = o + (R[i] + 1) * 4; for (; o < e; o += 4) { px[o] = P[k]; px[o + 1] = P[k + 1]; px[o + 2] = P[k + 2]; px[o + 3] = P[k + 3]; } } }
-  const t = new THREE.DataTexture(px, D.w, HG, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
+  const t = new THREE.DataTexture(px, D.w, HG, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
 /* Runde 683: genauer Rand der Scheiben als Abstandsfeld (in Bildpunkten, 0..30 = -1,5..+1,5). Linear gelesen ergibt es glatte Schrägen, wo die Pixeltextur Treppen hätte */
-const rand = (() => { const px = new Uint8Array(D.w * HG); for (const [Q, y] of PACKS) { const R = bytes(Q.rand); let o = y * D.w; for (let i = 0; i < R.length; i += 2) { const e = o + R[i] + 1; if (R[i + 1]) px.fill(R[i + 1] * 8, o, e); o = e; } }
-  const t = new THREE.DataTexture(px, D.w, HG, THREE.LuminanceFormat); t.unpackAlignment = 1; t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
+const randbogen = (PACKS, HG) => { const px = new Uint8Array(D.w * HG); for (const [Q, y] of PACKS) { const R = bytes(Q.rand); let o = y * D.w; for (let i = 0; i < R.length; i += 2) { const e = o + R[i] + 1; if (R[i + 1]) px.fill(R[i + 1] * 8, o, e); o = e; } }
+  const t = new THREE.DataTexture(px, D.w, HG, THREE.LuminanceFormat); t.unpackAlignment = 1; t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
 
 /* ein Material für alle: je Fahrzeug iCol (Lack, r < 0 = keiner), iVar = Blinkphase (0..1) + 2 Blaulicht an + 4 Blinker links + 8 rechts
    + 16 Bremse + 32/64 Zuganfang/Zugende (Runde 616), -1 = geparkt (Lampen aus); uNight 0..1 schaltet die Lampen ein (Runde 95) */
-const material = new THREE.MeshLambertMaterial({ map: tex }); material.extensions = { derivatives: true };
-const U = { uRand: { value: rand }, uTime: { value: 0 }, uNight: { value: 0 } };
+const U = { uTime: { value: 0 }, uNight: { value: 0 } };
+/* geb (Runde 712): Farbe, Schatten und Art liegen je Ecke in aF statt in der Textur */
+const macheMaterial = (tex, rand, HG, geb) => { const material = new THREE.MeshLambertMaterial(geb ? {} : { map: tex }); material.extensions = { derivatives: true }; material.customProgramCacheKey = () => geb ? 'fzE' : 'fz';
 material.onBeforeCompile = sh => {
-  sh.uniforms.uTime = U.uTime; sh.uniforms.uRand = U.uRand; sh.uniforms.uNight = U.uNight;
+  if (geb) { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', 'vF = aF;\n#include <begin_vertex>').replace('#include <common>', '#include <common>\nattribute vec4 aF; varying vec4 vF;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vF;').replace('#include <map_pars_fragment>', '').replace('#include <map_fragment>', 'float vK = floor(vF.a * 255.0 + 0.5); vec3 hxC = vF.rgb; if (vK == 1.0) hxC *= vLack.r < 0.0 ? vec3(0.95) : vLack; else if (vK > 10.5) { float t = fract(vGl * 3.0), w = fwidth(vGl) * 2.0 + 0.0005; hxC = mix(hxC, vec3(0.78, 0.93, 0.98), 0.75 * (smoothstep(0.30 - w, 0.30 + w, t) - smoothstep(0.42 - w, 0.42 + w, t) + smoothstep(0.52 - w, 0.52 + w, t) - smoothstep(0.57 - w, 0.57 + w, t))); } diffuseColor.rgb = hxC;')
+      /* Licht in klaren Stufen statt weicher Verläufe: gezeichnet wie die Autos mit ihren ebenen Flächen */
+      .replace('#include <envmap_fragment>', '#include <envmap_fragment>\n{ const vec3 lw = vec3(0.3, 0.59, 0.11); float a = dot(outgoingLight, lw) / max(dot(diffuseColor.rgb, lw), 0.004), e = log2(max(a, 0.001)) * 1.7, f = fract(e), w = min(fwidth(e), 0.5); outgoingLight *= exp2((floor(e) + smoothstep(1.0 - w - 0.02, 1.0, f) + 0.6 - e) / 1.7); }'); }
+  sh.uniforms.uTime = U.uTime; sh.uniforms.uRand = { value: rand }; sh.uniforms.uNight = U.uNight;
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 iCol; attribute float iVar; varying vec3 vLack; varying float vVar; varying float vLX; varying float vGl;')
     /* schräge Glanzstreifen aus der Lage im Fahrzeug selbst: sie sitzen fest auf dem Glas (Runde 109, 683) und sind glatt (Runde 679) */
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLX = position.x; vLack = iCol; vVar = iVar; vGl = (position.x * 0.8 - position.z * 0.8 + position.y * 1.6) * 0.42;');
@@ -51,13 +56,14 @@ material.onBeforeCompile = sh => {
       else { bool hxHead = vK < 6.5; float lit = hxHead ? uNight : max(uNight * 0.75, hxBrk); // head and tail lights: lit at night, tail lights bright when braking; indicators blink amber on their side
         gl_FragColor.rgb = mix(gl_FragColor.rgb, hxHead ? vec3(1.0, 0.97, 0.84) : vec3(1.0, 0.1, 0.06), lit);
         if ((vLX > 0.0 ? hxL : hxR) > 0.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.62, 0.1), step(0.5, fract(uTime * 1.5))); } }`);
-};
+}; return material; };
+const material = macheMaterial(bogen(PACKS, HG), randbogen(PACKS, HG), HG);
 
 /* ---------------- Formen: Vielecke -> Geometrie ----------------
    je Teil: [Vielecke, Ecken, Drehpunkt, Lampenpunkte]. Lampenpunkte sind Ecken ohne Fläche (aK = Art) - Verkehr und eigenes Auto lesen daraus,
    wo Scheinwerfer, Rücklichter und Blaulichter sitzen. */
 const AB = {}, EE = [];
-function form(id) { if (AB[id]) return AB[id]; const ci = ALIAS[id] || id, pi = CY && CY.teile[ci] ? 1 : 0, [D, y0] = PACKS[pi], mi = pi ? ci : id;
+function form(id) { if (AB[id]) return AB[id]; const z = window.HXFZ2 && HXFZ2.teile[id]; if (z) return AB[id] = gebacken(z); const ci = ALIAS[id] || id, pi = CY && CY.teile[ci] ? 1 : 0, [D, y0] = PACKS[pi], mi = pi ? ci : id;
   if (!EE[pi]) { const u16 = (s, T) => new T(bytes(s).buffer), E = EE[pi] = { p: u16(D.ecken, Int16Array), t: u16(D.uv, Uint16Array), f: bytes(D.flaechen), o: {} }; let f = 0, e = 0; for (const k in D.teile) { E.o[k] = [f, e]; for (const t of D.teile[k]) { f += t[0]; e += t[1]; } } }
   const E = EE[pi]; let [f, e] = E.o[mi]; return AB[id] = D.teile[mi].map(([nf, ne, hub, mk]) => { const n = ne + mk.length, P = new Float32Array(n * 3), N = new Float32Array(n * 3), T = new Float32Array(n * 2), K = new Float32Array(n), I = [];
     for (let i = 0; i < ne; i++) { const a = e + i; P[i * 3] = E.p[a * 3] / 1000; P[i * 3 + 1] = E.p[a * 3 + 1] / 1000; P[i * 3 + 2] = E.p[a * 3 + 2] / 1000; T[i * 2] = E.t[a * 2] / 32 / D.w; T[i * 2 + 1] = (E.t[a * 2 + 1] / 32 + y0) / HG; }
@@ -67,7 +73,7 @@ function form(id) { if (AB[id]) return AB[id]; const ci = ALIAS[id] || id, pi = 
     f += nf; e += ne; return { hub, P, N, T, K, I }; }); }
 function geo(teile) { const g = new THREE.BufferGeometry(), sum = k => teile.reduce((s, t) => s + t[k].length, 0), P = new Float32Array(sum('P')), N = new Float32Array(sum('N')), T = new Float32Array(sum('T')), K = new Float32Array(sum('K')), I = new Uint16Array(sum('I')); let v = 0, i = 0;
   for (const t of teile) { P.set(t.P, v * 3); N.set(t.N, v * 3); T.set(t.T, v * 2); K.set(t.K, v); for (const q of t.I) I[i++] = q + v; v += t.K.length; }
-  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(T, 2)); g.setAttribute('aK', new THREE.BufferAttribute(K, 1)); g.setIndex(new THREE.BufferAttribute(I, 1));
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(T, 2)); g.setAttribute('aK', new THREE.BufferAttribute(K, 1)); if (teile[0].C) { const C = new Uint8Array(v * 4); let o = 0; for (const t of teile) { C.set(t.C, o); o += t.C.length; } g.setAttribute('aF', new THREE.BufferAttribute(C, 4, true)); } g.setIndex(new THREE.BufferAttribute(I, 1));
   g.computeBoundingBox(); g.computeBoundingSphere(); return g; }
 
 /* ---------------- Varianten ----------------
@@ -132,5 +138,28 @@ function artic(v, st, m0, hAt, each) {
     _ae.set(pitch, h, 0, 'YXZ'); _aq.setFromEuler(_ae); _ap.set(px, py, pz); m.compose(_ap, _aq, _as); m.multiply(_at.makeTranslation(0, 0, -pt.z));
     M[k + 1] = m; each(k, m); }
 }
-window.HXFZ = { form: id => geo(form(id)), build, geparkt, material, artic, tick(t, night) { U.uTime.value = t; if (night !== undefined) U.uNight.value = night; }, index: id => V8.findIndex(v => v.id === id) };
+/* Runde 712: Motorräder und Innenräume (zweiradmodelle.js) kommen nach dem Start dazu, Farbe je Ecke statt Textur. Teile eines Motorrads: 0 Maschine,
+   1 Lenker mit Vorderrad, 2 Fahrer mit Armen. Im Verkehr ein Stück mit Fahrer, abgestellt (…P) ohne; auge = Höhe und Lage der Augen */
+const MOTOS = [['mNaked', 'Landstraßen-Motorrad', 1.1, [1.44, -.46]], ['mSport', 'Supersportler', .7, [1.34, -.38]], ['mChopper', 'Chopper', .5, [1.42, -.66]], ['mReise', 'Reise-Enduro', .9, [1.56, -.56]], ['mRoller', 'Motorroller', 1.2, [1.42, -.46]], ['mPolizei', 'Polizeimotorrad', .12, [1.56, -.56], { em: true, cls: null }]];
+let mat2 = null;
+/* die feine Fassung holt erst, wer aufsteigt (zweirad_<id>.js); bis dahin fährt die sparsame */
+const FEIN = {}, holt = {}; const VERF = (/[?].*$/.exec((document.currentScript || {}).src || '') || [''])[0];
+function fein(id, dann) { if (FEIN[id] || holt[id] || !window.HXFZ2 || !HXFZ2.teile[id]) return; holt[id] = 1; const s = document.createElement('script'); s.src = 'zweirad_' + id.toLowerCase() + '.js' + VERF; s.async = true;
+  s.onload = () => { const z = HXFZ2.fein[id]; if (z) { FEIN[id] = gebacken(z); delete HXFZ2.fein[id]; dann(); } }; s.onerror = () => { s.remove(); holt[id] = 0; }; document.head.append(s); }
+/* gepackte Zahlen: je Spalte die Abstände zum Vorgänger, bei 2 Byte erst alle unteren, dann alle oberen (so packt gzip sie gut); Spalten 0 = Dreiecke, gezählt ab der höchsten bisherigen Ecke */
+function aus(s, b, sp) { const R = bytes(s), n = R.length / b, w = i => { const v = b === 2 ? R[i] | R[n + i] << 8 : R[i]; return v >> 1 ^ -(v & 1); }; const A = b === 1 ? new Uint8Array(n) : sp ? new Int16Array(n) : new Uint16Array(n);
+  if (!sp) { let h = 0; for (let i = 0; i < n; i++) { const v = b === 2 ? R[i] | R[n + i] << 8 : R[i]; A[i] = h - v; if (!v) h++; } return A; }
+  for (let c = 0, i = 0, m = n / sp; c < sp; c++) { let v = 0; for (let k = 0; k < m; k++, i++) A[k * sp + c] = v += w(i); } return A; }
+/* gebackene Form: Ecken, Normalen und Bildpunkte fertig aus Blender; Teile: 0 Maschine, 1 Lenker, 2 Fahrer; m = Lampenpunkte */
+function gebacken(z) { const p = aus(z.p, 2, 3), nn = new Int8Array(aus(z.n, 1, 3).buffer), f = aus(z.f, 1, 4), ix = aus(z.i, 2, 0); let o = 0;
+  return z.t.map(([nr, n, hub]) => { const mk = z.m.filter(m => (m[0] === 6 ? 1 : 0) === nr), neu = new Map(), I = []; for (let i = o; i < o + n; i++) { let k = neu.get(ix[i]); if (k === undefined) neu.set(ix[i], k = neu.size); I.push(k); } o += n; const c = neu.size + mk.length, P = new Float32Array(c * 3), N = new Float32Array(c * 3), T = new Float32Array(c * 2), K = new Float32Array(c), C = new Uint8Array(c * 4);
+    for (const [a, k] of neu) { for (let j = 0; j < 3; j++) { P[k * 3 + j] = p[a * 3 + j] / 32767 * z.s; N[k * 3 + j] = nn[a * 3 + j] / 127; } for (let j = 0; j < 4; j++) C[k * 4 + j] = f[a * 4 + j]; }
+    mk.forEach((m, i) => { const a = neu.size + i; P[a * 3] = m[1]; P[a * 3 + 1] = m[3]; P[a * 3 + 2] = m[2]; N[a * 3 + 1] = 1; K[a] = m[0]; }); return { hub, P, N, T, K, C, I }; }); }
+function zweirad() { const Q = window.HXFZ2; if (!Q || mat2) return; mat2 = macheMaterial(null, null, 0, true); build();
+  const alt = /^(west|mittel)$/.test(window.HX_WELT || ''), neu = (o, g) => { o.geo = g; o.mat = mat2; const b = g.boundingBox; o.len = b.max.z - b.min.z; o.tris = g.index.count / 3; V8.push(o); return V8.length - 1; }; zweirad.p = [];
+  const lampen = F => { const L = Object.assign({}, F[1], { P: new Float32Array(0), N: new Float32Array(0), T: new Float32Array(0), K: new Float32Array(0), I: [] }), mk = []; F[1].K.forEach((k, i) => { if (k) mk.push(i); });
+    L.P = Float32Array.from(mk.flatMap(i => [F[1].P[i * 3], F[1].P[i * 3 + 1], F[1].P[i * 3 + 2]])); L.N = new Float32Array(mk.length * 3); L.T = new Float32Array(mk.length * 2); L.C = new Uint8Array(mk.length * 4); L.K = Float32Array.from(mk.map(i => F[1].K[i])); return L; };
+  for (const [id, name, w, auge, x] of MOTOS) { const F = form(id), G = () => FEIN[id] || F;
+    const i = neu(Object.assign({ id, name, w: alt ? 0 : w, cls: 'sport', road: 0, moto: 1, auge, eigen: () => { const g = G(); return geo([g[0], g[2], lampen(g)]); }, lenker: () => geo([G()[1]]), hub: F[1].hub }, x), geo(F)); const p = neu(Object.assign({ id: id + 'P', name, w: 0, cls: 'sport', road: 0, deko: true, stand: i }, x), geo([F[0], F[1]])); V8[i].park = p; if (!V8[i].em) zweirad.p.push(p); } }
+window.HXFZ = { zweirad, fein, aus, motosP: () => zweirad.p || [], teil: (id, k) => geo([form(id)[k]]), form: id => geo(form(id)), build, geparkt, material, artic, tick(t, night) { U.uTime.value = t; if (night !== undefined) U.uNight.value = night; }, index: id => V8.findIndex(v => v.id === id) };
 })();

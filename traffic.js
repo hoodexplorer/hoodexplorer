@@ -17,10 +17,15 @@ if (/^(west|mittel)$/.test(window.HX_WELT)) TR.on = false; // Runde 93: no cars 
 { const m = /[?&]verkehr=(\d+)/.exec(location.search); if (m && +m[1] > 0) TR.max = Math.min(+m[1], 200); }
 
 function trInit() {
-  TR_V = window.HXFZ.build();
-  TR_V.forEach(v => {
-    const cap = v.cap = v.rail || v.bus || v.id === 'reisebus' ? 64 : TR_PER; // Runde 89: rail cars and buses also come from the real timetable (oepnv.js)
-    const m = new THREE.InstancedMesh(v.geo, window.HXFZ.material, cap);
+  TR_V = window.HXFZ.build(); trFormen();
+  const el = document.getElementById('tTraffic');
+  if (el) { el.checked = TR.on; el.addEventListener('change', e => { TR.on = e.target.checked; try { localStorage.setItem('hx.traffic', TR.on); } catch (x) {} if (!TR.on) { TR.cars = []; trDraw(); } }); }
+}
+/* Runde 712: also for the variants that come after the start (motorcycles) */
+function trFormen() {
+  TR_V.slice(TR.meshes.length).forEach(v => {
+    v.cap = v.rail || v.bus || v.id === 'reisebus' ? 64 : TR_PER; const cap = v.cap + 8; /* 8 Plätze bleiben für Abgestelltes, sonst verschwindet es bei dichtem Verkehr */ // Runde 89: rail cars and buses also come from the real timetable (oepnv.js)
+    const m = new THREE.InstancedMesh(v.geo, v.mat || window.HXFZ.material, cap);
     m.geometry.setAttribute('iCol', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3));
     m.geometry.setAttribute('iVar', new THREE.InstancedBufferAttribute(new Float32Array(cap), 1));
     m.count = 0; m.visible = false; m.frustumCulled = false; X.scene.add(m); TR.meshes.push(m);
@@ -29,8 +34,6 @@ function trInit() {
       q.count = 0; q.visible = false; q.frustumCulled = false; X.scene.add(q); return q; });
   });
   TR_WSUM = [0, 1].map(main => TR_V.reduce((s, v) => s + (v.road && !main ? 0 : v.w), 0));
-  const el = document.getElementById('tTraffic');
-  if (el) { el.checked = TR.on; el.addEventListener('change', e => { TR.on = e.target.checked; try { localStorage.setItem('hx.traffic', TR.on); } catch (x) {} if (!TR.on) { TR.cars = []; trDraw(); } }); }
 }
 
 const trBase = w => w % 1000, trMw = w => Math.floor(w / 1000) % 2 === 1;
@@ -281,6 +284,7 @@ function updateTraffic(dt) {
 const _tq0 = new THREE.Quaternion(), _tsP = new THREE.Vector3(), _tc = new THREE.Color(), _tsZ = new THREE.Vector3(1.15, 1, 2), TR_GLOW = 600, _lv = new THREE.Vector3(), _tm2 = new THREE.Matrix4(), _tp2 = new THREE.Vector3(), _tq2 = new THREE.Quaternion(), _ts2 = new THREE.Vector3();
 const _tm3 = new THREE.Matrix4(), _te = new THREE.Euler(), _tm = new THREE.Matrix4(), _tq = new THREE.Quaternion(), _tp = new THREE.Vector3(), _ts = new THREE.Vector3(1, 1, 1);
 function trDraw() {
+  if (TR_V.length > TR.meshes.length) trFormen();
   const cnt = new Array(TR.meshes.length).fill(0);
   const night = Math.min(1, X.night * 1.4); TR.time += 1 / 60; window.HXFZ.tick(performance.now() / 1000, night);
   if (!TR.beam) { // Runde 98: the same lights as the own car (app.js makeCarLights): two light cones per vehicle and a glow on every lamp
@@ -290,13 +294,6 @@ function trDraw() {
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TR_GLOW * 3), 3)); pg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TR_GLOW * 3), 3));
     TR.glow = new THREE.Points(pg, new THREE.PointsMaterial({ map: X.glowTex(), vertexColors: true, size: 1.25, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     TR.glow.frustumCulled = false; X.scene.add(TR.glow);
-    for (const v of TR_V) { // lamp centres per side from the kit geometry (aK 6 head, 7 tail); trailer parts have their own (Runde 140)
-      for (const o of [v].concat(v.parts || [])) { const P = o.geo.attributes.position, K = o.geo.attributes.aK, acc = {}; o.lamps = [];
-      for (let i = 0; i < P.count; i++) { const k = K.getX(i); if (k !== 6 && k !== 7 && k !== 9) continue; const key = k === 9 ? 'T' : k + (P.getX(i) < 0 ? 'R' : 'L'), a = acc[key] || (acc[key] = [0, 0, 0, 0, -1e9, k]); a[0] += P.getX(i); a[1] += P.getY(i); a[2] += P.getZ(i); a[3]++; a[4] = Math.max(a[4], k !== 7 ? P.getZ(i) : -P.getZ(i)); }
-      for (const key in acc) { const a = acc[key]; o.lamps.push({ x: a[0] / a[3], y: a[1] / a[3], z: a[2] / a[3], head: a[5] !== 7, top: a[5] === 9, edge: a[5] !== 7 ? a[4] : -a[4] }); } }
-      const P = v.geo.attributes.position, K = v.geo.attributes.aK;
-      const bc = {}; v.beacons = []; for (let i = 0; i < P.count; i++) { const k = K.getX(i); if (k !== 2 && k !== 3) continue; const key = k + (P.getX(i) >= 0 ? 'L' : 'R'), a = bc[key] || (bc[key] = [0, 0, 0, 0, k, P.getX(i) >= 0 ? .5 : 0]); a[0] += P.getX(i); a[1] += P.getY(i); a[2] += P.getZ(i); a[3]++; }
-      for (const key in bc) { const a = bc[key]; v.beacons.push({ x: a[0] / a[3], y: a[1] / a[3], z: a[2] / a[3], blue: a[4] === 2, ph: a[5] }); } }
     /* Runde 99: blue light at night - a flashing pool of light on the ground under each beacon (in step with the beacon shader:
        on = fract(t * 2.4 + seed + side * .5) >= .5), and for the own emergency vehicle a real point light that lights the walls */
     { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.45, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
@@ -304,6 +301,15 @@ function trDraw() {
       TR.pool = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 64);
       TR.pool.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(64 * 3), 3); TR.pool.frustumCulled = false; TR.pool.count = 0; X.scene.add(TR.pool);
       TR.siren = { position: new THREE.Vector3(), intensity: 0 }; } } // Runde 102: the blue light is lamp 1 of the per-pixel lamps (app.js hxLamp)
+  if ((TR.lampN || 0) < TR_V.length) {
+    for (const v of TR_V.slice(TR.lampN || 0)) { // lamp centres per side from the kit geometry (aK 6 head, 7 tail); trailer parts have their own (Runde 140)
+      for (const o of [v].concat(v.parts || [])) { const P = o.geo.attributes.position, K = o.geo.attributes.aK, acc = {}; o.lamps = [];
+      for (let i = 0; i < P.count; i++) { const k = K.getX(i); if (k !== 6 && k !== 7 && k !== 9) continue; const key = k === 9 ? 'T' : k + (P.getX(i) < 0 ? 'R' : 'L'), a = acc[key] || (acc[key] = [0, 0, 0, 0, -1e9, k]); a[0] += P.getX(i); a[1] += P.getY(i); a[2] += P.getZ(i); a[3]++; a[4] = Math.max(a[4], k !== 7 ? P.getZ(i) : -P.getZ(i)); }
+      for (const key in acc) { const a = acc[key]; o.lamps.push({ x: a[0] / a[3], y: a[1] / a[3], z: a[2] / a[3], head: a[5] !== 7, top: a[5] === 9, edge: a[5] !== 7 ? a[4] : -a[4] }); } }
+      const P = v.geo.attributes.position, K = v.geo.attributes.aK;
+      const bc = {}; v.beacons = []; for (let i = 0; i < P.count; i++) { const k = K.getX(i); if (k !== 2 && k !== 3) continue; const key = k + (P.getX(i) >= 0 ? 'L' : 'R'), a = bc[key] || (bc[key] = [0, 0, 0, 0, k, P.getX(i) >= 0 ? .5 : 0]); a[0] += P.getX(i); a[1] += P.getY(i); a[2] += P.getZ(i); a[3]++; }
+      for (const key in bc) { const a = bc[key]; v.beacons.push({ x: a[0] / a[3], y: a[1] / a[3], z: a[2] / a[3], blue: a[4] === 2, ph: a[5] }); } }
+    TR.lampN = TR_V.length; }
   const tNow = performance.now() / 1000; let np = 0, sirenAt = null;
   const pools = (v, seed, own) => { if (night < .05 || !v.beacons || !v.beacons.length) return;
     for (const b of v.beacons) { if (np >= 64) break; const on = ((tNow * 2.4 + seed + b.ph) % 1) >= .5 ? 1 : 0;
@@ -323,15 +329,18 @@ function trDraw() {
     _tm3.copy(_tm); window.HXFZ.artic(V, st, _tm3, st.hd !== undefined ? (x, z, y) => X.terrainH(x, z, y, st.hd) : X.terrainH, (k, M) => { const q = V.pm[k]; q.setMatrixAt(slot, M); q.geometry.attributes.iVar.setX(slot, iv);
       if (col) q.geometry.attributes.iCol.setXYZ(slot, col.r, col.g, col.b); else q.geometry.attributes.iCol.setXYZ(slot, -1, 0, 0);
       if (night >= .05 && V.parts[k].lamps.length) { _tm.copy(M); lights(V.parts[k], moving, brk); } }); _tm.copy(_tm3); };
-  if (window.OEPNV) for (const o of window.OEPNV.items) { const m = TR.meshes[o.type]; if (!m || cnt[o.type] >= TR_V[o.type].cap) continue; // real buses and trains (oepnv.js)
+  if (window.OEPNV) for (const o of window.OEPNV.items) { const m = TR.meshes[o.type]; if (!m || cnt[o.type] >= TR_V[o.type].cap || !o.k && o.key && o.key === OEPNV.riding && window.HXEGO && HXEGO.on) continue; // real buses and trains (oepnv.js)
     _te.set(0, o.h, 0, 'YXZ'); _tq.setFromEuler(_te); _tp.set(o.x, o.y, o.z); _tm.compose(_tp, _tq, _ts); m.setMatrixAt(cnt[o.type], _tm);
     lights(TR_V[o.type], true, false, o.zl); m.geometry.attributes.iVar.setX(cnt[o.type], (o.zl || 0) * 32); m.geometry.attributes.iCol.setXYZ(cnt[o.type], -1, 0, 0); if (o.st) parts(TR_V[o.type], o.st, cnt[o.type], 0, null, true, false); cnt[o.type]++; }
   for (const c of TR.cars) { const m = TR.meshes[c.type]; if (!m || cnt[c.type] >= TR_V[c.type].cap) continue; const fx = Math.sin(c.h), fz = Math.cos(c.h), hl = Math.max(1.9, c.len / 2 - .8);
     const hF = c.hF !== undefined ? c.hF : c.y, hB = c.hB !== undefined ? c.hB : c.y;
-    _te.set(-Math.atan2(hF - hB, 2 * hl), c.h, 0, 'YXZ'); _tq.setFromEuler(_te); _tp.set(c.x, (hF + hB) / 2, c.z); _tm.compose(_tp, _tq, _ts); m.setMatrixAt(cnt[c.type], _tm);
+    let nei = 0; if (TR_V[c.type].moto) { let dh = c.h - (c.nh === undefined ? c.h : c.nh); dh = Math.atan2(Math.sin(dh), Math.cos(dh)); c.nh = c.h; c.nei = (c.nei || 0) + (Math.max(-.6, Math.min(.6, -Math.atan(c.v * dh * 60 / 9.8))) - (c.nei || 0)) * .08; nei = c.nei; } /* Runde 712: motorcycles lean into the bend */
+    _te.set(-Math.atan2(hF - hB, 2 * hl), c.h, nei, 'YXZ'); _tq.setFromEuler(_te); _tp.set(c.x, (hF + hB) / 2, c.z); _tm.compose(_tp, _tq, _ts); m.setMatrixAt(cnt[c.type], _tm);
     lights(TR_V[c.type], c.v > .3, c.brk); if (c.siren) pools(TR_V[c.type], Math.min(c.seed, .999), false);
     const iv = Math.min(c.seed, .999) + (c.siren || c.job && c.job.art === 'muell' ? 2 : 0) + (c.sig === 1 ? 4 : c.sig === 2 ? 8 : c.sig === 3 ? 12 : 0) + (c.brk ? 16 : 0); m.geometry.attributes.iVar.setX(cnt[c.type], iv); const col = c.col; if (col) m.geometry.attributes.iCol.setXYZ(cnt[c.type], col.r, col.g, col.b); else m.geometry.attributes.iCol.setXYZ(cnt[c.type], -1, 0, 0);
     (c.art || (c.art = {})).hd = c.h; parts(TR_V[c.type], c.art, cnt[c.type], iv, col, c.v > .3, c.brk); cnt[c.type]++; }
+  for (const o of X.PARKFZ || []) { const V = TR_V[o.v], m = TR.meshes[o.v]; if (!m || cnt[o.v] >= V.cap + 8) continue; const n = cnt[o.v]++; _tm.copy(o.m); m.setMatrixAt(n, _tm); m.geometry.attributes.iVar.setX(n, -1); if (o.k) m.geometry.attributes.iCol.setXYZ(n, o.c.r, o.c.g, o.c.b); else m.geometry.attributes.iCol.setXYZ(n, -1, 0, 0); // Runde 712: standing motorcycles and vehicles left by the player
+    if (V.pm && V.pm.length) { _tm3.copy(_tm); window.HXFZ.artic(V, o.st, _tm3, X.terrainH, (k, M) => { const q = V.pm[k]; q.setMatrixAt(n, M); q.geometry.attributes.iVar.setX(n, -1); if (o.k) q.geometry.attributes.iCol.setXYZ(n, o.c.r, o.c.g, o.c.b); else q.geometry.attributes.iCol.setXYZ(n, -1, 0, 0); }); } }
   { const D = X.DRV; if (D && D.on && D.mesh && D.car && D.car.fz !== undefined && TR_V[D.car.fz] && TR_V[D.car.fz].em) { D.mesh.getMatrixAt(0, _tm); pools(TR_V[D.car.fz], .5, true); } }
   TR.pool.count = np; TR.pool.visible = np > 0; TR.pool.instanceMatrix.needsUpdate = true; TR.pool.instanceColor.needsUpdate = true;
   if (X.HXL) { if (sirenAt) { X.HXL.uHxLP.value[1].copy(sirenAt); X.HXL.uHxLC.value[1].setRGB(.19, .38, 1).multiplyScalar(night * 1.2); } else X.HXL.uHxLC.value[1].setRGB(0, 0, 0); }

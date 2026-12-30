@@ -27,6 +27,11 @@ function setParkDensity(v) { PARKD.v = Math.max(0, Math.min(1, v)); try { localS
 function setCarTile(key, arr) { if (arr && arr.length) { parkFilter(key, arr); carTiles.set(key, arr); } else carTiles.delete(key); carDirty = true; carVer++; }
 function dropCarTiles(prefix) { for (const k of [...carTiles.keys()]) if (k.startsWith(prefix)) { carTiles.delete(k); carDirty = true; carVer++; } }
 const fract7 = v => v - Math.floor(v);
+/* Runde 712: abgestellte Motorräder und Fahrzeuge aus dem Baukasten. Die Kachel kennt nur Autotypen; etwa jedes achtzehnte geparkte Auto ist ein Motorrad
+   (fest nach dem Ort), und was der Spieler abstellt, steht mit seinem Modell da (Feld 5 = 100 + Nummer). Gezeichnet werden sie mit den Formen des Verkehrs (traffic.js) */
+const PARKFZ = [], MP = () => window.HXFZ.motosP ? window.HXFZ.motosP() : [];
+function parkFz(a, i) { if (a[i + 5] >= 100) return a[i + 5] - 100; const l = MP(); if (!l.length || a[i + 3] >= 7 || a[i + 3] < 0) return -1; const s = Math.sin(a[i] * 39.3468 + a[i + 1] * 11.135) * 24634.6345, h = s - Math.floor(s); return h < .055 ? l[Math.floor(h / .055 * l.length)] : -1; }
+window.HXCARNEU = () => { carDirty = true; carVer++; };
 const _e = new THREE.Euler(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _up = new THREE.Vector3(0, 1, 0);
 // called every frame; only re-sorts when the player moved 40 m or tiles changed
 function updateCarInstances(px, pz) {
@@ -48,7 +53,7 @@ function updateCarInstances(px, pz) {
   const near = [], R2 = CAR_RADIUS * CAR_RADIUS;
   for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { const d = (a[i] - px) ** 2 + (a[i + 1] - pz) ** 2; if (d < R2) near.push(d, a, i); }
   const order = []; for (let i = 0; i < near.length; i += 3) order.push(i); order.sort((p, q) => near[p] - near[q]);
-  const cnt = new Array(CAR_TYPES).fill(0);
+  const cnt = new Array(CAR_TYPES).fill(0); PARKFZ.length = 0;
   let total = 0;
   for (const o of order) {
     if (++total > CAR_TOTAL) break; // nearest first: on old phones at most ~900 cars (~400 k vertices)
@@ -56,6 +61,8 @@ function updateCarInstances(px, pz) {
     // on a slope the car follows the road: pitch from the terrain in front/behind, roll from left/right (phone test: cars stood level on steep streets)
     const x = a[i], z = a[i + 1], hd = a[i + 2], fx = Math.sin(hd), fz = Math.cos(hd), rx = Math.cos(hd), rz = -Math.sin(hd);
     const hF = terrainH(x + fx * 1.9, z + fz * 1.9), hB = terrainH(x - fx * 1.9, z - fz * 1.9), hR = terrainH(x + rx * .85, z + rz * .85), hL = terrainH(x - rx * .85, z - rz * .85);
+    const pz9 = t < 8 ? parkFz(a, i) : -1; if (pz9 >= 0) { const V = window.HXFZ.build()[pz9]; if (V) { const L = V.stand !== undefined ? .7 : Math.max(1.9, V.len * .42), vh = terrainH(x + fx * L, z + fz * L), hh = terrainH(x - fx * L, z - fz * L);
+      _e.set(-Math.atan2(vh - hh, 2 * L), hd, V.stand !== undefined ? -.17 : 0, 'YXZ'); _q.setFromEuler(_e); _p.set(x, (vh + hh) / 2, z); PARKFZ.push({ v: pz9, m: new THREE.Matrix4().compose(_p, _q, _s), c: CAR_COLOURS[a[i + 4] | 0] || CAR_COLOURS[0], st: {}, k: V.cls === 'car' || V.cls === 'sport' }); } continue; }
     if (t >= 8) _e.set(0, hd, 0, 'YXZ'); /* boats and aircraft stay level */ else _e.set(-Math.atan2(hF - hB, 3.8), hd, Math.atan2(hR - hL, 1.7), 'YXZ'); _q.setFromEuler(_e);
     const sd = a[i + 5] % 1; _s.set(.94 + .12 * fract7(sd * 3.7), .95 + .1 * fract7(sd * 5.3), .93 + .14 * fract7(sd * 9.1)); // every car a little different in size
     _p.set(x, t >= 8 && t <= 10 && window.hxWaterSurf ? window.hxWaterSurf(x, z) : (hF + hB + hR + hL) / 4, z); /* Runde 460: boats on the drawn water (level raster), not 1.2 m below the land */ _m.compose(_p, _q, _s); m.setMatrixAt(cnt[t], _m); _s.set(1, 1, 1); // boats float on the lowered water

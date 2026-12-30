@@ -535,7 +535,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate(); if (window.HXFERNW) HXFERNW.weg(scene); /* Runde 711 */
-  worker = new Worker('worker.js?v=1444' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1445' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1855,7 +1855,7 @@ function aimYaw(cone, range) { cone = cone || .245; range = range || 45; const Z
    in its cone. A hit that does not kill: a spray of blood, the zombie staggers back. */
 function shoot() { const now = performance.now(), Wf = window.HXWAFFEN && HXWAFFEN.WAFFEN[HAND.id]; if (!Wf || now - shotT < Wf.rate) return; const MG = FIRE.mag || (FIRE.mag = {});
   if (Wf.magazin) { if (now < ((FIRE.rl || {})[HAND.id] || 0)) { if (now - (FIRE.leerT || 0) > 400) { FIRE.leerT = now; snd.probe('leer', .35); } return; } /* Runde 406: an empty click while the shells go in */ if (MG[HAND.id] === undefined) MG[HAND.id] = Wf.magazin; if (MG[HAND.id] <= 0) { reloadGun(HAND.id, Wf, now); return; } }
-  if (!HXWAFFEN.take(HAND.id)) { FIRE.on = false; return; } shotT = now; window.HXSTAT && HXSTAT.add('schuss');
+  if (!HXWAFFEN.take(HAND.id)) { FIRE.on = false; return; } shotT = now; HAND.schuss = now; window.HXSTAT && HXSTAT.add('schuss');
   if (Wf.magazin) { MG[HAND.id]--; if (MG[HAND.id] <= 0) reloadGun(HAND.id, Wf, now); else if ($('bUse')) $('bUse').innerHTML = useLabel(HAND.id); }
   const ay = aimYaw(Wf.ziel, Wf.weite), fx0 = Math.sin(ay), fz0 = Math.cos(ay), m = new THREE.Vector3(P.x + fx0 * .9, P.y + 1.25, P.z + fz0 * .9);
   if (HAND.spr && HAND.spr.userData.anchor) { HAND.spr.userData.anchor.getWorldPosition(m); m.x += fx0 * .8; m.z += fz0 * .8; m.y += .05; }
@@ -1958,7 +1958,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1444" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1445" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2547,16 +2547,19 @@ $('bProfile').addEventListener('click', openProfile);
    a figure (head and shoulders) for the camera behind the figure; the stack it showed looked like the map layers button */
 const CAMICO = { dio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>',
   chase: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>' };
-function camIcon() { const to = camMode === 'chase' ? 'dio' : 'chase', b = $('bCam'); b.innerHTML = CAMICO[to]; b.removeAttribute('aria-pressed'); b.setAttribute('aria-label', to === 'dio' ? 'Zur Diorama-Ansicht von oben' : 'Hinter die Figur'); }
+CAMICO.ego = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+/* Runde 712 (Nutzer: Ego-Perspektive, auch im Fahrzeug): the button goes round: behind the figure - through its eyes (ego.js) - from above. The ego view is the chase mode with HXEGO.on */
+const egoAn = () => !!window.HXEGO && HXEGO.on && camMode === 'chase', naechsteCam = () => camMode !== 'chase' ? 'chase' : window.HXEGO && !HXEGO.on ? 'ego' : 'dio';
+function camIcon() { const to = naechsteCam(), b = $('bCam'); b.innerHTML = CAMICO[to]; b.removeAttribute('aria-pressed'); b.setAttribute('aria-label', to === 'dio' ? 'Zur Diorama-Ansicht von oben' : to === 'ego' ? 'Durch die Augen der Figur' : 'Hinter die Figur'); }
 camIcon();
-function setCam(m) { if (m !== 'drohne' && DRONE.on) droneOff(true); camMode = m; camIcon();
+function setCam(m) { if (m !== 'drohne' && DRONE.on) droneOff(true); const ego = m === 'ego' && !!window.HXEGO; if (m === 'ego') m = 'chase'; if (window.HXEGO && HXEGO.on !== ego) { HXEGO.an(ego, camera); if (!DRV.on && !RIDE.on) player.visible = !ego; if (DRV.mesh) DRV.mesh.visible = true; look = 0; camYaw = P.yaw; } camMode = m; camIcon();
   cam = m === 'dio' ? iso : camera; fitIso();
   post.uniforms.uNear.value = cam.near; post.uniforms.uFar.value = cam.far; post.uniforms.uOrtho.value = m === 'dio' ? 1 : 0; applyMood(cur);
   $('rot').hidden = m !== 'dio';
   if (!zoomBtns) { zoomBtns = true; /* Runde 239: zoom buttons in the iso view (further out than before: up to 150) */
     $('bZoomOut').addEventListener('click', () => { isoZoom = Math.min(ZMAX, isoZoom * 1.35); store.set('hx.zoom', isoZoom); fitIso(); });
     $('bZoomIn').addEventListener('click', () => { isoZoom = Math.max(14, isoZoom / 1.35); store.set('hx.zoom', isoZoom); fitIso(); }); }
-  if (m !== 'drohne') toast(m === 'dio' ? 'Isometrische Ansicht: wischen oder Pfeile zum Drehen' : 'Verfolger-Ansicht', 1800); }
+  if (m !== 'drohne') toast(m === 'dio' ? 'Isometrische Ansicht: wischen oder Pfeile zum Drehen' : ego ? 'Ego-Ansicht: wischen zum Umsehen' : 'Verfolger-Ansicht', 1800); }
 /* Runde 590 (Nutzer: "baue eine Drohne, die der Spieler sich fliegen kann ... fuer Landschaftsaufnahmen ... die Kamera freier positionieren ...
    evtl. das Objektiv wechseln, damit auch Tele geht"): a camera drone. The figure stays where it stands (the pilot), the view is the drone's
    camera. Joystick / WASD fly forward and sideways in the view direction, Q/E or swiping turn, buttons / Space-R / F-C climb and sink,
@@ -2573,10 +2576,10 @@ function droneFloor(x, z) { return Math.max(terrainH(x, z), objTop(x, z)) + 1.2;
 function droneOn() { if (DRONE.on) return; if (DRV.on || RIDE.on) { toast('Erst aussteigen, dann die Drohne starten', 1800); return; } if (!started || !P.placed) return;
   const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw); DRONE.x = P.x + fx * 1.5; DRONE.z = P.z + fz * 1.5; DRONE.y = Math.max(P.y + 1.8, droneFloor(DRONE.x, DRONE.z)); DRONE.yaw = P.yaw; DRONE.pitch = -.15;
   DRONE.vx = DRONE.vz = DRONE.vy = DRONE.vw = 0; DRONE.fogK = 1; DRONE.mm = +store.get('hx.dlens') || 24; droneLens(DRONE.mm); P.speed = 0; P.vy = 0;
-  DRONE.on = true; DRONE.nocut = !!window.HXNOCUT; window.HXNOCUT = true; setCam('drohne'); document.querySelector('.hud').classList.add('drohne'); $('drone').hidden = false;
+  DRONE.ego = egoAn(); if (DRONE.ego) setCam('chase'); DRONE.on = true; DRONE.nocut = !!window.HXNOCUT; window.HXNOCUT = true; setCam('drohne'); document.querySelector('.hud').classList.add('drohne'); $('drone').hidden = false;
   toast('Drohne gestartet: Joystick fliegt, wischen dreht, Knöpfe für Höhe und Objektiv', 2600); }
 function droneOff(fromCam) { if (!DRONE.on) return; DRONE.on = false; window.HXNOCUT = DRONE.nocut || undefined; document.querySelector('.hud').classList.remove('drohne'); $('drone').hidden = true;
-  if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); } if (!fromCam) setCam('chase'); }
+  if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); } if (!fromCam) setCam(DRONE.ego ? 'ego' : 'chase'); }
 const DKEY = { up: false, down: false };
 function droneStep(dt, ix, iy) { const D = DRONE, sport = running || keys.shift, vmax = sport ? 25 : 15, zoomK = Math.sqrt(24 / D.mm);
   const turn = (keys.e ? 1 : 0) - (keys.q ? 1 : 0); D.vw += (turn * 1.1 * zoomK - D.vw) * Math.min(1, dt * 5); D.yaw -= D.vw * dt;
@@ -2629,14 +2632,14 @@ $('bRotR').addEventListener('click', () => rotateIso(1));
   view.addEventListener('pointermove', e => { if (e.pointerId !== did || PIN.size >= 2) return;
     if (camMode === 'dio') dioTarget -= (e.clientX - x0) * 0.008;
     else if (camMode === 'drohne') DRONE.yaw -= (e.clientX - x0) * 0.006 * Math.sqrt(24 / DRONE.mm); /* Runde 590 */
-    else if (camMode === 'chase' && !DRV.on && started && P.placed) P.yaw -= (e.clientX - x0) * 0.007; /* Runde 245: swipe sideways in the third-person view turns the figure (and the camera behind it) */
+    else if (egoAn() && (DRV.on || RIDE.on)) HXEGO.dreh((e.clientX - x0) * .006); else if (camMode === 'chase' && !DRV.on && started && P.placed) P.yaw -= (e.clientX - x0) * 0.007; /* Runde 245: swipe sideways in the third-person view turns the figure (and the camera behind it) */
     tilt(-(e.clientY - y0) * 0.004); x0 = e.clientX; y0 = e.clientY; });
   const up = e => { if (e.pointerId !== did) return; did = null;
     if (e.type === 'pointerup' && Math.hypot(e.clientX - tx0, e.clientY - ty0) < 12 && performance.now() - tt0 < 400 && worldReady) tapAt(e.clientX, e.clientY); }; // a tap, not a swipe
   view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
   view.addEventListener('wheel', e => { if (camMode === 'drohne') { droneLens(DRONE.mm * (e.deltaY > 0 ? 1 / 1.08 : 1.08)); e.preventDefault(); return; } if (camMode !== 'dio') return; isoZoom = Math.max(14, Math.min(ZMAX, isoZoom * (e.deltaY > 0 ? 1.1 : 0.9))); store.set('hx.zoom', isoZoom); fitIso(); e.preventDefault(); }, { passive: false });
 }
-$('bCam').addEventListener('click', () => setCam(camMode === 'chase' ? 'dio' : 'chase'));
+$('bCam').addEventListener('click', () => setCam(naechsteCam()));
 /* Runde 149 (phone test: the button only switched fullscreen on, never off): it toggles now; the icon and label follow the state,
    also when fullscreen is left another way (back gesture, Esc) */
 { const bt = $('bFull'), D = document, ON = 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5', OFF = 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5';
@@ -2721,14 +2724,14 @@ const keys = {};
 /* Runde 125: while the world is still building in the Matrix style there is no steering - the controls are hidden (.hud.laden)
    and game keys are swallowed here (capture phase, before every other key handler); Tab/Escape and typing in fields still work */
 addEventListener('keydown', e => { if (!started || worldReady || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.key === 'Tab' || e.key === 'Escape') return; e.stopImmediatePropagation(); if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault(); }, true);
-addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase(); keys[k] = true; if (k === ' ') { jump(); e.preventDefault(); } if (k === 'v') DRONE.on ? droneOff() : droneOn(); if (DRONE.on && (k === '+' || k === '-')) droneLensStep(k === '+' ? 1 : -1); if (k === 'k') setCam(camMode === 'chase' ? 'dio' : 'chase'); if (camMode === 'dio' && (k === 'q' || k === 'e')) rotateIso(k === 'q' ? -1 : 1); if (k.startsWith('arrow')) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase(); keys[k] = true; if (k === ' ') { jump(); e.preventDefault(); } if (k === 'v') DRONE.on ? droneOff() : droneOn(); if (DRONE.on && (k === '+' || k === '-')) droneLensStep(k === '+' ? 1 : -1); if (k === 'k') setCam(naechsteCam()); if (camMode === 'dio' && (k === 'q' || k === 'e')) rotateIso(k === 'q' ? -1 : 1); if (k.startsWith('arrow')) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 const P = { x: 0, z: 0, y: 0, yaw: Math.PI, vy: 0, speed: 0, phase: 0, ground: true, placed: false };
 /* Runde 46: solid things one can stand on - house roofs and parked cars (phone test: "jump onto any object in front of you,
    over it when it is narrow"; "I can't get out of the water"). objTop = highest solid top at x/z, -Infinity where there is none. */
 const CARG = { ver: -1, g: new Map() };
 function carTop(x, z) {
-  if (CARG.ver !== carVer) { CARG.ver = carVer; CARG.g.clear(); for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { if (a[i + 3] >= 8 || a[i + 3] < 0) continue; /* boats, aircraft; cars someone got into */
+  if (CARG.ver !== carVer) { CARG.ver = carVer; CARG.g.clear(); for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { if (a[i + 3] >= 8 || a[i + 3] < 0 || a[i + 5] < 100 && parkFz(a, i) >= 0) continue; /* boats, aircraft; cars someone got into; motorcycles */
       const k = Math.floor(a[i] / 8) * 100003 + Math.floor(a[i + 1] / 8); let l = CARG.g.get(k); if (!l) CARG.g.set(k, l = []); l.push(a[i], a[i + 1], a[i + 2]); } }
   let top = -Infinity; const ix = Math.floor(x / 8), iz = Math.floor(z / 8);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = CARG.g.get((ix + a) * 100003 + iz + b); if (!l) continue;
@@ -3953,7 +3956,12 @@ function step(now) {
   if (FIRE.on) { if (window.HXWAFFEN && HXWAFFEN.ist(HAND.id) && HXWAFFEN.WAFFEN[HAND.id].auto && !DRV.on) shoot(); else FIRE.on = false; } FIRE.bloom = Math.max(0, (FIRE.bloom || 0) - dt * .35); /* Runde 367: continuous fire while the button is held */
   // camera
   let vyaw;
-  if (camMode === 'chase' && DRV.on) { vyaw = driveCam(dt); camYaw = DV.camYaw; }
+  if (egoAn() && !(window.HXZ && HXZ.inside)) { COVER = null; COVERG = 0; if (keys.r || keys.pageup) tilt(dt * 1.2); if (keys.f || keys.pagedown) tilt(-dt * 1.2); if (isoSh) { isoSh = ''; view.style.transform = ''; }
+    if (DRV.on) { const V = DRV.car.fz !== undefined ? HXFZ.build()[DRV.car.fz] : null, a = DRV.mesh.geometry.attributes.iCol; vyaw = HXEGO.auto(camera, DV, DRV.car, V, DRV.mesh.geometry, _dm, a.getX(0) < 0 ? [.66, .66, .66] : [a.getX(0), a.getY(0), a.getZ(0)], look, dt); DV.camYaw = vyaw; DRV.mesh.visible = !(V && (V.moto || HXEGO.S.r === 'sport')); }
+    else if (RIDE.on && RIDE.pose) { if (RIDE.lk !== RIDE.key) { RIDE.lk = RIDE.key; const c = window.OEPNV && OEPNV.cars && OEPNV.cars(RIDE.key); RIDE.ll = c && c[0] && c[0].len || 11; } const it = window.OEPNV && OEPNV.items.find(o => o.key === RIDE.key && !o.k); vyaw = HXEGO.mit(camera, RIDE.pose, it && it.y !== undefined ? it.y : P.y, RIDE.ll, look, dt); }
+    else { player.visible = false; let auge = P.y + 1.62; if (P.swim) { const ws = waterSurf(P.x, P.z); auge = Math.max(P.y + .5, (ws === null ? P.y : ws) + .3); } HXEGO.auge = HXEGO.auge === undefined || Math.abs(HXEGO.auge - auge) > 1.2 ? auge : HXEGO.auge + (auge - HXEGO.auge) * Math.min(1, dt * 14); vyaw = HXEGO.fuss(camera, P, look, dt, HXEGO.auge); }
+    camYaw = vyaw; if (post.uniforms.uNear.value !== camera.near) post.uniforms.uNear.value = camera.near; }
+  else if (camMode === 'chase' && DRV.on) { vyaw = driveCam(dt); camYaw = DV.camYaw; }
   else if (camMode === 'chase') {
     camYaw = lerpA(camYaw, P.yaw, Math.min(1, dt * 3.5)); vyaw = camYaw;
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw), want = 16; coverUpdate();
@@ -4007,7 +4015,7 @@ function step(now) {
   passFrame();
   { const tc = bldUniforms.uToCam.value.set(cam.position.x - P.x, cam.position.y - P.y - 1, cam.position.z - P.z); bldUniforms.uCamDist.value = tc.length(); tc.normalize(); }
   bldUniforms.uSeeR.value = 0; /* Runde 68: no hole any more ("no hole, whole buildings away") - LoD2 buildings go by their number, OSM ones by their footprint */ // a car needs a bigger hole than the figure (Runde 67) // isometric view too (phone test Koblenz: figure hidden behind LoD2 roofs, which have no footprint occluder)
-  if (camMode !== 'chase' || DRV.on) coverUpdate(); roofUpdate(); updateOccluders(dt); /* Runde 527: the roof over the figure in every view */
+  if ((camMode !== 'chase' || DRV.on) && !egoAn()) coverUpdate(); roofUpdate(); updateOccluders(dt); /* Runde 527: the roof over the figure in every view */
   bldUniforms.uOccFull.value = post.uniforms.uMx.value > .5 ? 1 : 0;
   bldUniforms.uIsoDots.value = camMode === 'dio' ? 1 : 0;
   /* Runde 501 (Nutzer: beim Laufen bleiben die Fenster scharf, beim Drehen flimmern sie - walking moves in whole pixels, a turn cannot): while the view
@@ -4057,6 +4065,7 @@ function step(now) {
     const eu = edgeMat.uniforms; eu.uNear.value = cam.near; eu.uFar.value = cam.far; eu.uOrtho.value = cam.isPerspectiveCamera ? 0 : 1;
     eu.uPx.value = cam.isPerspectiveCamera ? 0 : (cam.top - cam.bottom) / cam.zoom / Math.max(1, rt.height);
     renderer.setRenderTarget(rtE); renderer.render(edgeScene, postCam); renderer.setRenderTarget(rtE2); renderer.render(thinScene, postCam); }
+  if (egoAn() && !(window.HXZ && HXZ.inside)) { const pu = post.uniforms; HXEGO.nach(cam, hemi, sun, cur.lamp || 0, HAND, P, HXFIG.byId(store.get('hx.figur')), time, [pu.uSat.value, pu.uTint.value.x, pu.uTint.value.y, pu.uTint.value.z]); } else if (window.HXEGO && HXEGO.on) HXEGO.weg();
   renderer.setRenderTarget(null); renderer.render(postScene, postCam); if (DRONE.snap) droneSnap(); /* Runde 590: right after drawing - the canvas is still filled */
 
   // HUD
@@ -4179,10 +4188,10 @@ function goCarStep(dt, ix, iy) {
   for (const o of [0, .5, -.5, 1, -1, 1.5, -1.5]) { const hx = h0 + o * (GOCAR.still > 3 ? -1 : 1); if (!walkBlocked(P.x + Math.sin(hx) * 1.5, P.z + Math.cos(hx) * 1.5) || d < 4) { h = hx; break; } }
   return h; }
 function swapCar(n) { // leave the driven car where it is (parked) and sit in the tapped one
-  stopAuto(); const old = { x: DV.x, z: DV.z, h: DV.h, type: DRV.car.type, colour: DRV.car.colour };
+  stopAuto(); const old = { x: DV.x, z: DV.z, h: DV.h, type: DRV.car.type, colour: DRV.car.colour, fz: standFz(DRV.car) };
   scene.remove(DRV.mesh); DRV.mesh.geometry.dispose(); DRV.mesh = null; DRV.on = false; dropCarLights();
   enterCar(n);
-  DRV.parked.push(old.x, old.z, old.h, old.type, old.colour, 0); setCarTile('drv', Float32Array.from(DRV.parked));
+  DRV.parked.push(old.x, old.z, old.h, old.type, old.colour, old.fz); setCarTile('drv', Float32Array.from(DRV.parked));
   toast('Auto gewechselt', 1200); }
 /* Runde 130 ("steal a car like in GTA"): a traffic car that has stopped (usually because the figure stands in front of it) and is
    within 3.2 m of its body can be taken - Einsteigen button or C. The car leaves the traffic, the figure sits in it (same vehicle
@@ -4217,7 +4226,7 @@ function fleeDriver(x, z) { // the driver: a figure from the kit that runs away 
   requestAnimationFrame(step); }
 function enterCar(pick) { window.HXSTAT && HXSTAT.add('autos');
   if (!(pick && pick.a) && !DRV.near && DRV.jack && !DRV.on) { const c = DRV.jack; DRV.jack = null; jackCar(c); return; }
-  const n = (pick && pick.a ? pick : null) || DRV.near || nearestParked(5); if (!n) return; stopGoCar();
+  const n = (pick && pick.a ? pick : null) || DRV.near || nearestParked(5); if (!n) return; stopGoCar(); let steht = parkFz(n.a, n.i); if (steht >= 0 && HXFZ.build()[steht].stand !== undefined) steht = HXFZ.build()[steht].stand; // Runde 712: a motorcycle, or a vehicle of the kit left here
   const a = n.a, i = n.i, type = a[i + 3] | 0, colour = a[i + 4] | 0;
   a[i + 3] = -1; carDirty = true; carVer++; if (n.key === 'drv') DRV.parked[i + 3] = -1; // (a car parked by the player stays gone when the next one is parked) // the parked car disappears, the driven one takes its place
   const geo = carMeshes[type].geometry.clone(); geo.setAttribute('iCol', new THREE.InstancedBufferAttribute(new Float32Array(3), 3)); geo.setAttribute('iVar', new THREE.InstancedBufferAttribute(new Float32Array([0.5]), 1));
@@ -4230,14 +4239,14 @@ function enterCar(pick) { window.HXSTAT && HXSTAT.add('autos');
   $('bJump').textContent = 'Drift'; $('bUse').hidden = true; $('bWheel').hidden = true; $('bCar').setAttribute('aria-label', 'Aussteigen'); $('bCar').classList.add('on');
   $('bRun').hidden = true; $('bCall').hidden = true; $('speedo').hidden = false;
   snd.start(); toast('Losfahren: Joystick hoch = Gas, runter = Bremse · Drift-Knopf = Handbremse', 3200);
-  $('bModel').hidden = false; const fm = store.get('hx.fzModel'); if (fm && window.HXFZ) setDriveModel(HXFZ.index(fm));
+  $('bModel').hidden = false; const fm = store.get('hx.fzModel'); if (steht >= 0) setDriveModel(steht); else if (fm && window.HXFZ) setDriveModel(HXFZ.index(fm));
 }
 /* Runde 96: any vehicle of the kit (fahrzeuge.js) as the own car, for testing - Fahrzeug button while driving, choice kept (hx.fzModel) */
 function setDriveModel(vi) {
   if (!DRV.on || !DRV.mesh) return;
   let geo, mat;
-  if (vi < 0 || !window.HXFZ) { geo = carMeshes[DRV.car.type].geometry.clone(); mat = carMat; delete DRV.car.fz; DRV.car.len = DRV.car.type === 7 ? 6 : DRV.car.type === 0 ? 3 : 4.5; }
-  else { const v = HXFZ.build()[vi]; if (!v) return; geo = v.geo.clone(); mat = HXFZ.material; DRV.car.fz = vi; DRV.car.len = v.len; }
+  if (vi < 0 || !window.HXFZ) { geo = carMeshes[DRV.car.type].geometry.clone(); mat = carMat; delete DRV.car.fz; DRV.car.moto = 0; DRV.car.len = DRV.car.type === 7 ? 6 : DRV.car.type === 0 ? 3 : 4.5; }
+  else { const v = HXFZ.build()[vi]; if (!v) return; geo = v.moto ? v.eigen() : v.geo.clone(); mat = v.mat || HXFZ.material; DRV.car.fz = vi; DRV.car.len = v.len; DRV.car.moto = v.moto || 0; if (v.moto) HXFZ.fein(v.id, () => { if (DRV.on && DRV.car && DRV.car.fz === vi) setDriveModel(vi); }); }
   const c = CAR_COLOURS[DRV.car.colour] || CAR_COLOURS[0], kit = DRV.car.fz !== undefined, v = kit ? HXFZ.build()[vi] : null, own = kit && v.cls !== 'car' && v.cls !== 'sport';
   geo.setAttribute('iCol', new THREE.InstancedBufferAttribute(Float32Array.from(own ? [-1, 0, 0] : [c.r, c.g, c.b]), 3));
   geo.setAttribute('iVar', new THREE.InstancedBufferAttribute(new Float32Array([.5 + (kit && v.em ? 2 : 0)]), 1));
@@ -4245,11 +4254,13 @@ function setDriveModel(vi) {
   const m = new THREE.InstancedMesh(geo, mat, 1); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); DRV.mesh = m;
   if (v && v.parts) { m.userData.v = v; m.userData.st = {}; m.userData.pm = v.parts.map(pt => { const g = pt.geo.clone(); // Runde 140: trailer parts of the own vehicle (children: removed with it)
     g.setAttribute('iCol', geo.attributes.iCol.clone()); g.setAttribute('iVar', geo.attributes.iVar.clone()); const q = new THREE.InstancedMesh(g, mat, 1); q.frustumCulled = false; m.add(q); return q; }); }
+  if (v && v.moto) { const g = v.lenker(); g.setAttribute('iCol', geo.attributes.iCol.clone()); g.setAttribute('iVar', geo.attributes.iVar.clone()); const q = new THREE.InstancedMesh(g, mat, 1); q.frustumCulled = false; m.add(q); m.userData.pm = [q]; // Runde 712: the handlebar with the front wheel turns
+    const A = new THREE.Matrix4().makeTranslation(...v.hub), B = new THREE.Matrix4().makeTranslation(-v.hub[0], -v.hub[1], -v.hub[2]), R = new THREE.Matrix4(); m.userData.lenk = M => { q.setMatrixAt(0, R.makeRotationY(DV.steer * .3 * Math.max(.12, 1 - Math.hypot(DV.vx, DV.vz) / 9)).premultiply(A).multiply(B).premultiply(M)); q.instanceMatrix.needsUpdate = true; }; }
   placeCarMesh();
 }
 /* Runde 97: carousel with pictures and type filter. Pictures: rendered once with a small own renderer (a few per frame), then dropped */
-const FZ_CATS = [['alle', 'Alle'], ['pkw', 'Pkw'], ['sport', 'Sport'], ['gelaende', 'Gelände'], ['transporter', 'Transporter'], ['lkw', 'Lkw'], ['bus', 'Bus'], ['einsatz', 'Einsatz'], ['militaer', 'Militär'], ['bahn', 'Bahn']];
-function fzCat(v) { return v.mil ? 'militaer' : v.rail ? 'bahn' : v.bus || v.id === 'reisebus' ? 'bus' : v.em ? 'einsatz' : /^gw/.test(v.id) ? 'gelaende' : v.cls === 'sport' ? 'sport'
+const FZ_CATS = [['alle', 'Alle'], ['pkw', 'Pkw'], ['sport', 'Sport'], ['gelaende', 'Gelände'], ['moto', 'Motorrad'], ['transporter', 'Transporter'], ['lkw', 'Lkw'], ['bus', 'Bus'], ['einsatz', 'Einsatz'], ['militaer', 'Militär'], ['bahn', 'Bahn']];
+function fzCat(v) { return v.moto ? 'moto' : v.mil ? 'militaer' : v.rail ? 'bahn' : v.bus || v.id === 'reisebus' ? 'bus' : v.em ? 'einsatz' : /^gw/.test(v.id) ? 'gelaende' : v.cls === 'sport' ? 'sport'
   : (v.cls === 'car' && v.id !== 'transporter') || v.id === 'mafia' || v.id === 'taxi' ? 'pkw' : v.road ? 'lkw' : 'transporter'; }
 const FZ = { cat: 'alle', pics: null };
 function fzPictures(done) {
@@ -4259,7 +4270,7 @@ function fzPictures(done) {
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 200); let i = 0;
   const step = () => { for (let k = 0; k < 6 && i < V.length; k++, i++) { const v = V[i], g = (v.full || v.geo).clone();
       g.setAttribute('iCol', new THREE.InstancedBufferAttribute(Float32Array.from(v.cls === 'car' || v.cls === 'sport' ? [.62, .66, .7] : [-1, 0, 0]), 3)); g.setAttribute('iVar', new THREE.InstancedBufferAttribute(new Float32Array([.5]), 1));
-      const m = new THREE.InstancedMesh(g, HXFZ.material, 1); m.setMatrixAt(0, new THREE.Matrix4()); sc.add(m);
+      const m = new THREE.InstancedMesh(g, v.mat || HXFZ.material, 1); m.setMatrixAt(0, new THREE.Matrix4()); sc.add(m);
       const bb = (v.full || v.geo).boundingBox, s = Math.max(bb.max.z - bb.min.z, (bb.max.y - bb.min.y) * 1.6) * .48, cy = (bb.min.y + bb.max.y) / 2;
       cam.left = -s * W / H; cam.right = s * W / H; cam.top = s; cam.bottom = -s; cam.updateProjectionMatrix(); cam.position.set(s * 3.2, cy + s * 2.2, s * 3.2); cam.lookAt(0, cy, 0);
       r.render(sc, cam); FZ.pics[i] = r.domElement.toDataURL(); sc.remove(m); g.dispose(); }
@@ -4286,6 +4297,7 @@ function openModelSheet() {
 $('fzPrev').addEventListener('click', () => $('fzTrack').scrollBy({ left: -$('fzTrack').clientWidth * .8, behavior: 'smooth' }));
 $('fzNext').addEventListener('click', () => $('fzTrack').scrollBy({ left: $('fzTrack').clientWidth * .8, behavior: 'smooth' }));
 $('bModel').addEventListener('click', openModelSheet); $('fzClose').addEventListener('click', () => { $('fzSheet').hidden = true; });
+function standFz(car) { if (car.fz === undefined) return 0; const V = HXFZ.build()[car.fz]; return 100 + (V.park !== undefined ? V.park : car.fz); } // Runde 712: what the player leaves stays what it is
 function leaveCar() {
   if (!DRV.on) return;
   /* Runde 126: getting out while moving is allowed up to 30 km/h (before: only below 14 km/h, "Erst anhalten"); the figure jumps out,
@@ -4293,13 +4305,13 @@ function leaveCar() {
   const sp = Math.hypot(DV.vx, DV.vz); if (sp > 30 / 3.6) { toast('Zu schnell zum Aussteigen – unter 30 km/h geht es', 1400); return; }
   stopAuto();
   // park the car where it stands; the figure gets out on the left
-  const pi = DRV.parked.length; DRV.parked.push(DV.x, DV.z, DV.h, DRV.car.type, DRV.car.colour, 0); setCarTile('drv', Float32Array.from(DRV.parked));
+  const pi = DRV.parked.length; DRV.parked.push(DV.x, DV.z, DV.h, DRV.car.type, DRV.car.colour, standFz(DRV.car)); setCarTile('drv', Float32Array.from(DRV.parked));
   if (sp > 1) coastCar(pi, DV.vx / sp, DV.vz / sp, sp);
   scene.remove(DRV.mesh); DRV.mesh.geometry.dispose(); DRV.mesh = null; dropCarLights();
   const lx = Math.cos(DV.h), lz = -Math.sin(DV.h); let ox = DV.x + lx * 1.8, oz = DV.z + lz * 1.8;
   if (blocked(ox, oz)) { ox = DV.x - lx * 1.8; oz = DV.z - lz * 1.8; }
   P.x = ox; P.z = oz; P.y = terrainH(ox, oz); P.yaw = DV.h; P.speed = 0; P.vy = 0;
-  DRV.on = false; player.visible = true;
+  DRV.on = false; player.visible = !egoAn(); look = 0;
   $('bJump').textContent = 'Sprung'; $('bUse').hidden = false; $('bWheel').hidden = false; $('bCar').setAttribute('aria-label', 'Einsteigen'); $('bCar').classList.remove('on');
   $('bRun').hidden = false; $('speedo').hidden = true; $('bModel').hidden = true; $('fzSheet').hidden = true;
   if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); }
@@ -4333,8 +4345,8 @@ function rideTap(o) {
   const d = Math.hypot(ps.x - P.x, ps.z - P.z), what = RIDE_N[ps.cat] || 'Fahrzeug';
   /* Runde 537 (Nutzer: "jederzeit einsteigen, egal ob sie halten oder nicht - draufgetippt, direkt drin"): no distance or speed limit */
   stopGoCar(); abfClose();
-  Object.assign(RIDE, { on: true, key: o.key, pose: ps, out: false, cam: camMode, from: [P.x, P.z] }); O.riding = o.key;
-  player.visible = false; P.speed = 0; P.vy = 0; if (camMode !== 'dio') setCam('dio');
+  Object.assign(RIDE, { on: true, key: o.key, pose: ps, out: false, cam: egoAn() ? 'ego' : camMode, from: [P.x, P.z] }); O.riding = o.key;
+  player.visible = false; P.speed = 0; P.vy = 0; if (camMode !== 'dio' && !egoAn()) setCam('dio');
   for (const id of ['bJump', 'bUse', 'bWheel', 'bRun', 'bCall', 'bCar']) $(id).hidden = true; $('stick').style.visibility = 'hidden';
   rnxLoad(o.key, ps); window.HXSTAT && HXSTAT.add('fahrten'); toast('Eingestiegen: ' + what + (ps.name ? ' ' + ps.name : '') + ' · Aussteigen mit dem Knopf unten', 2600); }
 /* Runde 536 (Nutzer: "der gelbe Block gefällt mir, aber mehr wie das richtige Fahrzeug ... mit so vielen Wagen, wie dazugehören ... pinke,
@@ -4460,7 +4472,7 @@ function exitPoint(ps) {
 function rideExit(msg) {
   if (!RIDE.on) return; const O = window.OEPNV, ps = RIDE.pose || { x: P.x, z: P.z, dx: 0, dz: 1, tun: false, cat: 'bus' };
   const q = ps.neo && ps.steht && window.HXNH && HXNH.steig(ps) || exitPoint(ps); RIDE.on = false; RIDE.key = null; rnxHide(); if (RNX.bt) RNX.bt.hidden = true; if (O) O.riding = null; rideGlow(null);
-  P.x = q[0]; P.z = q[1]; P.y = q.length > 2 ? q[2] : terrainH(q[0], q[1]); P.vy = 0; P.speed = 0; P.ground = true; P.hop = null; player.visible = true;
+  P.x = q[0]; P.z = q[1]; P.y = q.length > 2 ? q[2] : terrainH(q[0], q[1]); P.vy = 0; P.speed = 0; P.ground = true; P.hop = null; player.visible = !egoAn();
   for (const id of ['bJump', 'bUse', 'bWheel', 'bRun']) $(id).hidden = false; $('stick').style.removeProperty('visibility');
   if (RIDE.cam && RIDE.cam !== camMode) setCam(RIDE.cam); toast(msg || 'Ausgestiegen', 1400); }
 $('bCar').addEventListener('click', () => DRV.on ? leaveCar() : enterCar());
@@ -4512,7 +4524,7 @@ const CAR = { acc: 11, top: 42, brake: 22, rev: 7, revTop: 9, drag: .18, roll: .
 const AUTO = { acc: 2.2, top: 72, drag: .5, brake: 1.5, grip: 1.45 };
 function carBlocked(x, z, h) { // four corners of the body against the house footprints
   if (DRV.on && TUN.segs.length && underground(x, z, DV.y)) return false; // in a tunnel: only its walls count (the trough-wall check)
-  const L = DRV.car.len / 2 - .2, W = .85, fx = Math.sin(h), fz = Math.cos(h), rx = -fz, rz = fx;
+  const L = DRV.car.len / 2 - .2, W = DRV.car.moto ? .4 : .85, fx = Math.sin(h), fz = Math.cos(h), rx = -fz, rz = fx;
   const solidCars = BOOMCFG.ramm === false; /* Runde 287: ramming switched off -> parked cars are walls */
   for (const [u, v] of [[L, W], [L, -W], [-L, W], [-L, -W], [L, 0]]) { const px = x + fx * u + rx * v, pz = z + fz * u + rz * v; if (buildingAt(px, pz) || waterAt(px, pz) || (solidCars && parkedAt(px, pz))) return true; }
   return false;
@@ -4522,7 +4534,8 @@ function motorwayAt(x, z) { for (const t of tiles.values()) for (const r of t.ro
     for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, L2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
       if ((ax + dx * u - x) ** 2 + (az + dz * u - z) ** 2 < (r.w / 2 + 2.5) ** 2) return true; } } return false; }
 setInterval(() => { DRV.mw = DRV.on && motorwayAt(DV.x, DV.z); }, 300);
-function driveStep(dt, ix, iy) {
+const PKW = CAR, KRAD = Object.assign({}, CAR, { acc: 15, top: 48, rev: 2, revTop: 2, drag: .16, steer: 2.7, grip: 11, slideGrip: 3 }); // Runde 712: a motorcycle pulls harder, turns tighter, hardly reverses
+function driveStep(dt, ix, iy) { const CAR = DRV.car.moto ? KRAD : PKW;
   let thr = -iy, st = -ix; // positive yaw turns left in this world (x east, z south), so right on the stick = negative
   if (sid === null) { thr = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0); st = (keys.a || keys.arrowleft ? 1 : 0) - (keys.d || keys.arrowright ? 1 : 0); }
   let hb = DRV.hb || keys[' '];
@@ -4582,7 +4595,7 @@ function driveStep(dt, ix, iy) {
   if (DV.air) { DV.vy -= 22 * dt; DV.y += DV.vy * dt; if (DV.y <= g) { const land = -DV.vy; DV.y = g; DV.air = false; DV.dip = Math.min(.12, land * .015); DV.shake = Math.min(1, DV.shake + land / 25); if (land > 5) snd.bump(land); } }
   // body: lean in corners, dip under braking, squat under throttle (smoothed)
   const latAcc = vF * DV.yawRate, lonAcc = thr * (vF >= 0 ? 1 : -1);
-  DV.lean += (Math.max(-.12, Math.min(.12, -latAcc * .006)) - DV.lean) * Math.min(1, dt * 6);
+  if (DRV.car.moto) DV.lean += (Math.max(-.68, Math.min(.68, -Math.atan(latAcc * .7 / 9.8))) - DV.lean) * Math.min(1, dt * 5); /* Runde 712: into the bend */ else DV.lean += (Math.max(-.12, Math.min(.12, -latAcc * .006)) - DV.lean) * Math.min(1, dt * 6);
   DV.dip += (Math.max(-.06, Math.min(.06, -lonAcc * .04)) - DV.dip) * Math.min(1, dt * 5);
   DV.shake *= Math.exp(-dt * 6);
   // the world follows the car (tiles, occlusion, map)
@@ -4638,7 +4651,7 @@ function knock(arr, i, vF, src) { /* Runde 193: src = what hit it (a flying wrec
   let nx = cx - S.x, nz = cz - S.z; const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
   // the knocked car: mostly along our motion, partly away from our centre; faster the harder the hit (we are heavier)
   const kx = (dvx / dl) * .75 + nx * .45, kz = (dvz / dl) * .75 + nz * .45, kl = Math.hypot(kx, kz) || 1, ks = (sp * 1.15 + 2) * BOOMCFG.fling;
-  const geo = carMeshes[type].geometry.clone(), pos = geo.attributes.position, sev = Math.min(1, sp / 25);
+  const pf = parkFz(arr, i), PV = pf >= 0 ? HXFZ.build()[pf] : null, geo = (PV ? PV.geo : carMeshes[type].geometry).clone(), pos = geo.attributes.position, sev = Math.min(1, sp / 25);
   // damage: the side facing the impact pushed in, roof squashed, a little crumple everywhere (super low poly: just move the corners)
   const ix = -(kx / kl), iz = -(kz / kl), lx = ix * Math.cos(h) - iz * Math.sin(h), lz = ix * Math.sin(h) + iz * Math.cos(h); // impact direction in the car's frame
   for (let v = 0; v < pos.count; v++) { const x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v), side = (x * lx + z * lz) / (Math.hypot(x, z) || 1);
@@ -4646,7 +4659,7 @@ function knock(arr, i, vF, src) { /* Runde 193: src = what hit it (a flying wrec
   pos.needsUpdate = true; geo.computeVertexNormals();
   geo.setAttribute('iCol', new THREE.InstancedBufferAttribute(new Float32Array(3), 3)); geo.setAttribute('iVar', new THREE.InstancedBufferAttribute(new Float32Array([-1]), 1));
   const c = CAR_COLOURS[colour] || CAR_COLOURS[0]; geo.attributes.iCol.setXYZ(0, c.r * .72, c.g * .72, c.b * .72);
-  const m = new THREE.InstancedMesh(geo, carMat, 1); m.frustumCulled = false; scene.add(m);
+  const m = new THREE.InstancedMesh(geo, PV && PV.mat || carMat, 1); m.frustumCulled = false; scene.add(m);
   if (WRECKS.length >= WRECK_MAX) killWreck(WRECKS.shift());
   WRECKS.push({ m, x: cx, y: terrainH(cx, cz), z: cz, h, vx: kx / kl * ks, vz: kz / kl * ks, vy: (2.5 + sp * .22) * Math.sqrt(BOOMCFG.fling), wy: (Math.random() - .5) * sp * .35, rx: 0, rz: 0, wx: (Math.random() - .5) * sp * .12, wz: (Math.random() - .5) * sp * .18, t: 0, boom: Math.random() < BOOMCFG.share, burn: 0 });
   // impact on us: stronger car, but it costs speed; hit-stop, shake, debris, sparks, sound
@@ -4896,7 +4909,7 @@ function makeCarLights() {
   }
   // night: light cones on the road in front, a red glow behind
   const front = Math.max(...['hL', 'hR'].filter(k => box[k]).map(k => box[k].max.z), 2), back = Math.min(...['tL', 'tR'].filter(k => box[k]).map(k => box[k].min.z), -2);
-  for (const sx of [-.55, .55]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 13), new THREE.MeshBasicMaterial({ map: beamTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+  for (const sx of DRV.car.moto ? [0] : [-.55, .55]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 13), new THREE.MeshBasicMaterial({ map: beamTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
     b.rotation.x = -Math.PI / 2; b.position.set(sx, .12, front + 6.3); G.add(b); parts.beams.push(b); }
   // a glow point on every head and tail lamp (sprites: seen from behind and from above alike)
   for (const [list, col, sz, dz] of [[parts.head, 0xfff0c8, 1.3, .12], [parts.tail, 0xff2414, 1.0, -.12]]) for (const m of list) {
@@ -4919,20 +4932,20 @@ function updateCarLights(dt, vF) {
   const night = Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)), moving = Math.abs(vF) > .3 || DRV.auto, side = indicatorSide(dt, vF);
   { const kit = DRV.car && DRV.car.fz !== undefined ? HXFZ.build()[DRV.car.fz] : null, iv = .5 + (kit && kit.em ? 2 : 0) + (side > 0 ? 4 : side < 0 ? 8 : 0) + (DV.brk ? 16 : 0);
     if (iv !== CL.iv || CL.ivM !== DRV.mesh) { CL.iv = iv; CL.ivM = DRV.mesh; for (const q of [DRV.mesh].concat(DRV.mesh.userData.pm || [])) { q.geometry.attributes.iVar.setX(0, iv); q.geometry.attributes.iVar.needsUpdate = true; } } }
-  for (const b of CL.parts.beams) b.material.opacity = night * .9 * (moving ? 1 : .7);
+  for (const b of CL.parts.beams) b.material.opacity = night * (egoAn() ? .5 : .9) * (moving ? 1 : .7);
   for (const h of CL.parts.halo) { if (h.userData.tail) { h.material.opacity = night * (DV.brk ? 1 : moving ? .55 : .3) + (DV.brk ? .25 : 0); const k = h.userData.sz * (DV.brk ? 1.35 : 1); h.scale.set(k, k, 1); }
-    else h.material.opacity = night * .85; }
+    else h.material.opacity = egoAn() ? 0 : night * .85; }
 }
 function placeCarMesh() {
   if (!DRV.mesh) return;
   const fx = Math.sin(DV.h), fz = Math.cos(DV.h), rx = Math.cos(DV.h), rz = -Math.sin(DV.h), L = DRV.car.len * .42;
   let pitch = 0, roll = 0;
   if (!DV.air) { const hF = terrainH(DV.x + fx * L, DV.z + fz * L, DV.y), hB = terrainH(DV.x - fx * L, DV.z - fz * L, DV.y), hR = terrainH(DV.x + rx * .85, DV.z + rz * .85, DV.y), hL = terrainH(DV.x - rx * .85, DV.z - rz * .85, DV.y);
-    pitch = -Math.atan2(hF - hB, 2 * L); roll = Math.atan2(hR - hL, 1.7); }
+    pitch = -Math.atan2(hF - hB, 2 * L); roll = DRV.car.moto ? 0 : Math.atan2(hR - hL, 1.7); }
   else pitch = Math.max(-.35, Math.min(.35, -DV.vy * .03));
   _de.set(pitch + DV.dip, DV.h, roll + DV.lean, 'YXZ'); _dq.setFromEuler(_de); _dp.set(DV.x, DV.y, DV.z); _dm.compose(_dp, _dq, _ds);
   DRV.mesh.setMatrixAt(0, _dm); DRV.mesh.instanceMatrix.needsUpdate = true;
-  const ud = DRV.mesh.userData; if (ud.pm) HXFZ.artic(ud.v, ud.st, _dm, terrainH, (k, M) => { ud.pm[k].setMatrixAt(0, M); ud.pm[k].instanceMatrix.needsUpdate = true; });
+  const ud = DRV.mesh.userData; if (ud.lenk) ud.lenk(_dm); else if (ud.pm) HXFZ.artic(ud.v, ud.st, _dm, terrainH, (k, M) => { ud.pm[k].setMatrixAt(0, M); ud.pm[k].instanceMatrix.needsUpdate = true; });
 }
 // chase camera: behind the direction of travel (shows the drift angle), lower and wider with speed, shakes on impacts
 function driveCam(dt) {
@@ -5006,7 +5019,7 @@ const snd = (() => {
       if (!ac || !eng) return;
       // five gears: revs climb inside a gear and drop at each shift; a calm road car (800-3200 rpm), dark and quiet, not a rally screamer
       const gears = [0, 9, 17, 25, 33, 60]; let gI = 1; while (gI < 5 && sp > gears[gI]) gI++;
-      const r = Math.min(1, (sp - gears[gI - 1]) / (gears[gI] - gears[gI - 1])), rpm = 800 + r * 2200 + (air ? 500 : 0) + Math.max(0, thr) * 200;
+      const r = Math.min(1, (sp - gears[gI - 1]) / (gears[gI] - gears[gI - 1])), rpm = (800 + r * 2200 + (air ? 500 : 0) + Math.max(0, thr) * 200) * (DRV.car && DRV.car.moto ? 1.7 : 1);
       const t = ac.currentTime;
       eng.frequency.setTargetAtTime(rpm / 30, t, .08); eng2.frequency.setTargetAtTime(rpm / 60, t, .08);
       lp.frequency.setTargetAtTime(180 + Math.max(0, thr) * 380 + r * 160, t, .1);
@@ -5541,7 +5554,7 @@ window.HXZ_API = { scene, cam: camera, P, DRV, tiles, LAYERS, clearCars(x, z, r)
 /* Runde 141: what the weather module (wetter.js) needs */
 window.HXWX_API = { scene, groundMat, bldMat, P, DV, DRV, store, get cam() { return cam; }, get iso() { return cam === iso; }, get isoZoom() { return isoZoom; }, get started() { return started; },
   terrainH: (x, z, y, hd) => terrainH(x, z, y, hd), underground: (x, z, y) => !!(TUN.segs.length && underground(x, z, y)), water: (x, z) => !!waterFloor(x, z), waterProbe, waterSurf: (x, z) => waterSurf(x, z), /* = the drawn water surface (measured: ray onto the water mesh) */ waterFloor: (x, z) => waterFloor(x, z), get camera() { return camera; }, remood: () => applyMood(cur), waterIce, get fogColor() { return scene.fog.color; } };
-window.HXTR = { edgeY: (G, a, b, t) => edgeY(G, a, b, t), laneY: (x, z, hd, y) => laneY(x, z, hd, y), railY: (x, z, hd, y) => railY(x, z, hd, y), railTube: (x, z) => railTube(x, z), inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, get STOPS() { return STOPS; }, get PARK() { return carTiles; }, get PARKV() { return carVer; }, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
+window.HXTR = { PARKFZ, edgeY: (G, a, b, t) => edgeY(G, a, b, t), laneY: (x, z, hd, y) => laneY(x, z, hd, y), railY: (x, z, hd, y) => railY(x, z, hd, y), railTube: (x, z) => railTube(x, z), inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, get STOPS() { return STOPS; }, get PARK() { return carTiles; }, get PARKV() { return carVer; }, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
 window.HXD = { tunnelFloor: (x, z) => tunnelFloor(x, z), get TUN() { return TUN; }, AOD, hxAOS, hxAOW, post, platTop: (x, z) => platTop(x, z), terrainHP: (x, z, y) => terrainH(x, z, y), get h0() { return TER.h0; }, hallAt: (x, z) => hallAt(x, z), get ARENA_R() { return ARENA_R; }, get COVER() { return COVER; }, rampOff: (x, z) => rampOff(x, z), get RAMP_APP() { return RAMP_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
 // route on the mini and big map
 function drawRouteMini(ctx, ms) { drawFussweg(ctx, (x, z) => [x * ms, z * ms], UIT[UI].r, 8);
