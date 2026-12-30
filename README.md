@@ -43,10 +43,10 @@ Gemessen am Hamburger Jungfernstieg (Verfolgerkamera, Fenster 1351 × 1197, Desk
 - **Zu Fuß und am Steuer** – laufen, springen, einsteigen: vom Kleinwagen über Handwerker-Transporter und Bus bis zu Streifenwagen, Feuerwehr und Notarzt mit Blaulicht und Sirene; Autopilot fährt gespeicherte Strecken ab
 - **Lebendige Stadt** – simulierter Verkehr, echter Nahverkehr nach Fahrplan und Echtzeit, parkende Autos, Passanten, Tauben, Möwen, Fische, Ratten und Katzen, Bäume im Wind
 - **Stimmungen und Wetter** – elf Stimmungen (Tageszeiten, Sternennacht, Nebel, Sin City, Matrix, Handheld, Bleistift …), Regen, Gewitter, Schnee, Glatteis mit Pfützen; nachts Laternen, Fenster und Leuchtfeuer
-- **Vier Welten** – dieselbe Karte als Heute, Western, Cyberpunk oder Mittelalter
+- **Vier Welten** – dieselbe Karte als Heute, Western, Cyberpunk oder Mittelalter; Wechsel in jeder Telefonzelle
 - **Figuren** – 31 Rollen und ein Figuren-Editor
 - **Ton** – Schritte je Untergrund, Wasser, Wetter, Motor und Sirene, Lautstärke je Bereich
-- **Karte, Orte und Strecken** – Minimap, große Karte mit Ebenen, Ortssuche, gespeicherte Orte und Strecken
+- **Karte, Orte und Strecken** – Minimap, große Karte mit Ebenen passend zur Welt, Ortssuche, gespeicherte Orte und Strecken
 - **Sammeln** – Münzkisten, Inventar, Fahrzeugwahl
 
 Alle Einstellungen im Überblick: **[Infoseite → Einstellungen](https://hoodexplorer.github.io/hoodexplorer/info.html#einstellungen)**
