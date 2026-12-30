@@ -535,7 +535,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1440' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1441' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1958,7 +1958,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1440" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1441" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -5164,6 +5164,16 @@ function aStar(G, s, t) {
 /* Runde 140: saved routes carry the street line the worker planned (A.line, local x/z). Where the game's own street net cannot reach
    the next point (a gap at a bridge, the other carriageway) the car follows that line instead: from its nearest point to the goal,
    every 3 m, 1.8 m right of the centre */
+/* Runde 708 (Nutzer: "in der Cyberwelt fährt das eigene Auto immer gegen die Pfeiler"): the pillars of the lines above the street stand on its
+   centre line. They are 1.2 m wide: both sides of the car (1.4 m) were free while the car aimed at the pillar itself, and the points of the line, 3 m
+   apart, mostly missed it. Every point of the centre line that has a pillar within 1.5 m along the line, and the 45 m before and after it (the line
+   does not swing from pillar to pillar): 2 = pillar here, 1 = pillars near */
+const POST_LANE = 2.4;
+function postsOn(cx, cz) { const N = cx.length, r = new Uint8Array(N);
+  for (let k = 0; k < N; k++) { const a = Math.max(0, k - 1), b = Math.min(N - 1, k + 1); let dx = cx[b] - cx[a], dz = cz[b] - cz[a]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; let hit = false;
+    for (let u = -1; u <= 1 && !hit; u++) for (let v = -.5; v <= .5 && !hit; v += .5) { const it = buildingAt(cx[k] + dx * u - dz * v, cz[k] + dz * u + dx * v); hit = !!it && it.maxx - it.minx < 4 && it.maxz - it.minz < 4; }
+    if (hit) for (let q = Math.max(0, k - 15); q <= Math.min(N - 1, k + 15); q++) r[q] = Math.max(r[q], Math.abs(q - k) < 3 ? 2 : 1); }
+  return r; }
 function lineRoute(A) {
   const L = A.line; if (!L || L.length < 4) return false; let k0 = 0, bd = Infinity;
   for (let k = 0; k < L.length; k += 2) { const d = (L[k] - DV.x) ** 2 + (L[k + 1] - DV.z) ** 2; if (d < bd) { bd = d; k0 = k; } }
@@ -5171,7 +5181,7 @@ function lineRoute(A) {
   const cx = [], cz = [];
   for (let k = k0; k + 2 < L.length; k += 2) { const ax = L[k], az = L[k + 1], bx = L[k + 2], bz = L[k + 3], m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 3)); for (let q = 0; q < m; q++) { cx.push(ax + (bx - ax) * q / m); cz.push(az + (bz - az) * q / m); } }
   cx.push(L[L.length - 2]); cz.push(L[L.length - 1]);
-  const pts = []; for (let k = 0; k < cx.length; k++) { const a = Math.max(0, k - 1), b = Math.min(cx.length - 1, k + 1); let dx = cx[b] - cx[a], dz = cz[b] - cz[a]; const l = Math.hypot(dx, dz) || 1; pts.push(cx[k] - dz / l * 1.8, cz[k] + dx / l * 1.8); }
+  const po = postsOn(cx, cz), pts = []; for (let k = 0; k < cx.length; k++) { const a = Math.max(0, k - 1), b = Math.min(cx.length - 1, k + 1); let dx = cx[b] - cx[a], dz = cz[b] - cz[a]; const l = Math.hypot(dx, dz) || 1; const o = po[k] ? POST_LANE : 1.8; if (po[k]) A.po = true; pts.push(cx[k] - dz / l * o, cz[k] + dx / l * o); }
   DRV.route = Float32Array.from(pts); DRV.routeFor = A; A.fb = false; A.idx = 0; A.partial = false; A.onLine = true; return true;
 }
 function makeRoute() {
@@ -5228,8 +5238,8 @@ function makeRoute() {
   for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { if (a[i + 3] < 0 || a[i + 3] >= 8) continue; const k = Math.floor(a[i] / 6) * 100003 + Math.floor(a[i + 1] / 6); let l = park.get(k); if (!l) park.set(k, l = []); l.push(a[i], a[i + 1]); }
   const parkedClear = (x, z) => { const ci = Math.floor(x / 6), cj = Math.floor(z / 6); let m = 9; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = park.get((ci + u) * 100003 + cj + v); if (l) for (let i = 0; i < l.length; i += 2) m = Math.min(m, Math.hypot(l[i] - x, l[i + 1] - z)); } return m; };
   const parkedNear = (x, z) => { const ci = Math.floor(x / 6), cj = Math.floor(z / 6); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = park.get((ci + u) * 100003 + cj + v); if (l) for (let i = 0; i < l.length; i += 2) if ((l[i] - x) ** 2 + (l[i + 1] - z) ** 2 < 8.4) return true; } return false; }; /* Runde 287: 2.9 m (was 2.5: only 0.45 m to spare, Munich rams) */
-  const N = cx.length, off = new Float32Array(N), nx = new Float32Array(N), nz = new Float32Array(N);
-  for (let k = 0; k < N; k++) {
+  const N = cx.length, off = new Float32Array(N), nx = new Float32Array(N), nz = new Float32Array(N), po = postsOn(cx, cz), LANES = [[1.8, 1.4, 1.0, 0.6, 0.3, 0, -0.3, -0.6, -1.0], [POST_LANE, 1.8, 1.4, 1.0, 0.6, 0.3, 0, -0.3, -0.6, -1.0], [POST_LANE, 2.8, 2.1]];
+  for (let k = 0; k < N; k++) { const OS = LANES[po[k]];
     const a = Math.max(0, k - 1), b = Math.min(N - 1, k + 1); let dx = cx[b] - cx[a], dz = cz[b] - cz[a]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     nx[k] = -dz; nz[k] = dx; // right of the direction of travel
     /* Runde 287 (Munich: narrow streets parked on both sides - the first free lane position was often none, the line ended 2.1 m from a
@@ -5239,12 +5249,12 @@ function makeRoute() {
        car (1.4 m left and right of it) are free of houses; if none is, the one with the fewest walls, nearest the middle */
     const wallN = o => (buildingAt(cx[k] + nx[k] * (o + 1.4), cz[k] + nz[k] * (o + 1.4)) ? 1 : 0) + (buildingAt(cx[k] + nx[k] * (o - 1.4), cz[k] + nz[k] * (o - 1.4)) ? 1 : 0);
     off[k] = 0; let bestC = -1, minW = 9;
-    for (const o of [1.8, 1.4, 1.0, 0.6, 0.3, 0, -0.3, -0.6, -1.0]) minW = Math.min(minW, wallN(o));
-    for (const o of [1.8, 1.4, 1.0, 0.6, 0.3, 0, -0.3, -0.6, -1.0]) { if (wallN(o) > minW) continue; const c = parkedClear(cx[k] + nx[k] * o, cz[k] + nz[k] * o); if (c >= 2.9) { off[k] = o; bestC = 99; break; } if (c > bestC + .05) { bestC = c; off[k] = o; } }
+    for (const o of OS) minW = Math.min(minW, wallN(o));
+    for (const o of OS) { if (wallN(o) > minW) continue; const c = parkedClear(cx[k] + nx[k] * o, cz[k] + nz[k] * o); if (c >= 2.9) { off[k] = o; bestC = 99; break; } if (c > bestC + .05) { bestC = c; off[k] = o; } }
   }
-  const pts = [];
-  for (let k = 0; k < N; k++) { let sum = 0, w = 0; for (let q = Math.max(0, k - 4); q <= Math.min(N - 1, k + 4); q++) { sum += Math.min(off[q], 1.8); w++; } // a parked car pulls the line in a few metres before and after
-    let m = Infinity; for (let q = Math.max(0, k - 3); q <= Math.min(N - 1, k + 3); q++) m = Math.min(m, off[q]); const o = Math.min(sum / w, m + .4);
+  const pts = []; A.po = po.some(v => v);
+  for (let k = 0; k < N; k++) { let sum = 0, w = 0; for (let q = Math.max(0, k - 4); q <= Math.min(N - 1, k + 4); q++) { sum += Math.min(off[q], po[q] ? POST_LANE : 1.8); w++; } // a parked car pulls the line in a few metres before and after
+    let m = Infinity; for (let q = Math.max(0, k - 3); q <= Math.min(N - 1, k + 3); q++) m = Math.min(m, off[q]); const o = po[k] > 1 ? Math.max(2.1, sum / w) : Math.min(sum / w, m + .4);
     pts.push(cx[k] + nx[k] * o, cz[k] + nz[k] * o); }
   /* the address itself when its street is loaded (not after a detour-only route: no straight line to it). Runde 287 (Borkum): only when
      the straight line from the street to it is free - through a house the car hit the wall, was set back a little, hit it again ... */
@@ -5307,7 +5317,7 @@ function autoPilot(dt) {
       return [sp > .5 ? -1 : 0, 0]; }
     else A.endP = null; }
   // look ahead further at speed (pure pursuit), sharp steering
-  const look = 4 + sp * .32; let k = A.idx, acc = 0;
+  const look = 4 + sp * (A.po ? .45 : .32); let k = A.idx, acc = 0;
   while (k < n - 1 && acc < look) { acc += Math.hypot(Rt[k * 2 + 2] - Rt[k * 2], Rt[k * 2 + 3] - Rt[k * 2 + 1]); k++; }
   const tx = Rt[k * 2], tz = Rt[k * 2 + 1], HT = window.HXGORE ? HXGORE.huntTarget(Rt, A.idx, n) : null, want = HT ? Math.atan2(HT.x - DV.x, HT.z - DV.z) : Math.atan2(tx - DV.x, tz - DV.z); // Runde 152: Gore option - a pedestrian close to the route ahead becomes the target
   let diff = ((want - DV.h + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
@@ -5318,7 +5328,7 @@ function autoPilot(dt) {
   const kYaw = CAR.steer * Math.min(1, sp / 5) * (1 - .45 * Math.min(1, sp / CAR.top)), ld = Math.max(4, acc);
   let steer = Math.max(-1, Math.min(1, sp > 6 && kYaw > .1 && Math.abs(diff) < 1.2 ? 2 * sp * Math.sin(diff) / (ld * kYaw) : diff * 3));
   // speed: every bend ahead allows v = sqrt(grip * radius); brake just in time for it (rally driver, not driving school)
-  const WG = window.WX ? WX.grip : 1, ALAT = (A.cruise ? 8 : 21) * WG, BRAKE = (A.cruise ? 12 : 30) * (.25 + .75 * WG), TOP = (A.cruise ? (DRV.mw ? 33 : 22) : DRV.mw ? 97 : 72) * (.45 + .55 * WG); // Runde 141: weather // A.cruise (Runde 139, saved routes): sightseeing pace, at most ~80 km/h (120 on motorways), gentle in bends // late on the brakes, fast through bends (Runde 54); motorway ~350 km/h (Runde 76)
+  const WG = window.WX ? WX.grip : 1, ALAT = (A.cruise ? 8 : A.po ? 9 : 21) * WG /* Runde 708: at 120 km/h the car cut the bends by 2 m, into the pillars beside its lane */, BRAKE = (A.cruise ? 12 : 30) * (.25 + .75 * WG), TOP = (A.cruise ? (DRV.mw ? 33 : 22) : DRV.mw ? 97 : 72) * (.45 + .55 * WG); // Runde 141: weather // A.cruise (Runde 139, saved routes): sightseeing pace, at most ~80 km/h (120 on motorways), gentle in bends // late on the brakes, fast through bends (Runde 54); motorway ~350 km/h (Runde 76)
   let vt = TOP, dist = 0;
   for (let j = A.idx + 1; j < n - 2 && dist < 30 + sp * sp / (2 * BRAKE); j++) {
     const j0 = Math.max(0, j - 2), j1 = Math.min(n - 1, j + 2);
@@ -5330,6 +5340,7 @@ function autoPilot(dt) {
     dist += Math.hypot(Rt[j * 2 + 2] - Rt[j * 2], Rt[j * 2 + 3] - Rt[j * 2 + 1]);
   }
   if (Math.abs(diff) > .8) vt = Math.min(vt, 15);
+  if (A.po) { const q = Math.min(n - 2, A.idx), ex = Rt[q * 2 + 2] - Rt[q * 2], ez = Rt[q * 2 + 3] - Rt[q * 2 + 1], lat = Math.abs((DV.x - Rt[q * 2]) * ez - (DV.z - Rt[q * 2 + 1]) * ex) / (Math.hypot(ex, ez) || 1), c = Math.cos(DV.h - Math.atan2(ex, ez)), quer = c < 0 ? 1 : Math.sqrt(1 - Math.min(1, c * c)); vt = Math.min(vt, 5 + 10 / Math.max(.2, lat + 5 * quer)); } /* Runde 708: full throttle out of a bend swung the car 1.5-3 m round its line - between pillars it speeds up once it is in its lane */
   // look along the line: a parked car on it -> stop in front of it; parked cars close beside it (narrow street) -> at most ~50 km/h
   { let d = 0; for (let j = A.idx; j < n - 1 && d < 25 + sp * sp / (2 * BRAKE); j++) { const x = Rt[j * 2], z = Rt[j * 2 + 1];
       /* Runde 57: the autopilot may ram parked cars - no stopping, no slowing for them */
@@ -5343,7 +5354,7 @@ function autoPilot(dt) {
   // (only when the bend does not need hard braking anyway, and not above ~65 km/h: a phone test slid into a house at 85)
   if (A.dr > 0) { A.dr -= dt; return [Math.min(thr, .5), steer, true]; }
   A.cool = Math.max(0, (A.cool || 0) - dt);
-  if (!A.cruise && !A.cool && Math.abs(diff) > .3 && Math.abs(diff) < 1.1 && sp > 12 && sp < 26 && vt > sp - 3 && endD > 60) { A.cool = 1.6; if (Math.random() < .75) { A.dr = .25 + Math.random() * .15; return [Math.min(thr, .5), steer, true]; } }
+  if (!A.cruise && !A.po && !A.cool && Math.abs(diff) > .3 && Math.abs(diff) < 1.1 && sp > 12 && sp < 26 && vt > sp - 3 && endD > 60) { A.cool = 1.6; if (Math.random() < .75) { A.dr = .25 + Math.random() * .15; return [Math.min(thr, .5), steer, true]; } }
   return [thr, steer, false];
 }
 

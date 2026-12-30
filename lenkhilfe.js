@@ -35,7 +35,7 @@
     if (!S.on || !tiles || vF < 3) { tAgainst = 0; return st; }
     const now = performance.now(); if (now - tBuild > 1500) { tBuild = now; let s = tiles.size + ':'; for (const k of tiles.keys()) s += k + ','; if (s !== sig) { sig = s; build(tiles); } }
     const f = find(DV.x, DV.z, DV.h); if (!f) { tAgainst = 0; return st; }
-    const r = f[0], w = r.w || 6, two = !r.o, lane = two ? (w >= 5 ? Math.min(w / 4, 2.2) : 0) : f[4], la = 6 + vF * .6, P = ahead(f, la, lane);
+    const r = f[0], w = r.w || 6, two = !r.o, lane = two ? (w >= 5 ? window.HX_WELT === 'cyber' ? 2.2 : Math.min(w / 4, 2.2) : 0) : f[4], la = 6 + vF * .6, P = ahead(f, la, lane);
     const err = wrap(Math.atan2(P[0] - DV.x, P[1] - DV.z) - DV.h), edge = Math.max(0, Math.abs(f[4]) - (w / 2 - 1)) * Math.sign(f[4]);
     let a = Math.max(-1, Math.min(1, err * 2.4 + edge * .25)); /* positive steering turns left (the world's yaw) */
     const user = Math.abs(st);
