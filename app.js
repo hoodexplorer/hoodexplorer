@@ -535,7 +535,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1441' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1442' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1958,7 +1958,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1441" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1442" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2654,7 +2654,7 @@ const TALK = ['Moin!', 'Schönes Wetter heute, oder?', 'Ich muss weiter, entschu
 function nearPerson() { const S = window.HXPASS; if (!S || !S.list) return null; let b = null, bd = 2.8; for (const p of S.list) { const d = Math.hypot(p.x - P.x, p.z - P.z); if (d < bd && Math.abs(p.y - P.y) < 2) { bd = d; b = p; } } return b; }
 const ACT_ICON = { lift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 10l3-3 3 3M9 14l3 3 3-3"/></svg>', talk: $('bTalk').innerHTML, car: $('bCar').innerHTML, /* Runde 532: at a stop an info sign (i in a circle) */ halt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5v.01" stroke-width="2.6"/></svg>' };
 let actMode = '';
-function actUpdate() { const m = RIDE.on ? 'raus' : DRV.on ? 'aus' : window.HXNH && HXNH.nah() ? 'lift' : (DRV.near || DRV.jack) ? 'ein' : nearPerson() ? 'talk' : nearStop() ? 'halt' : 'wo'; if (m === actMode) return; actMode = m;
+function actUpdate() { const m = RIDE.on ? 'raus' : DRV.on ? 'aus' : window.HXNH && HXNH.nah() ? 'lift' : (DRV.near || DRV.jack) ? 'ein' : nearPerson() ? 'talk' : nearStop() ? 'halt' : 'wo'; if (m === actMode) return; actMode = m; if (m === 'lift' && !HXNH.gesagt) { HXNH.gesagt = true; toast('Fahrstuhl: tippe auf den Knopf mit den Pfeilen', 3500); }
   const b = $('bTalk'); b.innerHTML = m === 'aus' || m === 'ein' || m === 'raus' ? wSym(m === 'raus' && RIDE.pose && RIDE.pose.cat === 'bus' ? '@rausbus' : '@' + m) || ACT_ICON.car : m === 'halt' ? ACT_ICON.halt : m === 'lift' ? ACT_ICON.lift : ACT_ICON.talk; b.classList.toggle('on', m !== 'wo');
   b.setAttribute('aria-label', m === 'aus' || m === 'raus' ? 'Aussteigen' : m === 'ein' ? (DRV.jack ? 'Auto kapern' : 'Einsteigen') : m === 'talk' ? 'Sprechen' : m === 'halt' ? 'Abfahrten' : m === 'lift' ? 'Fahrstuhl' : 'Wo bin ich?'); }
 setInterval(() => { if (started) actUpdate(); }, 150);
@@ -3472,7 +3472,7 @@ function drawMini(viewYaw) {
   if (HEUTE) for (const a of EINR.values()) for (const e of a) { if (!LAYERS['einr' + e[0]] || miniOut(e[1], e[2])) continue; mctx.fillStyle = 'rgba(255,248,224,.95)'; mctx.beginPath(); mctx.arc(e[1] * MS, e[2] * MS, 19, 0, 7); mctx.fill(); einrIcon(mctx, e[0], e[1] * MS, e[2] * MS, 12); } // Runde 252: like the castles
   if (!HEUTE && window.HXW) HXW.drawMini(mctx, MS); // Runde 707
   if (LAYERS.sights) for (const list of SIGHTS.values()) for (const s of list) { if (s.quiet || miniOut(s.x, s.z)) continue; mctx.fillStyle = 'rgba(255,248,224,.95)'; mctx.beginPath(); mctx.arc(s.x * MS, s.z * MS, 12, 0, 7); mctx.fill(); mctx.fillStyle = seen.has(s.name) ? T.ss : T.s; mctx.strokeStyle = '#1a1206'; mctx.lineWidth = 2.5; mctx.beginPath(); mctx.arc(s.x * MS, s.z * MS, 9, 0, 7); mctx.fill(); mctx.stroke(); } // Runde 163: larger, light halo, dark rim
-  mctx.restore();
+  mctx.restore(); if (!HEUTE && window.HXW) HXW.drawRand(mctx, c, zoom * MS, rot); // Runde 709
   if (window.HXGORE && HXGORE.scene) { /* Runde 171/178: the current emergency scene - from the moment the cars set off; outside the little map it sits
       on its rim in the direction of the place, with the distance, so one can go there after missing them */
     const S = HXGORE.scene, dx = (S.x - P.x) * MS * zoom, dz = (S.z - P.z) * MS * zoom, cr = Math.cos(rot), sr = Math.sin(rot); let sx = dx * cr - dz * sr, sy = dx * sr + dz * cr;
