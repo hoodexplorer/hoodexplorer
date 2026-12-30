@@ -348,8 +348,9 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 /* Runde 148: close button of the big map at the far right (after layers and places) */
 #bmClose{order:9}
 
-/* Runde 154: castle layer swatch; hidden labels stay hidden */
-.lyBurg{width:13px;height:11px;background:#c9bca2;border:2px solid #1a1206;flex:0 0 auto;clip-path:polygon(0 0,25% 0,25% 30%,40% 30%,40% 0,60% 0,60% 30%,75% 30%,75% 0,100% 0,100% 100%,0 100%)}
+/* Runde 707: pictures of the layers of the other worlds; journey buttons in the booth */
+.lyBild{width:18px;height:18px;flex:0 0 auto;margin:0 -3px}
+.zlwelten{display:grid;gap:8px}.zlwelten button{display:grid;gap:2px;text-align:left;padding:9px 12px}.zlwelten small{font-size:12px;opacity:.75;font-weight:400}
 .tog[hidden]{display:none}
 /* Runde 229: recent searches */
 .pclear{opacity:.65;font-size:12px}

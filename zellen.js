@@ -93,15 +93,19 @@ function builtUp(x, z) { let n = 0; for (let k = 0; k < 16; k++) { const a = k /
 function decide(t, key, ci, cj) {
   if (H(ci, cj, 1) > CHANCE) return null;
   for (let tr = 0; tr < 5; tr++) { // up to five tries inside the cell
-    const lat = (ci + .15 + .7 * H(ci, cj, 10 + tr)) * CELL_LAT, lon = (cj + .15 + .7 * H(ci, cj, 20 + tr)) * CELL_LON, q = A.toLocal(lat, lon);
+    const lat = (ci + .15 + .7 * H(ci, cj, 10 + tr)) * CELL_LAT, lon = (cj + .15 + .7 * H(ci, cj, 20 + tr)) * CELL_LON, b = stelle(t, key, A.toLocal(lat, lon), ci + '_' + cj, true); if (b) return b; }
+  return null;
+}
+function stelle(t, key, q, id, stadt) { // a place on the pavement near q
+  for (let tr = 0; tr < 1; tr++) {
     const s = segNear(t.roads, q.x, q.z, 70); if (!s) continue;
     if (s.u * s.l < 4 || (1 - s.u) * s.l < 4) continue; // not right at a crossing (the segment end): mid-block on the pavement
     let nx = -s.tz, nz = s.tx; if ((q.x - s.qx) * nx + (q.z - s.qz) * nz < 0) { nx = -nx; nz = -nz; } // the side of the street towards the target
     const off = s.ped ? Math.max(.9, s.w / 2 - 1.0) : s.w / 2 + 1.5, x = s.qx + nx * off, z = s.qz + nz * off; // pedestrian zone: inside it, near the edge
     let free = !onRoad(t.roads, x, z) && !A.water(x, z) && !A.underground(x, z);
     for (const [a, b] of [[0, 0], [.8, 0], [-.8, 0], [0, .8], [0, -.8]]) if (free && A.buildingAt(x + a, z + b)) free = false; // the booth's own footprint only: in narrow old towns the facades stand right at the pavement
-    if (!free || !builtUp(x, z)) continue;
-    return { x, z, y: A.terrainH(x, z), yaw: Math.atan2(-nx, -nz), tile: key, id: ci + '_' + cj }; // door (+z of the model) towards the street
+    if (!free || stadt && !builtUp(x, z)) continue;
+    return { x, z, y: A.terrainH(x, z), yaw: Math.atan2(-nx, -nz), tile: key, id }; // door (+z of the model) towards the street
   }
   return null;
 }
@@ -119,6 +123,14 @@ function scan() { // a few cells per call, only for loaded tiles
     t.zlDone = true;
   }
 }
+/* Runde 707: arriving from another world - step out of the nearest booth. In the other worlds booths are rare: where none stands within 200 m
+   of the place that has just opened, one more is set up nearby, so that there is always a way back */
+let reise = !!window.HX_REISE, offen = false;
+function ankunft() { const P = A.P, r = !!(window.HXD && HXD.worldReady && P.placed); if (r === offen) return; offen = r; const da = reise; if (!r || !da && (window.HX_WELT || 'heute') === 'heute') return; reise = false; try { localStorage.removeItem('hx.reise'); } catch (e) {}
+  for (let i = 0; i < 60; i++) scan(); let b = null, bd = da ? 120 : 200; for (const c of BOOTHS.values()) if (c) { const d = Math.hypot(c.x - P.x, c.z - P.z); if (d < bd) { bd = d; b = c; } }
+  if (!b) for (let i = da ? 0 : 6; i < 90; i++) { const a = i * 2.4, d = 15 * Math.sqrt(i), x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d; /* spiral out to 140 m */ for (const [key, t] of A.tiles) { if (!t.map || !t.roads || x < t.map.x0 || z < t.map.z0 || x >= t.map.x0 + t.map.cv.width / t.map.s || z >= t.map.z0 + t.map.cv.height / t.map.s) continue; b = stelle(t, key, { x, z }, 'reise', false); if (b) break; } if (b) { BOOTHS.set('reise', b); break; } }
+  if (!b) for (let i = 4; i < 60; i++) { const w = i * 2.4, d = 3 * Math.sqrt(i), x = P.x + Math.cos(w) * d, z = P.z + Math.sin(w) * d; if (A.water(x, z) || A.underground(x, z) || [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([p, q]) => A.buildingAt(x + p, z + q)) || [...A.tiles.values()].some(t => t.roads && onRoad(t.roads, x, z))) continue; b = { x, z, y: A.terrainH(x, z), yaw: Math.atan2(P.x - x, P.z - z), id: 'reise' }; BOOTHS.set('reise', b); break; } // no street at all: in the open, its door towards the figure
+  if (!b) return; prune(); rebuild(); if (da) vor(b); }
 function prune() { // tiles dropped: their booths go; buildings arriving later (3D houses) may cover a booth
   for (const [ck, k] of CELLTILE) if (!A.tiles.has(k)) { CELLTILE.delete(ck); if (BOOTHS.get(ck)) dirty = true; BOOTHS.delete(ck); }
   const CC = []; /* Runde 516: the car circles of all booths, cleared in one pass (A.clearCarsMany) */
@@ -158,8 +170,14 @@ document.getElementById('zlMil').addEventListener('click', () => { if (window.HX
 document.getElementById('zlFeuer').addEventListener('click', () => { if (window.HXFIRE && HXFIRE.extinguish) HXFIRE.extinguish(); leave(); });
 function leave() {
   if (!inside) return; const b = inside, P = A.P; inside = null; sheet.hidden = true; P.hold = false;
-  P.x = b.x + Math.sin(b.yaw) * 1.3; P.z = b.z + Math.cos(b.yaw) * 1.3; P.yaw = b.yaw; away = b; // step out of the door
+  vor(b);
 }
+/* Runde 707: turned along the street, so that the booth does not stand between the camera and the figure */
+function vor(b) { const P = A.P; P.x = b.x + Math.sin(b.yaw) * 1.3; P.z = b.z + Math.cos(b.yaw) * 1.3; P.y = A.terrainH(P.x, P.z); P.yaw = b.yaw + 1.3; away = b; } // step out of the door
+/* Runde 707: the other worlds */
+{ const R = { heute: ['Heute', 'Deutschland, wie es ist'], west: ['Western', 'Staubige Straßen, Saloons und Ranches'], cyber: ['Cyberpunk', 'Türme, Hochbahnen und Müllhalden'], mittel: ['Mittelalter', 'Burgen, Stadtmauern und Mühlen'] };
+  for (const id in R) { if (id === (window.HX_WELT || 'heute')) continue; const b = document.createElement('button'), t = document.createElement('small'); b.className = 'pl'; b.type = 'button'; b.dataset.welt = id; b.textContent = R[id][0]; t.textContent = R[id][1]; b.appendChild(t);
+    b.addEventListener('click', () => { if (!window.HXREISE) return; leave(); HXREISE.los(id); }); document.getElementById('zlWelten').appendChild(b); } }
 document.getElementById('zlLeave').addEventListener('click', leave);
 document.addEventListener('keydown', e => { if (inside && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); leave(); } });
 
@@ -181,7 +199,7 @@ function tick() {
   const now = performance.now();
   if (now - tScan > 250) { tScan = now; scan(); }
   if (now - tPrune > 3000) { tPrune = now; prune(); }
-  if (dirty) rebuild(); if (LIST.length && now - tNah > 800) nahe(now);
+  ankunft(); if (dirty) rebuild(); if (LIST.length && now - tNah > 800) nahe(now);
   const P = A.P;
   if (!inside && !A.DRV.on && A.started && LIST.length) {
     let nb = null, nd = 1e9; for (const b of LIST) { const d = Math.hypot(b.x - P.x, b.z - P.z); if (d < nd) { nd = d; nb = b; } }

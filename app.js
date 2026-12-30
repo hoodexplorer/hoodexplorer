@@ -535,7 +535,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1439' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1440' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1958,7 +1958,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1439" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1440" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2388,7 +2388,7 @@ const NEOM = { 0: { sky: '#12222c', fog: '#3c4d53', hs: '#cfd5d7', tint: '#f4fcf
   10: { sky: '#4a5c68', fog: '#a88b6e', fogD: .0045, hs: '#e6ddd1', hg: '#7b604b', hi: 1.3, sun: '#e6b993', si: .7 }, 11: { sky: '#3c5868', fog: '#9f9078', fogD: .0045, hs: '#ece0cd', hg: '#726354', hi: 1.3, sun: '#eed1ab', si: .7 }, 12: { sky: '#2c4448', fog: '#6d755e', fogD: .0055, hs: '#dbe0ca', hg: '#5a5d4a', hi: 1.2, sun: '#f2dfb9', si: .5 },
   13: { sky: '#443c34', fog: '#7f6754', fogD: .007, hs: '#d8d0c7', hg: '#624f40', hi: 1.2, sun: '#e0a57e', si: .55 }, 14: { sky: '#40342c', fog: '#88624a', fogD: .0065, hs: '#ddd1c5', hg: '#6d5040', hi: 1.2, sun: '#dd9a74', si: .6 }, 15: { sky: '#486878', fog: '#98a19e', fogD: .0045, hs: '#d0d3ce', hg: '#6e6c64', hi: 1.0, sun: '#f6e9d5', si: .6 }, 16: { sky: '#58606c', fog: '#ab826a', fogD: .0045, hs: '#e5d9cd', hg: '#815b4b', hi: 1.3, sun: '#e3ac88', si: .8 } };
 let neoZo = null, neoT = 0, neoNeu = null, neoN = 0; const neoMood = m => window.HXNEO && m.id === 'nacht' && NEOM[neoZo] ? Object.assign({}, m, NEOM[neoZo]) : m;
-function neoLicht(now) { if (!window.HXNEO || now < neoT || !window.HXD || !HXD.toLatLon) return; neoT = now + 500; const l = HXD.toLatLon(P.x, P.z); if (!l) return; const k = l[0] * Math.PI / 180, G = 16384 * 16384, z = HXNEO.zoneBei((l[1] + 180) / 360 * G, (1 - Math.asinh(Math.tan(k)) / Math.PI) / 2 * G);
+function neoLicht(now) { if (!window.HXNEO || !O || now < neoT || !window.HXD || !HXD.toLatLon) return; neoT = now + 500; const l = HXD.toLatLon(P.x, P.z); if (!l) return; const k = l[0] * Math.PI / 180, G = 16384 * 16384, z = HXNEO.zoneBei((l[1] + 180) / 360 * G, (1 - Math.asinh(Math.tan(k)) / Math.PI) / 2 * G);
   if (z === neoZo) { neoN = 0; return; } if (z !== neoNeu) { neoNeu = z; neoN = 0; } if (neoZo !== null && ++neoN < 4) return; const erst = neoZo === null; neoZo = z; neoN = 0; if (moodId !== 'nacht') return; from = clone(cur); to = flat(neoMood(MOODS.find(x => x.id === moodId))); tMix = erst ? .9 : 0; tDau = 4; }
 let tDau = 1.4;
 const C = new THREE.Color(), rgb = h => { C.set(h); return [C.r, C.g, C.b]; };
@@ -2480,7 +2480,7 @@ $('bMood').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 $('bMood').addEventListener('click', () => { $('sheet').hidden = !$('sheet').hidden; });
 $('bClose').addEventListener('click', () => { $('sheet').hidden = true; });
 /* Runde 144: map layers (Einstellungen → Karte): what the minimap and the big map show */
-const LAYERS = Object.assign({ sights: true, maerkte: true, zellen: true, burgen: true, einrP: true, einrH: true, einrF: true, einrB: true, einrS: true, einrW: true, einrL: true }, store.get('hx.layers') || {}); /* Runde 252c: one switch per kind of public place */
+const LAYERS = Object.assign({ sights: true, maerkte: true, zellen: true, einrP: true, einrH: true, einrF: true, einrB: true, einrS: true, einrW: true, einrL: true }, store.get('hx.layers') || {}); /* Runde 252c: one switch per kind of public place */
 /* Runde 252: public places per map tile (police, hospital, fire station, station, stadium, outdoor pool) - drawn like the castles */
 const EINR = new Map();
 function einrIcon(g, k, x, y, r) { const L = Math.max(1.5, r * .22); g.lineWidth = L; g.strokeStyle = '#1a1206';
@@ -2517,22 +2517,17 @@ function setSigns(key, list) { const old = SIGNG.get(key); if (old) { scene.remo
   for (const [id, x, y, z, w, h, fx, fz] of list) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: signTex(id, w, h) })); m.position.set(x, y, z); m.rotation.y = Math.atan2(fx, fz); grp.add(m); }
   scene.add(grp); SIGNG.set(key, grp); }
 const EINR_NAME = { P: 'Polizei', H: 'Krankenhaus', F: 'Feuerwehr', B: 'Bahnhof', S: 'Stadion', W: 'Freibad', L: 'Leuchtturm' };
-/* Runde 154: in the medieval world there are castles (layer "Burgen") and no sights; the switches show only where they apply */
-const MITTEL = (window.HX_WELT || 'heute') === 'mittel';
-document.querySelectorAll('.lyMittel').forEach(el => { el.hidden = !MITTEL; }); document.querySelectorAll('.lyHeute').forEach(el => { el.hidden = MITTEL; });
-function burgList() { const out = []; if (!MITTEL || !window.HXW || !HXW.TILES) return out; for (const a of HXW.TILES.values()) for (const it of a) if (it.v === 'm_burg' || it.v === 'm_schloss' || (it.v === 'm_gutshof' && it.t)) out.push(it); return out; } // Runde 166: palaces and named manors too
+/* Runde 707: the places of today (sights, police ...) are layers of today's world only; the other worlds bring their own (welten.js) */
+const HEUTE = WELT === 'heute';
+document.querySelectorAll('.lyHeute').forEach(el => { el.hidden = !HEUTE; });
 function einsatzIcon(g, x, y, r) { // Runde 171: blue and red flashing disc with a white cross-bar - where police and ambulance are
   const on = ((performance.now() / 350) | 0) % 2; g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.arc(x, y, r * 1.3, 0, 7); g.fill();
   g.fillStyle = on ? '#2f6bff' : '#e8262f'; g.strokeStyle = '#1a1206'; g.lineWidth = Math.max(1.5, r * .18); g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
   g.fillStyle = '#fff'; g.fillRect(x - r * .55, y - r * .16, r * 1.1, r * .32); g.fillRect(x - r * .16, y - r * .55, r * .32, r * 1.1); }
-function burgIcon(g, x, y, r) { g.fillStyle = '#c9bca2'; g.strokeStyle = '#1a1206'; g.lineWidth = Math.max(1.5, r * .28);
-  g.beginPath(); g.moveTo(x - r, y + r * .8); g.lineTo(x - r, y - r * .9); g.lineTo(x - r * .55, y - r * .9); g.lineTo(x - r * .55, y - r * .45); g.lineTo(x - r * .2, y - r * .45); g.lineTo(x - r * .2, y - r * .9);
-  g.lineTo(x + r * .2, y - r * .9); g.lineTo(x + r * .2, y - r * .45); g.lineTo(x + r * .55, y - r * .45); g.lineTo(x + r * .55, y - r * .9); g.lineTo(x + r, y - r * .9); g.lineTo(x + r, y + r * .8); g.closePath(); g.fill(); g.stroke();
-  g.fillStyle = '#2a1d10'; g.fillRect(x - r * .28, y + r * .1, r * .56, r * .7); }
 /* Runde 146 (phone test: the layers were not found - they are looked for on the map): the same switches in Einstellungen → Karte and
    behind the layers button of the big map, all kept in step */
 { const boxes = () => document.querySelectorAll('input[data-layer]'), sync = () => boxes().forEach(el => { el.checked = !!LAYERS[el.dataset.layer]; });
-  boxes().forEach(el => el.addEventListener('change', () => { LAYERS[el.dataset.layer] = el.checked; store.set('hx.layers', LAYERS); sync(); if (!$('bigmap').hidden) drawBig(); }));
+  document.addEventListener('change', ev => { const el = ev.target; if (!el.matches || !el.matches('input[data-layer]')) return; LAYERS[el.dataset.layer] = el.checked; store.set('hx.layers', LAYERS); sync(); if (!$('bigmap').hidden) drawBig(); }); window.HXLAYSYNC = sync;
   sync();
   const bt = $('bmLay'), box = $('bmLayBox'), show = on => { box.hidden = !on; bt.setAttribute('aria-expanded', on ? 'true' : 'false'); bt.setAttribute('aria-pressed', on ? 'true' : 'false'); };
   bt.addEventListener('click', e => { e.stopPropagation(); show(box.hidden); });
@@ -2958,7 +2953,7 @@ function onPart(e) {
   else if (m.type === 'fernlicht') HXFERNLI.bau(scene, m, farH, farMat); /* Runde 684 */
   else if (m.type === 'pend') { const U = farMat.uniforms; PENDN = Math.min(16, m.r.length); m.r.slice(0, 16).forEach((r, i) => U.uPend.value[i].set(r[0], r[1], r[2], r[3])); } /* Runde 465 */
   else if (m.type === 'arena') { ARENA_R.set(m.key, m.rects); L2VER++; bgDrop(m.key, true, false); addCollide(m.key, m.collide, true, true); } /* Runde 245 */
-  else if (m.type === 'sights') { SIGHTS.set(m.key, MITTEL ? m.sights.filter(s => s.quiet) : m.sights); } // Runde 154: no sights in the medieval world
+  else if (m.type === 'sights') { SIGHTS.set(m.key, HEUTE ? m.sights : m.sights.filter(s => s.quiet)); } // Runde 154/707: today's sights only in today's world
   else if (m.type === 'terrain') { if (m.z === TER.z) { TER.tiles.set(m.tx + '_' + m.ty, m.h); carDirty = true; TG_C.clear(); TG_GEN++; /* Runde 292 */ } else TER.far.set(m.tx + '_' + m.ty, m.h); farDirty = true; }
   else if (m.type === 'terrainH0') { TER.h0 = m.h0; carDirty = true; TG_C.clear(); TG_GEN++; }
   else if (m.type === 'info') { (window.HXinfo = window.HXinfo || []).push(m.msg); }
@@ -3393,7 +3388,7 @@ let placeTries = 0;
 function placePlayer(last) {
   const best = nearSpot(0, 0, 400);
   if (!best && !last && ++placeTries < 4 && PRUEF === null && ISO === null) return; // wait for more map tiles before giving up
-  if (LASTPOS && PRUEF === null && ISO === null) { P.x = 0; P.z = 0; P.yaw = LASTPOS.yaw || 0; // exactly where the last session ended
+  if (LASTPOS && !(REISE && best) && PRUEF === null && ISO === null) { P.x = 0; P.z = 0; P.yaw = LASTPOS.yaw || 0; // exactly where the last session ended
     /* Runde 538 (Nutzer: Tab geschlossen während der Fahrt - dann ist die Fahrt weg; ausgestiegen auf sicherem Platz): the last position was the
        vehicle's (road, rails, above a tunnel) - stand where getting out would put the figure: a pavement, no house, tunnel or courtyard */
     if (LASTPOS.ride && !(exitOk(0, 0) && !onRoadAt(0, 0))) { const q = exitPoint({ x: 0, z: 0, dx: 0, dz: 1, tun: true, cat: 'bahn', mode: '' }); if (q) { P.x = q[0]; P.z = q[1]; } } }
@@ -3474,8 +3469,8 @@ function drawMini(viewYaw) {
   if (window.HXZ) HXZ.drawMini(mctx, MS); // Runde 144: telephone booths (layer)
   if (window.HXMARKT && HXMARKT.drawMini && LAYERS.maerkte) HXMARKT.drawMini(mctx, MS); // Runde 383c: markets (layer)
   if (window.HXAUSBRUCH && HXAUSBRUCH.on) HXAUSBRUCH.drawMini(mctx, MS); // Runde 396: outbreak area
-  if (!MITTEL) for (const a of EINR.values()) for (const e of a) { if (!LAYERS['einr' + e[0]] || miniOut(e[1], e[2])) continue; mctx.fillStyle = 'rgba(255,248,224,.95)'; mctx.beginPath(); mctx.arc(e[1] * MS, e[2] * MS, 19, 0, 7); mctx.fill(); einrIcon(mctx, e[0], e[1] * MS, e[2] * MS, 12); } // Runde 252: like the castles
-  if (LAYERS.burgen) for (const b of burgList()) { if (miniOut(b.x, b.z)) continue; mctx.fillStyle = 'rgba(255,248,224,.95)'; mctx.beginPath(); mctx.arc(b.x * MS, b.z * MS, 19, 0, 7); mctx.fill(); burgIcon(mctx, b.x * MS, b.z * MS, 14); } // Runde 154/163: larger, on a light disc
+  if (HEUTE) for (const a of EINR.values()) for (const e of a) { if (!LAYERS['einr' + e[0]] || miniOut(e[1], e[2])) continue; mctx.fillStyle = 'rgba(255,248,224,.95)'; mctx.beginPath(); mctx.arc(e[1] * MS, e[2] * MS, 19, 0, 7); mctx.fill(); einrIcon(mctx, e[0], e[1] * MS, e[2] * MS, 12); } // Runde 252: like the castles
+  if (!HEUTE && window.HXW) HXW.drawMini(mctx, MS); // Runde 707
   if (LAYERS.sights) for (const list of SIGHTS.values()) for (const s of list) { if (s.quiet || miniOut(s.x, s.z)) continue; mctx.fillStyle = 'rgba(255,248,224,.95)'; mctx.beginPath(); mctx.arc(s.x * MS, s.z * MS, 12, 0, 7); mctx.fill(); mctx.fillStyle = seen.has(s.name) ? T.ss : T.s; mctx.strokeStyle = '#1a1206'; mctx.lineWidth = 2.5; mctx.beginPath(); mctx.arc(s.x * MS, s.z * MS, 9, 0, 7); mctx.fill(); mctx.stroke(); } // Runde 163: larger, light halo, dark rim
   mctx.restore();
   if (window.HXGORE && HXGORE.scene) { /* Runde 171/178: the current emergency scene - from the moment the cars set off; outside the little map it sits
@@ -3508,7 +3503,7 @@ function hereText() {
   const x = DRV.on ? DV.x : P.x, z = DRV.on ? DV.z : P.z, d2 = (a, b) => (a[0] - x) ** 2 + (a[1] - z) ** 2;
   if (!WO.at || Math.hypot(WO.at[0] - x, WO.at[1] - z) > 40) { WO.at = [x, z]; const id = ++WO.id; worker.postMessage({ type: 'wo', id, x, z }); }
   const st = streetAt(x, z, 40), parts = [];
-  let num = null; if (WO.r) { let bd = 22 * 22; for (const h of WO.r.nums) { const d = d2(h); if (d < bd) { bd = d; num = h[2]; } } }
+  let num = null; if (WO.r && HEUTE) { let bd = 22 * 22; for (const h of WO.r.nums) { const d = d2(h); if (d < bd) { bd = d; num = h[2]; } } }
   parts.push(st ? st + (num ? ' ' + num : '') : num ? 'bei Hausnummer ' + num : 'abseits der Straßen');
   if (WO.r) { const near = (cls, maxD) => { let b = null, bd = maxD * maxD; for (const p of WO.r.places) if (cls.includes(p[2])) { const d = d2(p); if (d < bd) { bd = d; b = p[3]; } } return b; };
     const clean = v => v && v.replace(/^(Stadtbezirk|Stadtteil|Ortsteil|Bezirk|Ortschaft)\s+/, '');
@@ -3550,10 +3545,9 @@ function drawBig() {
   if (window.HXMARKT && HXMARKT.drawBig && LAYERS.maerkte) HXMARKT.drawBig(g, toScr, W / bigCv.clientWidth, bm.s); // Runde 383c
   if (window.HXAUSBRUCH && HXAUSBRUCH.on) HXAUSBRUCH.drawBig(g, toScr, W / bigCv.clientWidth); // Runde 396
   if (window.HXGORE && HXGORE.scene) { const d = W / bigCv.clientWidth, [sx, sy] = toScr(HXGORE.scene.x, HXGORE.scene.z); einsatzIcon(g, sx, sy, 11 * d); g.font = '600 ' + (12 * d) + 'px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3 * d; g.strokeStyle = '#1a1206'; g.fillStyle = '#f3ead6'; g.strokeText('Einsatz', sx, sy + 24 * d); g.fillText('Einsatz', sx, sy + 24 * d); g.textAlign = 'start'; } // Runde 171
-  if (!MITTEL && bm.s >= .03) { const d = W / bigCv.clientWidth; for (const a of EINR.values()) for (const e of a) { if (!LAYERS['einr' + e[0]]) continue; const [sx, sy] = toScr(e[1], e[2]); g.fillStyle = 'rgba(255,248,224,.95)'; g.beginPath(); g.arc(sx, sy, 17 * d, 0, 7); g.fill(); einrIcon(g, e[0], sx, sy, 12 * d); /* Runde 252: as big as the castles - small ones were lost between the telephone booths */
+  if (HEUTE && bm.s >= .03) { const d = W / bigCv.clientWidth; for (const a of EINR.values()) for (const e of a) { if (!LAYERS['einr' + e[0]]) continue; const [sx, sy] = toScr(e[1], e[2]); g.fillStyle = 'rgba(255,248,224,.95)'; g.beginPath(); g.arc(sx, sy, 17 * d, 0, 7); g.fill(); einrIcon(g, e[0], sx, sy, 12 * d); /* Runde 252: as big as the castles - small ones were lost between the telephone booths */
       if (bm.s >= .12) { const t = e[3] || EINR_NAME[e[0]]; g.font = '600 ' + (11 * d) + 'px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3 * d; g.strokeStyle = '#1a1206'; g.fillStyle = '#f3ead6'; g.strokeText(t, sx, sy + 30 * d); g.fillText(t, sx, sy + 30 * d); g.textAlign = 'start'; } } }
-  if (LAYERS.burgen) { const d = W / bigCv.clientWidth; for (const b of burgList()) { const [sx, sy] = toScr(b.x, b.z); burgIcon(g, sx, sy, 9 * d); // Runde 154: castles with their names
-      if (bm.s >= .08 && b.t) { g.font = '600 ' + (12 * d) + 'px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3 * d; g.strokeStyle = '#1a1206'; g.fillStyle = '#f3ead6'; g.strokeText(b.t, sx, sy + 22 * d); g.fillText(b.t, sx, sy + 22 * d); g.textAlign = 'start'; } } }
+  if (!HEUTE && window.HXW) HXW.drawBig(g, toScr, W / bigCv.clientWidth, bm.s); // Runde 707
   if (bm.s >= .05 && LAYERS.sights) { const r = 6 * Math.max(.5, Math.min(1, bm.s / .25)); for (const list of SIGHTS.values()) for (const s of list) if (!s.quiet) mark(s.x, s.z, seen.has(s.name) ? '#9ea6b8' : '#7fd3ff', r); } // Runde 162: visible far out too, smaller dots
   /* Runde 371 (Nutzer: "die Position vom Pfeil passt nicht ganz" - in a building passage the arrow sat inside the house, the path under it was
      painted over): passages are drawn over the houses, light with dashed edges, so the position reads as "under the house, on the path" */
@@ -3731,7 +3725,9 @@ function checkReady() {
   }
 }
 // option: continue at the last position (saved every 3 s) - the world is centred there and the figure stands exactly there
-const LASTPOS = (() => { const lp = store.get('hx.lastPos'); return store.get('hx.useLastPos') && !qs.get('lat') && lp && isFinite(lp.lat) && isFinite(lp.lon) ? lp : null; })();
+/* Runde 707: a journey to another world (HXREISE, welten.js) goes on at the same place, on the nearest street */
+const REISE = (() => { const r = store.get('hx.reise'); return !!r && Date.now() - r.t < 6e5; })(); window.HX_REISE = REISE;
+const LASTPOS = (() => { const lp = store.get('hx.lastPos'); return (store.get('hx.useLastPos') || REISE) && !qs.get('lat') && lp && isFinite(lp.lat) && isFinite(lp.lon) ? lp : null; })();
 function start() {
   started = true; $('stick').closest('.hud').classList.add('laden'); // Runde 125: no steering while the world builds
   const org = LASTPOS || profile;
@@ -5502,6 +5498,7 @@ function drawRouteBig(ctx, toS) {
 // Runde 122: read-only view of the build state for the loading info panel (ladeinfo.js)
 window.HXGO = { toLocal: (a, b) => toLocal(a, b), toLatLon: (x, z) => toLatLon(x, z), jump: (x, z, label) => { $('bmInfo').textContent = label || 'Ziel'; jumpTo(x, z); }, driveTo: (x, z, l, n, line) => driveTo(x, z, l, n, line), stopAuto: () => stopAuto(), board: () => boardHere(), openBig: () => openBig(false), redraw: () => drawBig(), select: (x, z, l) => selectAt(x, z, l), center: (x, z, s) => { bm.cx = x; bm.cz = z; if (s) bm.s = s; drawBig(); }, get sel() { return bm.sel; }, get pos() { return DRV.on ? { x: DV.x, z: DV.z } : { x: P.x, z: P.z }; }, get driving() { return DRV.on; }, get auto() { return DRV.auto; }, get ready() { return worldReady; }, toast: (t, ms) => toast(t, ms), streetAt: (x, z) => streetAt(x, z, 60) };
 window.HXLD = { get started() { return started; }, get worldReady() { return worldReady; }, loaded, JOBQ, TER, MX_COL, store, TERRAIN, groundAround: R => groundAround(R) };
+if (LASTPOS && !(profile && profile.lat)) profile = Object.assign({}, profile || {}, { lat: LASTPOS.lat, lon: LASTPOS.lon, label: '' }); /* Runde 707: a journey begun from a shared link */
 if (profile && profile.lat) { $('profile').hidden = true; makeWorker(profile.lat, profile.lon); start(); }
 else openProfile();
 })();

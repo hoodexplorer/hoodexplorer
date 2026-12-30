@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1439'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1440'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1439'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1439'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1440'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1440'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1439')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1440')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1017,7 +1017,7 @@ const SHOPRX =/shop|store|grocery|clothing|restaurant|cafe|fast_food|bar|pub|ban
    so the main worker can build the next tile meanwhile. No helpers (few cores, or a helper fails): laid here as before. */
 /* Runde 340: the settings of the start message, also for the helper that works out bridge pieces (it must work exactly like this worker) */
 let INITMSG = null;
-function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; if (WELT === 'cyber' && !NEO) { importScripts((self.HX_HELFER || '') + 'neostadt.js?v=1439'); NEO = self.HXNEO; } TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false && !NEO; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
+function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; if (WELT === 'cyber' && !NEO) { importScripts((self.HX_HELFER || '') + 'neostadt.js?v=1440'); NEO = self.HXNEO; } TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false && !NEO; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
     { const v = Math.max(1, Math.min(3, m.view || 1)) - 1; MVT_RADIUS = [750, 1100, 1500][v]; MVT_DROP = [2600, 3000, 3400][v]; L2_RADIUS = WELT === 'heute' ? [450, 700, 950][v] : 0; L2_DROP = [1000, 1350, 1700][v]; } /* view distance setting */ const o = merc(m.lat, m.lon); O = { X0: o.X, Y0: o.Y, c: Math.cos(m.lat * Math.PI / 180) }; pos = { X: o.X, Y: o.Y }; }
 /* Runde 340 (Köln Deutz: the deck stood up to 1.8 m higher after a detour to the east - the bridge net took every piece entered in the
    session so far): the net of a tile is the bridge structure it belongs to and nothing else. Which tiles that is follows from the map data
@@ -1168,7 +1168,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1439') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1440') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -3090,7 +3090,7 @@ function weltBauten(items, roads, collide, map, plazas, box, wet, leute) {
         if (W_DIM[v]) { if (strasse(v, hx, hz, ry, /laden|store/.test(v) ? W_GEN[Math.floor(k * 9973) % W_GEN.length] : v === 'w_hotel' ? 'HOTEL' : v === 'w_saloon' ? 'SALOON' : '') && k2 < .4) gast(hx, hz, ry, 1); } else if (platz(hx, hz, 6) && !wet(hx, hz)) { put(v, hx, hz, ry, '', 1, 1, 1, 0); nimm(hx, hz, 6); leute(hx + dx * 2, hz + dz * 2); } } });
     for (const r of RS) { if (r.w < 7) continue; sampleLineDir(r.p, 34, (x, z, dx, dz) => { const o = r.w / 2 + .9, mx = x - dz * o, mz = z + dx * o; if (mast++ < 160 && platz(mx, mz, .6) && inB(mx, mz)) put('w_mast', mx, mz, Math.atan2(dx, dz), '', 1, 1, 1, 0); }); }
     // the open country: one thing per 130 m cell at most
-    if (box) for (let i = Math.ceil(box[0] / 130); i * 130 < box[2]; i++) for (let j = Math.ceil(box[1] / 130); j * 130 < box[3]; j++) { const k = hashStr('wf' + i + ',' + j), x = (i + .2 + .6 * hashStr('wx' + i + ',' + j)) * 130, z = (j + .2 + .6 * hashStr('wz' + i + ',' + j)) * 130; if (!inB(x, z) || k > .62 || wet(x, z) || dicht(x, z) > 3) continue;
+    if (box) for (let i = Math.ceil(box[0] / 130); i * 130 < box[2]; i++) for (let j = Math.ceil(box[1] / 130); j * 130 < box[3]; j++) { const wz = s => { const v = hashStr(s + i + ',' + j) * 7919.37; return v - Math.floor(v); }, k = wz('wf'), x = (i + .2 + .6 * wz('wx')) * 130, z = (j + .2 + .6 * wz('wz')) * 130; /* Runde 707: scrambled - neighbouring cells had nearly the same value, ranches and mines stood in rows */ if (!inB(x, z) || k > .62 || wet(x, z) || dicht(x, z) > 3) continue;
         const v = k < .1 ? 'w_stall' : k < .18 ? 'w_zelt' : k < .25 ? 'w_mine' : k < .32 ? 'w_windpumpe' : k < .36 ? 'w_friedhof' : k < .44 ? 'w_planwagen' : 'w_kram', rr = v === 'w_stall' ? 17 : v === 'w_kram' ? 2 : 8; if (!platz(x, z, rr) || !frei(x, z, rr * .8)) continue; const nr = near(x, z, 90), ry = nr ? Math.atan2(nr.x - x, nr.z - z) : k * 60; put(v, x, z, ry, '', 1, 1, 1, 0); nimm(x, z, rr);
         if (v === 'w_stall' && !wet(x + 22, z + 8) && platz(x + 22, z + 8, 7) && frei(x + 22, z + 8, 7)) { put('w_haus', x + 22, z + 8, ry, '', 1, 1, 1, 0); nimm(x + 22, z + 8, 7); } if (v === 'w_zelt' || v === 'w_stall') leute(x + 2.5 * Math.sin(ry) * 3, z + 2.5 * Math.cos(ry) * 3); }
   } else if (WELT === 'mittel') {

@@ -12,14 +12,45 @@
   const seg = document.getElementById('weltSeg');
   if (seg) for (const id in NAMES) {
     const b = document.createElement('button'); b.className = 'pl'; b.type = 'button'; b.textContent = NAMES[id]; b.setAttribute('aria-pressed', id === WELT ? 'true' : 'false');
-    b.addEventListener('click', () => {
-      if (id === WELT) return;
-      try { localStorage.setItem('hx.welt', JSON.stringify(id)); if (MOOD[id]) { localStorage.setItem('hx.mood', JSON.stringify(MOOD[id])); localStorage.setItem('hx.auto', 'false'); } } catch (e) {}
-      const u = new URL(location.href); u.searchParams.delete('welt'); location.href = u.toString();
-    });
+    b.addEventListener('click', () => reise(id));
     seg.appendChild(b);
   }
+  /* Runde 707 (Nutzer: "das Weltenwechseln per Telefonzelle soll möglich sein"): one way for the settings and the telephone booth. The place stays
+     the same; the mood of today's world is kept and comes back on the way home */
+  function reise(id) {
+    if (id === WELT || !NAMES[id]) return; const L = localStorage, P = X && X.P;
+    try { if (P && P.placed && window.HXGO) { const l = HXGO.toLatLon(P.x, P.z); L.setItem('hx.lastPos', JSON.stringify({ lat: +l[0].toFixed(7), lon: +l[1].toFixed(7), yaw: P.yaw, ride: 0 })); L.setItem('hx.reise', JSON.stringify({ t: Date.now() })); }
+      if (WELT === 'heute') L.setItem('hx.moodHeute', JSON.stringify([L.getItem('hx.mood'), L.getItem('hx.auto')]));
+      if (MOOD[id]) { L.setItem('hx.mood', JSON.stringify(MOOD[id])); L.setItem('hx.auto', 'false'); }
+      else ['hx.mood', 'hx.auto'].forEach((k, i) => { const v = (JSON.parse(L.getItem('hx.moodHeute')) || [])[i]; if (v) L.setItem(k, v); else L.removeItem(k); });
+      L.setItem('hx.welt', JSON.stringify(id)); } catch (e) {}
+    const u = new URL(location.href); for (const k of ['welt', 'lat', 'lon']) u.searchParams.delete(k); u.hash = ''; const z = u.toString().replace(/#$/, ''); if (z === location.href) location.reload(); else location.href = z;
+  }
+  window.HXREISE = { NAMES, welt: WELT, los: reise };
   if (WELT === 'heute') { window.HXW = { tile() {}, drop() {}, welt: WELT }; return; }
+
+  /* ---- Runde 707 (Nutzer: "in den Welten sollten die jeweiligen relevanten Dinge angezeigt werden"): map layers of this world, filled from the
+     models the worker has placed: [id, label, one of them, models, colour, picture 9 x 9, from this map scale on, own names on the signs?] */
+  const BILD = { bahn: '.#######./.#.....#./.#.....#./.#######./.#######./.#.###.#./.#######./..#...#../.#.....#.', markt: '........./#########/#.#.#.#.#/#.#.#.#.#/.#.....#./.#.....#./.#######./.#######./.#.....#.', lift: '....#..../...###.../..#####../....#..../........./....#..../..#####../...###.../....#....', kuppel: '........./...###.../..#.#.#../.#..#..#./.#######./#...#...#/#...#...#/#########/.........',
+    stern: '....#..../....#..../...###.../#########/.#######./..#####../..##.##../.##...##./.#.....#.', halde: '.####..../.#..#..../.#..#..../.#.###.../.#......./.#....#../.#...###./###.#####/#########', zelt: '....#..../....#..../...###.../...#.#.../..##.##../..#...#../.##...##./.#.....#./#########', krug: '........./.#####.../.#####.##/.#.#.#..#/.#.#.#..#/.#.#.#.##/.#####.../.#####.../.........', bank: '....#..../..#####../.##.#.##./.##.#..../..#####../....#.##./.##.#.##./..#####../....#....', bett: '........./#......../#......../#.##...../#.#######/#########/#.......#/#.......#/.........', sack: '...###.../...#.#.../.#######./.#######./.#######./.#######./.#######./.#######./.........',
+    kreuz: '........./...###.../...###.../.#######./.#######./.#######./...###.../...###.../.........', kirche: '....#..../...###.../....#..../...###.../..#####../.#######./.###.###./.##...##./.##...##.', hufeisen: '..#####../.##...##./##.....##/##.....##/##.....##/.##...##./.##...##./###...###/.........', hacke: '..#####../.##.###../##...###./#...##.#./...##..#./..##....../.##....../##......./#........', stein: '...###.../..#####../..##.##../..#...#../..##.##../..##.##../..#####../..#####../#########',
+    burg: '........./#.#.#.#.#/#.#.#.#.#/#########/.#######./.###.###./.##...##./.##...##./.##...##.', tor: '#.#...#.#/###.#.###/#########/#########/###...###/##.....##/##.....##/##.....##/##.....##', haus: '....#..../..#####../#########/.#.#.#.#./.#.#.#.#./.#.#.#.#./.#.#.#.#./#########/.........', hammer: '........./.######../.#######./.######../....#..../....#..../....#..../....#..../....#....', flügel: '##.....##/###...###/.###.###./..#####../...###.../..#####../.###.###./###...###/##.....##', tropfen: '....#..../....#..../...###.../..#####../..#####../.#######./.#######./..#####../...###...' };
+  const EBENEN = {
+    cyber: [['halt', 'Bahnhöfe und Haltestellen', 'Haltestelle', /^c_(halt|halle)$/, '#2f7c84', 'bahn', .03, 1], ['maerkte', 'Märkte', 'Markt', /^c_markt$/, '#c04a30', 'markt', .03], ['lift', 'Fahrstühle aufs Dach', 'Fahrstuhl', /^c_knoten$/, '#c8902c', 'lift', .9], ['kuppel', 'Gärten und Kuppeln', 'Garten', /^c_(kuppel|beete)$/, '#4c8450', 'kuppel', .1],
+      ['bau', 'Besondere Bauten', 'Bauwerk', /^c_(ring|tor|kunst|schuessel|solturm|sport)$/, '#4c6890', 'stern', .05], ['halde', 'Müllhalden und Maschinen', 'Müllhalde', /^c_(halde|koloss|wrack)$/, '#7c5c40', 'halde', .05], ['camp', 'Camps und Tankstellen', 'Camp', /^c_(camp|tanke)$/, '#a05c38', 'zelt', .05]],
+    west: [['sheriff', 'Sheriff', 'Sheriff', /^w_sheriff$/, '#b8862c', 'stern', .03], ['saloon', 'Saloons', 'Saloon', /^w_saloon$/, '#a83c30', 'krug', .1], ['bank', 'Banken', 'Bank', /^w_bank$/, '#4c7c48', 'bank', .03], ['hotel', 'Hotels', 'Hotel', /^w_hotel$/, '#3f6484', 'bett', .1], ['store', 'Gemischtwarenläden', 'Laden', /^w_store$/, '#8a6238', 'sack', .1], ['arzt', 'Ärzte', 'Arzt', it => it.t === 'DOC', '#c04040', 'kreuz', .1],
+      ['kapelle', 'Kapellen', 'Kapelle', /^w_kapelle$/, '#6c7884', 'kirche', .05], ['ranch', 'Ranches', 'Ranch', /^w_stall$/, '#9c5a34', 'hufeisen', .05], ['mine', 'Minen', 'Mine', /^w_mine$/, '#54504c', 'hacke', .05], ['friedhof', 'Friedhöfe', 'Friedhof', /^w_friedhof$/, '#5c6c50', 'stein', .05]],
+    mittel: [['burgen', 'Burgen und Schlösser', 'Burg', it => /^m_(burg|schloss)$/.test(it.v) || it.v === 'm_gutshof' && it.t, '#7c7468', 'burg', .03, 1], ['stadttor', 'Stadttore', 'Stadttor', /^m_tor$/, '#6c5c50', 'tor', .45], ['rathaus', 'Rathäuser', 'Rathaus', /^m_rathaus$/, '#a8662c', 'haus', .03], ['kirche', 'Kirchen und Kapellen', 'Kirche', /^m_(kirche|kapelle)$/, '#5c6c8c', 'kirche', .05], ['taverne', 'Tavernen', 'Taverne', /^m_taverne$/, '#a83c30', 'krug', .1],
+      ['handwerk', 'Handwerker und Läden', 'Laden', /^m_laden_/, '#8a6238', 'hammer', .15, 1], ['muehle', 'Mühlen', 'Mühle', /^m_(wind|wasser)muehle$/, '#4c7c84', 'flügel', .05], ['brunnen', 'Marktbrunnen', 'Brunnen', /^m_brunnen$/, '#3f74a0', 'tropfen', .1]] }[WELT];
+  const NAMEN = { c_halle: 'Hauptbahnhof', c_kuppel: 'Kuppelgarten', c_ring: 'Arena', c_tor: 'Großes Tor', c_kunst: 'Kunstwerk', c_schuessel: 'Antennenschüssel', c_solturm: 'Solarturm', c_sport: 'Sportplatz', c_koloss: 'Schrottmaschine', c_wrack: 'Wrack', c_tanke: 'Tankstelle', m_schloss: 'Schloss', m_gutshof: 'Gutshof', m_kapelle: 'Kapelle', m_wassermuehle: 'Wassermühle', m_windmuehle: 'Windmühle' };
+  const klar = t => t === t.toUpperCase() ? t[0] + t.slice(1).toLowerCase() : t, EL = window.HXZ_API.LAYERS, KART = new Map(); // tile -> its places
+  for (const q of EBENEN) { const c = q.bildchen = document.createElement('canvas'), n = c.width = c.height = 44, g = c.getContext('2d'); g.fillStyle = '#1a1206'; g.fillRect(2, 0, n - 4, n); g.fillRect(0, 2, n, n - 4); g.fillStyle = q[4]; g.fillRect(3, 3, n - 6, n - 6); g.fillStyle = '#fff'; BILD[q[5]].split('/').forEach((z, y) => { for (let x = 0; x < 9; x++) if (z[x] === '#') g.fillRect(4 + x * 4, 4 + y * 4, 4, 4); }); if (!(q[0] in EL)) EL[q[0]] = true; }
+  document.querySelectorAll('.lyMarkt').forEach(m => { const kasten = !!m.closest('.bmLayBox'); if (WELT === 'cyber') m.remove(); for (const q of EBENEN) { const l = document.createElement('label'), i = document.createElement('input'), b = document.createElement('img'); l.className = 'tog'; i.type = 'checkbox'; i.dataset.layer = q[0]; b.className = 'lyBild'; b.alt = ''; b.src = q.bildchen.toDataURL(); l.append(i, ' ', b, ' ', q[1]); (kasten ? document.getElementById('bmLayBox') : document.getElementById('tLayZellen').closest('.grpb')).insertBefore(l, (kasten ? document.querySelector('.bmLayBox [data-layer=zellen]') : document.getElementById('tLayZellen')).closest('label')); } });
+  if (window.HXLAYSYNC) HXLAYSYNC();
+  function karte(key, list) { const L = []; if (list) for (const it of list) for (const q of EBENEN) if (q[3].test ? q[3].test(it.v) : q[3](it)) { const e = !!(q[7] && it.t), t = e ? klar(it.t) : NAMEN[it.v] || q[2]; if (!(e && L.some(o => o[2] === q && o[3] === t && Math.hypot(o[0] - it.x, o[1] - it.z) < 120))) /* both platforms of a stop: one sign */ L.push([it.x, it.z, q, t, e]); break; } if (L.length) KART.set(key, L); else KART.delete(key); }
+  function drawMini(g, MS) { const R = window.HXMINIR; g.imageSmoothingEnabled = true; for (const L of KART.values()) for (const [x, z, q] of L) if (EL[q[0]] && !(R && (Math.abs(x - R[0]) > R[2] || Math.abs(z - R[1]) > R[2]))) { const r = 12; g.drawImage(q.bildchen, x * MS - r, z * MS - r, 2 * r, 2 * r); } g.imageSmoothingEnabled = false; }
+  function drawBig(g, toScr, d, s) { const r = 11 * d * Math.max(.5, Math.min(1, s / .3)), W = g.canvas.width, H = g.canvas.height; g.save(); g.imageSmoothingEnabled = true; g.textAlign = 'center'; g.font = '600 ' + 11 * d + 'px sans-serif'; g.lineWidth = 3 * d; g.strokeStyle = '#1a1206';
+    for (const text of [0, 1]) if (!text || s >= .45) for (const L of KART.values()) for (const [x, z, q, t, e] of L) { if (!EL[q[0]] || s < q[6] || text && !e && s < .9) continue; const [a, b] = toScr(x, z); if (a < -r || b < -r || a > W + r || b > H + r) continue; if (!text) g.drawImage(q.bildchen, a - r, b - r, 2 * r, 2 * r); else { g.fillStyle = '#f3ead6'; g.strokeText(t, a, b + r + 11 * d); g.fillText(t, a, b + r + 11 * d); } } g.restore(); }
 
   // ---- models
   const loader = new THREE.GLTFLoader(), V = new Map(), TILES = new Map(), dirty = new Set();
@@ -152,7 +183,7 @@
   function tile(key, list) {
     const old = TILES.get(key); if (old) for (const it of old) dirty.add(it.v);
     if (list && list.length) { TILES.set(key, list); for (const it of list) dirty.add(it.v); } else TILES.delete(key);
-    kitTile(key); signs(key); if (!pend) { pend = true; setTimeout(flush, 120); }
+    karte(key, list); kitTile(key); signs(key); if (!pend) { pend = true; setTimeout(flush, 120); }
   }
   /* Runde 159/696: buildings from the kit, one material for all; per tile merged meshes of 280 m squares (what is out of view is not drawn),
      built nearest first, a few milliseconds per frame. HXW.offen: squares near the player still to build (the world opens after them) */
@@ -176,5 +207,5 @@
   function kbau() { const frei = window.HXD && HXD.worldReady, t0 = performance.now(); do { if (!KQ.length) { kaktiv = false; return; } let b = 0; for (let i = 1; i < KQ.length; i++) if (kfern(KQ[i]) < kfern(KQ[b])) b = i; const q = KQ.splice(b, 1)[0], M = KMESH.get(q.key); if (!M) continue;
       const g = HXMB.build(q.list, !!window.HXNH), alt = M.get(q.k); if (alt) { kweg(alt); M.delete(q.k); } if (g) { kstufen(g); const m = new THREE.Mesh(g, HXMB.mat); m.onBeforeRender = kweit; X.scene.add(m); M.set(q.k, m); if (g.fein && g.fein.length) HXNH.feinDazu(m, g.fein); } } while (performance.now() - t0 < (frei ? 3 : 14)); if (frei) requestAnimationFrame(kbau); else setTimeout(kbau, 0); }
   function drop(prefix) { for (const k of [...TILES.keys()]) if (k.startsWith(prefix)) tile(k, null); for (const k of [...KMESH.keys()]) if (k.startsWith(prefix)) kitTile(k); }
-  window.HXW = { tile, drop, welt: WELT, get offen() { let n = 0; for (const q of KQ) if (kfern(q) < 420) n++; return n + (window.HXMB && !HXMB.ready ? 1 : 0); }, get count() { let n = 0; for (const a of TILES.values()) n += a.length; return n; }, V, TILES };
+  window.HXW = { tile, drop, welt: WELT, drawMini, drawBig, KART, get offen() { let n = 0; for (const q of KQ) if (kfern(q) < 420) n++; return n + (window.HXMB && !HXMB.ready ? 1 : 0); }, get count() { let n = 0; for (const a of TILES.values()) n += a.length; return n; }, V, TILES };
 })();
