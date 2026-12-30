@@ -99,6 +99,8 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .bmRes{position:absolute;top:calc(70px + env(safe-area-inset-top,0px));left:12px;right:12px;max-height:45%;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;font-family:var(--f-body)}
 .bmRes:empty{display:none}
 .bmBottom{position:absolute;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));padding:10px 12px;border-radius:16px;display:grid;gap:8px;font-family:var(--f-body);font-size:14px;max-width:520px;margin:0 auto}
+.bmWege{display:flex;gap:8px}
+.bmWege .act.wide{flex:1;min-width:0;padding:0 4px;letter-spacing:.02em;text-transform:none}
 .bmZoom{position:absolute;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(130px + env(safe-area-inset-bottom,0px));display:grid;gap:8px}
 .bmZoom .ib{font-size:20px;font-family:var(--f-body)}
 .pres button{text-align:left;border:1px solid var(--line);background:#1a2130;color:var(--ink);font:inherit;font-size:13px;padding:8px 10px;border-radius:10px;cursor:pointer}

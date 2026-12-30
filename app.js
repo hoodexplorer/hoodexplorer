@@ -535,7 +535,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate();
-  worker = new Worker('worker.js?v=1442' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1443' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1958,7 +1958,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1442" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1443" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3456,8 +3456,9 @@ function setUI(id) { if (!UIT[id]) return; UI = id; store.set('hx.ui', id); if (
 for (const id in UIT) { const b = document.createElement('button'); b.className = 'pl'; b.type = 'button'; b.dataset.ui = id; b.textContent = UIT[id].name; b.addEventListener('click', () => setUI(id)); $('uiSeg').appendChild(b); }
 setUI(UI);
 const miniOut = (x, z) => { const R = window.HXMINIR; return !!R && (Math.abs(x - R[0]) > R[2] || Math.abs(z - R[1]) > R[2]); }; /* Runde 485 */
+let MINI = null; // Runde 710: how the little map lies right now [turn, scale]
 function drawMini(viewYaw) {
-  const c = mini.width / 2, zoom = 84 / (140 * MS), rot = -Math.PI / 2 - Math.atan2(Math.cos(viewYaw), Math.sin(viewYaw));
+  const c = mini.width / 2, zoom = 84 / (140 * MS), rot = -Math.PI / 2 - Math.atan2(Math.cos(viewYaw), Math.sin(viewYaw)); MINI = [rot, zoom * MS];
   mctx.save(); mctx.clearRect(0, 0, mini.width, mini.height); mctx.beginPath(); mctx.arc(c, c, c, 0, 7); mctx.clip();
   const T = UIT[UI]; mctx.fillStyle = T.bg; mctx.fillRect(0, 0, mini.width, mini.height);
   mctx.translate(c, c); mctx.rotate(rot); mctx.scale(zoom, zoom); mctx.translate(-P.x * MS, -P.z * MS);
@@ -3512,9 +3513,15 @@ function hereText() {
   const t = parts.join(' · '); if (t !== WO.last) { WO.last = t; $('bmHereT').textContent = t; } $('bmHere').hidden = false;
 }
 setInterval(() => { if (!$('bigmap').hidden && P.placed) hereText(); }, 1000);
+/* Runde 710: three ways to the picked place - on foot (within the loaded map), with the own car, at once. In a vehicle or with the drone as before */
+const LAUFWEIT = 1500;
+function wege() { const zu = !worldReady || DRV.on || RIDE.on || DRONE.on, s = bm.sel; $('bmLauf').hidden = $('bmFahr').hidden = zu; $('bmFahr').disabled = !s; $('bmLauf').disabled = !s || Math.hypot(s.x - P.x, s.z - P.z) > LAUFWEIT; }
+const oben = () => { if (!(window.HXNH && HXNH.deck(P.x, P.z, P.y) !== null)) return false; toast('Fahr erst mit dem Fahrstuhl nach unten', 2200); return true; };
+$('bmLauf').addEventListener('click', () => { const s = bm.sel; if (!s) return; $('bigmap').hidden = true; if (!oben()) laufZu(s.x, s.z, $('bmInfo').textContent.split(' · ')[0], s.ort); });
+$('bmFahr').addEventListener('click', () => { const s = bm.sel; if (!s) return; $('bigmap').hidden = true; if (!oben() && boardHere()) driveTo(s.x, s.z, $('bmInfo').textContent.split(' · ')[0]); });
 function openBig(search) {
-  bm.drive = DRV.on; $('bmGo').textContent = DRV.on ? 'Hinfahren' : 'Hierhin'; /* Runde 78: in the car the map picks the destination (no extra button) */ bm.cx = P.x; bm.cz = P.z; bm.s = 0.6; bm.sel = null; bm.moved = 0; ZW.used = false; ZW.z = null; clearTimeout(ZW.t); bm.ptr.clear(); $('bmGo').disabled = true; $('bmInfo').textContent = DRV.on ? 'Ziel suchen oder auf die Karte tippen' : 'Tippe auf einen Punkt der Karte'; $('bmRes').textContent = '';
-  $('bigmap').hidden = false; sizeBig(); drawBig(); if (P.placed) hereText();
+  bm.drive = DRV.on; $('bmGo').textContent = DRV.on ? 'Hinfahren' : 'Teleport'; /* Runde 78: in the car the map picks the destination (no extra button) */ bm.cx = P.x; bm.cz = P.z; bm.s = 0.6; bm.sel = null; bm.moved = 0; ZW.used = false; ZW.z = null; clearTimeout(ZW.t); bm.ptr.clear(); $('bmGo').disabled = true; $('bmInfo').textContent = DRV.on ? 'Ziel suchen oder auf die Karte tippen' : 'Tippe auf ein Symbol oder einen Punkt'; $('bmRes').textContent = '';
+  bm.sel = null; wege(); $('bigmap').hidden = false; sizeBig(); drawBig(); if (P.placed) hereText();
   if (search) setTimeout(() => $('bmQuery').focus(), 50);
 }
 function sizeBig() { const r = bigCv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); bigCv.width = Math.max(1, r.width * d | 0); bigCv.height = Math.max(1, r.height * d | 0); }
@@ -3588,16 +3595,16 @@ function bigTilesFor(W, H) {
    (on foot, at rest, within the 30 km the world reaches); picking another one takes it back */
 let sendPos = () => { }; const ZW = { t: 0, z: null, used: false }; const zielWahl = () => ZW.z && worldReady && !$('bigmap').hidden && ZW.z === bm.sel ? [bm.sel.x, bm.sel.z] : null;
 function zielMerk() { clearTimeout(ZW.t); if (ZW.z) { ZW.z = null; sendPos(); } if (ZW.used) return; ZW.t = setTimeout(() => { const s = bm.sel; if (!s || !worldReady || $('bigmap').hidden || DRV.on || RIDE.on || DRONE.on || Math.hypot(s.x, s.z) > 30000 || Math.hypot(s.x - P.x, s.z - P.z) < 1500) return; ZW.z = s; ZW.used = true; sendPos(); }, 2000); }
-function selectAt(x, z, label) {
-  bm.sel = { x, z }; zielMerk();
+function selectAt(x, z, label, ort) {
+  bm.sel = { x, z, ort }; zielMerk();
   const near = streetAt(x, z, 60), dist = Math.hypot(x - P.x, z - P.z);
   $('bmInfo').textContent = (label || near || 'Gewählter Punkt') + ' · ' + (dist < 1000 ? Math.round(dist) + ' m' : (dist / 1000).toFixed(1) + ' km') + ' entfernt';
-  $('bmGo').disabled = false; if (!label && window.HXORT && HXORT.tap) HXORT.tap(x, z); /* Runde 140: route editor */ drawBig();
+  $('bmGo').disabled = false; wege(); if ((!label || ort) && window.HXORT && HXORT.tap) HXORT.tap(x, z); /* Runde 140: route editor */ drawBig();
 }
-function jumpTo(x, z) {
+function jumpTo(x, z, ort) { stopGoCar();
   // up to 30 km from the start the world can simply continue there; farther away a new start point keeps the numbers small
   if (Math.hypot(x, z) > 30000) { const ll = toLatLon(x, z); profile = Object.assign({}, profile, { lat: +ll[0].toFixed(6), lon: +ll[1].toFixed(6), label: $('bmInfo').textContent.split(' · ')[0] }); store.set('hx.profile', profile); store.set('hx.lastPos', null); location.href = location.pathname; return; }
-  const f = freeStreetPoint(x, z, 150); P.x = f ? f[0] : x; P.z = f ? f[1] : z; P.y = terrainH(P.x, P.z); P.vy = 0; P.speed = 0;
+  const f = ort && ort.ex !== undefined && !walkBlocked(ort.ex, ort.ez) ? [ort.ex, ort.ez] : freeStreetPoint(x, z, 150); if (ort && f) P.yaw = Math.atan2(x - f[0], z - f[1]); /* Runde 710: in front of the booth or the lift itself, looking at the place */ P.x = f ? f[0] : x; P.z = f ? f[1] : z; P.y = terrainH(P.x, P.z); P.vy = 0; P.speed = 0;
   if (worker) worker.postMessage({ type: 'pos', x: P.x, z: P.z });
   /* Runde 466 (Nutzer: Matrix beim Teleport): where the world is not built yet, the jump loads like the start - Matrix, card, no steering */
   { const ll = toLatLon(P.x, P.z); hxLog('Teleport nach ' + ll[0].toFixed(5) + ', ' + ll[1].toFixed(5) + ' (' + ($('bmInfo').textContent.split(' · ')[0] || '') + ')' + (worldReady && groundAround(150) < 9 ? ' – noch nicht gebaut, lädt' : ' – schon gebaut')); }
@@ -3607,10 +3614,25 @@ function jumpTo(x, z) {
 /* Runde 689 (Königsstuhl: the chalk cliff was brown): the colour of steep rock by region - chalk on Rügen, red sandstone on Heligoland, grey limestone in the Alps, else the brown-grey of before */
 function rockCol(x, z) { const [la, lo] = toLatLon(x, z); return la > 54.45 && la < 54.75 && lo > 13.3 && lo < 13.75 ? new THREE.Vector3(.93, .92, .86) : la > 54.1 && la < 54.25 && lo > 7.8 && lo < 7.97 ? new THREE.Vector3(.62, .42, .34) : la < 47.72 ? new THREE.Vector3(.66, .65, .61) : new THREE.Vector3(.62, .565, .46); }
 function toLatLon(x, z) { const X = x / O.c + O.X0, Y = -z / O.c + O.Y0; return [Math.atan(Math.sinh(Y / R)) * 180 / Math.PI, X / R * 180 / Math.PI]; }
-$('bMap').addEventListener('click', () => { if (started) openBig(false); });
+/* Runde 710 (Nutzer: "kann man es so machen, dass man die Punkte in der Minimap generell anwählen kann, um dort hinzukommen?"): every symbol that
+   is drawn - of all layers, in all worlds - as { x, z, name, ex, ez (where one stands to use it) }; s = scale of the big map, none = little map */
+function karteOrte(s) { const L = [], big = s !== undefined, on = (x, z, name, ex, ez) => L.push({ x, z, name, ex, ez });
+  if (LAYERS.zellen && window.HXZ && !(big && s < .03)) for (const b of HXZ.list) on(b.x, b.z, 'Telefonzelle', b.x + Math.sin(b.yaw) * 1.5, b.z + Math.cos(b.yaw) * 1.5);
+  if (LAYERS.maerkte && window.HXMARKT && HXMARKT.sites && !(big && s < .03)) for (const m of HXMARKT.sites) on(m.x, m.z, m.name || 'Markt');
+  if (HEUTE && !(big && s < .03)) for (const a of EINR.values()) for (const e of a) if (LAYERS['einr' + e[0]]) on(e[1], e[2], e[3] || EINR_NAME[e[0]]);
+  if (!HEUTE && window.HXW && HXW.orte) for (const [x, z, q, t] of HXW.orte(big)) { let l = null, bd = 16; if ((q[0] === 'lift' || q[0] === 'halt') && window.HXNH) for (const i of HXNH.lifte) { const d = Math.hypot(i.x - x, i.z - z); if (d < bd) { bd = d; l = i; } } on(x, z, t, l ? l.L[0].x : undefined, l ? l.L[0].z : undefined); }
+  if (LAYERS.sights && !(big && s < .05)) for (const l of SIGHTS.values()) for (const q of l) if (!q.quiet) on(q.x, q.z, q.name);
+  if (window.HXGORE && HXGORE.scene) on(HXGORE.scene.x, HXGORE.scene.z, 'Einsatz');
+  return L; }
+function ortUnter(list, px, py, pos, r) { let b = null, bd = r; for (const o of list) { const [x, y] = pos(o), d = Math.hypot(x - px, y - py); if (d < bd) { bd = d; b = o; } } return b; }
+$('bMap').addEventListener('click', ev => { if (!started) return; let o = null; const q = mini.getBoundingClientRect();
+  if (MINI && P.placed && ev.detail && q.width) { const k = mini.width / q.width, c = mini.width / 2, cr = Math.cos(MINI[0]), sr = Math.sin(MINI[0]), am = c - 18; // what sits on the rim is hit there; other things only where they are drawn
+    const rand = n => window.HXW && HXW.rand && n.x === HXW.rand[0] && n.z === HXW.rand[1] || n.name === 'Einsatz';
+    o = ortUnter([...karteOrte(), { x: P.x, z: P.z }], (ev.clientX - q.left) * k - c, (ev.clientY - q.top) * k - c, n => { const dx = (n.x - P.x) * MINI[1], dz = (n.z - P.z) * MINI[1]; let x = dx * cr - dz * sr, y = dx * sr + dz * cr; const l = Math.hypot(x, y); if (l > am) { if (!rand(n)) return l > c ? [1e6, 1e6] : [x, y]; x *= am / l; y *= am / l; } return [x, y]; }, 20 * k); }
+  openBig(false); if (o && o.name) { /* nearer to the figure than to any symbol: just the map */ const d = Math.hypot(o.x - P.x, o.z - P.z); bm.cx = (o.x + P.x) / 2; bm.cz = (o.z + P.z) / 2; bm.s = Math.max(.03, Math.min(1.6, 230 / Math.max(1, d))); selectAt(o.x, o.z, o.name, o); } });
 $('street').addEventListener('click', () => { if (started) openBig(true); });
 $('bmClose').addEventListener('click', () => { $('bigmap').hidden = true; });
-$('bmGo').addEventListener('click', () => { if (!bm.sel) return; { const q = RECENT.pend; if (q && q.x === bm.sel.x && q.z === bm.sel.z) RECENT.add(q.name, q.lat, q.lon); } /* Runde 231: only a place picked in the search and then gone to */ if (bm.drive && DRV.on) { $('bigmap').hidden = true; driveTo(bm.sel.x, bm.sel.z, $('bmInfo').textContent.split(' · ')[0]); } else jumpTo(bm.sel.x, bm.sel.z); });
+$('bmGo').addEventListener('click', () => { if (!bm.sel) return; { const q = RECENT.pend; if (q && q.x === bm.sel.x && q.z === bm.sel.z) RECENT.add(q.name, q.lat, q.lon); } /* Runde 231: only a place picked in the search and then gone to */ if (bm.drive && DRV.on) { $('bigmap').hidden = true; driveTo(bm.sel.x, bm.sel.z, $('bmInfo').textContent.split(' · ')[0]); } else jumpTo(bm.sel.x, bm.sel.z, bm.sel.ort); });
 $('bmIn').addEventListener('click', () => { bm.s = Math.min(8, bm.s * 1.6); drawBig(); });
 $('bmOut').addEventListener('click', () => { bm.s = Math.max(0.03, bm.s / 1.6); drawBig(); });
 $('bmMe').addEventListener('click', () => { bm.cx = DRV.on ? DV.x : P.x; bm.cz = DRV.on ? DV.z : P.z; drawBig(); }); /* to the figure (or its car) */
@@ -3631,7 +3653,7 @@ bigCv.addEventListener('pointermove', e => {
   drawBig();
 });
 const bmUp = e => { bm.ptr.delete(e.pointerId); if (bm.ptr.size < 2) { bm.pinch = 0; bm.ang = null; } };
-bigCv.addEventListener('click', e => { if (bm.moved < 8) { const [x, z] = toWorld(e.offsetX, e.offsetY); selectAt(x, z); } bm.moved = 0; }); // a tap (not a drag) picks the point
+bigCv.addEventListener('click', e => { if (bm.moved < 8) { const [x, z] = toWorld(e.offsetX, e.offsetY), o = ortUnter(karteOrte(bm.s), x, z, n => [n.x, n.z], 18 / bm.s); /* Runde 710: a symbol under the finger is the goal itself */ if (o) selectAt(o.x, o.z, o.name, o); else selectAt(x, z); } bm.moved = 0; }); // a tap (not a drag) picks the point
 bigCv.addEventListener('pointerup', bmUp); bigCv.addEventListener('pointercancel', bmUp);
 $('bmSearch').addEventListener('submit', async e => {
   e.preventDefault(); const q = $('bmQuery').value.trim(); if (!q) return; $('bmQuery').blur();
@@ -4092,6 +4114,30 @@ function nearestParked(maxD) {
 }
 /* Runde 65: tap a car - the figure walks there and gets in; while driving, a tap on another car swaps into it */
 const GOCAR = { n: null, t: 0, best: 1e9, still: 0, mark: null };
+/* Runde 710: on foot to a place of the map: over streets (on the pavement, right-hand side) and paths, in the cyber world also through the alleys;
+   the figure follows the points with the steps of goCarStep, any stick input hands control back */
+function fussweg(x, z, ort, zu) { const ex = ort && ort.ex !== undefined ? ort.ex : x, ez = ort && ort.ex !== undefined ? ort.ez : z, d = Math.hypot(ex - P.x, ez - P.z);
+  const frei = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az); for (let s = 1; s < L; s += 1) { const u = ax + (bx - ax) * s / L, v = az + (bz - az) * s / L; if (walkBlocked(u, v) || waterAt(u, v)) return false; } return true; };
+  if (d < 30 && frei(P.x, P.z, ex, ez)) return [ex, ez];
+  const G9 = []; if (window.HXNH && window.HXW && HXW.TILES) for (const l of HXW.TILES.values()) for (const m of l) if (m.v === 'c_gasse') { const a = m.m[0] / 2 + 18, c = Math.cos(m.ry) * a, s = Math.sin(m.ry) * a; G9.push({ k: 'p', w: 3, o: 0, p: [m.x - c, m.z + s, m.x, m.z, m.x + c, m.z - s] }); }
+  const keep = new Set(ONEW), G = buildGraph([(ex + P.x) / 2, (ez + P.z) / 2, d / 2 + 260], G9);
+  const weg = (px, pz) => { for (let a = 0; a < G.adj.length; a++) { const l = G.adj[a], o = []; for (let k = 0; k < l.length; k += 3) { const b = l[k], ux = G.xs[b] - G.xs[a], uz = G.zs[b] - G.zs[a], t = Math.max(0, Math.min(1, ((px - G.xs[a]) * ux + (pz - G.zs[a]) * uz) / (ux * ux + uz * uz || 1))); if (Math.hypot(G.xs[a] + ux * t - px, G.zs[a] + uz * t - pz) >= 4) o.push(b, l[k + 1], l[k + 2]); } if (o.length !== l.length) G.adj[a] = o; } };
+  if (zu) for (const [a, b] of zu) weg(a, b); // places where the figure got stuck: round them
+  const suche = () => { const t = attach(G, ex, ez, null); let s = 0; for (let k = 0; k < 6; k++) { s = attach(G, P.x, P.z, null, k); if (G.dist > 80 && k) break; const n = aStar(G, s, t); if (n) return n; }
+    s = attach(G, P.x, P.z, null); const da = new Uint8Array(G.xs.length), st = [s]; da[s] = 1; let b = -1, bd = 90; while (st.length) { const n = st.pop(), q = Math.hypot(G.xs[n] - ex, G.zs[n] - ez), a = G.adj[n]; if (q < bd) { bd = q; b = n; } for (let k = 0; k < a.length; k += 3) if (!da[a[k]]) { da[a[k]] = 1; st.push(a[k]); } } return b < 0 ? null : aStar(G, s, b); }; // the goal's own piece of path joins nothing: as near as one gets
+  let nodes = null; if (G.xs.length) for (let v = 0; v < 6; v++) { const n = suche(); if (!n) break; nodes = n; let h = null; /* a house on the middle of the way (the castles of the medieval world stand on today's streets): another way */
+    for (let k = 0; k + 1 < n.length && !h; k++) { const ax = G.xs[n[k]], az = G.zs[n[k]], dx = G.xs[n[k + 1]] - ax, dz = G.zs[n[k + 1]] - az, L = Math.hypot(dx, dz); for (let u = 0, c = 0; u < L; u += 1) { c = buildingAt(ax + dx * u / L, az + dz * u / L) ? c + 1 : 0; if (c > 3) { h = [ax + dx * u / L, az + dz * u / L]; break; } } }
+    if (!h || Math.hypot(h[0] - ex, h[1] - ez) < 25) break; weg(h[0], h[1]); }
+  ONEW.clear(); keep.forEach(k => ONEW.add(k)); if (!nodes) return null; const N = nodes.length, pts = [];
+  const seg = k => { const a = nodes[k], b = nodes[k + 1], dx = G.xs[b] - G.xs[a], dz = G.zs[b] - G.zs[a], l = Math.hypot(dx, dz); let w = 4; for (let q = 0; q < G.adj[a].length; q += 3) if (G.adj[a][q] === b) { w = G.adj[a][q + 2]; break; } if (l < .05) return null; let br = w >= 2000; w %= 1000; const nx = -dz / l, nz = dx / l; if (w < 5) return [nx, nz, 0];
+    for (let u = 0; u <= l && !br; u += 3) br = waterAt(G.xs[a] + dx * u / l + nx * (w / 2 + 1), G.zs[a] + dz * u / l + nz * (w / 2 + 1)); return [nx, nz, br ? Math.max(0, w / 2 - 1.2) : w / 2 + 1]; }; /* on a bridge inside the railing */
+  const S = []; for (let k = 0; k + 1 < N; k++) { const g = seg(k); if (g) S.push([k, g]); }
+  for (let i = 0; i <= S.length; i++) { const p = S[i - 1], q = S[i], n = nodes[q ? q[0] : N - 1], x0 = G.xs[n], z0 = G.zs[n], u = (p || q || [0, [0, 0, 0]])[1], v = (q || p || [0, [0, 0, 0]])[1]; let nx = u[0] + v[0], nz = u[1] + v[1]; const l = Math.hypot(nx, nz); if (l < .3) { nx = u[0]; nz = u[1]; } else { nx /= l; nz /= l; }
+    const o = Math.min(u[2], v[2]) / Math.max(.6, l < .3 ? 1 : l / 2); let r = o; while (r > .3 && !frei(x0, z0, x0 + nx * r, z0 + nz * r)) r -= 1; r = Math.max(0, r); pts.push(x0 + nx * r, z0 + nz * r); }
+  const lx = pts[pts.length - 2], lz = pts[pts.length - 1]; if (ort && ort.ex !== undefined || frei(lx, lz, ex, ez)) pts.push(ex, ez); return pts; }
+function laufZu(x, z, label, ort, zu) { const p = fussweg(x, z, ort, zu); if (!p) { stopGoCar('Kein Fußweg dorthin gefunden'); return false; } const n = p.length;
+  Object.assign(GOCAR, { n: { weg: p, i: 0, label, ort, zx: x, zz: z, x: p[n - 2], z: p[n - 1], zu: zu || [] }, t: 0, best: 1e9, still: 0 }); showCarMark(GOCAR.n); if (!zu) toast('Laufe zu ' + label, 1800); return true; }
+function drawFussweg(g, pos, col, lw) { const w = GOCAR.n; if (!w || !w.weg) return; g.strokeStyle = col; g.lineWidth = lw; g.lineCap = g.lineJoin = 'round'; g.setLineDash([lw * .1, lw * 1.7]); g.beginPath(); g.moveTo(...pos(P.x, P.z)); for (let i = w.i; i < w.weg.length; i += 2) g.lineTo(...pos(w.weg[i], w.weg[i + 1])); g.stroke(); g.setLineDash([]); }
 function carUnder(cx, cy) { // the parked car under a tap: projected on the screen, picked within its own size
   const r = view.getBoundingClientRect(), v = new THREE.Vector3(), w = new THREE.Vector3(); let best = null, bs = 1;
   for (const [key, a] of carTiles) for (let i = 0; i < a.length; i += 6) {
@@ -4117,14 +4163,18 @@ function stopGoCar(msg) { GOCAR.n = null; showCarMark(null); if (msg) toast(msg,
 function goCarStep(dt, ix, iy) {
   const g = GOCAR.n; if (!g) return null;
   if (ix || iy) { stopGoCar(); return null; }
-  if (!g.box && (g.a[g.i + 3] < 0 || carTiles.get(g.key) !== g.a)) { stopGoCar('Das Auto ist weg'); return null; }
-  const dx = g.x - P.x, dz = g.z - P.z, d = Math.hypot(dx, dz);
+  if (!g.box && !g.weg && (g.a[g.i + 3] < 0 || carTiles.get(g.key) !== g.a)) { stopGoCar('Das Auto ist weg'); return null; }
+  if (g.weg) { const n = g.weg.length, r = 1.2 + P.speed * .16; while (g.i < n - 2 && Math.hypot(g.weg[g.i] - P.x, g.weg[g.i + 1] - P.z) < r) { g.i += 2; GOCAR.best = 1e9; GOCAR.still = 0; }
+    if (Math.hypot(g.x - P.x, g.z - P.z) < (g.ort && g.ort.ex !== undefined ? 1 : 2.2)) { stopGoCar('Angekommen: ' + g.label); if (Math.hypot(g.zx - P.x, g.zz - P.z) > .3) P.yaw = Math.atan2(g.zx - P.x, g.zz - P.z); P.speed = 0; return null; } }
+  const dx = (g.weg ? g.weg[g.i] : g.x) - P.x, dz = (g.weg ? g.weg[g.i + 1] : g.z) - P.z, d = Math.hypot(dx, dz);
   if (g.box) GOCAR.mark.position.set(g.box.x, g.box.y + 1 + Math.sin(time * 4) * .15, g.box.z); else GOCAR.mark.position.set(g.x, terrainH(g.x, g.z) + 2.6 + Math.sin(time * 4) * .2, g.z); GOCAR.mark.rotation.y += dt * 3;
   if (g.box && Math.hypot(g.box.x - P.x, g.box.z - P.z) < 2.6) { const b = g.box; stopGoCar(); P.yaw = Math.atan2(b.x - P.x, b.z - P.z); lootBox(b); return null; }
-  if (!g.box && d < 3.2) { const n = g; stopGoCar(); enterCar(n); return null; }
+  if (!g.box && !g.weg && d < 3.2) { const n = g; stopGoCar(); enterCar(n); return null; }
   GOCAR.t += dt; if (d < GOCAR.best - .5) { GOCAR.best = d; GOCAR.still = 0; } else GOCAR.still += dt;
   if (GOCAR.still > 1.2 && GOCAR.still - dt <= 1.2) jump();
-  if (GOCAR.still > 6 || GOCAR.t > 90) { stopGoCar(g.box ? 'Kein Weg zur Kiste gefunden' : 'Kein Weg zum Auto gefunden'); return null; }
+  if (g.weg && GOCAR.still > 4) { if (Math.hypot(g.x - P.x, g.z - P.z) < 45 && !(g.ort && g.ort.ex !== undefined)) { stopGoCar('Angekommen: ' + g.label); P.yaw = Math.atan2(g.zx - P.x, g.zz - P.z); P.speed = 0; } /* right in front of a large building */
+    else if (g.zu.length < 4) laufZu(g.zx, g.zz, g.label, g.ort, [...g.zu, [P.x + Math.sin(P.yaw) * 1.5, P.z + Math.cos(P.yaw) * 1.5]]); else stopGoCar('Hier geht es nicht weiter'); return null; } // stuck: plan anew from here
+  if (!g.weg && (GOCAR.still > 6 || GOCAR.t > 90)) { stopGoCar(g.box ? 'Kein Weg zur Kiste gefunden' : 'Kein Weg zum Auto gefunden'); return null; }
   const h0 = Math.atan2(dx, dz); let h = h0;
   for (const o of [0, .5, -.5, 1, -1, 1.5, -1.5]) { const hx = h0 + o * (GOCAR.still > 3 ? -1 : 1); if (!walkBlocked(P.x + Math.sin(hx) * 1.5, P.z + Math.cos(hx) * 1.5) || d < 4) { h = hx; break; } }
   return h; }
@@ -5065,20 +5115,21 @@ const ONEW = new Set(); // edges of one-way roads (either direction key)
    Berlin on every new tile, a few ms for the 650 m around). Without it the whole loaded map as before (autopilot routes) */
 function roadNear(r, near) { let b = r._bb; if (!b) { const p = r.p; b = r._bb = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < p.length; i += 2) { if (p[i] < b[0]) b[0] = p[i]; if (p[i] > b[2]) b[2] = p[i]; if (p[i + 1] < b[1]) b[1] = p[i + 1]; if (p[i + 1] > b[3]) b[3] = p[i + 1]; } }
   return b[2] > near[0] - near[2] && b[0] < near[0] + near[2] && b[3] > near[1] - near[2] && b[1] < near[1] + near[2]; }
-function buildGraph(near) {
+/* Runde 710: foot = the net for walking: streets and paths, no motorways and road tunnels, no one-way rule; w 4 = path, from 5 on a street of that width */
+function buildGraph(near, foot) {
   ONEW.clear(); const tunNodes = new Set(), tunEnds = [], xs = [], zs = [], adj = [], ny = [], ye = [], hp = new Map(), hpAdd = (a, b, r, sa, sb) => { const k = a * 1e7 + b; let l = hp.get(k); if (!l) hp.set(k, l = []); l.push(r, sa, sb); }, cell = new Map(), key = (x, z) => Math.floor(x / 4) * 100003 + Math.floor(z / 4);
   const nodeAt = (x, z, y, e = null) => { // corners of neighbouring tiles and crossing roads closer than 2.5 m become one node
     const cx = Math.floor(x / 4), cz = Math.floor(z / 4);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = cell.get((cx + a) * 100003 + cz + b); if (l) for (const n of l) if ((xs[n] - x) ** 2 + (zs[n] - z) ** 2 < 6.25) { if (y !== null && ny[n] === ny[n]) { if (Math.abs(ny[n] - y) > 2) continue; } else { const g = y !== null ? y : e, h = ny[n] === ny[n] ? ny[n] : ye[n]; if (g !== null && h !== null && Math.abs(h - g) > 3) continue; } /* Runde 655: only estimated */ /* Runde 653: one above the other - no junction */ if (y !== null && ny[n] !== ny[n]) ny[n] = y; if (ye[n] === null) ye[n] = e; return n; } }
     const n = xs.length; xs.push(x); zs.push(z); adj.push([]); ny.push(y === null ? NaN : y); ye.push(e); const k = key(x, z); let l = cell.get(k); if (!l) cell.set(k, l = []); l.push(n); return n;
   };
-  for (const t of tiles.values()) for (const r of t.roads || []) {
-    if (r.k !== 'm' && !(r.k === 't' && !r.rail)) continue; if (near && !roadNear(r, near)) continue; const p = r.p; let prev = -1; const tunF = r.k === 't' ? 2000 : 0; if (tunF) tunEnds.push([p[0], p[1]], [p[p.length - 2], p[p.length - 1]]); let sv = 0, sp = 0; // tunnels: driven through, no junctions with streets above (Runde 80)
+  for (const t of foot ? [...tiles.values(), { roads: foot }] : tiles.values()) for (const r of t.roads || []) {
+    if (foot ? r.k !== 'm' && r.k !== 'p' || r.a : r.k !== 'm' && !(r.k === 't' && !r.rail)) continue; const one = foot ? 0 : r.o; if (near && !roadNear(r, near)) continue; const p = r.p; let prev = -1; const tunF = r.k === 't' ? 2000 : 0; if (tunF) tunEnds.push([p[0], p[1]], [p[p.length - 2], p[p.length - 1]]); let sv = 0, sp = 0; // tunnels: driven through, no junctions with streets above (Runde 80)
     for (let i = 0; i < p.length; i += 2) {
       if (i) sv += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); const j9 = i ? i - 2 : 0, l9 = Math.hypot(p[j9 + 2] - p[j9], p[j9 + 3] - p[j9 + 1]) || 1, n = nodeAt(p[i], p[i + 1], tunF ? tubeY(p[i], p[i + 1], (p[j9 + 2] - p[j9]) / l9, (p[j9 + 3] - p[j9 + 1]) / l9) : roadY(r, sv), tunF ? null : roadE(r, sv)); /* Runde 654 (Essen, A 40 under the Kruppstraße: the street above was tied to the tunnel 5 m below it, cars piled up there): a tunnel has the height of its tube */ if (tunF) tunNodes.add(n);
-      if (prev >= 0 && prev !== n) { const d = Math.hypot(xs[n] - xs[prev], zs[n] - zs[prev]), w = r.w + (r.a ? 1000 : 0) + (r.b || tunF ? 2000 : 0); // w carries the flags (motorway, bridge/tunnel)
-        hpAdd(prev, n, r, sp, sv); hpAdd(n, prev, r, sv, sp); if (r.o >= 0) adj[prev].push(n, d, w); if (r.o <= 0) adj[n].push(prev, d, w); // Runde 76: one-way (motorway carriageways) only along their direction
-        if (r.o) { ONEW.add(prev * 1e7 + n); ONEW.add(n * 1e7 + prev); } }
+      if (prev >= 0 && prev !== n) { const d = Math.hypot(xs[n] - xs[prev], zs[n] - zs[prev]), w = (foot ? r.k === 'p' ? 4 : Math.max(5, r.w) : r.w) + (r.a ? 1000 : 0) + (r.b || tunF ? 2000 : 0); // w carries the flags (motorway, bridge/tunnel)
+        hpAdd(prev, n, r, sp, sv); hpAdd(n, prev, r, sv, sp); if (!(one < 0)) adj[prev].push(n, d, w); if (!(one > 0)) adj[n].push(prev, d, w); // Runde 76: one-way (motorway carriageways) only along their direction
+        if (one) { ONEW.add(prev * 1e7 + n); ONEW.add(n * 1e7 + prev); } }
       if (prev !== n) sp = sv; prev = n;
     }
   }
@@ -5493,13 +5544,13 @@ window.HXWX_API = { scene, groundMat, bldMat, P, DV, DRV, store, get cam() { ret
 window.HXTR = { edgeY: (G, a, b, t) => edgeY(G, a, b, t), laneY: (x, z, hd, y) => laneY(x, z, hd, y), railY: (x, z, hd, y) => railY(x, z, hd, y), railTube: (x, z) => railTube(x, z), inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, get STOPS() { return STOPS; }, get PARK() { return carTiles; }, get PARKV() { return carVer; }, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
 window.HXD = { tunnelFloor: (x, z) => tunnelFloor(x, z), get TUN() { return TUN; }, AOD, hxAOS, hxAOW, post, platTop: (x, z) => platTop(x, z), terrainHP: (x, z, y) => terrainH(x, z, y), get h0() { return TER.h0; }, hallAt: (x, z) => hallAt(x, z), get ARENA_R() { return ARENA_R; }, get COVER() { return COVER; }, rampOff: (x, z) => rampOff(x, z), get RAMP_APP() { return RAMP_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
 // route on the mini and big map
-function drawRouteMini(ctx, ms) {
+function drawRouteMini(ctx, ms) { drawFussweg(ctx, (x, z) => [x * ms, z * ms], UIT[UI].r, 8);
   const R = DRV.route; if (!R || R.length < 4) return;
   ctx.strokeStyle = UIT[UI].r; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
   for (let i = (DRV.auto ? DRV.auto.idx : 0) * 2; i < R.length; i += 2) i === (DRV.auto ? DRV.auto.idx : 0) * 2 ? ctx.moveTo(R[i] * ms, R[i + 1] * ms) : ctx.lineTo(R[i] * ms, R[i + 1] * ms);
   ctx.stroke();
 }
-function drawRouteBig(ctx, toS) {
+function drawRouteBig(ctx, toS) { drawFussweg(ctx, toS, '#4fc3ff', 9);
   const R = DRV.route; if (!R || R.length < 4) return;
   ctx.strokeStyle = '#4fc3ff'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
   for (let i = 0; i < R.length; i += 2) { const [x, y] = toS(R[i], R[i + 1]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
