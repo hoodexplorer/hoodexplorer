@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1452'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1453'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1452'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1452'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1453'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1453'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1452')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1453')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1017,7 +1017,7 @@ const SHOPRX =/shop|store|grocery|clothing|restaurant|cafe|fast_food|bar|pub|ban
    so the main worker can build the next tile meanwhile. No helpers (few cores, or a helper fails): laid here as before. */
 /* Runde 340: the settings of the start message, also for the helper that works out bridge pieces (it must work exactly like this worker) */
 let INITMSG = null;
-function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; if (WELT === 'cyber' && !NEO) { importScripts((self.HX_HELFER || '') + 'neostadt.js?v=1452'); NEO = self.HXNEO; } TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false && !NEO; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
+function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; if (WELT === 'cyber' && !NEO) { importScripts((self.HX_HELFER || '') + 'neostadt.js?v=1453'); NEO = self.HXNEO; } TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false && !NEO; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
     { const v = Math.max(1, Math.min(3, m.view || 1)) - 1; MVT_RADIUS = [750, 1100, 1500][v]; MVT_DROP = [2600, 3000, 3400][v]; L2_RADIUS = WELT === 'heute' ? [450, 700, 950][v] : 0; L2_DROP = [1000, 1350, 1700][v]; } /* view distance setting */ const o = merc(m.lat, m.lon); O = { X0: o.X, Y0: o.Y, c: Math.cos(m.lat * Math.PI / 180) }; pos = { X: o.X, Y: o.Y }; }
 /* Runde 340 (Köln Deutz: the deck stood up to 1.8 m higher after a detour to the east - the bridge net took every piece entered in the
    session so far): the net of a tile is the bridge structure it belongs to and nothing else. Which tiles that is follows from the map data
@@ -1168,7 +1168,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1452') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1453') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -8882,6 +8882,8 @@ async function whereAmI(x, z) {
    preferred, service ways avoided), but over the z14 street tiles along the whole leg instead of only the loaded map. The result
    is the street line itself, simplified (every bend kept): many waypoints that lie on the street - the autopilot then only has
    to follow them. Tiles come from the same cache as the map. */
+/* Runde 721: what a metre costs by kind of street, after the speed usually driven there (also in app.js): motorway, trunk road, main roads, residential street, service way */
+const KOST = w => { const c = w % 1000; return Math.floor(w / 1000) % 2 ? .5 : c > 9.4 ? .65 : c > 8.4 ? 1.15 : c > 7.4 ? 1.35 : c > 6.4 ? 1.5 : c >= 4 ? 1.8 : 2.8; };
 const RT_W = { motorway: 12, trunk: 10, primary: 9, secondary: 8, tertiary: 7, minor: 6, service: 3.6, busway: 6 }, rtLines = new Map();
 async function rtTile(tx, ty) {
   const key = tx + '/' + ty; if (rtLines.has(key)) return rtLines.get(key);
@@ -8896,7 +8898,7 @@ async function rtTile(tx, ty) {
 }
 async function planLeg(ax, az, bx, bz) {
   const n = 1 << 14, T = (x, z) => { const X = x / O.c + O.X0, Y = -z / O.c + O.Y0; return [(X + HALF) / WORLD * n, (HALF - Y) / WORLD * n]; };
-  const A = T(ax, az), B = T(bx, bz), len = Math.hypot(B[0] - A[0], B[1] - A[1]), pad = 1 + Math.min(2.5, len * .15), want = [];
+  const A = T(ax, az), B = T(bx, bz), len = Math.hypot(B[0] - A[0], B[1] - A[1]), pad = 1.2 + Math.min(2.3, len * .4) /* Runde 721: wide enough for a motorway beside the town (Bielefeld to Sennestadt: 5 km off the straight line) */, want = [];
   for (let tx = Math.floor(Math.min(A[0], B[0]) - pad); tx <= Math.floor(Math.max(A[0], B[0]) + pad); tx++)
     for (let ty = Math.floor(Math.min(A[1], B[1]) - pad); ty <= Math.floor(Math.max(A[1], B[1]) + pad); ty++) {
       const cx = tx + .5, cy = ty + .5, dx = B[0] - A[0], dy = B[1] - A[1], t = len ? Math.max(0, Math.min(1, ((cx - A[0]) * dx + (cy - A[1]) * dy) / (len * len))) : 0;
@@ -8915,7 +8917,7 @@ async function planLeg(ax, az, bx, bz) {
   const SC = 24, sg = new Map();
   for (let i = 0; i < segs.length; i += 4) { const a = segs[i], b = segs[i + 1];
     for (let cx = Math.floor((Math.min(xs[a], xs[b]) - 6) / SC); cx <= Math.floor((Math.max(xs[a], xs[b]) + 6) / SC); cx++) for (let cz = Math.floor((Math.min(zs[a], zs[b]) - 6) / SC); cz <= Math.floor((Math.max(zs[a], zs[b]) + 6) / SC); cz++) { const key = cx * 100003 + cz; let l = sg.get(key); if (!l) sg.set(key, l = []); l.push(i); } }
-  const deg = new Uint16Array(xs.length); for (let i = 0; i < segs.length; i += 4) { deg[segs[i]]++; deg[segs[i + 1]]++; }
+  const deg = new Uint16Array(xs.length), dw = new Uint16Array(xs.length); for (let i = 0; i < segs.length; i += 4) { deg[segs[i]]++; deg[segs[i + 1]]++; dw[segs[i]] = dw[segs[i + 1]] = segs[i + 2]; }
   const near = (x, z, R, skip) => { let best = -1, bd = R * R, bt = 0; const cx = Math.floor(x / SC), cz = Math.floor(z / SC), m = Math.ceil(R / SC);
     for (let u = -m; u <= m; u++) for (let v = -m; v <= m; v++) { const l = sg.get((cx + u) * 100003 + cz + v); if (l) for (const i of l) { const a = segs[i], b = segs[i + 1]; if (skip && skip(a, b)) continue;
       const dx = xs[b] - xs[a], dz = zs[b] - zs[a], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - xs[a]) * dx + (z - zs[a]) * dz) / L2)), d = (xs[a] + dx * t - x) ** 2 + (zs[a] + dz * t - z) ** 2;
@@ -8926,7 +8928,7 @@ async function planLeg(ax, az, bx, bz) {
     adj[a].push(k, da, w); adj[k].push(b, db, w); if (!segs[i + 3]) { adj[k].push(a, da, w); adj[b].push(k, db, w); } return k; };
   // dead ends (lines cut at the tile edge, T-junctions without a shared corner) join the nearest other street within 6 m
   for (let k = 0; k < deg.length; k++) { if (deg[k] !== 1) continue; const hit = near(xs[k], zs[k], 6, (a, b) => a === k || b === k); if (!hit) continue;
-    const w = segs[hit[0] + 2]; if (w >= 1000) continue; const m = split(hit[0], hit[1]), d = Math.hypot(xs[m] - xs[k], zs[m] - zs[k]); adj[m].push(k, d, w); adj[k].push(m, d, w); }
+    const w = segs[hit[0] + 2]; if ((w >= 1000) !== (dw[k] >= 1000)) continue; /* Runde 721: a motorway cut at the tile edge goes on into the same motorway (it ended at every edge, no way ever used one for longer); never a street sideways into it */ const m = split(hit[0], hit[1]), d = Math.hypot(xs[m] - xs[k], zs[m] - zs[k]); adj[m].push(k, d, w); adj[k].push(m, d, w); }
   // start and goal hang on up to 5 nearby streets (the nearest may be a closed-off way or the wrong carriageway): a virtual node joins
   // them, farther streets cost three times their distance - the search takes the nearest one that leads somewhere
   const attach = (x, z, out) => { const found = []; for (let k = 0; k < 5; k++) { const hit = near(x, z, 400, (a, b) => { for (let i = 0; i < found.length; i += 3) if (segs[found[i]] === a && segs[found[i] + 1] === b) return true; return false; }); if (!hit || (k && hit[2] > found.d0 + 120)) break; if (!k) found.d0 = hit[2]; found.push(hit[0]); found.push(hit[1], hit[2]); }
@@ -8937,13 +8939,14 @@ async function planLeg(ax, az, bx, bz) {
   const N = xs.length, g = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N), hk = [], hf = [];
   const push = (k, f) => { hk.push(k); hf.push(f); let i = hk.length - 1; while (i) { const p = (i - 1) >> 1; if (hf[p] <= hf[i]) break; [hf[p], hf[i]] = [hf[i], hf[p]]; [hk[p], hk[i]] = [hk[i], hk[p]]; i = p; } };
   const pop = () => { const top = hk[0], lk = hk.pop(), lf = hf.pop(); if (hk.length) { hk[0] = lk; hf[0] = lf; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < hk.length && hf[l] < hf[m]) m = l; if (r < hk.length && hf[r] < hf[m]) m = r; if (m === i) break; [hf[m], hf[i]] = [hf[i], hf[m]]; [hk[m], hk[i]] = [hk[i], hk[m]]; i = m; } } return top; };
-  const H = k => Math.hypot(xs[k] - xs[t], zs[k] - zs[t]) * .55;
+  const H = k => Math.hypot(xs[k] - xs[t], zs[k] - zs[t]) * .5;
   g[s] = 0; push(s, H(s));
   while (hk.length) { const k = pop(); if (done[k]) continue; done[k] = 1; if (k === t) break; const a = adj[k];
-    for (let j = 0; j < a.length; j += 3) { const m = a[j], w = a[j + 2], ng = g[k] + a[j + 1] * (w >= 1000 ? .55 : w < 4 ? 1.6 : 1); if (ng < g[m]) { g[m] = ng; from[m] = k; push(m, ng + H(m)); } } }
+    for (let j = 0; j < a.length; j += 3) { const m = a[j], w = a[j + 2], ng = g[k] + a[j + 1] * KOST(w); if (ng < g[m]) { g[m] = ng; from[m] = k; push(m, ng + H(m)); } } }
   if (!done[t]) return { err: 'keinweg' };
   const path = []; for (let k = t; k >= 0; k = from[k]) if (k !== s && k !== t) path.push(xs[k], zs[k]); /* without the two virtual end nodes */ const P = []; for (let i = path.length - 2; i >= 0; i -= 2) P.push(path[i], path[i + 1]);
-  return { p: P };
+  let ab = 0; for (let k = t; from[k] >= 0; k = from[k]) { const q = from[k], a = adj[q]; for (let j = 0; j < a.length; j += 3) if (a[j] === k) { if (a[j + 2] >= 1000) ab += a[j + 1]; break; } }
+  return { p: P, ab };
 }
 function dpSimplify(p, eps) { // Douglas-Peucker on [x, z, ...]: keeps every bend
   const n = p.length / 2; if (n < 3) return p.slice(); const keep = new Uint8Array(n); keep[0] = keep[n - 1] = 1; const st = [[0, n - 1]];
@@ -8951,13 +8954,13 @@ function dpSimplify(p, eps) { // Douglas-Peucker on [x, z, ...]: keeps every ben
     for (let i = a + 1; i < b; i++) { const d = Math.abs((p[i * 2] - ax) * dz - (p[i * 2 + 1] - az) * dx) / L; if (d > md) { md = d; mi = i; } }
     if (md > eps) { keep[mi] = 1; st.push([a, mi], [mi, b]); } }
   const o = []; for (let i = 0; i < n; i++) if (keep[i]) o.push(p[i * 2], p[i * 2 + 1]); return o; }
-async function planRoute(via) { // via: [[x, z], ...] -> { pts: [[lat, lon, via index or -1]], km } or { err, leg }
+async function planRoute(via, eps = 6) { // via: [[x, z], ...] -> { pts: [[lat, lon, via index or -1]], km } or { err, leg }
   if (!tilesUrl || !O) return { err: 'nochnicht', leg: 0 };
-  const pts = []; let km = 0;
+  const pts = []; let km = 0, ab = 0;
   for (let i = 0; i + 1 < via.length; i++) { const r = await planLeg(via[i][0], via[i][1], via[i + 1][0], via[i + 1][1]); if (r.err) return { err: r.err, leg: i, which: r.which };
-    const q = dpSimplify(r.p, 6); for (let k = 2; k < q.length; k += 2) km += Math.hypot(q[k] - q[k - 2], q[k + 1] - q[k - 1]) / 1000;
+    ab += r.ab / 1000; const q = dpSimplify(r.p, eps); for (let k = 2; k < q.length; k += 2) km += Math.hypot(q[k] - q[k - 2], q[k + 1] - q[k - 1]) / 1000;
     for (let k = i ? 2 : 0; k < q.length; k += 2) { const ll = toLatLon(q[k], q[k + 1]); pts.push([+ll[0].toFixed(5), +ll[1].toFixed(5), k === 0 ? i : k === q.length - 2 ? i + 1 : -1]); } }
-  return { pts, km };
+  return { pts, km, ab };
 }
 self.onmessage = e => { if (HOLD) { if (e.data && e.data.type === 'px') { const f = XWAIT; XWAIT = null; f(e.data.v); return; } HOLD.push(e); return; }
   const m = e.data;
@@ -8971,7 +8974,7 @@ self.onmessage = e => { if (HOLD) { if (e.data && e.data.type === 'px') { const 
     if (m.type === 'stuecke') { stueckeTask(m.tx, m.ty, m.p).then(r => self.postMessage({ id: m.id, r }), er => self.postMessage({ id: m.id, err: String(er && er.message || er) })); return; }
     return; } /* Runde 338/340 */
   if (m.type === 'dbg') { (async () => { let r; try { r = await eval(m.code); } catch (er) { r = String(er); } post({ type: 'dbg', r: JSON.stringify(r) }); })(); return; } // debug hook for test tools (werkzeuge/)
-  if (m.type === 'route') { planRoute(m.via).then(r => post({ type: 'route', id: m.id, r }), er => post({ type: 'route', id: m.id, r: { err: 'fehler', msg: String(er), leg: 0 } })); return; }
+  if (m.type === 'route') { planRoute(m.via, m.eps).then(r => post({ type: 'route', id: m.id, r }), er => post({ type: 'route', id: m.id, r: { err: 'fehler', msg: String(er), leg: 0 } })); return; }
   if (m.type === 'wo') { whereAmI(m.x, m.z).then(r => post({ type: 'wo', id: m.id, r }), () => post({ type: 'wo', id: m.id, r: null })); return; }
   if (m.type === 'fernlicht') { fernLicht(m.nacht).catch(e => post({ type: 'warn', msg: 'Fernlicht: ' + e.message })); return; }
   if (m.type === 'maptile') { mapTile(m.z, m.x, m.y).catch(err => post({ type: 'maptile', key: m.z + '/' + m.x + '/' + m.y, z: m.z, map: null })); return; }

@@ -5,12 +5,13 @@
    - the traffic makes room for a fast driver and does not drive out in front of one (platz)
    - never stuck: what is in the way for more than ~1.6 s lets the car through
    - the autopilot looks along its line: follows, passes on the free side, waits (auto)
-   Setting "Fahrende Autos" (hx.stoss): ram | schieb | durch */
+   Setting "Fahrende Autos" (hx.stoss): ram | schieb | durch
+   Setting "Autopilot bremst für niemanden" (hx.brech, Runde 721): it keeps to its line at full speed and rams everything out of the way */
 (() => {
 const X = window.HXTR, WAHL = ['ram', 'schieb', 'durch'], N = [0, 0, 0], LIN = new Map();
-const S = window.HXSTOSS = { art: 'ram', n: { streif: 0, schub: 0, flug: 0, geist: 0, hupe: 0 }, hupe: null, gasse: 0, schritt, platz, wagen, auto, seite, wartet, kasten };
-try { const v = localStorage.getItem('hx.stoss'); if (WAHL.includes(v)) S.art = v; } catch (e) { }
-const an = () => S.art !== 'durch' && X.DRV.on && X.DRV.car;
+const S = window.HXSTOSS = { brech: false, art: 'ram', n: { streif: 0, schub: 0, flug: 0, geist: 0, hupe: 0 }, hupe: null, gasse: 0, schritt, platz, wagen, auto, seite, wartet, kasten };
+try { const v = localStorage.getItem('hx.stoss'); if (WAHL.includes(v)) S.art = v; S.brech = localStorage.getItem('hx.brech') === '1'; } catch (e) { }
+const voll = () => S.brech && !!X.DRV.auto, an = () => (S.art !== 'durch' || voll()) && X.DRV.on && X.DRV.car;
 const breite = V => { if (V.brt) return V.brt; let b = 0; const p = V.geo.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 1) b = Math.max(b, Math.abs(p.getX(i))); return V.brt = Math.max(.7, Math.min(2.6, b * 2)); };
 const schwer = (V, len) => V.rail || V.bus || len > 6.8;
 /* two boxes on the ground: overlap in metres and the way out for the first one (N = x, z, depth), 0 = apart */
@@ -31,6 +32,9 @@ function stoss(o, q, V, ov, D, L, B, dt, thr) { const dx = D.x - o.x, dz = D.z -
   const nx = N[0], nz = N[1], fx = Math.sin(o.h), fz = Math.cos(o.h), eig = q === o, ox = fx * ov + (q.ku || 0), oz = fz * ov + (q.kw || 0), s = Math.max(0, -((D.vx - ox) * nx + (D.vz - oz) * nz)), sp = Math.hypot(D.vx, D.vz);
   if (t > 1 && t > s * dt * 2.5 + .3) { q.geist = .3; S.n.geist++; return; } /* deep inside without having driven in: just appeared here (boarding, jump) */
   if (sp < 1.5 && (Math.abs(thr) > .3 || X.DRV.auto)) { q.klemm = (q.klemm || 0) + dt; if (q.klemm > .4) S.gasse = 2; if (q.klemm > 1.6) { q.klemm = 0; q.geist = 1.5; S.n.geist++; return; } }
+  if (voll() && (s > 3 || !eig)) { /* everything flies; buses and trams (their places come from the timetable) let the car through after the blow */
+    if (eig) { X.knockFz(o, Math.max(9, Math.min(26, s))); o.dead = 1; S.n.flug++; } else { q.geist = 1; if (!(q.ton > performance.now())) { q.ton = performance.now() + 900; X.crunch(Math.min(20, s + 4)); } funken(D.x - nx * L, D.z - nz * L, D.y, D.vx, D.vz, 12); }
+    D.vx *= .94; D.vz *= .94; D.shake = Math.min(1, D.shake + .25); return; }
   const dick = !eig || schwer(V, o.len), m = (dick ? 6 : .35 + Math.max(0, o.len - 4.5) * .2) * (X.DRV.car.moto ? 2 : 1), mx = (D.x + o.x - nx * (L - o.len / 2)) / 2, mz = (D.z + o.z - nz * (L - o.len / 2)) / 2;
   if (s > 9 && eig && !dick && S.art === 'ram') { /* hard: it flies like a parked one */
     X.knockFz(o, Math.min(26, s)); o.dead = 1; S.n.flug++; const f = X.DRV.car.moto ? .6 : .78; D.vx *= f; D.vz *= f; D.shake = Math.min(1, D.shake + .3); return; }
@@ -79,7 +83,7 @@ function erlaubt(o, sp, BR, ziel, own) { let v = 99; wer = null; for (let i = 0;
 function frei(A, Rt, n, o, sp) { if (!o) return true; if (!A.li) return false; const w = 14 + sp * 1.1; let acc = 0; for (let k = A.idx; k < n - 1 && acc < w; k++) { if (!(k < A.li.length) || o < A.li[k] || o > A.re[k]) return false; if (k % 2 === 0) { let tx = Rt[k * 2 + 2] - Rt[k * 2], tz = Rt[k * 2 + 3] - Rt[k * 2 + 1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l; const x = Rt[k * 2] - tz * o, z = Rt[k * 2 + 1] + tx * o, q = o < 0 ? -1.2 : 1.2; if (X.buildingAt(x - tz * q, z + tx * q) || X.parkedAt(x, z) || X.parkedAt(x - tz * q, z + tx * q)) return false; }
     acc += Math.hypot(Rt[k * 2 + 2] - Rt[k * 2], Rt[k * 2 + 3] - Rt[k * 2 + 1]); } return true; }
 /* vt: the speed the autopilot wants; back: the speed the traffic allows. A.vo: metres it drives beside its line (left is negative) */
-function auto(A, Rt, n, sp, vt, BR, dt) { S.hupe = null; if (!an() || n < 3) { A.vo = 0; return vt; } const own = X.DRV.car.len / 2; sehen(A, Rt, n, sp, Math.min(150, 30 + sp * 1.2 + sp * sp / BR)); A.vo = A.vo || 0; A.vz = A.vz || 0; if (!nW && !A.vo) { A.wt = 0; return vt; }
+function auto(A, Rt, n, sp, vt, BR, dt) { S.hupe = null; if (!an() || n < 3 || S.brech) { A.vo = A.vz = 0; A.zu = null; return vt; } const own = X.DRV.car.len / 2; sehen(A, Rt, n, sp, Math.min(150, 30 + sp * 1.2 + sp * sp / BR)); A.vo = A.vo || 0; A.vz = A.vz || 0; if (!nW && !A.vo) { A.wt = 0; return vt; }
   const bei = A.quer, cur = Math.min(erlaubt(A.vz, sp, BR, false, own), 99), w1 = wer, eng = cur < vt - 1.5;
   A.vw = (A.vw || 0) - dt; if ((eng || A.vz) && A.vw <= 0) { A.vw = .12; let best = -99, bo = 0; for (const o of PL) { if (o && !frei(A, Rt, n, o, sp)) continue; const neu = Math.abs(o - bei) > .8, e = erlaubt(o, sp, BR, neu, own); let p = Math.min(vt, e) - Math.abs(o) * .35 + (o === A.vz ? 1.5 : 0); if (neu && e <= 0) p = -20; if (p > best) { best = p; bo = o; } }
     if (best > -20 || !frei(A, Rt, n, A.vz, sp)) A.vz = bo; }
@@ -91,5 +95,6 @@ function seite(A, Rt, k, n) { const o = A.vo || 0; if (!o) { A.ox = A.oz = 0; re
 function wartet(A) { return !!(A.zu && an()); }
 /* ---------- setting ---------- */
 { const box = document.querySelector('details.grp[data-g="fahren"] .grpb'); if (box) { const r = document.createElement('div'); r.className = 'row'; r.innerHTML = '<span>Fahrende Autos</span><select aria-label="Was beim Zusammenstoß mit fahrenden Autos passiert"><option value="ram">rammen</option><option value="schieb">nur wegschieben</option><option value="durch">keine Kollision (durchfahren)</option></select>';
-    const s = r.querySelector('select'); s.value = S.art; s.addEventListener('change', () => { S.art = s.value; try { localStorage.setItem('hx.stoss', S.art); } catch (e) { } }); const p = box.querySelectorAll('.row'); if (p[1]) p[1].after(r); else box.appendChild(r); } }
+    const s = r.querySelector('select'); s.value = S.art; s.addEventListener('change', () => { S.art = s.value; try { localStorage.setItem('hx.stoss', S.art); } catch (e) { } }); const p = box.querySelectorAll('.row'); if (p[1]) p[1].after(r); else box.appendChild(r);
+    const h = document.createElement('label'); h.className = 'tog'; h.innerHTML = '<input type="checkbox" id="tBrech"> Autopilot bremst für niemanden (rammt Autos und Radfahrer aus dem Weg)'; const c = h.querySelector('input'); c.checked = S.brech; c.addEventListener('change', () => { S.brech = c.checked; try { localStorage.setItem('hx.brech', c.checked ? '1' : '0'); } catch (e) { } }); box.prepend(h); } }
 })();
