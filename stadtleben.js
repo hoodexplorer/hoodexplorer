@@ -71,7 +71,7 @@ function anWand(B, w, u, y, b, h, feld, vor) { const tx = w.nz, tz = -w.nx, cx =
 
 function* baue(i, k) { const key = bk(i, k), B = { key, x: (i + .5) * Z, z: (k + .5) * Z, y: 0, o: new Topf(), d: new Topf(), weg: [], netz: KNETZ.get(key) || [], bank: [], fest: [] }, x0 = i * Z, z0 = k * Z, drin = (x, z) => x >= x0 && x < x0 + Z && z >= z0 && z < z0 + Z, T = X().terrainH; B.y = T(B.x, B.z); B.yr = undefined; B.quer = window.HXLEBEN ? HXLEBEN.Q.filter(q => Math.abs(q.x - B.x) < Z / 2 + 12 && Math.abs(q.z - B.z) < Z / 2 + 12) : [];
   if (window.HX_TREES) for (const t of HX_TREES.values()) for (let q = 0; q < t.length; q += 2) if (drin(t[q], t[q + 1])) B.weg.push([t[q], t[q + 1], .5]); yield;
-  for (const a of X().PARK.values()) for (let q = 0; q < a.length; q += 6) if (drin(a[q], a[q + 1]) && a[q + 3] >= 0) B.weg.push([a[q], a[q + 1], 1.3]);
+  for (const a of X().PARK.values()) for (let q = 0; q < a.length; q += 6) if (drin(a[q], a[q + 1]) && a[q + 3] >= 0) { const c = Math.cos(a[q + 2]) * 1.5, d = Math.sin(a[q + 2]) * 1.5; for (const e of [-1, 0, 1]) B.weg.push([a[q] + d * e, a[q + 1] + c * e, 1.3]); }
   for (const a of X().STOPS.values()) for (let q = 0; q < a.length; q += 6) if (drin(a[q], a[q + 1])) B.weg.push([a[q], a[q + 1], 5.5]); yield;
   const hx = (s, u, side, off) => [s.ax + s.dx * u - s.dz * off * side, s.az + s.dz * u + s.dx * off * side];
   let nr = 0;

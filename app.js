@@ -535,7 +535,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate(); if (window.HXFERNW) HXFERNW.weg(scene); /* Runde 711 */
-  worker = new Worker('worker.js?v=1450' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1451' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1958,7 +1958,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1450" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1451" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3388,9 +3388,12 @@ function freeSpot(x0, z0) { for (let r = 8; r <= 200; r += 8) { let best = null,
     const h = terrainH(x, z); let s = 0, ok = true; for (let k = 0; k < 8 && ok; k++) { const u = x + Math.cos(k * .7854) * 10, v = z + Math.sin(k * .7854) * 10; if (buildingAt(u, v)) ok = false; else s = Math.max(s, Math.abs(terrainH(u, v) - h)); } if (ok && s < bs) { bs = s; best = [x, z]; } } if (best) return best; } return null; }
 /* Runde 690 (Heidelberger Schloss: the nearest street was 50 m further down in the town): a street point more than 12 m higher or lower gives way to open ground close by at about the same height */
 function nearSpot(x0, z0, maxD) { const s = freeStreetPoint(x0, z0, maxD); if (!s) return null; const h = terrainH(x0, z0), a = Math.abs(terrainH(s[0], s[1]) - h); if (a <= 12) return s; const f = freeSpot(x0, z0); return f && Math.hypot(f[0] - x0, f[1] - z0) < Math.hypot(s[0] - x0, s[1] - z0) && Math.abs(terrainH(f[0], f[1]) - h) < a ? f : s; }
-let placeTries = 0;
+let placeTries = 0, placeWait = 0;
 function placePlayer(last) {
   const best = nearSpot(0, 0, 400);
+  /* Runde 719 (Münster: one start in three stood 220 m away behind a house wall): the first tile that came in was a neighbour, and its nearest street was taken.
+     A street more than 25 m off counts only when the tile of the place itself, and the ones up to 60 m around it, are there */
+  if (!last && PRUEF === null && ISO === null) { const d = best ? Math.hypot(best[0], best[1]) : 60, m = Math.min(d, 60); if (d > 25 && ++placeWait < 14 && ![[0, 0], [m, 0], [-m, 0], [0, m], [0, -m]].every(q => goalLoaded(q[0], q[1]))) return; }
   if (!best && !last && ++placeTries < 4 && PRUEF === null && ISO === null) return; // wait for more map tiles before giving up
   if (LASTPOS && !(REISE && best) && PRUEF === null && ISO === null) { P.x = 0; P.z = 0; P.yaw = LASTPOS.yaw || 0; // exactly where the last session ended
     /* Runde 538 (Nutzer: Tab geschlossen während der Fahrt - dann ist die Fahrt weg; ausgestiegen auf sicherem Platz): the last position was the
@@ -3726,7 +3729,7 @@ function groundAround(R) { // how many of 9 points (figure + 8 around it at R m)
   let n = 0; for (let k = -1; k < 8; k++) { const x = P.x + (k < 0 ? 0 : Math.cos(k * Math.PI / 4) * R), z = P.z + (k < 0 ? 0 : Math.sin(k * Math.PI / 4) * R);
     if (boxes.some(b => x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z)) n++; }
   return n; }
-setInterval(() => { if (started && !worldReady && P.placed) checkReady(); }, 300); // blocks appear frame by frame, not with a message
+setInterval(() => { if (started && !worldReady) checkReady(); }, 300); // blocks appear frame by frame, not with a message
 /* Runde 120 (simulated map outage in the middle of a game: the figure walked on into a sky-blue void without any ground): where no
    ground block lies under and around the figure, the plain meadow plane stands in at the figure's height until the tiles arrive */
 setInterval(() => { if (!TERRAIN || !worldReady) return; const v = groundAround(25) === 0; ground.visible = v; ground.position.y = v ? P.y - .06 : -.06; }, 500);
@@ -5265,6 +5268,30 @@ function engAn(R) { const n = R.length / 2, w = new Uint8Array(n), o = new Uint8
   if (any) for (let k = 0; k < n - 1; k++) { let m = 0; for (let q = Math.max(0, k - 2); q <= Math.min(n - 1, k + 2); q++) { const v = s[q] * (1 - Math.abs(q - k) * .3); if (Math.abs(v) > Math.abs(m)) m = v; } if (s[k] && s[k] * m < 0) m = s[k]; if (m) { R[k * 2] += X[k] * m; R[k * 2 + 1] += Z[k] * m; } }
   for (let k = 0; k < n; k++) if (w[k]) for (let q = Math.max(0, k - 3); q <= Math.min(n - 1, k + 3); q++) o[q] = 1;
   return o; }
+/* Runde 719 (Leipzig, Heidelberg: the car stood in a pedestrian zone, the nearest street lay 110 m away behind houses, and it drove at them): the way over
+   open ground - squares, paths, yards - from (x0, z0) to (x1, z1), 1.6 m off every wall. A* on a 2 m grid, at most 14000 cells; null: walled in.
+   Only asked for when a house stands in the straight line, and kept while the car follows it (A.um) */
+function freiWeg(x0, z0, x1, z1, K = 1.6) { const RAND = 70, ox = Math.min(x0, x1) - RAND, oz = Math.min(z0, z1) - RAND, B = Math.ceil(Math.abs(x1 - x0) + 2 * RAND), T = Math.ceil(Math.abs(z1 - z0) + 2 * RAND), R = new Uint8Array(B * T);
+  /* the outlines drawn once into a 1 m grid (edges and inside): asking every outline for every cell took half a second on a phone */
+  const seen = new Set(); for (let i = Math.floor(ox / CELL); i <= Math.floor((ox + B) / CELL); i++) for (let j = Math.floor(oz / CELL); j <= Math.floor((oz + T) / CELL); j++) for (const it of bgrid.get(gk(i, j)) || []) { if (seen.has(it)) continue; seen.add(it); if (itemGhost(it) || it.l2cov) continue; const p = it.p, n = p.length;
+    for (let a = 0, b = n - 2; a < n; b = a, a += 2) { const ax = p[b] - ox, az = p[b + 1] - oz, dx = p[a] - p[b], dz = p[a + 1] - p[b + 1], m = Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) * 1.5) || 1; for (let q = 0; q <= m; q++) { const u = Math.floor(ax + dx * q / m), v = Math.floor(az + dz * q / m); if (u >= 0 && v >= 0 && u < B && v < T) R[v * B + u] = 1; } }
+    for (let v = Math.max(0, Math.floor(it.minz - oz)), e = Math.min(T - 1, Math.floor(it.maxz - oz)); v <= e; v++) { const z = oz + v + .5, X = []; for (let a = 0, b = n - 2; a < n; b = a, a += 2) if ((p[a + 1] > z) !== (p[b + 1] > z)) X.push((p[b] - p[a]) * (z - p[a + 1]) / (p[b + 1] - p[a + 1]) + p[a] - ox); X.sort((q, w) => q - w); for (let q = 0; q + 1 < X.length; q += 2) for (let u = Math.max(0, Math.round(X[q])); u < X[q + 1] && u < B; u++) R[v * B + u] = 1; } }
+  const pass = PASS_APP.size > 0, da = (x, z) => { const u = Math.floor(x - ox), v = Math.floor(z - oz); return u < 0 || v < 0 || u >= B || v >= T || R[v * B + u] === 1 && !(pass && inPassage(x, z)); }, wand = (x, z) => da(x, z) || da(x + K, z) || da(x - K, z) || da(x, z + K) || da(x, z - K);
+  /* A*: arrays over 2 m cells; 0 not looked at, 1 free, 2 blocked, 3 done */
+  const C = 2, W = B >> 1, D = T >> 1, st = new Uint8Array(W * D), G = new Float32Array(W * D).fill(1e9), Y = new Float32Array(W * D), von = new Int32Array(W * D).fill(-1), X = i => ox + i * C + 1, Z = j => oz + j * C + 1;
+  const si = Math.floor((x0 - ox) / C), sj = Math.floor((z0 - oz) / C), ti = Math.floor((x1 - ox) / C), tj = Math.floor((z1 - oz) / C), h = (i, j) => Math.hypot(i - ti, j - tj), H = [];
+  const frei = (i, j) => { if (i < 0 || j < 0 || i >= W || j >= D) return false; const k = j * W + i; if (!st[k]) { const x = X(i), z = Z(j); if (Math.abs(i - si) + Math.abs(j - sj) > 1 && (wand(x, z) || waterAt(x, z))) st[k] = 2; else { st[k] = 1; Y[k] = terrainH(x, z); } } return st[k] !== 2; };
+  const push = e => { let n = H.push(e) - 1; while (n) { const p = (n - 1) >> 1; if (H[p][0] <= e[0]) break; H[n] = H[p]; n = p; } H[n] = e; }, pop = () => { const t = H[0], e = H.pop(), m = H.length; if (m) { let n = 0; for (;;) { let c = n * 2 + 1; if (c >= m) break; if (c + 1 < m && H[c + 1][0] < H[c][0]) c++; if (H[c][0] >= e[0]) break; H[n] = H[c]; n = c; } H[n] = e; } return t; };
+  frei(si, sj); G[sj * W + si] = 0; push([h(si, sj), si, sj]); let ziel = -1, zahl = 0; while (H.length && zahl < 14000) { const [, i, j] = pop(), k = j * W + i; if (st[k] === 3) continue; st[k] = 3; zahl++; if (Math.abs(i - ti) < 2 && Math.abs(j - tj) < 2) { ziel = k; break; }
+    for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { if (!u && !v) continue; const a = i + u, b = j + v, q = b * W + a; if (!frei(a, b) || st[q] === 3 || (u && v && (!frei(a, j) || !frei(i, b)))) continue; const l = G[k] + (u && v ? 1.414 : 1); if (l >= G[q] || Math.abs(Y[q] - Y[k]) > 1.2) continue; G[q] = l; von[q] = k; push([l + h(a, b), a, b]); } }
+  if (ziel < 0) return null; const P = []; for (let k = ziel; k >= 0; k = von[k]) P.push([X(k % W), Z(Math.floor(k / W))]); P.push([x0, z0]); P.reverse(); P.push([x1, z1]);
+  /* straight pieces instead of the steps of the grid, a point every 3 m */
+  const sicht = (p, q) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]); for (let d = 2; d < L; d += 1.5) if (wand(p[0] + (q[0] - p[0]) * d / L, p[1] + (q[1] - p[1]) * d / L)) return false; return true; };
+  const o = []; let n = 0; while (n < P.length - 1) { let m = n + 1; for (let s = 32; s > 0; s >>= 1) while (m + s < P.length && s <= 32 && sicht(P[n], P[m + s])) m += s; const p = P[n], q = P[m], L = Math.hypot(q[0] - p[0], q[1] - p[1]), c = Math.max(1, Math.round(L / 3)); for (let e = 0; e < c; e++) o.push(p[0] + (q[0] - p[0]) * e / c, p[1] + (q[1] - p[1]) * e / c); n = m; }
+  return o; }
+function vorweg(A, x1, z1) { const L = Math.hypot(x1 - DV.x, z1 - DV.z); if (L < 8 || L > 420) return null; let zu = false; for (let d = 3; d < L - 1 && !zu; d += 2) zu = !!buildingAt(DV.x + (x1 - DV.x) * d / L, DV.z + (z1 - DV.z) * d / L); if (!zu) return null;
+  const U = A.um; if (U && Math.hypot(U.x - x1, U.z - z1) < 3) { if (!U.p) return null; let b = 64, bk = -1; for (let k = 0; k < U.p.length; k += 2) { const d = (U.p[k] - DV.x) ** 2 + (U.p[k + 1] - DV.z) ** 2; if (d < b) { b = d; bk = k; } } if (bk >= 0) return U.p.slice(bk); }
+  A.um = { x: x1, z: z1, p: freiWeg(DV.x, DV.z, x1, z1) || freiWeg(DV.x, DV.z, x1, z1, 1) /* a narrow lane */ }; return A.um.p; }
 function makeRoute() {
   const A = DRV.auto; if (!A) return;
   const G = buildGraph(); if (!G.xs.length) { lineRoute(A); return; }
@@ -5345,7 +5372,8 @@ function makeRoute() {
   if (dt < 60 && !fb && pts.length >= 2) { const ex = pts[pts.length - 2], ez = pts[pts.length - 1], L = Math.hypot(A.x - ex, A.z - ez); let free = true;
     for (let s = 2; s < L && free; s += 2) { const x = ex + (A.x - ex) * s / L, z = ez + (A.z - ez) * s / L; if (buildingAt(x, z) || waterAt(x, z)) free = false; }
     if (free) pts.push(A.x, A.z); }
-  DRV.route = Float32Array.from(pts); A.eng = engAn(DRV.route); DRV.routeFor = A; A.fb = fb; A.idx = 0; A.partial = dt > 150; A.onLine = false; A.endDist = Math.hypot(G.xs[nodes[nodes.length - 1]] - A.x, G.zs[nodes[nodes.length - 1]] - A.z); // fb: only to the reachable point nearest the goal
+  const vor = pts.length ? vorweg(A, pts[0], pts[1]) : null; if (vor) { const n = vor.length / 2; for (const k of ['li', 're']) { const l = new Float32Array(n + N); l.set(A[k], n); A[k] = l; } pts.unshift(...vor); }
+  DRV.route = Float32Array.from(pts); A.eng = engAn(DRV.route); if (vor) A.eng.fill(1, 0, vor.length / 2); DRV.routeFor = A; A.fb = fb; A.idx = 0; A.partial = dt > 150; A.onLine = false; A.endDist = Math.hypot(G.xs[nodes[nodes.length - 1]] - A.x, G.zs[nodes[nodes.length - 1]] - A.z); // fb: only to the reachable point nearest the goal
 }
 function driveTo(x, z, label, next, line) { // next (Runde 139, saved routes): called at an intermediate goal instead of stopping there; line: the planned street line to it
   DRV.auto = { x, z, label: label || 'Ziel', idx: 0, t: 0, partial: false, next, line };
