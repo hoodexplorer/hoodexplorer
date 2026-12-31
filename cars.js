@@ -24,6 +24,7 @@ const PARKD = { v: .5 }; try { const v = localStorage.getItem('hx.parkd'); if (v
 function parkKeep(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s) < PARKD.v; }
 function parkFilter(key, a) { if (key === 'drv') return; for (let i = 0; i < a.length; i += 6) { const v = a[i + 3]; let t; if (v >= 0 && v < 8) t = v; else if (v <= -2 && v > -10) t = -2 - v; else continue; a[i + 3] = parkKeep(a[i], a[i + 1]) ? t : -2 - t; } }
 function setParkDensity(v) { PARKD.v = Math.max(0, Math.min(1, v)); try { localStorage.setItem('hx.parkd', String(PARKD.v)); } catch (e) { } for (const [k, a] of carTiles) parkFilter(k, a); carDirty = true; carVer++; }
+const PARKY = new Map(), parkKey = (x, z) => Math.round(Math.fround(x) * 4) + '/' + Math.round(Math.fround(z) * 4), parkH = (x, z) => PARKY.size ? PARKY.get(parkKey(x, z)) : undefined; /* Runde 723: heights of cars left on bridges */
 function setCarTile(key, arr) { if (arr && arr.length) { parkFilter(key, arr); carTiles.set(key, arr); } else carTiles.delete(key); carDirty = true; carVer++; }
 function dropCarTiles(prefix) { for (const k of [...carTiles.keys()]) if (k.startsWith(prefix)) { carTiles.delete(k); carDirty = true; carVer++; } }
 const fract7 = v => v - Math.floor(v);
@@ -60,8 +61,8 @@ function updateCarInstances(px, pz) {
     const a = near[o + 1], i = near[o + 2], t = a[i + 3] | 0, m = carMeshes[t]; if (!m || cnt[t] >= CAR_MAX) continue;
     // on a slope the car follows the road: pitch from the terrain in front/behind, roll from left/right (phone test: cars stood level on steep streets)
     const x = a[i], z = a[i + 1], hd = a[i + 2], fx = Math.sin(hd), fz = Math.cos(hd), rx = Math.cos(hd), rz = -Math.sin(hd);
-    const hF = terrainH(x + fx * 1.9, z + fz * 1.9), hB = terrainH(x - fx * 1.9, z - fz * 1.9), hR = terrainH(x + rx * .85, z + rz * .85), hL = terrainH(x - rx * .85, z - rz * .85);
-    const pz9 = t < 8 ? parkFz(a, i) : -1; if (pz9 >= 0) { const V = window.HXFZ.build()[pz9]; if (V) { const L = V.stand !== undefined ? .7 : Math.max(1.9, V.len * .42), vh = terrainH(x + fx * L, z + fz * L), hh = terrainH(x - fx * L, z - fz * L);
+    const yP = parkH(x, z), hF = terrainH(x + fx * 1.9, z + fz * 1.9, yP), hB = terrainH(x - fx * 1.9, z - fz * 1.9, yP), hR = terrainH(x + rx * .85, z + rz * .85, yP), hL = terrainH(x - rx * .85, z - rz * .85, yP);
+    const pz9 = t < 8 ? parkFz(a, i) : -1; if (pz9 >= 0) { const V = window.HXFZ.build()[pz9]; if (V) { const L = V.stand !== undefined ? .7 : Math.max(1.9, V.len * .42), vh = terrainH(x + fx * L, z + fz * L, yP), hh = terrainH(x - fx * L, z - fz * L, yP);
       _e.set(-Math.atan2(vh - hh, 2 * L), hd, V.stand !== undefined ? -.17 : 0, 'YXZ'); _q.setFromEuler(_e); _p.set(x, (vh + hh) / 2, z); PARKFZ.push({ v: pz9, m: new THREE.Matrix4().compose(_p, _q, _s), c: CAR_COLOURS[a[i + 4] | 0] || CAR_COLOURS[0], st: {}, k: V.cls === 'car' || V.cls === 'sport' }); } continue; }
     if (t >= 8) _e.set(0, hd, 0, 'YXZ'); /* boats and aircraft stay level */ else _e.set(-Math.atan2(hF - hB, 3.8), hd, Math.atan2(hR - hL, 1.7), 'YXZ'); _q.setFromEuler(_e);
     const sd = a[i + 5] % 1; _s.set(.94 + .12 * fract7(sd * 3.7), .95 + .1 * fract7(sd * 5.3), .93 + .14 * fract7(sd * 9.1)); // every car a little different in size

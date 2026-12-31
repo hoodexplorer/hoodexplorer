@@ -67,7 +67,9 @@ function aussen(geo, ohne) { if (!geo || !geo.index) return; const u = geo.userD
 E.an = (an, c) => { if (!an && E.S) aussen(E.S.geo, false); if (an === E.on) return; E.on = an; E.kopf = 0; if (an) { E.nocut = window.HXNOCUT; window.HXNOCUT = true; } else { window.HXNOCUT = E.nocut || undefined; sicht = ''; zeig(false); c.fov = 46; c.near = .5; c.updateProjectionMatrix(); } };
 E.weg = () => zeig(false);
 E.dreh = dx => { E.kopf = Math.max(-1.9, Math.min(1.9, E.kopf - dx)); E.ruhe = 1.6; };
-E.fuss = (c, P, look, dt, auge) => { sicht = 'fuss'; linse(c, 74, .2); c.position.set(P.x, auge, P.z); c.rotation.set(look * 1.15, P.yaw + PI, 0, 'YXZ'); E.yaw = P.yaw; return P.yaw; };
+/* Runde 723 (Nutzer: nothing but blue): looking up ends where the horizon still shows at the lower edge */
+const heb = (c, look, ab, p) => look > 0 ? look * (c.fov * PI / 360 - .05 - p) : look * ab;
+E.fuss = (c, P, look, dt, auge) => { sicht = 'fuss'; linse(c, 74, .2); c.position.set(P.x, auge, P.z); c.rotation.set(heb(c, look, 1.15, 0), P.yaw + PI, 0, 'YXZ'); E.yaw = P.yaw; return P.yaw; };
 const kopfZurueck = (dt, v) => { if ((E.ruhe -= dt) < 0 && v > 1.5) { E.kopf *= Math.exp(-dt * 4); if (Math.abs(E.kopf) < .004) E.kopf = 0; } };
 /* am Steuer: Mt = Lage des Fahrzeugs in der Welt */
 E.auto = (c, DV, car, V, geo, Mt, col, look, dt) => { S = E.S && E.S.geo === geo ? E.S : (E.S = Object.assign(platz(V, geo.boundingBox || (geo.computeBoundingBox(), geo.boundingBox)), { geo })); if (!geo.userData.ganz) aussen(geo, true); const sp = Math.hypot(DV.vx, DV.vz); sicht = 'auto'; linse(c, S.moto ? 82 : 80, S.r === 'pkw' || S.r === 'sport' ? .8 : .3); kopfZurueck(dt, sp);
@@ -77,11 +79,11 @@ E.auto = (c, DV, car, V, geo, Mt, col, look, dt) => { S = E.S && E.S.geo === geo
   F.X = X; F.Z = Z; e.x = F.nick; e.z = F.roll; q.setFromEuler(e); v.set(S.x, S.y, S.z).applyQuaternion(q); c.position.set(X + v.x, F.y + v.y, Z + v.z); E.neig = 0; (E.M = E.M || new T.Matrix4()).compose(E.ort = (E.ort || new T.Vector3()).set(X, F.y, Z), q, eins); (E.lage = E.lage || new T.Quaternion()).copy(q); (E.auge = E.auge || new T.Vector3()).copy(c.position);
   if (S.moto) { E.neig = F.roll * .45; e.z = F.roll * .3; q.setFromEuler(e); }
   if (DV.shake > .02) c.position.y += (Math.random() - .5) * DV.shake * .05;
-  E.pitch = S.p + look * .9; e.set(E.pitch, PI + E.kopf, 0, 'YXZ'); c.quaternion.copy(q).multiply(q2.setFromEuler(e)); E.col = V && V.id === 'mPolizei' ? [.96, .97, 1] : col;
+  E.pitch = S.p + heb(c, look, .9, S.p); e.set(E.pitch, PI + E.kopf, 0, 'YXZ'); c.quaternion.copy(q).multiply(q2.setFromEuler(e)); E.col = V && V.id === 'mPolizei' ? [.96, .97, 1] : col;
   E.lenk = (E.lenk || 0) + (DV.steer - (E.lenk || 0)) * Math.min(1, dt * 9); E.sp = sp; E.U = Math.min(1, .12 + (sp * 3.6 % 38) / 38 * .5 + sp / 70); e.setFromQuaternion(q, 'YXZ'); return E.yaw = e.y; };
 /* mitfahren: vorn im ersten Wagen */
 E.mit = (c, ps, y, len, look, dt) => { y = E.my = E.my === undefined || Math.abs(E.my - y) > 1.5 ? y : E.my + (y - E.my) * Math.min(1, dt * 8); const bahn = ps.cat !== 'bus', h = Math.atan2(ps.dx, ps.dz), d = len / 2 - 1.3, x = bahn ? 0 : .5; S = bahn ? { r: 'bahn' } : { r: 'lkw', w: .77 }; E.neig = 0; E.lenk = 0; E.sp = ps.v || 0; E.U = Math.min(.8, .15 + E.sp / 30); E.col = [.8, .8, .8]; sicht = 'auto'; linse(c, 78, .3); kopfZurueck(dt, ps.v || 0);
-  c.position.set(ps.x + ps.dx * d + ps.dz * x, y + (bahn ? 2.35 : 2), ps.z + ps.dz * d - ps.dx * x); E.pitch = (bahn ? -.14 : -.17) + look * .9; q.setFromEuler(e.set(0, h, 0)); c.quaternion.copy(q).multiply(q2.setFromEuler(e.set(E.pitch, PI + E.kopf, 0, 'YXZ'))); return E.yaw = h; };
+  c.position.set(ps.x + ps.dx * d + ps.dz * x, y + (bahn ? 2.35 : 2), ps.z + ps.dz * d - ps.dx * x); E.pitch = (bahn ? -.14 : -.17) + heb(c, look, .9, bahn ? -.14 : -.17); q.setFromEuler(e.set(0, h, 0)); c.quaternion.copy(q).multiply(q2.setFromEuler(e.set(E.pitch, PI + E.kopf, 0, 'YXZ'))); return E.yaw = h; };
 /* ---------------- zeichnen, nur wenn sich etwas geändert hat ---------------- */
 const rund = (x, n) => Math.round(x * n);
 E.nach = (c, hemi, sun, nacht, H, P, def, zeit, ton) => { if (!E.on || !sicht) return zeig(false); const fuss = sicht === 'fuss', id = fuss ? H.id : '';

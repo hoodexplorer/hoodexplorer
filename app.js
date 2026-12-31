@@ -538,7 +538,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate(); if (window.HXFERNW) HXFERNW.weg(scene); /* Runde 711 */
-  worker = new Worker('worker.js?v=1454' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1455' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1961,7 +1961,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1454" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1455" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2739,9 +2739,13 @@ function carTop(x, z) {
   let top = -Infinity; const ix = Math.floor(x / 8), iz = Math.floor(z / 8);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = CARG.g.get((ix + a) * 100003 + iz + b); if (!l) continue;
     for (let i = 0; i < l.length; i += 3) { const dx = x - l[i], dz = z - l[i + 1], s = Math.sin(l[i + 2]), c = Math.cos(l[i + 2]);
-      if (Math.abs(dx * s + dz * c) < 2.0 && Math.abs(dx * c - dz * s) < .9) top = Math.max(top, terrainH(l[i], l[i + 1]) + 1.45); } }
+      if (Math.abs(dx * s + dz * c) < 2.0 && Math.abs(dx * c - dz * s) < .9) top = Math.max(top, terrainH(l[i], l[i + 1], parkH(l[i], l[i + 1])) + 1.45); } }
   return top; }
 function objTop(x, z) { const b = buildingAt(x, z); return Math.max(b ? b.h : -Infinity, carTop(x, z)); }
+/* Runde 723 (Nutzer, Neue Mainbrücke Ochsenfurt: the car stood in the river under the bridge): whoever is set down (getting in and out, back on the road,
+   the autopilot's jump, reload, teleport) keeps the height he had (y); over water a bridge's deck always counts, never the river below it */
+function setzH(x, z, y) { const h = terrainH(x, z, y); if (waterAt(x, z)) { const d = spanDeck(x, z); if (d !== null && d > h + 1) return d; } return h; }
+function parkMerk(x, z, y) { const h = setzH(x, z, y); if (h > terrainH(x, z) + 1) PARKY.set(parkKey(x, z), h); return h; } // a car left on a bridge stays on it
 function groundAt(x, z, y) { const w = waterFloor(x, z); return w ? w.y : terrainH(x, z, y); }
 // what the figure meets ahead: ground, a railing (as a thin wall ~1 m high) or a solid top - the highest
 function surfAhead(x, z, y) { let s = groundAt(x, z, y); const o = objTop(x, z); if (o > s) s = o; if (railAt(x, z)) s = Math.max(s, terrainRaw(x, z) + 1.0); return s; }
@@ -3223,12 +3227,13 @@ const PASSC = { a: -1, b: -1, c: -1, t: 0, x: 1e9, z: 1e9 };
 /* Runde 722 (Köln, Nord-Süd-Fahrt: the car hung at the tunnel mouth): a house often stands over the end of a tunnel where the floor still lies at
    ground height, and over the street that comes out of it - there it counted as a wall. A stretch under a house that touches a tunnel end is a
    gateway too (list 'tun': no back wall, the tunnel goes on behind it). */
-const flachT = (x, z) => { const f = tubeY(x, z); return f !== null && f > tunGround(x, z) - 1.3; };
-function passTun(r, out) { const p = r.p, n = p.length, hw = (r.w || 4) / 2 + .6, t = r.k === 't', A = t || tubeY(p[0], p[1]) !== null, E = t || tubeY(p[n - 2], p[n - 1]) !== null; if (!A && !E) return; let run = null, von = false, x = 0, z = 0;
-  const zu = am => { if (run && (von || am) && Math.hypot(x - run[0], z - run[1]) >= 1) out.push(run[0], run[1], x, z, hw); run = null; };
+const flachT = (x, z) => { const f = tubeY(x, z); return f === null /* Runde 723 (Rostock, Kuhstraße): under 20 m a tunnel gets no tube, it is a way through the house */ || f > tunGround(x, z) - 1.3; };
+let JOINT = new Map(); const joint = (x, z) => JOINT.get(Math.round(x * 2) + '/' + Math.round(z * 2)) > 1;
+function passTun(r, out) { const p = r.p, n = p.length, hw = (r.w || 4) / 2 + .6, t = r.k === 't', tA = t || tubeY(p[0], p[1]) !== null, tE = t || tubeY(p[n - 2], p[n - 1]) !== null, A = tA || joint(p[0], p[1]), E = tE || joint(p[n - 2], p[n - 1]); /* Runde 723 (Trier, Ulm, Meißen): a way through a house is often cut in two under it, neither piece came from the open and went out again */ if (!A && !E) return; let run = null, von = false, x = 0, z = 0, raus = false;
+  const zu = am => { if (run && (von || am) && (von && tA || am && tE || (raus || r.w >= 5) && Math.hypot(x - run[0], z - run[1]) <= 40) && Math.hypot(x - run[0], z - run[1]) >= 1) out.push(run[0], run[1], x, z, hw); run = null; };
   for (let i = 0; i + 3 < n; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz); if (l < .05) continue; const ox = -dz / l * hw * .8, oz = dx / l * hw * .8;
     for (let u = 0, k = Math.max(1, Math.ceil(l / 2)); u <= k; u++) { const X = p[i] + dx * u / k, Z = p[i + 1] + dz * u / k, inB = (!t || flachT(X, Z)) && [0, 1, -1].some(q => { const b = rawBuildingAt(X + ox * q, Z + oz * q); return b && b.h - b.base > 2.5; });
-      if (inB) { if (!run) { run = [X, Z]; von = t || A && i === 0 && u === 0; } x = X; z = Z; } else zu(t); }
+      if (inB) { if (!run) { run = [X, Z]; von = t || A && i === 0 && u === 0; } x = X; z = Z; } else { raus = true; zu(t); } }
     if (run && i + 5 < n) { const w = von; zu(true); run = [p[i + 2], p[i + 3]]; von = w; x = run[0]; z = run[1]; } } /* one piece per bend */
   zu(E); }
 function passRoad(r, out) { const p = r.p, hw = (r.w || 4) / 2 + .6; let run = null, seenOut = false;
@@ -3242,8 +3247,9 @@ function updPassages() { const now = performance.now(); if (now - PASSC.t < 2000
   if (PASSC.a === TILEVER && PASSC.b === L2VER && PASSC.c === bgrid.size && Math.hypot(px - PASSC.x, pz - PASSC.z) < 200) return;
   PASSC.a = TILEVER; PASSC.b = L2VER; PASSC.c = bgrid.size; PASSC.x = px; PASSC.z = pz; const out = [], tun = [], near = [px, pz, 500], list = [];
   for (const t of tiles.values()) for (const r of t.roads || []) { if (r.k !== 'm' && r.k !== 'p' && (r.k !== 't' || r.rail)) continue; if (roadNear(r, near)) list.push(r); }
+  { const J = JOINT = new Map(); for (const r of list) { const p = r.p, n = p.length; for (const i of [0, n - 2]) { const k = Math.round(p[i] * 2) + '/' + Math.round(p[i + 1] * 2); J.set(k, (J.get(k) || 0) + 1); } } }
   let i = 0; PASSC.busy = true;
-  const job = () => { const t0 = performance.now(); try { while (i < list.length && performance.now() - t0 < 2) { const q = list[i++]; if (q.k !== 't') passRoad(q, out); if (q.k !== 'p' && TUN.segs.length) passTun(q, tun); } } catch (e) { PASSC.busy = false; throw e; }
+  const job = () => { const t0 = performance.now(); try { while (i < list.length && performance.now() - t0 < 2) { const q = list[i++]; if (q.k !== 't') passRoad(q, out); if (q.k !== 'p') passTun(q, tun); } } catch (e) { PASSC.busy = false; throw e; }
     if (i < list.length) { JOBQ[2].push(job); return; } PASSC.busy = false; if (tun.length) PASS_APP.set('tun', Float32Array.from(tun)); else PASS_APP.delete('tun'); if (out.length) PASS_APP.set('auto', Float32Array.from(out)); else PASS_APP.delete('auto'); };
   JOBQ[2].push(job); }
 /* Runde 353 (Nutzer, Ornbau: "ein Haus quer über der Straße" - the Oberes Tor, mapped as tunnel=building_passage): passages were open to walk
@@ -3291,16 +3297,16 @@ function passLining(L) { if (PASSV.mesh) { scene.remove(PASSV.mesh); PASSV.mesh.
     if (shut) Q(pt(bx, bz, yb, -kR, -.3), pt(bx, bz, yb, kL, -.3), pt(bx, bz, yb, kL, top + .45), pt(bx, bz, yb, -kR, top + .45)); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
   PASSV.mesh = new THREE.Mesh(g, PASSMAT); PASSV.mesh.frustumCulled = false; scene.add(PASSV.mesh); }
-function buildingAt(x, z) {
+function buildingAt(x, z, y) {
   if (PASS_APP.size && WELT !== 'mittel' && WELT !== 'west' && inPassage(x, z)) return null; /* Runde 696: no gateways through the houses of the kit */ /* Runde 248: through a building passage */
-  return rawBuildingAt(x, z);
+  return rawBuildingAt(x, z, y);
 }
 /* Runde 356 (Nutzer, Ornbau Altstadt 4/5 against Google Earth: an open lane between two houses became a gateway - the left edge lay in one
    house, the right edge in the next): a passage needs ONE house over both edges. Any outline over 2.5 m counts (ghosts too: they mark LoD2) */
 function sameHouse(ax, az, bx, bz) { for (const it of bgrid.get(gk(Math.floor(ax / CELL), Math.floor(az / CELL))) || []) if (it.h - it.base > 2.5 && ax >= it.minx && ax <= it.maxx && az >= it.minz && az <= it.maxz && bx >= it.minx && bx <= it.maxx && bz >= it.minz && bz <= it.maxz && inPoly(ax, az, it.p) && inPoly(bx, bz, it.p)) return true; return false; }
-function rawBuildingAt(x, z) {
+function rawBuildingAt(x, z, y) { /* y: only what stands in the way at this height (Runde 723) */
   const arr = bgrid.get(gk(Math.floor(x / CELL), Math.floor(z / CELL))); if (!arr) return null; let best = null;
-  for (const it of arr) { if (x < it.minx || x > it.maxx || z < it.minz || z > it.maxz) continue; if (inPoly(x, z, it.p) && (!best || it.h > best.h) && !itemGhost(it) && !(it.l2cov && !(lod2Top(x, z) > it.base + 1.2))) best = it; }
+  for (const it of arr) { if (x < it.minx || x > it.maxx || z < it.minz || z > it.maxz) continue; if (y !== undefined && (it.h < y + .6 || it.base > y + 2.2)) continue; if (inPoly(x, z, it.p) && (!best || it.h > best.h) && !itemGhost(it) && !(it.l2cov && !(lod2Top(x, z) > it.base + 1.2))) best = it; }
   return best;
 }
 function ladenAt(x, z) { for (const it of bgrid.get(gk(Math.floor(x / CELL), Math.floor(z / CELL))) || []) if (it.shop && x >= it.minx && x <= it.maxx && z >= it.minz && z <= it.maxz && inPoly(x, z, it.p)) return true; return false; } /* Runde 718 */
@@ -3413,7 +3419,7 @@ function placePlayer(last) {
     /* Runde 538 (Nutzer: Tab geschlossen während der Fahrt - dann ist die Fahrt weg; ausgestiegen auf sicherem Platz): the last position was the
        vehicle's (road, rails, above a tunnel) - stand where getting out would put the figure: a pavement, no house, tunnel or courtyard */
     if (LASTPOS.ride && !(exitOk(0, 0) && !onRoadAt(0, 0))) { const q = exitPoint({ x: 0, z: 0, dx: 0, dz: 1, tun: true, cat: 'bahn', mode: '' }); if (q) { P.x = q[0]; P.z = q[1]; } } }
-  else if (best && PRUEF === null && ISO === null) { P.x = best[0]; P.z = best[1]; } else if (PRUEF === null && ISO === null && walkBlocked(P.x, P.z)) { const f = freeSpot(P.x, P.z); if (f) { P.x = f[0]; P.z = f[1]; } } P.placed = true; P.y = terrainH(P.x, P.z); P.vy = 0; // stands on the ground right away
+  else if (best && PRUEF === null && ISO === null) { P.x = best[0]; P.z = best[1]; } else if (PRUEF === null && ISO === null && walkBlocked(P.x, P.z)) { const f = freeSpot(P.x, P.z); if (f) { P.x = f[0]; P.z = f[1]; } } P.placed = true; P.y = setzH(P.x, P.z, LASTPOS && LASTPOS.hoch && !P.x && !P.z ? terrainH(0, 0) + LASTPOS.hoch : undefined); P.vy = 0; // stands on the ground right away
   camera.position.set(P.x, 12, P.z + 16);
 }
 
@@ -3625,7 +3631,7 @@ function selectAt(x, z, label, ort) {
 function jumpTo(x, z, ort) { stopGoCar();
   // up to 30 km from the start the world can simply continue there; farther away a new start point keeps the numbers small
   if (Math.hypot(x, z) > 30000) { const ll = toLatLon(x, z); profile = Object.assign({}, profile, { lat: +ll[0].toFixed(6), lon: +ll[1].toFixed(6), label: $('bmInfo').textContent.split(' · ')[0] }); store.set('hx.profile', profile); store.set('hx.lastPos', null); location.href = location.pathname; return; }
-  const f = ort && ort.ex !== undefined && !walkBlocked(ort.ex, ort.ez) ? [ort.ex, ort.ez] : freeStreetPoint(x, z, 150); if (ort && f) P.yaw = Math.atan2(x - f[0], z - f[1]); /* Runde 710: in front of the booth or the lift itself, looking at the place */ P.x = f ? f[0] : x; P.z = f ? f[1] : z; P.y = terrainH(P.x, P.z); P.vy = 0; P.speed = 0;
+  const f = ort && ort.ex !== undefined && !walkBlocked(ort.ex, ort.ez) ? [ort.ex, ort.ez] : freeStreetPoint(x, z, 150); if (ort && f) P.yaw = Math.atan2(x - f[0], z - f[1]); /* Runde 710: in front of the booth or the lift itself, looking at the place */ P.x = f ? f[0] : x; P.z = f ? f[1] : z; P.y = setzH(P.x, P.z); P.vy = 0; P.speed = 0;
   if (worker) worker.postMessage({ type: 'pos', x: P.x, z: P.z });
   /* Runde 466 (Nutzer: Matrix beim Teleport): where the world is not built yet, the jump loads like the start - Matrix, card, no steering */
   { const ll = toLatLon(P.x, P.z); hxLog('Teleport nach ' + ll[0].toFixed(5) + ', ' + ll[1].toFixed(5) + ' (' + ($('bmInfo').textContent.split(' · ')[0] || '') + ')' + (worldReady && groundAround(150) < 9 ? ' – noch nicht gebaut, lädt' : ' – schon gebaut')); }
@@ -3792,7 +3798,7 @@ function start() {
     const k = 'm:' + Math.floor((ll[1] + 180) / 360 * n) + '/' + Math.floor((1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n), t = performance.now();
     if (!tiles.has(k)) { if (!gap) { gap = { t, k }; hxLog('Lücke: kein Boden bei ' + ll[0].toFixed(5) + ',' + ll[1].toFixed(5) + ' (' + k + ')'); } }
     else if (gap) { hxLog('Lücke vorbei nach ' + ((t - gap.t) / 1000).toFixed(0) + ' s (' + gap.k + ')'); gap = null; } }, 1000); }
-  setInterval(() => { if (!P.placed || PRUEF !== null || ISO !== null) return; const x = DRV.on ? DV.x : P.x, z = DRV.on ? DV.z : P.z, ll = toLatLon(x, z); store.set('hx.lastPos', { lat: +ll[0].toFixed(7), lon: +ll[1].toFixed(7), yaw: DRV.on ? DV.h : P.yaw, ride: RIDE.on ? 1 : 0 }); }, 3000); /* Runde 538: ride: the figure sat in a bus or train */
+  setInterval(() => { if (!P.placed || PRUEF !== null || ISO !== null) return; const x = DRV.on ? DV.x : P.x, z = DRV.on ? DV.z : P.z, ll = toLatLon(x, z); store.set('hx.lastPos', { lat: +ll[0].toFixed(7), lon: +ll[1].toFixed(7), yaw: DRV.on ? DV.h : P.yaw, ride: RIDE.on ? 1 : 0, hoch: RIDE.on ? 0 : +Math.max(0, (DRV.on ? DV.y : P.y) - terrainH(x, z)).toFixed(1) }); }, 3000); /* Runde 538: ride: the figure sat in a bus or train */
 }
 
 function spawnOrbs() {
@@ -3977,7 +3983,7 @@ function step(now) {
   if (egoAn() && !(window.HXZ && HXZ.inside)) { COVER = null; COVERG = 0; if (keys.r || keys.pageup) tilt(dt * 1.2); if (keys.f || keys.pagedown) tilt(-dt * 1.2); if (isoSh) { isoSh = ''; view.style.transform = ''; }
     if (DRV.on) { const V = DRV.car.fz !== undefined ? HXFZ.build()[DRV.car.fz] : null, a = DRV.mesh.geometry.attributes.iCol; vyaw = HXEGO.auto(camera, DV, DRV.car, V, DRV.mesh.geometry, _dg, a.getX(0) < 0 ? [.66, .66, .66] : [a.getX(0), a.getY(0), a.getZ(0)], look, dt); DRV.mesh.setMatrixAt(0, HXEGO.M); DV.camYaw = vyaw; DRV.mesh.visible = !(V && (V.moto || HXEGO.S.r === 'sport')); }
     else if (RIDE.on && RIDE.pose) { if (RIDE.lk !== RIDE.key) { RIDE.lk = RIDE.key; const c = window.OEPNV && OEPNV.cars && OEPNV.cars(RIDE.key); RIDE.ll = c && c[0] && c[0].len || 11; } const it = window.OEPNV && OEPNV.items.find(o => o.key === RIDE.key && !o.k); vyaw = HXEGO.mit(camera, RIDE.pose, it && it.y !== undefined ? it.y : P.y, RIDE.ll, look, dt); }
-    else { player.visible = false; let auge = P.y + 1.62; if (P.swim) { const ws = waterSurf(P.x, P.z); auge = Math.max(P.y + .5, (ws === null ? P.y : ws) + .3); } HXEGO.auge = HXEGO.auge === undefined || Math.abs(HXEGO.auge - auge) > 1.2 ? auge : HXEGO.auge + (auge - HXEGO.auge) * Math.min(1, dt * 14); vyaw = HXEGO.fuss(camera, P, look, dt, HXEGO.auge); }
+    else { player.visible = false; let auge = P.y + 1.62; if (P.swim) { const ws = waterSurf(P.x, P.z); auge = Math.max(P.y + .5, (ws === null ? P.y : ws) + .3); } HXEGO.augeY = HXEGO.augeY === undefined || Math.abs(HXEGO.augeY - auge) > 1.2 ? auge : HXEGO.augeY + (auge - HXEGO.augeY) * Math.min(1, dt * 14); vyaw = HXEGO.fuss(camera, P, look, dt, HXEGO.augeY); }
     camYaw = vyaw; if (post.uniforms.uNear.value !== camera.near) post.uniforms.uNear.value = camera.near; }
   else if (camMode === 'chase' && DRV.on) { vyaw = driveCam(dt); camYaw = DV.camYaw; }
   else if (camMode === 'chase') {
@@ -4207,10 +4213,10 @@ function goCarStep(dt, ix, iy) {
   for (const o of [0, .5, -.5, 1, -1, 1.5, -1.5]) { const hx = h0 + o * (GOCAR.still > 3 ? -1 : 1); if (!walkBlocked(P.x + Math.sin(hx) * 1.5, P.z + Math.cos(hx) * 1.5) || d < 4) { h = hx; break; } }
   return h; }
 function swapCar(n) { // leave the driven car where it is (parked) and sit in the tapped one
-  stopAuto(); const old = { x: DV.x, z: DV.z, h: DV.h, type: DRV.car.type, colour: DRV.car.colour, fz: standFz(DRV.car) };
+  stopAuto(); const old = { x: DV.x, y: DV.y, z: DV.z, h: DV.h, type: DRV.car.type, colour: DRV.car.colour, fz: standFz(DRV.car) };
   scene.remove(DRV.mesh); DRV.mesh.geometry.dispose(); DRV.mesh = null; DRV.on = false; dropCarLights();
   enterCar(n);
-  DRV.parked.push(old.x, old.z, old.h, old.type, old.colour, old.fz); setCarTile('drv', Float32Array.from(DRV.parked));
+  parkMerk(old.x, old.z, old.y); DRV.parked.push(old.x, old.z, old.h, old.type, old.colour, old.fz); setCarTile('drv', Float32Array.from(DRV.parked));
   toast('Auto gewechselt', 1200); }
 /* Runde 130 ("steal a car like in GTA"): a traffic car that has stopped (usually because the figure stands in front of it) and is
    within 3.2 m of its body can be taken - Einsteigen button or C. The car leaves the traffic, the figure sits in it (same vehicle
@@ -4224,7 +4230,7 @@ function stoppedTraffic(maxD) {
 function jackCar(c) {
   const T = window.TR, V = HXFZ.build()[c.type]; c.dead = 1; T.cars = T.cars.filter(o => o !== c);
   const ci = c.col ? CAR_COLOURS.findIndex(k => k.equals(c.col)) : -1;
-  const i = DRV.parked.length; DRV.parked.push(c.x, c.z, c.h, 1, Math.max(0, ci), 0); setCarTile('drv', Float32Array.from(DRV.parked));
+  const i = DRV.parked.length; parkMerk(c.x, c.z, c.y === undefined ? P.y : c.y); DRV.parked.push(c.x, c.z, c.h, 1, Math.max(0, ci), 0); setCarTile('drv', Float32Array.from(DRV.parked));
   enterCar({ a: carTiles.get('drv'), i, key: 'drv' });
   setDriveModel(c.type);
   if (c.col && DRV.mesh && V && (V.cls === 'car' || V.cls === 'sport')) { const a = DRV.mesh.geometry.attributes.iCol; a.setXYZ(0, c.col.r, c.col.g, c.col.b); a.needsUpdate = true; }
@@ -4253,7 +4259,7 @@ function enterCar(pick) { window.HXSTAT && HXSTAT.add('autos');
   const m = new THREE.InstancedMesh(geo, carMat, 1); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m);
   DRV.mesh = m; DRV.car = { type, colour, len: type === 7 ? 6 : type === 0 ? 3 : 4.5 };
   Object.assign(DV, { safe: null, stuck: 0, arm: 0, x: a[i], z: a[i + 1], h: a[i + 2], vx: 0, vz: 0, vy: 0, air: false, yawRate: 0, lean: 0, dip: 0, camYaw: a[i + 2], shake: 0, slip: 0, steer: 0 });
-  DV.y = DV.gPrev = terrainH(DV.x, DV.z);
+  { const h = parkH(DV.x, DV.z); DV.y = DV.gPrev = setzH(DV.x, DV.z, h === undefined ? P.y : h); }
   DRV.on = true; player.visible = false; P.speed = 0;
   $('bJump').textContent = 'Drift'; $('bUse').hidden = true; $('bWheel').hidden = true; $('bCar').setAttribute('aria-label', 'Aussteigen'); $('bCar').classList.add('on');
   $('bRun').hidden = true; $('bCall').hidden = true; $('speedo').hidden = false;
@@ -4324,12 +4330,12 @@ function leaveCar() {
   const sp = Math.hypot(DV.vx, DV.vz); if (sp > 30 / 3.6) { toast('Zu schnell zum Aussteigen – unter 30 km/h geht es', 1400); return; }
   stopAuto();
   // park the car where it stands; the figure gets out on the left
-  const pi = DRV.parked.length; DRV.parked.push(DV.x, DV.z, DV.h, DRV.car.type, DRV.car.colour, standFz(DRV.car)); setCarTile('drv', Float32Array.from(DRV.parked));
+  const pi = DRV.parked.length; parkMerk(DV.x, DV.z, DV.y); DRV.parked.push(DV.x, DV.z, DV.h, DRV.car.type, DRV.car.colour, standFz(DRV.car)); setCarTile('drv', Float32Array.from(DRV.parked));
   if (sp > 1) coastCar(pi, DV.vx / sp, DV.vz / sp, sp);
   scene.remove(DRV.mesh); DRV.mesh.geometry.dispose(); DRV.mesh = null; dropCarLights();
   const lx = Math.cos(DV.h), lz = -Math.sin(DV.h); let ox = DV.x + lx * 1.8, oz = DV.z + lz * 1.8;
   if (blocked(ox, oz)) { ox = DV.x - lx * 1.8; oz = DV.z - lz * 1.8; }
-  P.x = ox; P.z = oz; P.y = terrainH(ox, oz); P.yaw = DV.h; P.speed = 0; P.vy = 0;
+  if (Math.abs(setzH(ox, oz, DV.y) - DV.y) > 1.5) { ox = 2 * DV.x - ox; oz = 2 * DV.z - oz; if (Math.abs(setzH(ox, oz, DV.y) - DV.y) > 1.5) { ox = DV.x; oz = DV.z; } } P.x = ox; P.z = oz; P.y = setzH(ox, oz, DV.y); P.yaw = DV.h; P.speed = 0; P.vy = 0;
   DRV.on = false; player.visible = !egoAn(); look = 0;
   $('bJump').textContent = 'Sprung'; $('bUse').hidden = false; $('bWheel').hidden = false; $('bCar').setAttribute('aria-label', 'Einsteigen'); $('bCar').classList.remove('on');
   $('bRun').hidden = false; $('speedo').hidden = true; $('bModel').hidden = true; $('fzSheet').hidden = true;
@@ -4340,7 +4346,7 @@ function coastCar(i, dx, dz, v) { // Runde 126: the car left while moving rolls 
   let t0 = performance.now(); const step = now => { const dt = Math.min(.05, (now - t0) / 1000); t0 = now;
     if (DRV.parked[i + 3] < 0) return; // taken again or replaced meanwhile
     v = Math.max(0, v - 7 * dt); const nx = DRV.parked[i] + dx * v * dt, nz = DRV.parked[i + 1] + dz * v * dt;
-    if (blocked(nx + dx * 2.2, nz + dz * 2.2)) v = 0; else { DRV.parked[i] = nx; DRV.parked[i + 1] = nz; setCarTile('drv', Float32Array.from(DRV.parked)); }
+    if (blocked(nx + dx * 2.2, nz + dz * 2.2)) v = 0; else { parkMerk(nx, nz, parkH(DRV.parked[i], DRV.parked[i + 1])); DRV.parked[i] = nx; DRV.parked[i + 1] = nz; setCarTile('drv', Float32Array.from(DRV.parked)); }
     if (v > 0) requestAnimationFrame(step); };
   requestAnimationFrame(step); }
 /* Runde 534 (Nutzer: "in die Fahrzeuge ein- und aussteigen ... wenn man unter der Erde ist, über der Erde und auf einer Straße platziert,
@@ -4491,7 +4497,7 @@ function exitPoint(ps) {
 function rideExit(msg) {
   if (!RIDE.on) return; const O = window.OEPNV, ps = RIDE.pose || { x: P.x, z: P.z, dx: 0, dz: 1, tun: false, cat: 'bus' };
   const q = ps.neo && ps.steht && window.HXNH && HXNH.steig(ps) || exitPoint(ps); RIDE.on = false; RIDE.key = null; rnxHide(); if (RNX.bt) RNX.bt.hidden = true; if (O) O.riding = null; rideGlow(null);
-  P.x = q[0]; P.z = q[1]; P.y = q.length > 2 ? q[2] : terrainH(q[0], q[1]); P.vy = 0; P.speed = 0; P.ground = true; P.hop = null; player.visible = !egoAn();
+  P.x = q[0]; P.z = q[1]; P.y = q.length > 2 ? q[2] : setzH(q[0], q[1], ps.tun ? undefined : ps.y); P.vy = 0; P.speed = 0; P.ground = true; P.hop = null; player.visible = !egoAn();
   for (const id of ['bJump', 'bUse', 'bWheel', 'bRun']) $(id).hidden = false; $('stick').style.removeProperty('visibility');
   if (RIDE.cam && RIDE.cam !== camMode) setCam(RIDE.cam); toast(msg || 'Ausgestiegen', 1400); }
 $('bCar').addEventListener('click', () => DRV.on ? leaveCar() : enterCar());
@@ -4510,13 +4516,13 @@ function callCar() {
     for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, L2 = dx * dx + dz * dz; if (L2 < .01) continue;
       const u = Math.max(0, Math.min(1, ((P.x - ax) * dx + (P.z - az) * dz) / L2)), L = Math.sqrt(L2), nx = -dz / L, nz = dx / L;
       for (const sd of [1, -1]) { const off = Math.max(0, r.w / 2 - 1.3) * sd, x = ax + dx * u + nx * off, z = az + dz * u + nz * off, d = Math.hypot(x - P.x, z - P.z);
-        if (d < bd && d > 1.8 && !buildingAt(x, z) && !carNear(x, z, 3) && !(objTop(x, z) > terrainH(x, z) + .3)) { bd = d; best = [x, z, Math.atan2(dx, dz) + (sd > 0 ? 0 : Math.PI)]; } } } } }
+        if (d < bd && d > 1.8 && !buildingAt(x, z) && !(waterAt(x, z) && terrainH(x, z, P.y) < terrainH(x, z) + 1) && !carNear(x, z, 3) && !(objTop(x, z) > terrainH(x, z) + .3)) { bd = d; best = [x, z, Math.atan2(dx, dz) + (sd > 0 ? 0 : Math.PI)]; } } } } }
   if (!best) { const h = P.yaw + Math.PI / 2; for (const k of [1, -1, 2, -2]) { const x = P.x + Math.sin(h) * 2.6 * k, z = P.z + Math.cos(h) * 2.6 * k; let free = !buildingAt(x, z) && !carNear(x, z, 3);
       for (let a = -2.2; a <= 2.2 && free; a += 1.1) for (let b = -1; b <= 1 && free; b += 1) { const qx = x + Math.sin(P.yaw) * a + Math.cos(P.yaw) * b, qz = z + Math.cos(P.yaw) * a - Math.sin(P.yaw) * b; if (objTop(qx, qz) > terrainH(qx, qz) + .3) free = false; } /* no post, bench or kiosk under the body */
       if (free) { best = [x, z, P.yaw]; break; } } }
   if (!best) { toast('Hier ist kein Platz für ein Auto', 1400); return; }
   if (CALLED !== null && DRV.parked[CALLED + 3] >= 0) DRV.parked[CALLED + 3] = -1; // the car called before goes (only one at a time)
-  CALLED = DRV.parked.length; DRV.parked.push(best[0], best[1], best[2], 1 + Math.floor(Math.random() * 4), Math.floor(Math.random() * 12), 0); setCarTile('drv', Float32Array.from(DRV.parked));
+  parkMerk(best[0], best[1], P.y); CALLED = DRV.parked.length; DRV.parked.push(best[0], best[1], best[2], 1 + Math.floor(Math.random() * 4), Math.floor(Math.random() * 12), 0); setCarTile('drv', Float32Array.from(DRV.parked));
   // arrival: a quick white puff and a sound
   const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .8, depthWrite: false }));
   puff.position.set(best[0], terrainH(best[0], best[1]) + .8, best[1]); scene.add(puff); POPS2.push({ m: puff, t: 0 });
@@ -4545,7 +4551,7 @@ function carBlocked(x, z, h) { // four corners of the body against the house foo
   if (DRV.on && TUN.segs.length && underground(x, z, DV.y)) return false; // in a tunnel: only its walls count (the trough-wall check)
   const L = DRV.car.len / 2 - .2, W = DRV.car.moto ? .4 : .85, fx = Math.sin(h), fz = Math.cos(h), rx = -fz, rz = fx;
   const solidCars = BOOMCFG.ramm === false; /* Runde 287: ramming switched off -> parked cars are walls */
-  for (const [u, v] of [[L, W], [L, -W], [-L, W], [-L, -W], [L, 0]]) { const px = x + fx * u + rx * v, pz = z + fz * u + rz * v; if (buildingAt(px, pz) || waterAt(px, pz) || (solidCars && parkedAt(px, pz))) return true; }
+  for (const [u, v] of [[L, W], [L, -W], [-L, W], [-L, -W], [L, 0]]) { const px = x + fx * u + rx * v, pz = z + fz * u + rz * v; if (buildingAt(px, pz, DV.y) /* Runde 723 (Koblenz: the road on the bridge was shut by the roofs below it) */ || waterAt(px, pz) || (solidCars && parkedAt(px, pz))) return true; }
   return false;
 }
 // on a motorway? (checked a few times a second): faster top speed there, by hand and on autopilot (Runde 76: "on the motorway even faster")
@@ -4600,7 +4606,7 @@ function driveStep(dt, ix, iy) { const CAR = DRV.car.moto ? KRAD : PKW;
   } else { DV.x = nx; DV.z = nz; }
   // rally reset: pressing gas or reverse for 2.5 s without getting anywhere puts the car back on the nearest street
   if (Math.abs(thr) > .5 && Math.hypot(DV.vx, DV.vz) < 1.5 && !DRV.auto) DV.push = (DV.push || 0) + dt; else DV.push = 0;
-  if (DV.push > 2.5) { const f = freeStreetPoint(DV.x, DV.z, 250); if (f) { DV.x = f[0]; DV.z = f[1]; DV.y = DV.gPrev = terrainH(f[0], f[1]); DV.vx = DV.vz = DV.vy = 0; DV.yawRate = 0; DV.safe = null; toast('Zurück auf die Straße', 1400); } DV.push = 0; }
+  if (DV.push > 2.5) { const f = freeStreetPoint(DV.x, DV.z, 250); if (f) { DV.x = f[0]; DV.z = f[1]; DV.y = DV.gPrev = setzH(f[0], f[1]); DV.vx = DV.vz = DV.vy = 0; DV.yawRate = 0; DV.safe = null; toast('Zurück auf die Straße', 1400); } DV.push = 0; }
   // safety net (phone test: driven into a wall, then stuck): remember the last free pose, go back to it when stuck inside a house
   if (!carBlocked(DV.x, DV.z, DV.h)) { DV.safe = [DV.x, DV.z, DV.h]; DV.stuck = 0; }
   else if ((DV.stuck = (DV.stuck || 0) + dt) > .25 && DV.safe) { [DV.x, DV.z, DV.h] = DV.safe; DV.vx *= -.2; DV.vz *= -.2; DV.yawRate = 0; DV.stuck = 0; }
@@ -5469,7 +5475,7 @@ function autoPilot(dt) {
   if (A.slow > 1.5 && n > 3 && !A.endP) { let k = Math.min(n - 2, A.idx + 2); while (k < n - 2 && carAt(Rt[k * 2], Rt[k * 2 + 1], 3.5)) k++;
     /* Runde 287: no point ahead left (stuck on the last metres): the line ends here - the end-of-line rule stops the car, no setting back */
     if (k <= A.idx) { DRV.route = Rt.slice(0, (A.idx + 1) * 2); A.slow = 0; return [0, 0]; }
-    DV.x = Rt[k * 2]; DV.z = Rt[k * 2 + 1]; DV.h = DV.camYaw = Math.atan2(Rt[k * 2 + 2] - DV.x, Rt[k * 2 + 3] - DV.z); DV.vx = DV.vz = DV.vy = 0; DV.yawRate = 0; DV.safe = null; DV.y = DV.gPrev = terrainH(DV.x, DV.z); A.slow = 0; A.idx = k; }
+    DV.x = Rt[k * 2]; DV.z = Rt[k * 2 + 1]; DV.h = DV.camYaw = Math.atan2(Rt[k * 2 + 2] - DV.x, Rt[k * 2 + 3] - DV.z); DV.vx = DV.vz = DV.vy = 0; DV.yawRate = 0; DV.safe = null; DV.y = DV.gPrev = setzH(DV.x, DV.z, DV.y); A.slow = 0; A.idx = k; }
   // progress along the line
   let best = A.idx, bd = Infinity; for (let k = A.idx; k < Math.min(n, A.idx + 40); k++) { const d = (Rt[k * 2] - DV.x) ** 2 + (Rt[k * 2 + 1] - DV.z) ** 2; if (d < bd) { bd = d; best = k; } } A.idx = best;
   const endD = Math.hypot(A.x - DV.x, A.z - DV.z), sp = Math.hypot(DV.vx, DV.vz);
