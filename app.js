@@ -535,7 +535,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate(); if (window.HXFERNW) HXFERNW.weg(scene); /* Runde 711 */
-  worker = new Worker('worker.js?v=1447' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1448' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1958,7 +1958,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1447" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1448" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -4909,8 +4909,8 @@ function makeCarLights() {
   }
   // night: light cones on the road in front, a red glow behind
   const front = Math.max(...['hL', 'hR'].filter(k => box[k]).map(k => box[k].max.z), 2), back = Math.min(...['tL', 'tR'].filter(k => box[k]).map(k => box[k].min.z), -2);
-  for (const sx of DRV.car.moto ? [0] : [-.55, .55]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 13), new THREE.MeshBasicMaterial({ map: beamTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
-    b.rotation.x = -Math.PI / 2; b.position.set(sx, .12, front + 6.3); G.add(b); parts.beams.push(b); }
+  for (const sx of DRV.car.moto ? [0] : [-.55, .55]) { const bg = new THREE.PlaneGeometry(3.4, 13, 2, 6); bg.rotateX(-Math.PI / 2); const b = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ map: beamTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+    b.position.set(sx, 0, front + 6.3); b.frustumCulled = false; G.add(b); parts.beams.push(b); }
   // a glow point on every head and tail lamp (sprites: seen from behind and from above alike)
   for (const [list, col, sz, dz] of [[parts.head, 0xfff0c8, 1.3, .12], [parts.tail, 0xff2414, 1.0, -.12]]) for (const m of list) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
@@ -4932,6 +4932,9 @@ function updateCarLights(dt, vF) {
   const night = Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)), moving = Math.abs(vF) > .3 || DRV.auto, side = indicatorSide(dt, vF);
   { const kit = DRV.car && DRV.car.fz !== undefined ? HXFZ.build()[DRV.car.fz] : null, iv = .5 + (kit && kit.em ? 2 : 0) + (side > 0 ? 4 : side < 0 ? 8 : 0) + (DV.brk ? 16 : 0);
     if (iv !== CL.iv || CL.ivM !== DRV.mesh) { CL.iv = iv; CL.ivM = DRV.mesh; for (const q of [DRV.mesh].concat(DRV.mesh.userData.pm || [])) { q.geometry.attributes.iVar.setX(0, iv); q.geometry.attributes.iVar.needsUpdate = true; } } }
+  /* Runde 715: a flat sheet at bumper height sank into every slope and crown - often one of the two cones was gone. The sheet lies on the road now (21 points each, every second frame, only when lamps are lit) */
+  if (night > .02 && (CL.nr = (CL.nr || 0) + 1) % 2) { const E = _dm.elements; for (const b of CL.parts.beams) { const p = b.geometry.attributes.position; b.visible = !DV.air;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i) + b.position.x, z = p.getZ(i) + b.position.z, h = terrainH(E[0] * x + E[8] * z + E[12], E[2] * x + E[10] * z + E[14], DV.y), y0 = E[1] * x + E[9] * z + E[13]; p.setY(i, Math.max(-2.5, Math.min(2.5, h - y0)) + .10); } p.needsUpdate = true; } }
   for (const b of CL.parts.beams) b.material.opacity = night * (egoAn() ? .5 : .9) * (moving ? 1 : .7);
   for (const h of CL.parts.halo) { if (h.userData.tail) { h.material.opacity = night * (DV.brk ? 1 : moving ? .55 : .3) + (DV.brk ? .25 : 0); const k = h.userData.sz * (DV.brk ? 1.35 : 1); h.scale.set(k, k, 1); }
     else h.material.opacity = egoAn() ? 0 : night * .85; }
@@ -5246,8 +5249,18 @@ function lineRoute(A) {
   for (let k = k0; k + 2 < L.length; k += 2) { const ax = L[k], az = L[k + 1], bx = L[k + 2], bz = L[k + 3], m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 3)); for (let q = 0; q < m; q++) { cx.push(ax + (bx - ax) * q / m); cz.push(az + (bz - az) * q / m); } }
   cx.push(L[L.length - 2]); cz.push(L[L.length - 1]);
   const po = postsOn(cx, cz), pts = []; for (let k = 0; k < cx.length; k++) { const a = Math.max(0, k - 1), b = Math.min(cx.length - 1, k + 1); let dx = cx[b] - cx[a], dz = cz[b] - cz[a]; const l = Math.hypot(dx, dz) || 1; const o = po[k] ? POST_LANE : 1.8; if (po[k]) A.po = true; pts.push(cx[k] - dz / l * o, cz[k] + dx / l * o); }
-  DRV.route = Float32Array.from(pts); DRV.routeFor = A; A.fb = false; A.idx = 0; A.partial = false; A.onLine = true; return true;
+  DRV.route = Float32Array.from(pts); A.eng = engAn(DRV.route); DRV.routeFor = A; A.fb = false; A.idx = 0; A.partial = false; A.onLine = true; return true;
 }
+/* Runde 715: houses close to the driving line (seen 9 m back and ahead): there the autopilot takes bends slowly, cuts no corner and does not drift.
+   The line itself is moved off the walls: 1.6 m room on each side where the street has it, else the middle between the walls */
+function engAn(R) { const n = R.length / 2, w = new Uint8Array(n), o = new Uint8Array(n), s = new Float32Array(n), X = new Float32Array(n), Z = new Float32Array(n); let any = false;
+  for (let k = 0; k < n; k++) { const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1); let dx = R[b * 2] - R[a * 2], dz = R[b * 2 + 1] - R[a * 2 + 1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const x = R[k * 2], z = R[k * 2 + 1]; X[k] = -dz; Z[k] = dx;
+    const re = buildingAt(x - dz * 1.8, z + dx * 1.8), li = buildingAt(x + dz * 1.8, z - dx * 1.8);
+    if (re || li || buildingAt(x - dz * 3.6, z + dx * 3.6) || buildingAt(x + dz * 3.6, z - dx * 3.6) || buildingAt(x + dx * 3.6, z + dz * 3.6)) w[k] = 1;
+    if ((re || li) && !buildingAt(x, z)) { const frei = q => { let d = .4; while (d < 3.4 && !buildingAt(x - dz * d * q, z + dx * d * q)) d += .4; return d; }, fr = frei(1), fl = frei(-1); s[k] = fr + fl < 4 ? (fr - fl) / 2 : fr < 2 ? fr - 2 : fl < 2 ? 2 - fl : 0; if (s[k]) any = true; } }
+  if (any) for (let k = 0; k < n - 1; k++) { let m = 0; for (let q = Math.max(0, k - 2); q <= Math.min(n - 1, k + 2); q++) { const v = s[q] * (1 - Math.abs(q - k) * .3); if (Math.abs(v) > Math.abs(m)) m = v; } if (s[k] && s[k] * m < 0) m = s[k]; if (m) { R[k * 2] += X[k] * m; R[k * 2 + 1] += Z[k] * m; } }
+  for (let k = 0; k < n; k++) if (w[k]) for (let q = Math.max(0, k - 3); q <= Math.min(n - 1, k + 3); q++) o[q] = 1;
+  return o; }
 function makeRoute() {
   const A = DRV.auto; if (!A) return;
   const G = buildGraph(); if (!G.xs.length) { lineRoute(A); return; }
@@ -5325,7 +5338,7 @@ function makeRoute() {
   if (dt < 60 && !fb && pts.length >= 2) { const ex = pts[pts.length - 2], ez = pts[pts.length - 1], L = Math.hypot(A.x - ex, A.z - ez); let free = true;
     for (let s = 2; s < L && free; s += 2) { const x = ex + (A.x - ex) * s / L, z = ez + (A.z - ez) * s / L; if (buildingAt(x, z) || waterAt(x, z)) free = false; }
     if (free) pts.push(A.x, A.z); }
-  DRV.route = Float32Array.from(pts); DRV.routeFor = A; A.fb = fb; A.idx = 0; A.partial = dt > 150; A.onLine = false; A.endDist = Math.hypot(G.xs[nodes[nodes.length - 1]] - A.x, G.zs[nodes[nodes.length - 1]] - A.z); // fb: only to the reachable point nearest the goal
+  DRV.route = Float32Array.from(pts); A.eng = engAn(DRV.route); DRV.routeFor = A; A.fb = fb; A.idx = 0; A.partial = dt > 150; A.onLine = false; A.endDist = Math.hypot(G.xs[nodes[nodes.length - 1]] - A.x, G.zs[nodes[nodes.length - 1]] - A.z); // fb: only to the reachable point nearest the goal
 }
 function driveTo(x, z, label, next, line) { // next (Runde 139, saved routes): called at an intermediate goal instead of stopping there; line: the planned street line to it
   DRV.auto = { x, z, label: label || 'Ziel', idx: 0, t: 0, partial: false, next, line };
@@ -5343,7 +5356,10 @@ function steer0(Rt, A, n) { const k = Math.min(n - 1, A.idx + 3), want = Math.at
 function boardHere() { if (DRV.on) return true; callCar(); if (CALLED === null) return false; stopGoCar(); enterCar({ a: carTiles.get('drv'), i: CALLED, key: 'drv' }); return DRV.on; }
 function autoPilot(dt) {
   const A = DRV.auto, R = DRV.route; A.t += dt;
-  if (A.t > 4 || (!R && A.t > 1)) { A.t = 0; makeRoute(); }
+  if (A.t > 4 || (!R && A.t > 1)) { A.t = 0;
+    /* Runde 715: planning anew means building the whole street net again (a third of a second on a phone, every 4 s). Not needed while the car is on its line, moving, with way ahead, and either the way is complete or no tile has come since; every third time it is done anyway */
+    const n = R ? R.length / 2 : 0, i = Math.min(n - 1, A.idx || 0), gut = n && DRV.routeFor === A && !A.onLine && i < n - 20 && (A.slow || 0) < 1 && Math.hypot(R[i * 2] - DV.x, R[i * 2 + 1] - DV.z) < 4 && (!A.partial && !A.fb || A.tv === TILEVER);
+    if (gut && (A.spar = (A.spar || 0) + 1) < 3) ; else { A.spar = 0; A.tv = TILEVER; makeRoute(); } }
   /* Runde 307 (Nutzer: "I only don't want to be caught in a loop"): when the way still to go along the plan has not become shorter for 60 s
      (90 s while the map is still loading towards the goal) - circling or stuck - the trip ends with a note */
   { const Rr = DRV.route; if (Rr && DRV.routeFor === A && !A.next) { let rem = 0; for (let i = Math.max(1, A.idx || 0); i < Rr.length / 2; i++) rem += Math.hypot(Rr[i * 2] - Rr[i * 2 - 2], Rr[i * 2 + 1] - Rr[i * 2 - 1]);
@@ -5381,7 +5397,7 @@ function autoPilot(dt) {
       return [sp > .5 ? -1 : 0, 0]; }
     else A.endP = null; }
   // look ahead further at speed (pure pursuit), sharp steering
-  const look = 4 + sp * (A.po ? .45 : .32); let k = A.idx, acc = 0;
+  const eng = i => !!(A.eng && DRV.routeFor === A && A.eng[i]), hier = eng(A.idx), look = hier ? 3 + sp * .3 : 4 + sp * (A.po ? .45 : .32); let k = A.idx, acc = 0;
   while (k < n - 1 && acc < look) { acc += Math.hypot(Rt[k * 2 + 2] - Rt[k * 2], Rt[k * 2 + 3] - Rt[k * 2 + 1]); k++; }
   const tx = Rt[k * 2], tz = Rt[k * 2 + 1], HT = window.HXGORE ? HXGORE.huntTarget(Rt, A.idx, n) : null, want = HT ? Math.atan2(HT.x - DV.x, HT.z - DV.z) : Math.atan2(tx - DV.x, tz - DV.z); // Runde 152: Gore option - a pedestrian close to the route ahead becomes the target
   let diff = ((want - DV.h + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
@@ -5399,12 +5415,12 @@ function autoPilot(dt) {
     const a1 = Math.atan2(Rt[j * 2] - Rt[j0 * 2], Rt[j * 2 + 1] - Rt[j0 * 2 + 1]), a2 = Math.atan2(Rt[j1 * 2] - Rt[j * 2], Rt[j1 * 2 + 1] - Rt[j * 2 + 1]);
     let d = Math.abs(a2 - a1); if (d > Math.PI) d = Math.PI * 2 - d;
     const span = Math.hypot(Rt[j1 * 2] - Rt[j0 * 2], Rt[j1 * 2 + 1] - Rt[j0 * 2 + 1]) || 1, radius = d > .02 ? span / d : 1e4;
-    const vc = Math.max(12, Math.sqrt(ALAT * radius));
+    const ej = eng(j), vc = Math.max(ej ? 5 : 12, Math.sqrt((ej ? Math.min(ALAT, 8) : ALAT) * radius));
     vt = Math.min(vt, Math.sqrt(vc * vc + 2 * BRAKE * dist));
     dist += Math.hypot(Rt[j * 2 + 2] - Rt[j * 2], Rt[j * 2 + 3] - Rt[j * 2 + 1]);
   }
-  if (Math.abs(diff) > .8) vt = Math.min(vt, 15);
-  if (A.po) { const q = Math.min(n - 2, A.idx), ex = Rt[q * 2 + 2] - Rt[q * 2], ez = Rt[q * 2 + 3] - Rt[q * 2 + 1], lat = Math.abs((DV.x - Rt[q * 2]) * ez - (DV.z - Rt[q * 2 + 1]) * ex) / (Math.hypot(ex, ez) || 1), c = Math.cos(DV.h - Math.atan2(ex, ez)), quer = c < 0 ? 1 : Math.sqrt(1 - Math.min(1, c * c)); vt = Math.min(vt, 5 + 10 / Math.max(.2, lat + 5 * quer)); } /* Runde 708: full throttle out of a bend swung the car 1.5-3 m round its line - between pillars it speeds up once it is in its lane */
+  { const q = Math.min(n - 1, A.idx), ab = Math.hypot(Rt[q * 2] - DV.x, Rt[q * 2 + 1] - DV.z); if (Math.abs(diff) > .8) vt = Math.min(vt, hier || ab > 3 ? 4.5 : 12); if (ab > 2.2 && !DRV.mw) vt = Math.min(vt, 5 + 20 / ab); } /* Runde 715: the line lies beside or behind the car (setting off): turn and get to it first, then the gas */
+  if (A.po || hier) { const q = Math.min(n - 2, A.idx), ex = Rt[q * 2 + 2] - Rt[q * 2], ez = Rt[q * 2 + 3] - Rt[q * 2 + 1], lat = Math.abs((DV.x - Rt[q * 2]) * ez - (DV.z - Rt[q * 2 + 1]) * ex) / (Math.hypot(ex, ez) || 1), c = Math.cos(DV.h - Math.atan2(ex, ez)), quer = c < 0 ? 1 : Math.sqrt(1 - Math.min(1, c * c)); vt = Math.min(vt, 5 + 10 / Math.max(.2, lat + 5 * quer)); } /* Runde 708: full throttle out of a bend swung the car 1.5-3 m round its line - between pillars it speeds up once it is in its lane */
   // look along the line: a parked car on it -> stop in front of it; parked cars close beside it (narrow street) -> at most ~50 km/h
   { let d = 0; for (let j = A.idx; j < n - 1 && d < 25 + sp * sp / (2 * BRAKE); j++) { const x = Rt[j * 2], z = Rt[j * 2 + 1];
       /* Runde 57: the autopilot may ram parked cars - no stopping, no slowing for them */
@@ -5418,7 +5434,7 @@ function autoPilot(dt) {
   // (only when the bend does not need hard braking anyway, and not above ~65 km/h: a phone test slid into a house at 85)
   if (A.dr > 0) { A.dr -= dt; return [Math.min(thr, .5), steer, true]; }
   A.cool = Math.max(0, (A.cool || 0) - dt);
-  if (!A.cruise && !A.po && !A.cool && Math.abs(diff) > .3 && Math.abs(diff) < 1.1 && sp > 12 && sp < 26 && vt > sp - 3 && endD > 60) { A.cool = 1.6; if (Math.random() < .75) { A.dr = .25 + Math.random() * .15; return [Math.min(thr, .5), steer, true]; } }
+  if (!A.cruise && !A.po && !hier && !A.cool && Math.abs(diff) > .3 && Math.abs(diff) < 1.1 && sp > 12 && sp < 26 && vt > sp - 3 && endD > 60) { A.cool = 1.6; if (Math.random() < .75) { A.dr = .25 + Math.random() * .15; return [Math.min(thr, .5), steer, true]; } }
   return [thr, steer, false];
 }
 

@@ -60,13 +60,17 @@ function platz(V, box) { const b = box, L = b.max.z - b.min.z, h = b.max.y;
   if (V && V.cls === 'sport') return { r: 'sport', x: .36, y: h - .24, z: b.min.z + L * .53, p: -.12, w: .42 };
   return { r: 'pkw', x: .37, y: h - .33, z: b.min.z + L * .56, p: -.13, w: .42 }; }
 function linse(c, fov, near) { const f = c.aspect < 1 ? fov : Math.max(50, fov - 18); if (Math.abs(c.fov - f) < .01 && c.near === near) return; c.fov = f; c.near = near; c.updateProjectionMatrix(); }
-E.an = (an, c) => { if (an === E.on) return; E.on = an; E.kopf = 0; if (an) { E.nocut = window.HXNOCUT; window.HXNOCUT = true; } else { window.HXNOCUT = E.nocut || undefined; sicht = ''; zeig(false); c.fov = 46; c.near = .5; c.updateProjectionMatrix(); } };
+/* Runde 715: das Cockpit bringt seine Außenspiegel mit; die des Außenmodells (ganz außen, neben der Windschutzscheibe) fallen solange weg, sonst stehen zwei hintereinander */
+function aussen(geo, ohne) { if (!geo || !geo.index) return; const u = geo.userData; if (!ohne) { if (u.ganz) { geo.setIndex(u.ganz); u.ganz = null; } return; } if (u.ganz || S.moto) return; const p = geo.attributes.position, ix = geo.index, X = geo.boundingBox.max.x - .21, o = [];
+  for (let i = 0; i < ix.count; i += 3) { const t = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)]; if (!t.every(k => Math.abs(p.getX(k)) > X && p.getY(k) > S.y - .5 && p.getY(k) < S.y + .6 && p.getZ(k) > S.z + .3 && p.getZ(k) < S.z + 1.6)) o.push(...t); }
+  u.ganz = ix; geo.setIndex(new T.BufferAttribute(Uint16Array.from(o), 1)); }
+E.an = (an, c) => { if (!an && E.S) aussen(E.S.geo, false); if (an === E.on) return; E.on = an; E.kopf = 0; if (an) { E.nocut = window.HXNOCUT; window.HXNOCUT = true; } else { window.HXNOCUT = E.nocut || undefined; sicht = ''; zeig(false); c.fov = 46; c.near = .5; c.updateProjectionMatrix(); } };
 E.weg = () => zeig(false);
 E.dreh = dx => { E.kopf = Math.max(-1.9, Math.min(1.9, E.kopf - dx)); E.ruhe = 1.6; };
 E.fuss = (c, P, look, dt, auge) => { sicht = 'fuss'; linse(c, 74, .2); c.position.set(P.x, auge, P.z); c.rotation.set(look * 1.15, P.yaw + PI, 0, 'YXZ'); E.yaw = P.yaw; return P.yaw; };
 const kopfZurueck = (dt, v) => { if ((E.ruhe -= dt) < 0 && v > 1.5) { E.kopf *= Math.exp(-dt * 4); if (Math.abs(E.kopf) < .004) E.kopf = 0; } };
 /* am Steuer: Mt = Lage des Fahrzeugs in der Welt */
-E.auto = (c, DV, car, V, geo, Mt, col, look, dt) => { S = E.S && E.S.geo === geo ? E.S : (E.S = Object.assign(platz(V, geo.boundingBox || (geo.computeBoundingBox(), geo.boundingBox)), { geo })); const sp = Math.hypot(DV.vx, DV.vz); sicht = 'auto'; linse(c, S.moto ? 82 : 80, S.r === 'pkw' || S.r === 'sport' ? .8 : .3); kopfZurueck(dt, sp);
+E.auto = (c, DV, car, V, geo, Mt, col, look, dt) => { S = E.S && E.S.geo === geo ? E.S : (E.S = Object.assign(platz(V, geo.boundingBox || (geo.computeBoundingBox(), geo.boundingBox)), { geo })); if (!geo.userData.ganz) aussen(geo, true); const sp = Math.hypot(DV.vx, DV.vz); sicht = 'auto'; linse(c, S.moto ? 82 : 80, S.r === 'pkw' || S.r === 'sport' ? .8 : .3); kopfZurueck(dt, sp);
   /* Runde 714: der Kopf ist gefedert. Kanten im Gelände und hastige Wechsel der Schräglage kommen gedämpft an; Steigungen folgt er ohne Nachlauf (Höhe und Steiggeschwindigkeit werden mitgeführt), nach einem Sprung (Teleport, Wagenwechsel) sitzt er sofort */
   q.setFromRotationMatrix(Mt); e.setFromQuaternion(q, 'YXZ'); const f = E.f, Y = Mt.elements[13], X = Mt.elements[12], Z = Mt.elements[14]; let F = f;
   if (!F || F.geo !== geo || Math.hypot(X - F.X, Z - F.Z) > 4 || Math.abs(Y - F.y) > 1.2) F = E.f = { geo, y: Y, vy: 0, nick: e.x, roll: e.z }; else { const w = Math.min(.5, dt * 11); F.y += F.vy * dt; let r = Y - F.y; F.y += r * Math.min(1, 1.5 * w); F.vy += r * w * w / Math.max(dt, .004); r = Y - F.y; if (Math.abs(r) > .3) F.y = Y - Math.sign(r) * .3; F.nick += (e.x - F.nick) * Math.min(1, dt * 9); F.roll += (e.z - F.roll) * Math.min(1, dt * (S.moto ? 4 : 7)); }
