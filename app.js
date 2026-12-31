@@ -535,7 +535,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate(); if (window.HXFERNW) HXFERNW.weg(scene); /* Runde 711 */
-  worker = new Worker('worker.js?v=1449' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1450' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1958,7 +1958,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1449" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1450" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2876,11 +2876,11 @@ function onPart(e) {
     setCarTile(m.key, m.cars);
     if (window.HXW) window.HXW.tile(m.key, m.welt);
     const t = { key: m.key, names: m.names, samples: m.samples, sqNames: m.sqNames, pedNames: new Set(m.pedNames || []), spawn: m.spawn, start: m.start || m.spawn, blds: [] };
-    const c = m.collide;
+    const c = m.collide, laden = m.map && m.map.laden ? new Set(m.map.laden) : null;
     for (let i = 0; i < c.length;) {
-      const n0 = c[i], n = Math.abs(n0), h = c[i + 1], base = c[i + 2], p = c.subarray(i + 3, i + 3 + n * 2); i += 3 + n * 2; // h: absolute roof height, base: ground level
+      const n0 = c[i], sh = laden && laden.has(i), n = Math.abs(n0), h = c[i + 1], base = c[i + 2], p = c.subarray(i + 3, i + 3 + n * 2); i += 3 + n * 2; // h: absolute roof height, base: ground level
       let a = Infinity, b = -Infinity, cc = Infinity, d = -Infinity; for (let k = 0; k < p.length; k += 2) { if (p[k] < a) a = p[k]; if (p[k] > b) b = p[k]; if (p[k + 1] < cc) cc = p[k + 1]; if (p[k + 1] > d) d = p[k + 1]; }
-      const it = { p, h, base, minx: a, maxx: b, minz: cc, maxz: d, tile: m.key }; t.blds.push(it); if (n0 < 0) it.drawn = true; /* Runde 582 (Mauerprobe Rothenburg: 122 von 170 Mauerproben ohne Kollision): n < 0 - drawn from the map (wall, hedge, monument, fence, tower foot, stilts), no house outline: never a ghost under LoD2 */
+      const it = { p, h, base, minx: a, maxx: b, minz: cc, maxz: d, tile: m.key }; t.blds.push(it); if (sh) it.shop = true; if (n0 < 0) it.drawn = true; /* Runde 582 (Mauerprobe Rothenburg: 122 von 170 Mauerproben ohne Kollision): n < 0 - drawn from the map (wall, hedge, monument, fence, tower foot, stilts), no house outline: never a ghost under LoD2 */
       for (let ix = Math.floor(a / CELL); ix <= Math.floor(b / CELL); ix++) for (let iz = Math.floor(cc / CELL); iz <= Math.floor(d / CELL); iz++) bgAdd(gk(ix, iz), it);
     }
     obenSet(m.key, m.map && m.map.ocol); if (m.map && m.map.tcol) addCollide(m.key, Float32Array.from(m.map.tcol), false, 'teil'); /* Runde 621 (Rostock, narrow court: only wall in the picture, no figure): houses drawn from OSM building parts had no outline at all - no wall, no see-through; 'teil': still open in stadiums and station halls */
@@ -3289,6 +3289,7 @@ function rawBuildingAt(x, z) {
   for (const it of arr) { if (x < it.minx || x > it.maxx || z < it.minz || z > it.maxz) continue; if (inPoly(x, z, it.p) && (!best || it.h > best.h) && !itemGhost(it) && !(it.l2cov && !(lod2Top(x, z) > it.base + 1.2))) best = it; }
   return best;
 }
+function ladenAt(x, z) { for (const it of bgrid.get(gk(Math.floor(x / CELL), Math.floor(z / CELL))) || []) if (it.shop && x >= it.minx && x <= it.maxx && z >= it.minz && z <= it.maxz && inPoly(x, z, it.p)) return true; return false; } /* Runde 718 */
 function inPoly(x, z, p) { let ins = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const xi = p[i], zi = p[i + 1], xj = p[j], zj = p[j + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) ins = !ins; } return ins; }
 const WFIELDS = new Map(); // shore fields per tile (also on the CPU): where is open water
 // water under the player: distance to the shore (m) or null; bridges and piers count as dry
@@ -5268,7 +5269,7 @@ function makeRoute() {
   const A = DRV.auto; if (!A) return;
   const G = buildGraph(); if (!G.xs.length) { lineRoute(A); return; }
   let s = attach(G, DV.x, DV.z, DV.h), t = attach(G, A.x, A.z, null), dt = G.dist;
-  let nodes = aStar(G, s, t), fb = false;
+  let nodes = aStar(G, s, t), fb = false, quer = null; const s0 = s;
   // the nearest street to the goal may be the carriageway of the other direction (not reachable within the loaded map): try the next ones
   for (let k = 1; !nodes && k < 6; k++) { t = attach(G, A.x, A.z, null, k); if (G.dist > dt + 60) break; nodes = aStar(G, s, t); }
   /* Runde 287 (Munich, Marienplatz: the car stood in a pedestrian zone whose nearest street piece leads nowhere): start from the next
@@ -5280,7 +5281,10 @@ function makeRoute() {
   if (!nodes) { const t0 = attach(G, A.x, A.z, null); if (G.dist <= dt + 60) { const N = G.xs.length, radj = Array.from({ length: N }, () => []); for (let n = 0; n < N; n++) { const a = G.adj[n]; for (let k = 0; k < a.length; k += 3) radj[a[k]].push(n); }
       const ok = new Uint8Array(N), st = [t0]; ok[t0] = 1; while (st.length) { const n = st.pop(); for (const m of radj[n]) if (!ok[m]) { ok[m] = 1; st.push(m); } }
       let bn = -1, bd = 400; for (let n = 0; n < N; n++) if (ok[n] && n !== t0) { const d = Math.hypot(G.xs[n] - DV.x, G.zs[n] - DV.z); if (d < bd) { bd = d; bn = n; } }
-      if (bn >= 0) nodes = aStar(G, bn, t0); } }
+      if (bn >= 0) nodes = aStar(G, bn, t0);
+      /* Runde 718 (Hamburg Rathausmarkt, 3 of 100 goals): the goal lies on a piece of street that is cut off, and the car drove straight at it through
+         the houses between. Standing on a street itself it goes to the point nearest the goal it can reach (below); this way only if there is none */
+      if (nodes) { const x = G.xs[bn] - DV.x, z = G.zs[bn] - DV.z, L = Math.hypot(x, z); attach(G, DV.x, DV.z, DV.h); if (G.dist < 12) for (let d = 3; d < L - 2; d += 2) if (buildingAt(DV.x + x * d / L, DV.z + z * d / L)) { quer = nodes; nodes = null; break; } } } }
   if (!nodes) { // still nothing (goal beyond the loaded map, its nearest street only reachable against a one-way): drive to the reachable
     // point closest to the goal - the route is rebuilt as new tiles arrive
     let seen = new Uint8Array(G.xs.length), st = [s]; seen[s] = 1; let bn = -1, bdd = Infinity;
@@ -5296,7 +5300,7 @@ function makeRoute() {
     if (bn === s || bdd > Math.hypot(G.xs[s] - A.x, G.zs[s] - A.z) - 20) { // nothing reachable is closer (goal behind on a motorway): drive on to the next exit
       /* Runde 287: only ahead of the car - after reaching the farthest point the next plan chose the one it had come from (back and forth) */
       const hx = Math.sin(DV.h), hz = Math.cos(DV.h); let far = -1, fd = 0; for (let n = 0; n < seen.length; n++) if (seen[n]) { const ux = G.xs[n] - G.xs[s], uz = G.zs[n] - G.zs[s], d = Math.hypot(ux, uz); if (d > fd && d < 700 && ux * hx + uz * hz > 0) { fd = d; far = n; } } bn = far; }
-    if (bn >= 0 && bn !== s) { nodes = aStar(G, s, bn); fb = true; } }
+    if (bn >= 0 && bn !== s) { nodes = aStar(G, s, bn); fb = true; } if (quer && (!nodes || s !== s0)) { nodes = quer; fb = false; } /* the car's own street leads nowhere either */ }
   /* Runde 308 (Nutzer: "egal wo in Deutschland" endless back and forth; Dortmund: every 24 s the plan switched between an 8.8 km detour
      to the goal and a fallback the other way): the map holds only the tiles near the car - driving the detour took the car 2.6 km from
      the tile at its far end, that tile was dropped, the way was gone and the fallback led back; there the tile came again ... A plan the
@@ -5574,7 +5578,7 @@ window.HXZ_API = { scene, cam: camera, P, DRV, tiles, LAYERS, clearCars(x, z, r)
 /* Runde 141: what the weather module (wetter.js) needs */
 window.HXWX_API = { scene, groundMat, bldMat, P, DV, DRV, store, get cam() { return cam; }, get iso() { return cam === iso; }, get isoZoom() { return isoZoom; }, get started() { return started; },
   terrainH: (x, z, y, hd) => terrainH(x, z, y, hd), underground: (x, z, y) => !!(TUN.segs.length && underground(x, z, y)), water: (x, z) => !!waterFloor(x, z), waterProbe, waterSurf: (x, z) => waterSurf(x, z), /* = the drawn water surface (measured: ray onto the water mesh) */ waterFloor: (x, z) => waterFloor(x, z), get camera() { return camera; }, remood: () => applyMood(cur), waterIce, get fogColor() { return scene.fog.color; } };
-window.HXTR = { PARKFZ, knockFz, debris, crunch, carBlocked, parkedAt, edgeY: (G, a, b, t) => edgeY(G, a, b, t), laneY: (x, z, hd, y) => laneY(x, z, hd, y), railY: (x, z, hd, y) => railY(x, z, hd, y), railTube: (x, z) => railTube(x, z), inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, get STOPS() { return STOPS; }, get PARK() { return carTiles; }, get PARKV() { return carVer; }, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
+window.HXTR = { ladenAt, PARKFZ, knockFz, debris, crunch, carBlocked, parkedAt, edgeY: (G, a, b, t) => edgeY(G, a, b, t), laneY: (x, z, hd, y) => laneY(x, z, hd, y), railY: (x, z, hd, y) => railY(x, z, hd, y), railTube: (x, z) => railTube(x, z), inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, get STOPS() { return STOPS; }, get PARK() { return carTiles; }, get PARKV() { return carVer; }, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
 window.HXD = { tunnelFloor: (x, z) => tunnelFloor(x, z), get TUN() { return TUN; }, AOD, hxAOS, hxAOW, post, platTop: (x, z) => platTop(x, z), terrainHP: (x, z, y) => terrainH(x, z, y), get h0() { return TER.h0; }, hallAt: (x, z) => hallAt(x, z), get ARENA_R() { return ARENA_R; }, get COVER() { return COVER; }, rampOff: (x, z) => rampOff(x, z), get RAMP_APP() { return RAMP_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
 // route on the mini and big map
 function drawRouteMini(ctx, ms) { drawFussweg(ctx, (x, z) => [x * ms, z * ms], UIT[UI].r, 8);
