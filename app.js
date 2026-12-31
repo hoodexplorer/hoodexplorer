@@ -535,7 +535,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate(); if (window.HXFERNW) HXFERNW.weg(scene); /* Runde 711 */
-  worker = new Worker('worker.js?v=1446' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1447' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1958,7 +1958,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1446" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1447" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3957,7 +3957,7 @@ function step(now) {
   // camera
   let vyaw;
   if (egoAn() && !(window.HXZ && HXZ.inside)) { COVER = null; COVERG = 0; if (keys.r || keys.pageup) tilt(dt * 1.2); if (keys.f || keys.pagedown) tilt(-dt * 1.2); if (isoSh) { isoSh = ''; view.style.transform = ''; }
-    if (DRV.on) { const V = DRV.car.fz !== undefined ? HXFZ.build()[DRV.car.fz] : null, a = DRV.mesh.geometry.attributes.iCol; vyaw = HXEGO.auto(camera, DV, DRV.car, V, DRV.mesh.geometry, _dm, a.getX(0) < 0 ? [.66, .66, .66] : [a.getX(0), a.getY(0), a.getZ(0)], look, dt); DV.camYaw = vyaw; DRV.mesh.visible = !(V && (V.moto || HXEGO.S.r === 'sport')); }
+    if (DRV.on) { const V = DRV.car.fz !== undefined ? HXFZ.build()[DRV.car.fz] : null, a = DRV.mesh.geometry.attributes.iCol; vyaw = HXEGO.auto(camera, DV, DRV.car, V, DRV.mesh.geometry, _dg, a.getX(0) < 0 ? [.66, .66, .66] : [a.getX(0), a.getY(0), a.getZ(0)], look, dt); DRV.mesh.setMatrixAt(0, HXEGO.M); DV.camYaw = vyaw; DRV.mesh.visible = !(V && (V.moto || HXEGO.S.r === 'sport')); }
     else if (RIDE.on && RIDE.pose) { if (RIDE.lk !== RIDE.key) { RIDE.lk = RIDE.key; const c = window.OEPNV && OEPNV.cars && OEPNV.cars(RIDE.key); RIDE.ll = c && c[0] && c[0].len || 11; } const it = window.OEPNV && OEPNV.items.find(o => o.key === RIDE.key && !o.k); vyaw = HXEGO.mit(camera, RIDE.pose, it && it.y !== undefined ? it.y : P.y, RIDE.ll, look, dt); }
     else { player.visible = false; let auge = P.y + 1.62; if (P.swim) { const ws = waterSurf(P.x, P.z); auge = Math.max(P.y + .5, (ws === null ? P.y : ws) + .3); } HXEGO.auge = HXEGO.auge === undefined || Math.abs(HXEGO.auge - auge) > 1.2 ? auge : HXEGO.auge + (auge - HXEGO.auge) * Math.min(1, dt * 14); vyaw = HXEGO.fuss(camera, P, look, dt, HXEGO.auge); }
     camYaw = vyaw; if (post.uniforms.uNear.value !== camera.near) post.uniforms.uNear.value = camera.near; }
@@ -4066,7 +4066,7 @@ function step(now) {
     eu.uPx.value = cam.isPerspectiveCamera ? 0 : (cam.top - cam.bottom) / cam.zoom / Math.max(1, rt.height);
     renderer.setRenderTarget(rtE); renderer.render(edgeScene, postCam); renderer.setRenderTarget(rtE2); renderer.render(thinScene, postCam); }
   if (egoAn() && !(window.HXZ && HXZ.inside)) { const pu = post.uniforms; HXEGO.nach(cam, hemi, sun, cur.lamp || 0, HAND, P, HXFIG.byId(store.get('hx.figur')), time, [pu.uSat.value, pu.uTint.value.x, pu.uTint.value.y, pu.uTint.value.z]); } else if (window.HXEGO && HXEGO.on) HXEGO.weg();
-  renderer.setRenderTarget(null); renderer.render(postScene, postCam); if (DRONE.snap) droneSnap(); /* Runde 590: right after drawing - the canvas is still filled */
+  renderer.setRenderTarget(null); renderer.render(postScene, postCam); if (DRV.on && egoAn()) { const pu = post.uniforms; HXEGO.spiegel(renderer, scene, [DRV.mesh, CL.g].concat(DRV.mesh.userData.pm || []).filter(Boolean), [pu.uSat.value, pu.uTint.value.x, pu.uTint.value.y, pu.uTint.value.z]); } if (DRONE.snap) droneSnap(); /* Runde 590: right after drawing - the canvas is still filled */
 
   // HUD
   if (frame % 2 === 0) drawMini(vyaw);
@@ -4823,7 +4823,7 @@ function updateWrecks(dt) {
       _w.set(d.r * d.life * 3, d.r, d.r * .5); _q2.setFromEuler(_w); _p.set(d.x, d.y, d.z); const s = d.size * Math.min(1, d.life * 3); _s.set(s, s, s); _m.compose(_p, _q2, _s); debMesh.setMatrixAt(n, _m); debMesh.instanceColor.setXYZ(n, d.c[0], d.c[1], d.c[2]); n++; }
     debMesh.count = n; debMesh.instanceMatrix.needsUpdate = true; debMesh.instanceColor.needsUpdate = true; }
 }
-const _de = new THREE.Euler(), _dq = new THREE.Quaternion(), _dm = new THREE.Matrix4(), _dp = new THREE.Vector3(), _ds = new THREE.Vector3(1, 1, 1);
+const _de = new THREE.Euler(), _dq = new THREE.Quaternion(), _dm = new THREE.Matrix4(), _dg = new THREE.Matrix4(), _dp = new THREE.Vector3(), _ds = new THREE.Vector3(1, 1, 1);
 /* Runde 70: lights of the driven car - headlights and tail lights while driving, brake light, indicators.
    By day only a hint (you see it when you look for it), at night bright, with light cones on the road and a red glow behind.
    Placed on the light boxes of the car model itself (found by their colour), so they fit every car type. */
@@ -4943,7 +4943,7 @@ function placeCarMesh() {
   if (!DV.air) { const hF = terrainH(DV.x + fx * L, DV.z + fz * L, DV.y), hB = terrainH(DV.x - fx * L, DV.z - fz * L, DV.y), hR = terrainH(DV.x + rx * .85, DV.z + rz * .85, DV.y), hL = terrainH(DV.x - rx * .85, DV.z - rz * .85, DV.y);
     pitch = -Math.atan2(hF - hB, 2 * L); roll = DRV.car.moto ? 0 : Math.atan2(hR - hL, 1.7); }
   else pitch = Math.max(-.35, Math.min(.35, -DV.vy * .03));
-  _de.set(pitch + DV.dip, DV.h, roll + DV.lean, 'YXZ'); _dq.setFromEuler(_de); _dp.set(DV.x, DV.y, DV.z); _dm.compose(_dp, _dq, _ds);
+  _de.set(pitch + DV.dip, DV.h, roll + DV.lean, 'YXZ'); _dq.setFromEuler(_de); _dp.set(DV.x, DV.y, DV.z); _dm.compose(_dp, _dq, _ds); _dg.copy(_dm); /* Runde 714: the eye reads its own copy - a tyre mark drawn afterwards uses _dm too, the view jumped to the mark in every slide */
   DRV.mesh.setMatrixAt(0, _dm); DRV.mesh.instanceMatrix.needsUpdate = true;
   const ud = DRV.mesh.userData; if (ud.lenk) ud.lenk(_dm); else if (ud.pm) HXFZ.artic(ud.v, ud.st, _dm, terrainH, (k, M) => { ud.pm[k].setMatrixAt(0, M); ud.pm[k].instanceMatrix.needsUpdate = true; });
 }
