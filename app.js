@@ -221,7 +221,8 @@ function tunRebuild0() { TUN.ver = TILEVER; TUN.segs = []; TUN.g.clear(); TUN.mo
   const RE = []; for (const r of TJ) if (r.rail && r.p.length > 3) for (const w of [0, 1]) { const p = r.p, i = w ? p.length - 2 : 0, j = w ? i - 2 : 2, dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l, gO = s => terrainH(p[i] + ux * s, p[i + 1] + uz * s);
     let g0 = Infinity, back = 4; for (let s = 0; s <= 30; s += 2) g0 = Math.min(g0, gO(s)); if (gO(4) - g0 > 1.5) while (back < 30 && gO(back) > g0 + .5) back += 2; RE.push([p[i], p[i + 1], ux, uz, back, g0]); }
   const railFoot = (x, z, ux, uz) => { let back = 4, g0 = Infinity; for (const e of RE) if (Math.hypot(e[0] - x, e[1] - z) < 7 && e[2] * ux + e[3] * uz > .85) { back = Math.max(back, e[4]); g0 = Math.min(g0, e[5]); } return [back, g0]; };
-  { const fk = r => !r.rail && r.p.length > 3 && (inside(r.p[0], r.p[1], r) || inside(r.p[r.p.length - 2], r.p[r.p.length - 1], r)) ? 1 : 0, F = new Map(TJ.map(r => [r, fk(r)])); TJ.sort((a, b) => F.get(a) - F.get(b)); } /* Runde 652: branches after the tunnels they leave */
+  /* Runde 652/725: a branch after the tunnel it leaves, also where that one leaves another itself (Darmstadt Wilhelminenstraße: the long branch came first and guessed its height, 2 m under the crossing) */
+  { const A = TJ.slice(), IN = new Set(), O = [], v = r => { if (IN.has(r)) return; IN.add(r); if (!r.rail && r.p.length > 3) { const q = r.p, n = q.length; for (const i of [0, n - 2]) if (inside(q[i], q[i + 1], r)) for (const o of A) { if (o === r || o.rail || IN.has(o)) continue; const w = o.p, m = w.length; if (Math.hypot(w[0] - q[i], w[1] - q[i + 1]) > 3 && Math.hypot(w[m - 2] - q[i], w[m - 1] - q[i + 1]) > 3 && tunOn(q[i], q[i + 1], o) >= 0) v(o); } } O.push(r); }; for (const r of A) v(r); for (let i = 0; i < O.length; i++) TJ[i] = O[i]; }
   for (const r of TJ) { const key = r.key, p0 = r.p, n = p0.length / 2; if (n < 2) continue;
     // both ends 10 m longer: the tube reaches into the approach trough (also where the portal moved back behind a street, Runde 79 R5)
     const p = Float32Array.from(p0), hasP = [false, false], hasT = [false, false], extW = [0, 0], flo = [null, null]; let more = 0; /* metres of tunnel beyond its forks */ { const e = (i, j, w) => { if (inside(p0[i], p0[i + 1], r)) { hasP[w] = true; return; } const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l; const on = leadsOn(p0[i], p0[i + 1], ux, uz, r); if (on) { more += on; hasP[w] = true; return; } let ext = 10;
@@ -263,9 +264,10 @@ function tunRebuild0() { TUN.ver = TILEVER; TUN.segs = []; TUN.g.clear(); TUN.mo
       if (tunGround(p[i] + (p[i + 2] - p[i]) * k / m, p[i + 1] + (p[i + 3] - p[i + 1]) * k / m) - line(c) < TUN_H + .3) { flat = false; break; } } } }
     /* Runde 629 (Nutzer, Köln Ehrenfeldgürtel: "eigentlich normale Unterquerungen"): nowhere on its way the ground closes over the tube - an open underpass
        below bridge decks. Its road sank like in a hill and the ground stood through it in jags: here it lies on the ground, at most 5 % up or down */
+    const steil = (a, b, f) => f ? Math.max(.1, Math.min(.18, (b - a) / Math.max(1, L - 2))) : .1, stA = steil(gA0, yb, hasP[1] && !hasT[1]), stB = steil(gB0, ya, hasP[0] && !hasT[0]); /* Runde 725 (Düsseldorf): a short ramp up to a fork climbs as steeply as it must to get there */
     let env = null; { const open = inside(p0[0], p0[1], r) || inside(p0[p0.length - 2], p0[p0.length - 1], r) ? 2 : 2.6 /* a branch of another tunnel is no open underpass (Köln) */, N = Math.max(2, Math.ceil(L / 3)), G = []; let cov = false; const at = c => { let i = 0; while (i + 2 < cum.length && cum[i + 1] < c) i++; const l = cum[i + 1] - cum[i] || 1, u = (c - cum[i]) / l, dx = p[2 * i + 2] - p[2 * i], dz = p[2 * i + 3] - p[2 * i + 1]; return [p[2 * i] + dx * u, p[2 * i + 1] + dz * u, -dz / l, dx / l]; }, ln = c => gA0 + (gB0 - gA0) * c / L;
       if (low || L + more >= 150) cov = true; if (L < 150) for (let k = 0; k <= N && !cov; k++) { const c = L * k / N, [x, z, nx, nz] = at(c); if (tunGround(x, z) > ln(c) + open) cov = true; /* Runde 662 (Wuppertal Bundesallee under the plaza bridge: a single hump of 2.2 m made it a tunnel, cars drove through the hump): less than this is no room for a tube */ let g = -Infinity; for (const o of [-.95, -.5, 0, .5, .95]) g = Math.max(g, tunGround(x + nx * hw * o, z + nz * hw * o)); G.push(Math.min(g, ln(c) + open - (open < 2.5 ? .5 : 0)) + .07); }
-      if (L < 150 && !cov) env = c => { let y = -Infinity; for (let k = 0; k <= N; k++) y = Math.max(y, G[k] - .05 * Math.abs(c - L * k / N)); return Math.min(y, gA0 + .03 + .1 * c, gB0 + .03 + .1 * (L - c)); }; }
+      if (L < 150 && !cov) env = c => { let y = -Infinity; for (let k = 0; k <= N; k++) y = Math.max(y, G[k] - .05 * Math.abs(c - L * k / N)); return Math.min(y, gA0 + .03 + stA * c, gB0 + .03 + stB * (L - c)); }; }
     const lvl = c => hasT[0] && hasT[1] ? line(c) : hasT[0] ? (c < cA ? fl(c) : gA) : (L - c < cB ? fl(c) : gB); /* tracks run on level into the hill */
     /* Runde 662 (Essen A 40: the ground dips along the way, 2 m over the carriageway - cars drove with their roofs in the lawn): a road tunnel lies deep enough
        for its height under the ground everywhere, falling and climbing at 6 % at most; at its open ends the ramp down from the street comes first */
@@ -550,7 +552,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate(); if (window.HXFERNW) HXFERNW.weg(scene); /* Runde 711 */
-  worker = new Worker('worker.js?v=1456' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1457' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1973,7 +1975,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1456" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1457" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -5330,19 +5332,24 @@ function vorweg(A, x1, z1) { const L = Math.hypot(x1 - DV.x, z1 - DV.z); if (L <
 /* Runde 720 (Munich Marienplatz, Leipzig: the car stands on a square, the nearest street is a one-way leading once round the old town): where to join the street net.
    Among the streets up to 120 m farther than the nearest usable one the node with the shortest way in all - across the squares (counted double) and on from
    there to t; the way from every node comes from one search back from t. -1: none within 400 m */
-function einstieg(G, t) { const N = G.xs.length, radj = Array.from({ length: N }, () => []); for (let n = 0; n < N; n++) { const a = G.adj[n]; for (let k = 0; k < a.length; k += 3) radj[a[k]].push(n, a[k + 1]); }
+/* Runde 725 (Bamberg, Aachen: the car stood 17 m beside its street, the goal on a cut-off lane - it wanted straight through the houses and stood still): does the net from here lead on (more than 200 points)? */
+function netzGross(G, s) { const S = new Uint8Array(G.xs.length), st = [s]; S[s] = 1; let c = 1; while (st.length && c < 200) { const a = G.adj[st.pop()]; for (let k = 0; k < a.length; k += 3) if (!S[a[k]]) { S[a[k]] = 1; c++; st.push(a[k]); } } return c >= 200; }
+function einstieg(G, t, A) { const N = G.xs.length, radj = Array.from({ length: N }, () => []); for (let n = 0; n < N; n++) { const a = G.adj[n]; for (let k = 0; k < a.length; k += 3) radj[a[k]].push(n, a[k + 1]); }
   const wg = new Float64Array(N).fill(Infinity), fertig = new Uint8Array(N), H = [[0, t]]; wg[t] = 0;
   while (H.length) { const top = H[0], last = H.pop(); if (H.length) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= H.length) break; if (c + 1 < H.length && H[c + 1][0] < H[c][0]) c++; if (H[c][0] >= last[0]) break; H[i] = H[c]; i = c; } H[i] = last; }
     const n = top[1]; if (fertig[n]) continue; fertig[n] = 1; const l = radj[n]; for (let k = 0; k < l.length; k += 2) { const m = l[k], v = wg[n] + l[k + 1]; if (fertig[m] || v >= wg[m]) continue; wg[m] = v; let i = H.push(null) - 1; while (i) { const p = (i - 1) >> 1; if (H[p][0] <= v) break; H[i] = H[p]; i = p; } H[i] = [v, m]; } }
   const da = [], an = n => { const a = G.adj[n]; for (let k = 2; k < a.length; k += 3) if (a[k] >= 1000) return false; return true; }; let bd = 400; /* not onto a motorway, a bridge, into a tunnel */
   for (let n = 0; n < N; n++) { if (n === t || wg[n] === Infinity) continue; const d = Math.hypot(G.xs[n] - DV.x, G.zs[n] - DV.z); if (d < 400 && an(n)) { da.push(n, d); if (d < bd) bd = d; } }
+  if (A) { /* Runde 725 (Mainz, the square at the cathedral: the best place to join lay behind houses, no way led there - the car stood until the trip was given up): the best one it can get to, at most 6 tries */
+    const C = []; for (let k = 0; k < da.length; k += 2) if (da[k + 1] < bd + 160) C.push([da[k + 1] * 2 + wg[da[k]], da[k]]); C.sort((p, q) => p[0] - q[0]); let v = 0;
+    for (const [, n] of C) { const x = G.xs[n], z = G.zs[n]; if ((A.sperr || []).some(q => Math.hypot(q[0] - x, q[1] - z) < 20)) continue; vorweg(A, x, z); if (!(A.um && !A.um.p && Math.hypot(A.um.x - x, A.um.z - z) < 3)) return n; (A.sperr = A.sperr || []).push([x, z]); if (++v > 5) break; } return -1; }
   let bn = -1, bs = Infinity; for (let k = 0; k < da.length; k += 2) if (da[k + 1] < bd + 120 && da[k + 1] * 2 + wg[da[k]] < bs) { bs = da[k + 1] * 2 + wg[da[k]]; bn = da[k]; } return bn; }
 /* Runde 721 (Nutzer: "Fährt der Autopilot auch über eine Autobahn, wenn das sinnvoll ist? So wie bei Google Maps"): only the map around the car is loaded, a goal
    beyond it was driven at as the crow flies. The worker plans the whole way over the street tiles (as for saved routes); the car then plans in its own
    street net to a point 800 m (motorway 1.5 km) ahead on that way, again and again. A.strecke: the way (local x/z), A.sk: the piece it is on, A.rest: metres left behind that point */
 let FERNID = 0; const FERNW = new Map();
 function fernPlan(A) { const id = 'f' + (++FERNID); A.wart = true; A.fernT = A.clock || 0; if (!fernPlan.on) { fernPlan.on = true; worker.addEventListener('message', e => { const f = e.data.type === 'route' && FERNW.get(e.data.id); if (f) { FERNW.delete(e.data.id); f(e.data.r); } }); }
-  FERNW.set(id, q => { if (DRV.auto !== A) return; const erst = A.wart && !A.strecke; A.wart = false;
+  FERNW.set(id, q => { if (DRV.auto !== A) return; const erst = A.wart && !A.strecke; A.wart = false; A.fehl = q.err || q.pts.length < 2 ? (A.fehl || 0) + 1 : 0;
     if (!q.err && q.pts.length > 1) { const S = new Float64Array(q.pts.length * 2); q.pts.forEach((p, k) => { const l = toLocal(p[0], p[1]); S[k * 2] = l.x; S[k * 2 + 1] = l.z; }); A.strecke = S; A.sk = 0; A.bestRem = undefined; A.fb = false; A.endDist = undefined; }
     A.t = 0; makeRoute(); if (erst && DRV.route) toast('Fahre nach ' + A.label + (A.strecke ? ' – ' + Math.round(q.km) + ' km' + (q.ab >= 1 ? ', davon ' + Math.round(q.ab) + ' km Autobahn' : '') : ' – Karte lädt unterwegs nach'), 3200); });
   worker.postMessage({ type: 'route', id, via: [[DV.x, DV.z], [A.x, A.z]], eps: 1.5 });
@@ -5361,8 +5368,8 @@ function makeRoute() {
   if (!G.xs.length) { lineRoute(A); return; }
   
   let fb = false, quer = null; const s0 = s;
-  if (weit) { const z = nodes ? nodes[nodes.length - 1] : t, e = einstieg(G, z); if (e >= 0 && !(A.zu || []).some(q => Math.hypot(q[0] - G.xs[e], q[1] - G.zs[e]) < 3)) { vorweg(A, G.xs[e], G.zs[e]); /* walled in on the way there: the nearest street as before */
-      if (A.um && !A.um.p && Math.hypot(A.um.x - G.xs[e], A.um.z - G.zs[e]) < 3) (A.zu = A.zu || []).push([G.xs[e], G.zs[e]]); else nodes = aStar(G, e, z) || nodes; } }
+  if (weit) { const z = nodes ? nodes[nodes.length - 1] : t, e = einstieg(G, z, A); if (e >= 0 && !(A.sperr || []).some(q => Math.hypot(q[0] - G.xs[e], q[1] - G.zs[e]) < 3)) { vorweg(A, G.xs[e], G.zs[e]); /* walled in on the way there: the nearest street as before */
+      if (A.um && !A.um.p && Math.hypot(A.um.x - G.xs[e], A.um.z - G.zs[e]) < 3) (A.sperr = A.sperr || []).push([G.xs[e], G.zs[e]]); else nodes = aStar(G, e, z) || nodes; } }
   // the nearest street to the goal may be the carriageway of the other direction (not reachable within the loaded map): try the next ones
   for (let k = 1; !nodes && k < 6; k++) { t = attach(G, Z.x, Z.z, null, k); if (G.dist > dt + 60) break; nodes = aStar(G, s, t); }
   /* Runde 287 (Munich, Marienplatz: the car stood in a pedestrian zone whose nearest street piece leads nowhere): start from the next
@@ -5371,11 +5378,11 @@ function makeRoute() {
   /* Runde 305 (Munich old town: the car stood on a short piece of delivery lane in the pedestrian zone - the ten nearest street pieces all
      belonged to it and none led out; it stood still for minutes): the nearest point of the net from which the goal can be reached
      (within 400 m) - the car drives across to it and on from there */
-  if (!nodes) { const t0 = attach(G, Z.x, Z.z, null); if (G.dist <= dt + 60) { const bn = einstieg(G, t0);
+  if (!nodes) { const t0 = attach(G, Z.x, Z.z, null); if (G.dist <= dt + 60) { const bn = einstieg(G, t0, A);
       if (bn >= 0) nodes = aStar(G, bn, t0);
       /* Runde 718 (Hamburg Rathausmarkt, 3 of 100 goals): the goal lies on a piece of street that is cut off, and the car drove straight at it through
          the houses between. Standing on a street itself it goes to the point nearest the goal it can reach (below); this way only if there is none */
-      if (nodes) { const x = G.xs[bn] - DV.x, z = G.zs[bn] - DV.z, L = Math.hypot(x, z); attach(G, DV.x, DV.z, DV.h); if (G.dist < 12) for (let d = 3; d < L - 2; d += 2) if (buildingAt(DV.x + x * d / L, DV.z + z * d / L)) { quer = nodes; nodes = null; break; } } } }
+      if (nodes) { const x = G.xs[bn] - DV.x, z = G.zs[bn] - DV.z, L = Math.hypot(x, z); attach(G, DV.x, DV.z, DV.h); if (G.dist < 12 || netzGross(G, s0)) for (let d = 3; d < L - 2; d += 2) if (buildingAt(DV.x + x * d / L, DV.z + z * d / L)) { quer = nodes; nodes = null; break; } } } }
   if (!nodes) { // still nothing (goal beyond the loaded map, its nearest street only reachable against a one-way): drive to the reachable
     // point closest to the goal - the route is rebuilt as new tiles arrive
     let seen = new Uint8Array(G.xs.length), st = [s]; seen[s] = 1; let bn = -1, bdd = Infinity;
@@ -5400,7 +5407,7 @@ function makeRoute() {
   { const R0 = DRV.route; if (R0 && DRV.routeFor === A && !A.onLine && A.endDist !== undefined) { const n0 = R0.length / 2, i0 = Math.min(n0 - 1, A.idx || 0);
       const nd = nodes ? REST + Math.hypot(G.xs[nodes[nodes.length - 1]] - Z.x, G.zs[nodes[nodes.length - 1]] - Z.z) : Infinity;
       let rest = 0; for (let i = i0 + 1; i < n0; i++) rest += Math.hypot(R0[i * 2] - R0[i * 2 - 2], R0[i * 2 + 1] - R0[i * 2 - 1]);
-      if (rest > 60 && Math.hypot(R0[i0 * 2] - DV.x, R0[i0 * 2 + 1] - DV.z) < 25 && (!nodes || (fb && !A.fb) || nd > A.endDist + 100)) return; } }
+      if ((rest > 60 || A.endDist < 150 && !A.partial && !S /* Runde 725 (Bonn, Aachen): 30 m before its end the plan was made anew, the end lay behind in the one-way street - up to 3 km round the town and back */) && Math.hypot(R0[i0 * 2] - DV.x, R0[i0 * 2 + 1] - DV.z) < 25 && (!nodes || (fb && !A.fb) || nd > A.endDist + 100)) return; } }
   /* a point of the planned way can lie under a bridge or beside the other carriageway: a way much longer than the planned one leads somewhere else */
   /* Runde 722 (Köln, two tubes side by side): planned anew, the car was taken for being in the other tube and sent round the block, again and again. A complete way it is driving on
      stays while the new one is over 60 m longer */
@@ -5412,9 +5419,9 @@ function makeRoute() {
   // dense centre line (every 3 m), then the lane: right of the middle (1.8 m) where it is free; where cars are parked along
   // the right kerb the car moves towards the middle, never into the parking strip; offsets smoothed so it glides, no zigzag
   const cx = [], cz = [], bw = []; /* bw: width of the street (Runde 717) */
-  for (let k = 0; k + 1 < nodes.length; k++) { let br = 0; { const l = G.adj[nodes[k]]; for (let q = 0; q < l.length; q += 3) if (l[q] === nodes[k + 1]) { br = l[q + 2] % 1000; break; } } const ax = G.xs[nodes[k]], az = G.zs[nodes[k]], bx = G.xs[nodes[k + 1]], bz = G.zs[nodes[k + 1]], L = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.ceil(L / 3));
+  for (let k = 0; k + 1 < nodes.length; k++) { let br = 0; { const l = G.adj[nodes[k]]; for (let q = 0; q < l.length; q += 3) if (l[q] === nodes[k + 1]) { br = l[q + 2] % 1000; break; } } const ax = G.xs[nodes[k]], az = G.zs[nodes[k]], bx = G.xs[nodes[k + 1]], bz = G.zs[nodes[k + 1]], L = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.ceil(L / 3)); if (L < .05 && nodes.length > 2) continue; /* Runde 725: the same point twice has no direction (NaN, the car stood) */
     for (let q = 0; q < m; q++) { bw.push(br); cx.push(ax + (bx - ax) * q / m); cz.push(az + (bz - az) * q / m); } }
-  if (nodes.length) { cx.push(G.xs[nodes[nodes.length - 1]]); cz.push(G.zs[nodes[nodes.length - 1]]); }
+  if (nodes.length) { cx.push(G.xs[nodes[nodes.length - 1]]); cz.push(G.zs[nodes[nodes.length - 1]]); const l = cx.length; if (l < 3 && Math.hypot(cx[l - 1] - cx[0], cz[l - 1] - cz[0]) < .5) { const dx = cx[0] - DV.x, dz = cz[0] - DV.z, d = Math.hypot(dx, dz) || 1; if (l < 2) { cx.push(cx[0]); cz.push(cz[0]); bw.push(0); } cx[1] = cx[0] + dx / d; cz[1] = cz[0] + dz / d; } }
   const park = new Map(); // parked cars in 6 m cells
   for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { if (a[i + 3] < 0 || a[i + 3] >= 8) continue; const k = Math.floor(a[i] / 6) * 100003 + Math.floor(a[i + 1] / 6); let l = park.get(k); if (!l) park.set(k, l = []); l.push(a[i], a[i + 1]); }
   const parkedClear = (x, z) => { const ci = Math.floor(x / 6), cj = Math.floor(z / 6); let m = 9; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = park.get((ci + u) * 100003 + cj + v); if (l) for (let i = 0; i < l.length; i += 2) m = Math.min(m, Math.hypot(l[i] - x, l[i + 1] - z)); } return m; };
@@ -5463,6 +5470,7 @@ function boardHere() { if (DRV.on) return true; callCar(); if (CALLED === null) 
 function autoPilot(dt) {
   const A = DRV.auto, R = DRV.route; A.t += dt; if (A.wart && !R) return [Math.hypot(DV.vx, DV.vz) > .5 ? -1 : 0, 0];
   if (A.strecke && A.ab > 150 && (A.clock || 0) - A.fernT > 20) fernPlan(A); /* off the planned way */
+  if (A.fehl && A.fehl < 5 && !A.strecke && (A.clock || 0) - A.fernT > 20) fernPlan(A); /* Runde 725 (Mainz: started on a square cut off from the streets, no long way was found - and never looked for again) */
   if (A.t > 4 || (!R && A.t > 1)) { A.t = 0;
     /* Runde 715: planning anew means building the whole street net again (a third of a second on a phone, every 4 s). Not needed while the car is on its line, moving, with way ahead, and either the way is complete or no tile has come since; every third time it is done anyway */
     const n = R ? R.length / 2 : 0, i = Math.min(n - 1, A.idx || 0), gut = n && DRV.routeFor === A && !A.onLine && i < n - (A.strecke && A.rest ? DRV.mw ? 300 : 130 : 20) && (A.slow || 0) < 1 && Math.hypot(R[i * 2] + (A.ox || 0) - DV.x, R[i * 2 + 1] + (A.oz || 0) - DV.z) < 4 && (!A.partial && !A.fb || A.tv === TILEVER);
