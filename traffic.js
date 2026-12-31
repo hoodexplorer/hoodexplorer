@@ -58,7 +58,7 @@ function trRebuild() {
   // cars keep their place: find their nodes in the new graph, or leave
   TR.cars = TR.cars.filter(c => { const a = trNode(G, c.ax, c.az), b = trNode(G, c.bx, c.bz); if (a < 0 || b < 0 || trEdge(G, a, b) < 0) return !!c.park; c.a = a; c.b = b; c.pa = -1; c.vn = null; c.gk = -1; c.kb = -9; c.sa = -1;
     if (c.dest && !c.park) { const t = trNear(G, c.tx, c.tz), p = t >= 0 && window.HXD ? HXD.aStar(G, b, t) : null; if (p) { c.path = [a].concat(p); c.pi = 1; c.n = p.length > 1 ? p[1] : -1; return true; } c.dest = 0; c.path = null; } // Runde 171: the run goes on in the new graph
-    if (!c.park) c.n = trNext(c); return true; });
+    if (!c.park) { let n = -1; if (c.spur) { const l = G.adj[c.b], e = c.spur.length - 2; for (let k = 0; k < l.length; k += 3) if (Math.abs(G.xs[l[k]] - c.spur[e]) + Math.abs(G.zs[l[k]] - c.spur[e + 1]) < 2) n = l[k]; } if (n >= 0 && n !== c.a) c.n = n; else { c.n = trNext(c); if (c.spur) { c.spur = [c.ax, c.az, c.bx, c.bz]; trMerk(G, c); } } } return true; });
 }
 function trNear(G, x, z) { let t = -1, td = 60 * 60; for (let n = 0; n < G.xs.length; n++) { if (!G.adj[n].length) continue; const d = (G.xs[n] - x) ** 2 + (G.zs[n] - z) ** 2; if (d < td) { td = d; t = n; } } return t; }
 /* Runde 171: an emergency run (gore scene) - a police car or ambulance starts out of the picture 90-230 m away, drives with blue light
@@ -136,7 +136,7 @@ function trKreuzt(G, b, a1, n1, a2, n2) { if (a1 === a2) return false; if (n1 ==
 /* the next real junction on the way: many streets have a corner every 4 m, asked only at the last one the car stood in the junction already. Between them
    there is no choice; the turn at the junction is drawn now and kept (c.vn) */
 function trVor(G, c) { const D = c.L - c.t; if (D > 30 || c.n < 0) return null; const gr = G.gr || (G.gr = new Int8Array(G.xs.length).fill(-1)), g = n => gr[n] < 0 ? gr[n] = trGrad(G, n) : gr[n]; if (g(c.b) > 2) return { a: c.a, b: c.b, n: c.n, d: 0 };
-  if (c.path) return null; let a = c.b, b = c.n, d = Math.hypot(G.xs[b] - G.xs[a], G.zs[b] - G.zs[a]); for (let k = 0; k < 7 && D + d < 26; k++) { if (g(b) > 2) { if (!c.vn || c.vn.a !== a || c.vn.b !== b) c.vn = { a, b, n: trNext({ a, b, pa: -1 }) }; return c.vn.n < 0 ? null : { a, b, n: c.vn.n, d }; }
+  if (c.path) return null; let a = c.b, b = c.n, d = Math.hypot(G.xs[b] - G.xs[a], G.zs[b] - G.zs[a]); for (let k = 0; k < 7 && D + d < 26; k++) { if (g(b) > 2) { if (!c.vn || c.vn.a !== a || c.vn.b !== b) c.vn = { a, b, n: trNext({ a, b, pa: -1, fu: c.fu }) }; return c.vn.n < 0 ? null : { a, b, n: c.vn.n, d }; }
     let m = -1; const l = G.adj[b]; for (let q = 0; q < l.length; q += 3) if (l[q] !== a && (trBase(l[q + 2]) >= 5.5 || trBase(l[q + 2]) === 10)) m = l[q]; if (m < 0) return null; d += Math.hypot(G.xs[m] - G.xs[b], G.zs[m] - G.zs[b]); a = b; b = m; } return null; }
 function trFrei(G, c, gap, dt, cs) { if (c.n < 0 || c.siren) return gap; const V = trVor(G, c); if (!V) return gap; if (c.gk !== V.b) { c.gk = V.b; c.wa = 0; }
   const e = c.L - c.t + V.d - c.len / 2 - 2; if (e < -2 || e > 6 + c.v * 1.3) return gap; let l = RES.get(V.b); if (!l) RES.set(V.b, l = []);
@@ -161,6 +161,7 @@ function trSpur(G, c) { const ch = trKette(G, c); let m = c.nl; for (let k = 5; 
 
 function trStub(G, a, b, L) { if (L > 25) return false; const l = G.adj[b]; for (let k = 0; k < l.length; k += 3) if (l[k] !== a && (trBase(l[k + 2]) >= 5.5 || trBase(l[k + 2]) === 10)) return false; return true; }
 function trNext(c) { // the next node after b: random, straight on preferred, never back unless it is a dead end
+  if (c.fu) { const n = trFolge(TR.G, c); if (n >= 0) return n; }
   if (c.vn && c.vn.a === c.a && c.vn.b === c.b) { const n = c.vn.n; c.vn = null; return n; }
   const G = TR.G, l = G.adj[c.b], dx = G.xs[c.b] - G.xs[c.a], dz = G.zs[c.b] - G.zs[c.a], dl = Math.hypot(dx, dz) || 1, opts = [];
   let sum = 0, sharp = -1, bestS = -2;
@@ -178,8 +179,8 @@ function trY(c, d) { const G = TR.G, t = ((c.x - c.ax) * (c.bx - c.ax) + (c.z - 
   const h = X.terrainH(c.x + (c.bx - c.ax) / c.L * d, c.z + (c.bz - c.az) / c.L * d, y + .6); return h > y + .06 && h < y + .6 ? h : y; }
 function trSetEdge(c) { const G = TR.G, k = trEdge(G, c.a, c.b), w = G.adj[c.a][k + 2]; const base = trBase(w), hp = G.hp && G.hp.get(c.a * 1e7 + c.b), r = hp && hp[0];
   c.ax = G.xs[c.a]; c.az = G.zs[c.a]; c.bx = G.xs[c.b]; c.bz = G.zs[c.b]; c.L = Math.hypot(c.bx - c.ax, c.bz - c.az) || .01;
-  c.nl = trNL(G, c.a, c.b); c.fast = trMw(w) || !!(r && r.t); if (c.ln === undefined) c.ln = c.seed > .7 && c.len <= 7 && !c.job ? 1 + Math.floor((c.seed - .7) * 3.3 * (c.nl - 1)) : 0; c.ln = Math.max(0, Math.min(c.ln, c.nl - 1)); c.off = trLage(G, c.a, c.b, c.ln); // right-hand traffic, on its lane
-  c.vmax = (trMw(w) ? (c.len > 7 ? 23 : 30) : base >= 8 ? 14 : 9.5) * (.85 + .25 * c.seed) * (c.siren ? 1.25 : 1); } // lorries and buses slower on the motorway, blue-light runs faster
+  c.br = base; c.nl = trNL(G, c.a, c.b); c.fast = trMw(w) || !!(r && r.t); if (c.ln === undefined) c.ln = c.seed > .7 && c.len <= 7 && !c.job ? 1 + Math.floor((c.seed - .7) * 3.3 * (c.nl - 1)) : 0; c.ln = Math.max(0, Math.min(c.ln, c.nl - 1)); c.off = trLage(G, c.a, c.b, c.ln); // right-hand traffic, on its lane
+  c.vmax = (c.fu ? 1.15 : 1) * (trMw(w) ? (c.len > 7 ? 23 : 30) : base >= 8 ? 14 : 9.5) * (.85 + .25 * c.seed) * (c.siren ? 1.25 : 1); } // lorries and buses slower on the motorway, blue-light runs faster
 function trSpawn(px, pz) {
   const G = TR.G, N = G.xs.length; if (!N) return;
   /* Runde 89 (motorway at 130 km/h = 36 m/s: new cars appeared all round, half of them behind the player and gone at once - ahead it
@@ -196,8 +197,17 @@ function trSpawn(px, pz) {
     const V = TR_V[type], c = { a, b, t: 0, seed: Math.random(), type, len: V.len, siren: V.em && Math.random() < .55, v: 0, x: G.xs[a], z: G.zs[a], y: 0, h: 0 };
     c.col = V.cls === 'car' ? CAR_COLOURS[(Math.random() * 12) | 0] : V.cls === 'sport' ? TR_SPORT[(Math.random() * TR_SPORT.length) | 0] : null;
     trSetEdge(c); c.v = c.vmax * .6; c.h = Math.atan2(c.bx - c.ax, c.bz - c.az); c.x -= Math.cos(c.h) * c.off; c.z += Math.sin(c.h) * c.off; c.pa = -1; c.n ??= -1; c.y = trY(c, 0); c.n = trNext(c);
-    TR.cars.push(c); return; }
+    TR.cars.push(c); if (V.moto && !V.em && V.id !== 'mRoller') { c.spur = [c.ax, c.az, c.bx, c.bz]; trMerk(G, c); if (Math.random() < .65 && TR.cars.length < TR.max - 1) TR.trupp = { c, G, n: 1 + (Math.random() * 3 | 0), v: 1, a: c.a, b: c.b }; } return; }
 }
+/* Runde 717: motorcyclists ride in groups of two to four. The others start one after the other where the first one did, take the turns it took
+   (c.spur: the corners it passed, as places - the numbers change with every new net) and ride staggered (c.st) */
+function trMerk(G, c) { if (c.n < 0) return; c.spur.push(G.xs[c.n], G.zs[c.n]); if (c.spur.length > 80) c.spur.splice(0, 2); }
+function trFolge(G, c) { const s = c.fu.spur; if (!s) return -1; const da = (i, n) => Math.abs(s[i] - G.xs[n]) + Math.abs(s[i + 1] - G.zs[n]) < 2; for (let i = s.length - 6; i >= 0; i -= 2) if (da(i, c.a) && da(i + 2, c.b)) { const l = G.adj[c.b]; for (let k = 0; k < l.length; k += 3) if (da(i + 4, l[k])) return l[k]; return -1; }
+  const v = c.fu.vn; return v && v.a === c.a && v.b === c.b ? v.n : -1; }
+function trTrupp() { const Q = TR.trupp, L = Q.c, G = TR.G; if (Q.G !== G || !TR.cars.includes(L) || Q.v > Q.n || TR.cars.length >= TR.max) { TR.trupp = null; return; }
+  const vor = Q.letzt || L; if (Math.hypot(vor.x - G.xs[Q.a], vor.z - G.zs[Q.a]) < 8) return; const art = TR_V.map((v, i) => v.moto && !v.em && v.id !== 'mRoller' && v.w > 0 ? i : -1).filter(i => i >= 0), type = Math.random() < .5 ? L.type : art[Math.random() * art.length | 0];
+  const c = { a: Q.a, b: Q.b, t: 0, seed: Math.random(), type, len: TR_V[type].len, siren: false, x: G.xs[Q.a], z: G.zs[Q.a], y: 0, h: 0, fu: L, st: Q.v % 2 ? -.8 : 0, ln: 0, pa: -1, n: -1, col: TR_SPORT[(Math.random() * TR_SPORT.length) | 0] };
+  trSetEdge(c); c.v = Math.max(3, vor.v); c.h = Math.atan2(c.bx - c.ax, c.bz - c.az); c.x -= Math.cos(c.h) * c.off; c.z += Math.sin(c.h) * c.off; c.y = trY(c, 0); c.n = trNext(c); TR.cars.push(c); Q.letzt = c; Q.v++; }
 /* Runde 174: siren - the German two-tone horn (a1 440 Hz / d2 587 Hz, 0.65 s each) for the nearest emergency vehicle on a run within
    160 m; silent while it stands or is parked. Volume by distance, left/right by the camera, the pitch drops as it passes (Doppler).
    One voice for all (only the nearest sounds); the audio context starts with the first touch or key (browser rule). */
@@ -232,14 +242,14 @@ function updateTraffic(dt) {
   const kill = TR_KILL + Math.min(140, Math.hypot(TR.vx, TR.vz) * 3);
   TR.cars = TR.cars.filter(c => c.dest || Math.hypot(c.x - px, c.z - pz) < kill);
   if (window.OEPNV && !(OEPNV.on && OEPNV.bus)) TR.cars = TR.cars.filter(c => !TR_V[c.type].bus); // buses switched off (Runde 91)
-  for (let k = 0; k < 2 && TR.cars.length < TR.max; k++) trSpawn(px, pz);
+  if (TR.trupp) trTrupp(); for (let k = 0; k < 2 && TR.cars.length < TR.max; k++) trSpawn(px, pz);
   TR.fr = (TR.fr || 0) + 1; const G = TR.G, cs = TR.cars, ks = 1 - Math.exp(-dt * 6);
   for (let i = 0; i < cs.length; i++) { const c = cs[i], fx = Math.sin(c.h), fz = Math.cos(c.h);
     // gap to whatever is ahead in the lane: other cars, the player
     // gap = free road between the bumpers (vehicles are 3.9-18 m long)
     let gap = 99, vj = 99, ovw = 0; if (!c.job && c.gp !== undefined && (i + TR.fr) % 2 && c.ga === c.a) { gap = c.gp - c.v * dt; vj = c.gv; ovw = c.go; } else { const dt9 = c.job ? dt : 2 * dt; /* Runde 685: every car looks round every second frame - half the cost */ const look = (ox, oz, lat, j, half) => { const rx = ox - c.x, rz = oz - c.z, al = rx * fx + rz * fz; if (al <= 0 || al > 40) return; if (Math.abs(rx * fz - rz * fx) > lat) return; if (j >= 0) { const o = cs[j], co = Math.sin(o.h) * fx + Math.cos(o.h) * fz; if (o.halt || co < -.5 && !(o.ov > .8 && !(c.ov > .3))) return; /* Runde 685: standing vans are passed on the left (below); a car coming out towards us counts */ if (Math.abs(co) < .5 && j > i) return; } const free = al - c.len / 2 - half; if (free < gap) gap = free; };
     for (let j = 0; j < cs.length; j++) if (j !== i) look(cs[j].x, cs[j].z, 1.6, j, cs[j].len / 2);
-    look(px, pz, 2.2, -1, .5);
+    look(px, pz, X.DRV.on && window.HXSTOSS ? 1.95 : 2.2, -1, .5);
     /* Runde 685: the look above is a straight strip - a queue behind a bend was not seen, the cars drove into each other. So also along the
        own way: the same edge and the next one (o.t = metres along it); of two cars at the same place the later in the list waits */
     const eng9 = trSpur(G, c); let gapH = 99; /* to a van standing at the kerb: counts unless it is being passed (below) */
@@ -258,22 +268,23 @@ function updateTraffic(dt) {
     c.ov = c.ov || ovw ? (c.ov || 0) + Math.max(-1.7 * dt9, Math.min(1.7 * dt9, ovw - (c.ov || 0))) * Math.min(1, c.v / 3) : 0; c.ra = c.ra || c.rand ? (c.ra || 0) + Math.max(-dt9, Math.min(dt9, (c.rand || 0) - (c.ra || 0))) * Math.min(1, c.v / 2) : 0;
     /* Runde 567: a level crossing with its lights on - stop at the boom (a car already past it drives on) */
     if (window.HXBUE) for (const s of HXBUE.stops) { const rx = s[0] - c.x, rz = s[1] - c.z, al = rx * fx + rz * fz; if (al <= 0 || al > 70 || Math.abs(rx * fz - rz * fx) > 4.5) continue; const free = al - c.len / 2 - s[2]; if (free > -.5 && free < gap) gap = free; }
+    if (window.HXSTOSS) gap = HXSTOSS.platz(c, fx, fz, dt9, gap); /* Runde 717: room for the player */
     c.gp = gap; c.gv = vj; c.go = ovw; c.ga = c.a; }
-    let vt = Math.min(c.vmax, Math.max(0, (gap - 2.5) * 1.1)); vt = Math.min(vt, vj); if (c.park) vt = 0; else if (c.dest && c.n < 0) vt = Math.min(vt, 2 + (c.L - c.t) * .6); // parked at the scene / slowing down to it
+    let vt = Math.min(c.vmax, Math.max(0, (gap - 2.5) * 1.1)); vt = Math.min(vt, vj); if (window.HXSTOSS) HXSTOSS.wagen(c, dt); if (c.park || c.still > 0) vt = 0; else if (c.dest && c.n < 0) vt = Math.min(vt, 2 + (c.L - c.t) * .6); // parked at the scene / slowing down to it
     if (c.n >= 0) { const nx = G.xs[c.n] - c.bx, nz = G.zs[c.n] - c.bz, co = (nx * (c.bx - c.ax) + nz * (c.bz - c.az)) / ((Math.hypot(nx, nz) || 1) * c.L); if (co < .75) vt = Math.min(vt, 4.5 + (c.L - c.t) * .55); } // slow down before turning
     c.brk = vt < c.v - .4 || (c.v < .6 && vt < 1); // Runde 95: brake lights when slowing down or standing in the queue
     c.sig = 0; if (c.n >= 0 && c.L - c.t < 30) { const nx = G.xs[c.n] - c.bx, nz = G.zs[c.n] - c.bz; let dh = Math.atan2(nx, nz) - Math.atan2(c.bx - c.ax, c.bz - c.az); dh = Math.atan2(Math.sin(dh), Math.cos(dh)); if (Math.abs(dh) > .5) c.sig = dh > 0 ? 1 : 2; } // indicator before a turn (heading grows towards the car's left)
-    if (c.halt) c.sig = 3; else if (c.ov > .1 && ovw && c.ov < ovw - .3) c.sig = 1; else if (Math.abs(c.sw || 0) > .5) c.sig = c.sw > 0 ? 1 : 2;
+    if (c.halt || c.still > .3) c.sig = 3; else if (c.ov > .1 && ovw && c.ov < ovw - .3) c.sig = 1; else if (Math.abs(c.sw || 0) > .5) c.sig = c.sw > 0 ? 1 : 2;
     c.v += Math.max(-10 * dt, Math.min(3 * dt, vt - c.v)); if (c.v < 0) c.v = 0;
     if (c.dest && !c.park) { const dd = Math.hypot(c.x - c.tx, c.z - c.tz); c.stk = c.v < .4 ? (c.stk || 0) + dt : 0; if ((dd < 16 && c.v < 1.5) || (dd < 45 && c.stk > 4)) { c.park = 1; c.v = 0; c.off = Math.max(c.off, 0) + 1.3; } } // Runde 171: near the place and held up (the player, a queue): park here
     if (c.sw) { if (c.bli > 0) c.bli -= dt; else { const s = Math.min(1.5, .25 + Math.abs(c.sw)) * dt * Math.min(1, c.v / 5); c.sw = Math.abs(c.sw) <= s ? 0 : c.sw - Math.sign(c.sw) * s; } }
     c.t += c.v * dt;
     while (c.t >= c.L) { if (c.n < 0) { if (c.dest) { c.t = c.L; if (!c.park) { c.park = 1; c.v = 0; c.off = Math.max(c.off, 0) + 1.3; } break; } c.dead = 1; break; } // Runde 171: at the scene: park at the kerb
-      c.t -= c.L; c.pa = c.a; c.a = c.b; c.b = c.n; trSetEdge(c); c.n = c.path ? (++c.pi + 1 < c.path.length ? c.path[c.pi + 1] : -1) : trNext(c); }
+      c.t -= c.L; c.pa = c.a; c.a = c.b; c.b = c.n; trSetEdge(c); c.n = c.path ? (++c.pi + 1 < c.path.length ? c.path[c.pi + 1] : -1) : trNext(c); if (c.spur) trMerk(G, c); }
     if (c.dead) continue;
-    const ux = (c.bx - c.ax) / c.L, uz = (c.bz - c.az) / c.L, q9 = trPos(c, ux, uz, (c.ra || 0) + (c.sw || 0) - Math.max(c.ov || 0, c.pk || 0)), tx = q9[0], tz = q9[1]; // right of travel = (-uz, ux)
+    const ux = (c.bx - c.ax) / c.L, uz = (c.bz - c.az) / c.L, q9 = trPos(c, ux, uz, (c.ra || 0) + (c.sw || 0) + (c.wi || 0) + (c.st || 0) - Math.max(c.ov || 0, c.pk || 0)), tx = q9[0] + (c.kx || 0), tz = q9[1] + (c.kz || 0); // right of travel = (-uz, ux)
     const ox = c.x, oz = c.z; c.x += (tx - c.x) * ks; c.z += (tz - c.z) * ks;
-    if (Math.hypot(c.x - ox, c.z - oz) > .002) { const hh = _posK ? q9[2] : Math.atan2(c.x - ox, c.z - oz); let dh = hh - c.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); c.h += dh * Math.min(1, dt * 10); }
+    if (Math.hypot(c.x - ox, c.z - oz) > .002 && !(c.still > 0) && c.v > .3) { const hh = _posK ? q9[2] : Math.atan2(c.x - ox, c.z - oz); let dh = hh - c.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); c.h += dh * Math.min(1, dt * 10); }
     if (c.hx === undefined || Math.abs(c.x - c.hx) + Math.abs(c.z - c.hz) > .8) { // Runde 88: terrainH costs ~0.035 ms (decks, troughs) - height and pitch only every 80 cm
       c.hx = c.x; c.hz = c.z; c.y = trY(c, 0); const hl = Math.max(1.9, c.len / 2 - .8); c.hF = trY(c, hl); c.hB = trY(c, -hl); c.hl = hl; } }
   TR.cars = cs.filter(c => !c.dead);
@@ -326,22 +337,24 @@ function trDraw() {
       if (ng < TR_GLOW) { _lv.set(l.x, l.y, l.z + (l.head ? .12 : -.12)); _lv.applyMatrix4(_tm); gp.setXYZ(ng, _lv.x, _lv.y, _lv.z);
         const k = l.head && !rot ? night * .85 : night * (brk ? 1 : moving ? .55 : .3) + (brk ? .25 : 0); if (l.head && !rot) gc.setXYZ(ng, k, k * .94, k * .78); else gc.setXYZ(ng, k, k * .14, k * .08); ng++; } } };
   const parts = (V, st, slot, iv, col, moving, brk) => { if (!V.pm || !V.pm.length) return; // Runde 140: trailer parts follow the front (HXFZ.artic)
-    _tm3.copy(_tm); window.HXFZ.artic(V, st, _tm3, st.hd !== undefined ? (x, z, y) => X.terrainH(x, z, y, st.hd) : X.terrainH, (k, M) => { const q = V.pm[k]; q.setMatrixAt(slot, M); q.geometry.attributes.iVar.setX(slot, iv);
+    _tm3.copy(_tm); window.HXFZ.artic(V, st, _tm3, st.hd !== undefined ? (x, z, y) => X.terrainH(x, z, y, st.hd) : X.terrainH, (k, M) => { const q = V.pm[k]; q.setMatrixAt(slot, M); if (window.HXSCHAT) HXSCHAT.dazu('fahr', V.parts[k], M); q.geometry.attributes.iVar.setX(slot, iv);
       if (col) q.geometry.attributes.iCol.setXYZ(slot, col.r, col.g, col.b); else q.geometry.attributes.iCol.setXYZ(slot, -1, 0, 0);
       if (night >= .05 && V.parts[k].lamps.length) { _tm.copy(M); lights(V.parts[k], moving, brk); } }); _tm.copy(_tm3); };
+  const SH = window.HXSCHAT; if (SH) SH.los('fahr'); /* Runde 717: ground shadows (autoschatten.js) */
   if (window.OEPNV) for (const o of window.OEPNV.items) { const m = TR.meshes[o.type]; if (!m || cnt[o.type] >= TR_V[o.type].cap || !o.k && o.key && o.key === OEPNV.riding && window.HXEGO && HXEGO.on) continue; // real buses and trains (oepnv.js)
-    _te.set(0, o.h, 0, 'YXZ'); _tq.setFromEuler(_te); _tp.set(o.x, o.y, o.z); _tm.compose(_tp, _tq, _ts); m.setMatrixAt(cnt[o.type], _tm);
+    _te.set(0, o.h, 0, 'YXZ'); _tq.setFromEuler(_te); _tp.set(o.x, o.y, o.z); _tm.compose(_tp, _tq, _ts); m.setMatrixAt(cnt[o.type], _tm); if (SH) SH.dazu('fahr', TR_V[o.type], _tm);
     lights(TR_V[o.type], true, false, o.zl); m.geometry.attributes.iVar.setX(cnt[o.type], (o.zl || 0) * 32); m.geometry.attributes.iCol.setXYZ(cnt[o.type], -1, 0, 0); if (o.st) parts(TR_V[o.type], o.st, cnt[o.type], 0, null, true, false); cnt[o.type]++; }
   for (const c of TR.cars) { const m = TR.meshes[c.type]; if (!m || cnt[c.type] >= TR_V[c.type].cap) continue; const fx = Math.sin(c.h), fz = Math.cos(c.h), hl = Math.max(1.9, c.len / 2 - .8);
     const hF = c.hF !== undefined ? c.hF : c.y, hB = c.hB !== undefined ? c.hB : c.y;
     let nei = 0; if (TR_V[c.type].moto) { let dh = c.h - (c.nh === undefined ? c.h : c.nh); dh = Math.atan2(Math.sin(dh), Math.cos(dh)); c.nh = c.h; c.nei = (c.nei || 0) + (Math.max(-.6, Math.min(.6, -Math.atan(c.v * dh * 60 / 9.8))) - (c.nei || 0)) * .08; nei = c.nei; } /* Runde 712: motorcycles lean into the bend */
-    _te.set(-Math.atan2(hF - hB, 2 * hl), c.h, nei, 'YXZ'); _tq.setFromEuler(_te); _tp.set(c.x, (hF + hB) / 2, c.z); _tm.compose(_tp, _tq, _ts); m.setMatrixAt(cnt[c.type], _tm);
+    _te.set(-Math.atan2(hF - hB, 2 * hl), c.h, nei, 'YXZ'); _tq.setFromEuler(_te); _tp.set(c.x, (hF + hB) / 2, c.z); _tm.compose(_tp, _tq, _ts); m.setMatrixAt(cnt[c.type], _tm); if (SH) SH.dazu('fahr', TR_V[c.type], _tm);
     lights(TR_V[c.type], c.v > .3, c.brk); if (c.siren) pools(TR_V[c.type], Math.min(c.seed, .999), false);
     const iv = Math.min(c.seed, .999) + (c.siren || c.job && c.job.art === 'muell' ? 2 : 0) + (c.sig === 1 ? 4 : c.sig === 2 ? 8 : c.sig === 3 ? 12 : 0) + (c.brk ? 16 : 0); m.geometry.attributes.iVar.setX(cnt[c.type], iv); const col = c.col; if (col) m.geometry.attributes.iCol.setXYZ(cnt[c.type], col.r, col.g, col.b); else m.geometry.attributes.iCol.setXYZ(cnt[c.type], -1, 0, 0);
     (c.art || (c.art = {})).hd = c.h; parts(TR_V[c.type], c.art, cnt[c.type], iv, col, c.v > .3, c.brk); cnt[c.type]++; }
-  for (const o of X.PARKFZ || []) { const V = TR_V[o.v], m = TR.meshes[o.v]; if (!m || cnt[o.v] >= V.cap + 8) continue; const n = cnt[o.v]++; _tm.copy(o.m); m.setMatrixAt(n, _tm); m.geometry.attributes.iVar.setX(n, -1); if (o.k) m.geometry.attributes.iCol.setXYZ(n, o.c.r, o.c.g, o.c.b); else m.geometry.attributes.iCol.setXYZ(n, -1, 0, 0); // Runde 712: standing motorcycles and vehicles left by the player
+  for (const o of X.PARKFZ || []) { const V = TR_V[o.v], m = TR.meshes[o.v]; if (!m || cnt[o.v] >= V.cap + 8) continue; const n = cnt[o.v]++; _tm.copy(o.m); m.setMatrixAt(n, _tm); if (SH) SH.dazu('fahr', V, _tm); m.geometry.attributes.iVar.setX(n, -1); if (o.k) m.geometry.attributes.iCol.setXYZ(n, o.c.r, o.c.g, o.c.b); else m.geometry.attributes.iCol.setXYZ(n, -1, 0, 0); // Runde 712: standing motorcycles and vehicles left by the player
     if (V.pm && V.pm.length) { _tm3.copy(_tm); window.HXFZ.artic(V, o.st, _tm3, X.terrainH, (k, M) => { const q = V.pm[k]; q.setMatrixAt(n, M); q.geometry.attributes.iVar.setX(n, -1); if (o.k) q.geometry.attributes.iCol.setXYZ(n, o.c.r, o.c.g, o.c.b); else q.geometry.attributes.iCol.setXYZ(n, -1, 0, 0); }); } }
   { const D = X.DRV; if (D && D.on && D.mesh && D.car && D.car.fz !== undefined && TR_V[D.car.fz] && TR_V[D.car.fz].em) { D.mesh.getMatrixAt(0, _tm); pools(TR_V[D.car.fz], .5, true); } }
+  if (SH) SH.fertig('fahr');
   TR.pool.count = np; TR.pool.visible = np > 0; TR.pool.instanceMatrix.needsUpdate = true; TR.pool.instanceColor.needsUpdate = true;
   if (X.HXL) { if (sirenAt) { X.HXL.uHxLP.value[1].copy(sirenAt); X.HXL.uHxLC.value[1].setRGB(.19, .38, 1).multiplyScalar(night * 1.2); } else X.HXL.uHxLC.value[1].setRGB(0, 0, 0); }
   TR.beam.count = night > .05 ? nb : 0; TR.beam.visible = TR.beam.count > 0; TR.beam.instanceMatrix.needsUpdate = true;

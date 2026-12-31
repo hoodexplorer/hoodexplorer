@@ -535,7 +535,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate(); if (window.HXFERNW) HXFERNW.weg(scene); /* Runde 711 */
-  worker = new Worker('worker.js?v=1448' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1449' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1958,7 +1958,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1448" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1449" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -4598,6 +4598,7 @@ function driveStep(dt, ix, iy) { const CAR = DRV.car.moto ? KRAD : PKW;
   if (DRV.car.moto) DV.lean += (Math.max(-.68, Math.min(.68, -Math.atan(latAcc * .7 / 9.8))) - DV.lean) * Math.min(1, dt * 5); /* Runde 712: into the bend */ else DV.lean += (Math.max(-.12, Math.min(.12, -latAcc * .006)) - DV.lean) * Math.min(1, dt * 6);
   DV.dip += (Math.max(-.06, Math.min(.06, -lonAcc * .04)) - DV.dip) * Math.min(1, dt * 5);
   DV.shake *= Math.exp(-dt * 6);
+  if (window.HXSTOSS) HXSTOSS.schritt(dt, thr); /* Runde 717: hits the moving traffic (zusammenstoss.js) */
   // the world follows the car (tiles, occlusion, map)
   P.x = DV.x; P.z = DV.z; P.y = DV.y; P.yaw = DV.h; P.speed = vF; P.ground = !DV.air;
   DV.brk = !!(hb || (thr < -.05 && vF > .5) || (thr > .05 && vF < -.5)); // braking (or the handbrake)
@@ -4646,19 +4647,19 @@ function ramCheck(vF) {
         if (Math.abs(lt) > 1.3 && vLat < Math.max(3, sp * .33)) { const a = Math.max(0, vLat) * 1.2; DV.vx -= rx * side * a; DV.vz -= rz * side * a; DV.x -= rx * side * .06; DV.z -= rz * side * .06; DV.shake = Math.min(1, (DV.shake || 0) + .04); BOOMCFG.nStreif = (BOOMCFG.nStreif || 0) + 1; continue; } }
       knock(arr, i, vF); } } }
 function knock(arr, i, vF, src) { /* Runde 193: src = what hit it (a flying wreck, a blast); none = our car */
-  const S = src || DV, type = arr[i + 3] | 0, colour = arr[i + 4] | 0, cx = arr[i], cz = arr[i + 1], h = arr[i + 2]; arr[i + 3] = -1; carDirty = true; carVer++;
+  const S = src || DV, type = arr[i + 3] | 0, colour = arr[i + 4] | 0, cx = arr[i], cz = arr[i + 1], h = arr[i + 2]; if (arr.fz === undefined) { arr[i + 3] = -1; carDirty = true; carVer++; }
   const sp = Math.abs(vF), dvx = S.vx, dvz = S.vz, dl = Math.hypot(dvx, dvz) || 1;
   let nx = cx - S.x, nz = cz - S.z; const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
   // the knocked car: mostly along our motion, partly away from our centre; faster the harder the hit (we are heavier)
   const kx = (dvx / dl) * .75 + nx * .45, kz = (dvz / dl) * .75 + nz * .45, kl = Math.hypot(kx, kz) || 1, ks = (sp * 1.15 + 2) * BOOMCFG.fling;
-  const pf = parkFz(arr, i), PV = pf >= 0 ? HXFZ.build()[pf] : null, geo = (PV ? PV.geo : carMeshes[type].geometry).clone(), pos = geo.attributes.position, sev = Math.min(1, sp / 25);
+  const pf = arr.fz !== undefined ? arr.fz : parkFz(arr, i), PV = pf >= 0 ? HXFZ.build()[pf] : null, geo = (PV ? PV.geo : carMeshes[type].geometry).clone(), pos = geo.attributes.position, sev = Math.min(1, sp / 25);
   // damage: the side facing the impact pushed in, roof squashed, a little crumple everywhere (super low poly: just move the corners)
   const ix = -(kx / kl), iz = -(kz / kl), lx = ix * Math.cos(h) - iz * Math.sin(h), lz = ix * Math.sin(h) + iz * Math.cos(h); // impact direction in the car's frame
   for (let v = 0; v < pos.count; v++) { const x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v), side = (x * lx + z * lz) / (Math.hypot(x, z) || 1);
     const dent = side > .3 ? (side - .3) * .55 * sev : 0; pos.setXYZ(v, x - lx * dent + (Math.random() - .5) * .08 * sev, y * (y > 1 ? 1 - .25 * sev : 1) + (Math.random() - .5) * .05 * sev, z - lz * dent + (Math.random() - .5) * .08 * sev); }
   pos.needsUpdate = true; geo.computeVertexNormals();
   geo.setAttribute('iCol', new THREE.InstancedBufferAttribute(new Float32Array(3), 3)); geo.setAttribute('iVar', new THREE.InstancedBufferAttribute(new Float32Array([-1]), 1));
-  const c = CAR_COLOURS[colour] || CAR_COLOURS[0]; geo.attributes.iCol.setXYZ(0, c.r * .72, c.g * .72, c.b * .72);
+  const c = arr.col || CAR_COLOURS[colour] || CAR_COLOURS[0]; if (arr.fz !== undefined && !arr.col) geo.attributes.iCol.setXYZ(0, -1, 0, 0); else geo.attributes.iCol.setXYZ(0, c.r * .72, c.g * .72, c.b * .72);
   const m = new THREE.InstancedMesh(geo, PV && PV.mat || carMat, 1); m.frustumCulled = false; scene.add(m);
   if (WRECKS.length >= WRECK_MAX) killWreck(WRECKS.shift());
   WRECKS.push({ m, x: cx, y: terrainH(cx, cz), z: cz, h, vx: kx / kl * ks, vz: kz / kl * ks, vy: (2.5 + sp * .22) * Math.sqrt(BOOMCFG.fling), wy: (Math.random() - .5) * sp * .35, rx: 0, rz: 0, wx: (Math.random() - .5) * sp * .12, wz: (Math.random() - .5) * sp * .18, t: 0, boom: Math.random() < BOOMCFG.share, burn: 0 });
@@ -4670,6 +4671,8 @@ function knock(arr, i, vF, src) { /* Runde 193: src = what hit it (a flying wrec
   debris(px, py, pz, kx / kl * ks, kz / kl * ks, [c.r, c.g, c.b], 10 + Math.min(14, sp | 0), false); debris(px, py, pz, dvx * .3, dvz * .3, null, 12, true);
   crunch(sp);
 }
+/* Runde 717: a vehicle of the moving traffic is hit hard: the same as for a parked one */
+function knockFz(c, sp) { const a = [c.x, c.z, c.h, 0, 0, 0]; a.fz = c.type; a.col = c.col; knock(a, 0, sp, { x: DV.x, z: DV.z, vx: DV.vx, vz: DV.vz }); }
 function killWreck(w) { w.dead = 1; scene.remove(w.m); w.m.geometry.dispose(); }
 /* Runde 193: wrecks that explode. Each knocked car rolls once (share in the settings, default 10 %) whether it explodes when it hits
    something else - a house, another car, another wreck or the ground after a high flight. The explosion is made of sprites: camera-facing
@@ -5307,9 +5310,9 @@ function makeRoute() {
   if (!nodes) { if (!DRV.route) toast('Keine Straße dorthin gefunden', 2000); return; }
   // dense centre line (every 3 m), then the lane: right of the middle (1.8 m) where it is free; where cars are parked along
   // the right kerb the car moves towards the middle, never into the parking strip; offsets smoothed so it glides, no zigzag
-  const cx = [], cz = [];
-  for (let k = 0; k + 1 < nodes.length; k++) { const ax = G.xs[nodes[k]], az = G.zs[nodes[k]], bx = G.xs[nodes[k + 1]], bz = G.zs[nodes[k + 1]], L = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.ceil(L / 3));
-    for (let q = 0; q < m; q++) { cx.push(ax + (bx - ax) * q / m); cz.push(az + (bz - az) * q / m); } }
+  const cx = [], cz = [], bw = []; /* bw: width of the street (Runde 717) */
+  for (let k = 0; k + 1 < nodes.length; k++) { let br = 0; { const l = G.adj[nodes[k]]; for (let q = 0; q < l.length; q += 3) if (l[q] === nodes[k + 1]) { br = l[q + 2] % 1000; break; } } const ax = G.xs[nodes[k]], az = G.zs[nodes[k]], bx = G.xs[nodes[k + 1]], bz = G.zs[nodes[k + 1]], L = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.ceil(L / 3));
+    for (let q = 0; q < m; q++) { bw.push(br); cx.push(ax + (bx - ax) * q / m); cz.push(az + (bz - az) * q / m); } }
   if (nodes.length) { cx.push(G.xs[nodes[nodes.length - 1]]); cz.push(G.zs[nodes[nodes.length - 1]]); }
   const park = new Map(); // parked cars in 6 m cells
   for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { if (a[i + 3] < 0 || a[i + 3] >= 8) continue; const k = Math.floor(a[i] / 6) * 100003 + Math.floor(a[i + 1] / 6); let l = park.get(k); if (!l) park.set(k, l = []); l.push(a[i], a[i + 1]); }
@@ -5329,9 +5332,9 @@ function makeRoute() {
     for (const o of OS) minW = Math.min(minW, wallN(o));
     for (const o of OS) { if (wallN(o) > minW) continue; const c = parkedClear(cx[k] + nx[k] * o, cz[k] + nz[k] * o); if (c >= 2.9) { off[k] = o; bestC = 99; break; } if (c > bestC + .05) { bestC = c; off[k] = o; } }
   }
-  const pts = []; A.po = po.some(v => v);
+  const pts = []; A.po = po.some(v => v); A.li = new Float32Array(N); A.re = new Float32Array(N);
   for (let k = 0; k < N; k++) { let sum = 0, w = 0; for (let q = Math.max(0, k - 4); q <= Math.min(N - 1, k + 4); q++) { sum += Math.min(off[q], po[q] ? POST_LANE : 1.8); w++; } // a parked car pulls the line in a few metres before and after
-    let m = Infinity; for (let q = Math.max(0, k - 3); q <= Math.min(N - 1, k + 3); q++) m = Math.min(m, off[q]); const o = po[k] > 1 ? Math.max(2.1, sum / w) : Math.min(sum / w, m + .4);
+    let m = Infinity; for (let q = Math.max(0, k - 3); q <= Math.min(N - 1, k + 3); q++) m = Math.min(m, off[q]); const o = po[k] > 1 ? Math.max(2.1, sum / w) : Math.min(sum / w, m + .4); { const b = Math.max(0, (bw[Math.min(k, bw.length - 1)] || 0) / 2 - 1); A.li[k] = -b - o; A.re[k] = b - o; } /* how far left and right of the line there is street */
     pts.push(cx[k] + nx[k] * o, cz[k] + nz[k] * o); }
   /* the address itself when its street is loaded (not after a detour-only route: no straight line to it). Runde 287 (Borkum): only when
      the straight line from the street to it is free - through a house the car hit the wall, was set back a little, hit it again ... */
@@ -5358,7 +5361,7 @@ function autoPilot(dt) {
   const A = DRV.auto, R = DRV.route; A.t += dt;
   if (A.t > 4 || (!R && A.t > 1)) { A.t = 0;
     /* Runde 715: planning anew means building the whole street net again (a third of a second on a phone, every 4 s). Not needed while the car is on its line, moving, with way ahead, and either the way is complete or no tile has come since; every third time it is done anyway */
-    const n = R ? R.length / 2 : 0, i = Math.min(n - 1, A.idx || 0), gut = n && DRV.routeFor === A && !A.onLine && i < n - 20 && (A.slow || 0) < 1 && Math.hypot(R[i * 2] - DV.x, R[i * 2 + 1] - DV.z) < 4 && (!A.partial && !A.fb || A.tv === TILEVER);
+    const n = R ? R.length / 2 : 0, i = Math.min(n - 1, A.idx || 0), gut = n && DRV.routeFor === A && !A.onLine && i < n - 20 && (A.slow || 0) < 1 && Math.hypot(R[i * 2] + (A.ox || 0) - DV.x, R[i * 2 + 1] + (A.oz || 0) - DV.z) < 4 && (!A.partial && !A.fb || A.tv === TILEVER);
     if (gut && (A.spar = (A.spar || 0) + 1) < 3) ; else { A.spar = 0; A.tv = TILEVER; makeRoute(); } }
   /* Runde 307 (Nutzer: "I only don't want to be caught in a loop"): when the way still to go along the plan has not become shorter for 60 s
      (90 s while the map is still loading towards the goal) - circling or stuck - the trip ends with a note */
@@ -5371,7 +5374,7 @@ function autoPilot(dt) {
   if (!DRV.route) return [0, 0];
   const Rt = DRV.route, n = Rt.length / 2;
   // stuck (wall, other car): after 1.5 s without moving, put the car back on the route a little further on, facing along it
-  const rotF = A.cruise && window.HXLEBEN ? HXLEBEN.frei(DV.x, DV.z, Math.sin(DV.h), Math.cos(DV.h), 2.2, Math.hypot(DV.vx, DV.vz)) : 99; if (rotF < 7) { A.slow = -1; A.bestT = A.clock; } /* Runde 685: waits at a red light */
+  const rotF = A.cruise && window.HXLEBEN ? HXLEBEN.frei(DV.x, DV.z, Math.sin(DV.h), Math.cos(DV.h), 2.2, Math.hypot(DV.vx, DV.vz)) : 99; if (rotF < 7) { A.slow = -1; A.bestT = A.clock; } /* Runde 685: waits at a red light */ else if (window.HXSTOSS && HXSTOSS.wartet(A)) A.slow = -1; /* Runde 717: or behind the traffic */
   A.slow = Math.hypot(DV.vx, DV.vz) < 1.5 ? (A.slow || 0) + dt : 0;
   A.squeeze = Math.max(0, (A.squeeze || 0) - dt); if (A.slow > 1.2 && !A.squeeze) A.squeeze = 3; // standing in front of a parked car: squeeze past for 3 s instead of waiting forever
   // parked cars near the car (refreshed twice a second): obstacles on the line
@@ -5399,7 +5402,7 @@ function autoPilot(dt) {
   // look ahead further at speed (pure pursuit), sharp steering
   const eng = i => !!(A.eng && DRV.routeFor === A && A.eng[i]), hier = eng(A.idx), look = hier ? 3 + sp * .3 : 4 + sp * (A.po ? .45 : .32); let k = A.idx, acc = 0;
   while (k < n - 1 && acc < look) { acc += Math.hypot(Rt[k * 2 + 2] - Rt[k * 2], Rt[k * 2 + 3] - Rt[k * 2 + 1]); k++; }
-  const tx = Rt[k * 2], tz = Rt[k * 2 + 1], HT = window.HXGORE ? HXGORE.huntTarget(Rt, A.idx, n) : null, want = HT ? Math.atan2(HT.x - DV.x, HT.z - DV.z) : Math.atan2(tx - DV.x, tz - DV.z); // Runde 152: Gore option - a pedestrian close to the route ahead becomes the target
+  if (window.HXSTOSS) HXSTOSS.seite(A, Rt, k, n); /* Runde 717: beside its line while passing */ const vox = A.ox || 0, voz = A.oz || 0, tx = Rt[k * 2] + vox, tz = Rt[k * 2 + 1] + voz, HT = window.HXGORE ? HXGORE.huntTarget(Rt, A.idx, n) : null, want = HT ? Math.atan2(HT.x - DV.x, HT.z - DV.z) : Math.atan2(tx - DV.x, tz - DV.z); // Runde 152: Gore option - a pedestrian close to the route ahead becomes the target
   let diff = ((want - DV.h + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
   /* Runde 287 (Munich: the car swung +-1 m round its line at 55 km/h, 3-5 m in bends, and hit cars parked beside it): pure pursuit as
      it is meant - the yaw rate that brings the car onto the point ahead (2 v sin a / distance), turned into a wheel position through
@@ -5419,8 +5422,8 @@ function autoPilot(dt) {
     vt = Math.min(vt, Math.sqrt(vc * vc + 2 * BRAKE * dist));
     dist += Math.hypot(Rt[j * 2 + 2] - Rt[j * 2], Rt[j * 2 + 3] - Rt[j * 2 + 1]);
   }
-  { const q = Math.min(n - 1, A.idx), ab = Math.hypot(Rt[q * 2] - DV.x, Rt[q * 2 + 1] - DV.z); if (Math.abs(diff) > .8) vt = Math.min(vt, hier || ab > 3 ? 4.5 : 12); if (ab > 2.2 && !DRV.mw) vt = Math.min(vt, 5 + 20 / ab); } /* Runde 715: the line lies beside or behind the car (setting off): turn and get to it first, then the gas */
-  if (A.po || hier) { const q = Math.min(n - 2, A.idx), ex = Rt[q * 2 + 2] - Rt[q * 2], ez = Rt[q * 2 + 3] - Rt[q * 2 + 1], lat = Math.abs((DV.x - Rt[q * 2]) * ez - (DV.z - Rt[q * 2 + 1]) * ex) / (Math.hypot(ex, ez) || 1), c = Math.cos(DV.h - Math.atan2(ex, ez)), quer = c < 0 ? 1 : Math.sqrt(1 - Math.min(1, c * c)); vt = Math.min(vt, 5 + 10 / Math.max(.2, lat + 5 * quer)); } /* Runde 708: full throttle out of a bend swung the car 1.5-3 m round its line - between pillars it speeds up once it is in its lane */
+  { const q = Math.min(n - 1, A.idx), ab = Math.hypot(Rt[q * 2] + vox - DV.x, Rt[q * 2 + 1] + voz - DV.z); if (Math.abs(diff) > .8) vt = Math.min(vt, hier || ab > 3 ? 4.5 : 12); if (ab > 2.2 && !DRV.mw) vt = Math.min(vt, 5 + 20 / ab); } /* Runde 715: the line lies beside or behind the car (setting off): turn and get to it first, then the gas */
+  if (A.po || hier) { const q = Math.min(n - 2, A.idx), ex = Rt[q * 2 + 2] - Rt[q * 2], ez = Rt[q * 2 + 3] - Rt[q * 2 + 1], lat = Math.abs((DV.x - vox - Rt[q * 2]) * ez - (DV.z - voz - Rt[q * 2 + 1]) * ex) / (Math.hypot(ex, ez) || 1), c = Math.cos(DV.h - Math.atan2(ex, ez)), quer = c < 0 ? 1 : Math.sqrt(1 - Math.min(1, c * c)); vt = Math.min(vt, 5 + 10 / Math.max(.2, lat + 5 * quer)); } /* Runde 708: full throttle out of a bend swung the car 1.5-3 m round its line - between pillars it speeds up once it is in its lane */
   // look along the line: a parked car on it -> stop in front of it; parked cars close beside it (narrow street) -> at most ~50 km/h
   { let d = 0; for (let j = A.idx; j < n - 1 && d < 25 + sp * sp / (2 * BRAKE); j++) { const x = Rt[j * 2], z = Rt[j * 2 + 1];
       /* Runde 57: the autopilot may ram parked cars - no stopping, no slowing for them */
@@ -5428,6 +5431,7 @@ function autoPilot(dt) {
   if (rotF < 99) vt = Math.min(vt, Math.sqrt(2 * BRAKE * .5 * Math.max(0, rotF - 1)));
   vt = Math.min(vt, Math.sqrt(2 * BRAKE * .6 * Math.max(0, endD - 8)) + 2); // stop at the address
   const lastD = Math.hypot(Rt[n * 2 - 2] - DV.x, Rt[n * 2 - 1] - DV.z); vt = Math.min(vt, Math.sqrt(2 * BRAKE * .6 * Math.max(0, lastD - 4)) + 3); // also before the end of the line (route may stop short of the goal, e.g. at a dead end)
+  if (window.HXSTOSS) vt = HXSTOSS.auto(A, Rt, n, sp, vt, BRAKE, dt); /* Runde 717: the traffic on the way */
   if (HT) vt = Math.max(12, Math.min(vt, 20)); // aimed at a pedestrian: fast enough to hit, not so fast it misses the turn
   let thr = vt > sp ? Math.min(1, (vt - sp) * .8 + .3) : Math.max(-1, (vt - sp) * .5);
   // now and then a drift: entering a real bend at speed, a short pull on the handbrake while staying on the gas; pure pursuit catches the slide
@@ -5570,7 +5574,7 @@ window.HXZ_API = { scene, cam: camera, P, DRV, tiles, LAYERS, clearCars(x, z, r)
 /* Runde 141: what the weather module (wetter.js) needs */
 window.HXWX_API = { scene, groundMat, bldMat, P, DV, DRV, store, get cam() { return cam; }, get iso() { return cam === iso; }, get isoZoom() { return isoZoom; }, get started() { return started; },
   terrainH: (x, z, y, hd) => terrainH(x, z, y, hd), underground: (x, z, y) => !!(TUN.segs.length && underground(x, z, y)), water: (x, z) => !!waterFloor(x, z), waterProbe, waterSurf: (x, z) => waterSurf(x, z), /* = the drawn water surface (measured: ray onto the water mesh) */ waterFloor: (x, z) => waterFloor(x, z), get camera() { return camera; }, remood: () => applyMood(cur), waterIce, get fogColor() { return scene.fog.color; } };
-window.HXTR = { PARKFZ, edgeY: (G, a, b, t) => edgeY(G, a, b, t), laneY: (x, z, hd, y) => laneY(x, z, hd, y), railY: (x, z, hd, y) => railY(x, z, hd, y), railTube: (x, z) => railTube(x, z), inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, get STOPS() { return STOPS; }, get PARK() { return carTiles; }, get PARKV() { return carVer; }, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
+window.HXTR = { PARKFZ, knockFz, debris, crunch, carBlocked, parkedAt, edgeY: (G, a, b, t) => edgeY(G, a, b, t), laneY: (x, z, hd, y) => laneY(x, z, hd, y), railY: (x, z, hd, y) => railY(x, z, hd, y), railTube: (x, z) => railTube(x, z), inPool: (x, z) => inPool(x, z), waterDepth: (x, z) => waterDepth(x, z), get PASS() { return PASS_APP; }, get SIGHTS() { return SIGHTS; }, player, isoCam: iso, setFigur, addEigenCard, get CARS() { let n = 0, g = 0; for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { n++; if (a[i + 3] < 0) g++; } return { n, weg: g }; }, get OCCDBG() { return { slots: occSlots.map(o => ({ a: +o.a.toFixed(2), cx: Math.round((o.b.minx + o.b.maxx) / 2 - P.x), cz: Math.round((o.b.minz + o.b.maxz) / 2 - P.z), h: Math.round(o.b.h - o.b.base), l2: o.b.l2 })), g: occG.map(o => o.g + ":" + o.a.toFixed(2)) }; }, HXL, withLamp, itemGhost, get BG() { return bgrid; }, get L2B() { return L2B; }, bldU: bldUniforms, beamTex: () => beamTex(), glowTex: () => glowTex(), get worker() { return worker; }, SPAN_APP, ELEV_APP, scene, terrainH, buildGraph, ONEW, P, DV, DRV, tiles, BINS, waterAt, waterSurf, buildingAt, inPoly, camera, get STOPS() { return STOPS; }, get PARK() { return carTiles; }, get PARKV() { return carVer; }, streetAt, DIPS_APP, get ELEV() { return typeof ELEV_APP !== 'undefined' ? ELEV_APP : null; }, get camMode() { return camMode; }, get night() { return Math.max(0, Math.min(1, (cur.lamp || 0) / 1.5)); }, get TILEVER() { return TILEVER; }, get PRUEF() { return PRUEF; }, get ISO() { return ISO; } }; // Runde 81: traffic.js
 window.HXD = { tunnelFloor: (x, z) => tunnelFloor(x, z), get TUN() { return TUN; }, AOD, hxAOS, hxAOW, post, platTop: (x, z) => platTop(x, z), terrainHP: (x, z, y) => terrainH(x, z, y), get h0() { return TER.h0; }, hallAt: (x, z) => hallAt(x, z), get ARENA_R() { return ARENA_R; }, get COVER() { return COVER; }, rampOff: (x, z) => rampOff(x, z), get RAMP_APP() { return RAMP_APP; }, toLocal: (lat, lon) => toLocal(lat, lon), terrainH2: (x, z, y) => terrainH(x, z, y), get tiles() { return tiles; }, get mw() { return DRV.mw; }, buildGraph2: () => buildGraph(), attach: (G, x, z, h, n) => attach(G, x, z, h, n), get ONEW() { return ONEW; }, get CRATES() { return CRATES; }, get INV() { return INV; }, lootBox: b => lootBox(b), get worker() { return worker; }, get worldReady() { return worldReady; }, bldUniforms, groundAround: r => groundAround(r), JOBQ, onData: e => onData(e), toLatLon: (x, z) => toLatLon(x, z), lod2Top, bridgeElev, ELEV_APP, jump, objTop, surfAhead, DZ_APP, dzH, terrainRaw, wakePts, waterAt, waterSurf, buildingAt, WFIELDS, enterCar, leaveCar, driveTo, nearestParked, buildGraph, nearestNode, aStar, DRV, DV, P, keys, meshes, scene, dipInfo, DIPS_APP, RAILS, railAt, get camera() { return camera; }, get renderer() { return renderer; }, get iso() { return iso; } }; // debugging in the browser console
 // route on the mini and big map
 function drawRouteMini(ctx, ms) { drawFussweg(ctx, (x, z) => [x * ms, z * ms], UIT[UI].r, 8);

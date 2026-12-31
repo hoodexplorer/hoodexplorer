@@ -15,9 +15,9 @@ const tR = Math.random, tHyp = Math.hypot, tClamp = (v, a, b) => Math.max(a, Mat
 (async () => { for (let i = 0; i < 40 && !(window.HXD && HXD.worldReady); i++) await new Promise(r => setTimeout(r, 1000)); // Runde 681: the world comes first, the animals after it
   // load the atlas: index bytes -> luminance texture, palettes -> 16 x n texture
   try {
-    const meta = await (await fetch('daten/tierbogen.json?v=681')).json();
+    const meta = await (await fetch('daten/tierbogen.json?v=716')).json();
     // the bytes are colour indices, not colours: no colour management, no premultiplied alpha
-    const img = await createImageBitmap(await (await fetch('daten/tierbogen.webp?v=681')).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const img = await createImageBitmap(await (await fetch('daten/tierbogen.webp?v=716')).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const PW = meta.w / (meta.packed || 1); // texture width: two pixels per byte
     const cv = document.createElement('canvas'); cv.width = PW; cv.height = meta.h; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
     const rgba = g.getImageData(0, 0, PW, meta.h).data, idx = new Uint8Array(PW * meta.h); for (let i = 0; i < idx.length; i++) idx[i] = rgba[i * 4];
@@ -127,6 +127,9 @@ function tiSpawn(px, pz) {
       for (let i = 0; i < n; i++) { const x = p[0] + (tR() - .5) * 3, z = p[1] + (tR() - .5) * 3; if (!tiFree(x, z)) continue; tiAdd({ kind: 'taube', sp: tPick(['taube_grau', 'taube_grau', 'taube_grau', 'taube_weiss', 'taube_braun']), x, z, g: gid, poly: p[2] }); } return; } }
   if (roll > .94 && night < .6 && tiCount('kraehe') < 14) { for (let k = 0; k < 6; k++) { const p = tiRandomNear(px, pz, 30, TI_R), a = tiArt(p[0], p[1], 2) || tiArt(p[0], p[1], 1); if (!a || !tiFree(p[0], p[1])) continue; const n = 3 + (tR() * 7 | 0), gid = tR();
       for (let i = 0; i < n; i++) { const x = p[0] + (tR() - .5) * 11, z = p[1] + (tR() - .5) * 11; if (tiFree(x, z)) tiAdd({ kind: 'kraehe', sp: 'kraehe', x, z, g: gid }); } return; } }
+  if (roll > .86 && roll < .93 && night < .6 && tiCount('dach') < 12 && window.HXD) { /* Runde 716: Tauben und Krähen in einer Reihe auf der Kante flacher Dächer */
+    for (let k = 0; k < 14; k++) { const [x, z] = tiRandomNear(px, pz, 14, 75), h = HXD.lod2Top(x, z); if (!(h > X2.terrainH(x, z) + 5)) continue; const a = (tR() * 4 | 0) * Math.PI / 2, dx = Math.cos(a), dz = Math.sin(a); let n = 0; while (n < 12 && Math.abs(HXD.lod2Top(x + dx * (n + 1) * 2, z + dz * (n + 1) * 2) - h) < .12) n++; if (n > 11 || HXD.lod2Top(x + dx * (n + 1) * 2, z + dz * (n + 1) * 2) > h - 2) continue;
+      const ex = (Math.floor((x + dx * n * 2) / 2) + .5) * 2 + dx * .5, ez = (Math.floor((z + dz * n * 2) / 2) + .5) * 2 + dz * .5, sp = tR() < .4 ? 'kraehe' : 'taube_grau', m = 3 + (tR() * 4 | 0); let g = 0; for (let i = 0; i < m; i++) { const u = (i - m / 2) * .75 + tR() * .3, qx = ex - dz * u, qz = ez + dx * u; if (Math.abs(HXD.lod2Top(qx, qz) - h) > .12) continue; tiAdd({ kind: 'dach', sp, x: qx, z: qz, y: h, d0: a, dir: a, h: 1 }); g++; } if (g) return; } }
   if (roll < .5 && tiCount('moewe') < 16) { const p = tiShorePoint(px, pz); if (p) { const n = 3 + (tR() * 6 | 0), gid = tR();
       for (let i = 0; i < n; i++) { const x = p[0] + (tR() - .5) * 5, z = p[1] + (tR() - .5) * 5; if (!tiFree(x, z)) continue; tiAdd({ kind: 'moewe', sp: tPick(['moewe_silber', 'moewe_silber', 'moewe_lach', 'moewe_sturm']), x, z, g: gid, wdir: p[2] }); }
       for (let i = 0; i < 2; i++) { const cx = p[0] + Math.cos(p[2]) * 25, cz = p[1] + Math.sin(p[2]) * 25; tiAdd({ kind: 'moewe', sp: tPick(['moewe_silber', 'moewe_lach', 'moewe_sturm']), x: cx, z: cz, st: 2, h: 9 + tR() * 6, cx, cz, r: 8 + tR() * 8, ang: tR() * 6.28, g: gid }); }
@@ -149,7 +152,13 @@ function tiThreat(o) { // player on foot or in a car; a moving car scares from f
   const P = X2.P, DRV = X2.DRV, DV = X2.DV; if (DRV.on) { const sp = tHyp(DV.vx || 0, DV.vz || 0); return [DV.x, DV.z, sp > 2 ? 2.5 : 1]; } return [P.x, P.z, P.speed > 3 ? 1.6 : 1]; }
 function tiUpdate(dt) {
   const [tx, tz, scare] = tiThreat(TI.list[0] || {}), L = TI.list;
-  for (const o of L) { o.t += dt; const dP = tHyp(o.x - tx, o.z - tz) / scare;
+  for (const o of L) { o.t += dt;
+    if (o.kind === 'hund') { /* Runde 716: läuft neben oder vor der Person an der Leine, setzt sich, wenn sie steht */
+      const p = o.halter, s = Math.sin(p.h), c = Math.cos(p.h), steht = p.wait > 0, v = .75 + .35 * Math.sin(TI.t * .6 + o.seed), q = -.62 + .2 * Math.sin(TI.t * .37 + o.seed * 2); if (o.schn > 0) o.schn -= dt; const tx = p.x + s * v + c * q, tz = p.z + c * v - s * q, d = tHyp(tx - o.x, tz - o.z);
+      if (d > 5) { o.x = tx; o.z = tz; } if (steht && (d < .7 || o.sitzt)) { o.sitzt = d < 1.4; o.vx = o.vz = 0; o.f = o.schn > 1.5 ? 8 : 6 + (Math.floor((TI.t + o.seed) / .8) % 2); } else { o.sitzt = 0; tiSteer(o, tx, tz, Math.min(3, d * 2.2 + (steht ? 0 : p.v * .6)), 6, dt); if (tHyp(o.vx, o.vz) < .25) { o.f = 8; } else tiMove(o, dt, .75); }
+      if (o.yx === undefined || Math.abs(o.x - o.yx) + Math.abs(o.z - o.yz) > .5) { o.yx = o.x; o.yz = o.z; o.y = X2.terrainH(o.x, o.z, p.y + 1); } continue; }
+    if (o.kind === 'dach') { o.f = 6 + (Math.floor((TI.t + o.seed) / 1.3) % 2); if ((o.wt = (o.wt === undefined ? 4 : o.wt) - dt) < 0) { o.wt = 3 + tR() * 9; o.dir = o.d0 + (tR() - .5) * 2.4; } continue; } /* sitzt auf der Dachkante */
+    const dP = tHyp(o.x - tx, o.z - tz) / scare;
     if (o.kind === 'taube' || o.kind === 'moewe' || o.kind === 'kraehe') {
       const gull = o.kind === 'moewe', shy = gull ? (o.sp === 'moewe_lach' ? 3 : 2.2) : o.kind === 'kraehe' ? 9 : 3;
       if (o.st === 0) {

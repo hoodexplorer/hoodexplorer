@@ -54,7 +54,7 @@ function updateCarInstances(px, pz) {
   for (const a of carTiles.values()) for (let i = 0; i < a.length; i += 6) { const d = (a[i] - px) ** 2 + (a[i + 1] - pz) ** 2; if (d < R2) near.push(d, a, i); }
   const order = []; for (let i = 0; i < near.length; i += 3) order.push(i); order.sort((p, q) => near[p] - near[q]);
   const cnt = new Array(CAR_TYPES).fill(0); PARKFZ.length = 0;
-  let total = 0;
+  let total = 0; if (window.HXSCHAT) HXSCHAT.los('park');
   for (const o of order) {
     if (++total > CAR_TOTAL) break; // nearest first: on old phones at most ~900 cars (~400 k vertices)
     const a = near[o + 1], i = near[o + 2], t = a[i + 3] | 0, m = carMeshes[t]; if (!m || cnt[t] >= CAR_MAX) continue;
@@ -65,9 +65,10 @@ function updateCarInstances(px, pz) {
       _e.set(-Math.atan2(vh - hh, 2 * L), hd, V.stand !== undefined ? -.17 : 0, 'YXZ'); _q.setFromEuler(_e); _p.set(x, (vh + hh) / 2, z); PARKFZ.push({ v: pz9, m: new THREE.Matrix4().compose(_p, _q, _s), c: CAR_COLOURS[a[i + 4] | 0] || CAR_COLOURS[0], st: {}, k: V.cls === 'car' || V.cls === 'sport' }); } continue; }
     if (t >= 8) _e.set(0, hd, 0, 'YXZ'); /* boats and aircraft stay level */ else _e.set(-Math.atan2(hF - hB, 3.8), hd, Math.atan2(hR - hL, 1.7), 'YXZ'); _q.setFromEuler(_e);
     const sd = a[i + 5] % 1; _s.set(.94 + .12 * fract7(sd * 3.7), .95 + .1 * fract7(sd * 5.3), .93 + .14 * fract7(sd * 9.1)); // every car a little different in size
-    _p.set(x, t >= 8 && t <= 10 && window.hxWaterSurf ? window.hxWaterSurf(x, z) : (hF + hB + hR + hL) / 4, z); /* Runde 460: boats on the drawn water (level raster), not 1.2 m below the land */ _m.compose(_p, _q, _s); m.setMatrixAt(cnt[t], _m); _s.set(1, 1, 1); // boats float on the lowered water
+    _p.set(x, t >= 8 && t <= 10 && window.hxWaterSurf ? window.hxWaterSurf(x, z) : (hF + hB + hR + hL) / 4, z); /* Runde 460: boats on the drawn water (level raster), not 1.2 m below the land */ _m.compose(_p, _q, _s); m.setMatrixAt(cnt[t], _m); if (t < 8 && window.HXSCHAT) HXSCHAT.dazu('park', m.so || (m.so = { geo: m.geometry }), _m); _s.set(1, 1, 1); // boats float on the lowered water
     m.geometry.attributes.iVar.setX(cnt[t], -1);
     const c = CAR_COLOURS[a[i + 4] | 0] || CAR_COLOURS[0], col = m.geometry.attributes.iCol; col.setXYZ(cnt[t], c.r, c.g, c.b); cnt[t]++;
   }
+  if (window.HXSCHAT) HXSCHAT.fertig('park');
   carMeshes.forEach((m, t) => { m.count = cnt[t]; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.iCol.needsUpdate = true; m.geometry.attributes.iVar.needsUpdate = true; });
 }

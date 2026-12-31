@@ -199,7 +199,7 @@ function tick(dt) { const x = X(); if (!x || !heute()) return; dt = Math.min(dt,
   geher.length = 0; const zs = new Set(); if (PS()) for (const p of PS().list) { if (p.qr) geher.push(p); if (p.qz && p.qz.v === 1) zs.add(p.qz); } zebra = [...zs];
   for (let i = spaeter.length - 1; i >= 0; i--) if (zeit > spaeter[i][0]) spaeter.splice(i, 1)[0][1]();
   if ((hsT -= dt) <= 0) { hsT = .4; haltestellen(P.x, P.z); }
-  eng.length = 0; for (const b of BAU) eng.push(b);
+  eng.length = 0; for (const b of BAU) eng.push(b); if (window.HXSTADT) for (const e of HXSTADT.eng) eng.push(e); /* Runde 716: Radfahrer, Kehrmaschine */
   if (typeof TR !== 'undefined' && TR.on) { const da = { paket: 0, muell: 0 }; for (const c of TR.cars) if (c.job) { da[c.job.art]++; if (c.halt) eng.push({ x: c.x, z: c.z, fx: Math.sin(c.h), fz: Math.cos(c.h), halb: c.len / 2, wagen: c }); }
     if (x.night < .5) for (const a in da) if (!da[a] && (jobT[a] -= dt) < 0) { jobT[a] = wagen(a, P.x, P.z) ? 25 + rnd() * 30 : 3; }
     if ((bauT -= dt) < 0) { bauT = 4; if (bauVer !== x.TILEVER && scene) { bauVer = x.TILEVER; suche(P.x, P.z); } } }

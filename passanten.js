@@ -94,7 +94,7 @@
     const x = ax + dx * s - dz * p.side, z = az + dz * s + dx * p.side;
     if (X.buildingAt(x, z)) { p.dir = -p.dir; return; } // a house on the sidewalk line: turn round
     p.step += Math.hypot(x - p.x, z - p.z) / .45; p.u = s; p.x = x; p.z = z;
-    if (window.HXLEBEN && r.k !== 'p') HXLEBEN.quer(p, ax + dx * s, az + dz * s, dx, dz);
+    if (window.HXLEBEN && r.k !== 'p' && !p.jog) HXLEBEN.quer(p, ax + dx * s, az + dz * s, dx, dz);
     const hh = Math.atan2(dx * p.dir, dz * p.dir); let dh = hh - p.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); p.h += dh * Math.min(1, dt * 8);
     if (!p.hy || Math.abs(x - p.hx) + Math.abs(z - p.hz) > 1) { p.hx = x; p.hz = z; p.y = X.terrainH(x, z, p.y + 1); p.hy = 1; }
   }
@@ -102,6 +102,7 @@
   function draw() {
     if (S.sprite) { for (const p of S.list) p.stand = p.wait > 0 || !p.v; let L = S.list;
       if (L.length > MAXN + 40) { /* Runde 685: the people of a market far away took the places of those nearby (Jahnplatz: 150 in the list, 85 drawn) - the nearest first */ const c = X.camera.position; for (const p of L) p.dk = (p.x - c.x) ** 2 + (p.z - c.z) ** 2; L = L.filter(p => p.dk < 4e4).sort((a, b) => a.dk - b.dk); }
+      if (S.zu) { const A = [], B = []; for (const p of L) (p.xt ? B : A).push(p); S.zu.draw(B, X.camera.position, 1.9); L = A; } /* Runde 716: Leute mit eigenen Haltungen (stadtleben.js) */
       S.sprite.draw(L, X.camera.position, 1.9); return; } /* step: one per .45 m; a walk cycle of 6 frames is ~1.4 m */
     const cnt = S.meshes.map(() => new Array(FR).fill(0));
     for (const p of S.list) { const f = p.wait > 0 ? 0 : (p.step | 0) % FR, m = S.meshes[p.var][f]; Q.setFromEuler(E.set(0, p.h, 0)); M4.compose(V3.set(p.x, p.y, p.z), Q, ONE); m.setMatrixAt(cnt[p.var][f]++, M4); }
@@ -126,6 +127,7 @@
     for (const p of S.list) advance(p, dt);
     draw();
   }
+  S.zusatz = l => S.zu = window.HXFS.crowd(l, 40, X.scene);
   requestAnimationFrame(loop);
   const el = document.getElementById('tPass');
   if (el) { el.checked = S.on; el.addEventListener('change', e => { S.on = e.target.checked; try { localStorage.setItem('hx.passanten', S.on); } catch (x) {} }); }
