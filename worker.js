@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1451'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1452'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1451'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1451'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1452'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1452'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1451')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1452')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1017,7 +1017,7 @@ const SHOPRX =/shop|store|grocery|clothing|restaurant|cafe|fast_food|bar|pub|ban
    so the main worker can build the next tile meanwhile. No helpers (few cores, or a helper fails): laid here as before. */
 /* Runde 340: the settings of the start message, also for the helper that works out bridge pieces (it must work exactly like this worker) */
 let INITMSG = null;
-function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; if (WELT === 'cyber' && !NEO) { importScripts((self.HX_HELFER || '') + 'neostadt.js?v=1451'); NEO = self.HXNEO; } TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false && !NEO; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
+function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; if (WELT === 'cyber' && !NEO) { importScripts((self.HX_HELFER || '') + 'neostadt.js?v=1452'); NEO = self.HXNEO; } TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false && !NEO; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
     { const v = Math.max(1, Math.min(3, m.view || 1)) - 1; MVT_RADIUS = [750, 1100, 1500][v]; MVT_DROP = [2600, 3000, 3400][v]; L2_RADIUS = WELT === 'heute' ? [450, 700, 950][v] : 0; L2_DROP = [1000, 1350, 1700][v]; } /* view distance setting */ const o = merc(m.lat, m.lon); O = { X0: o.X, Y0: o.Y, c: Math.cos(m.lat * Math.PI / 180) }; pos = { X: o.X, Y: o.Y }; }
 /* Runde 340 (Köln Deutz: the deck stood up to 1.8 m higher after a detour to the east - the bridge net took every piece entered in the
    session so far): the net of a tile is the bridge structure it belongs to and nothing else. Which tiles that is follows from the map data
@@ -1168,7 +1168,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1451') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1452') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -7638,7 +7638,10 @@ function l2CollideOf(d, py, idx2) { /* py: drawn height of every vertex */
       for (let i = l.length - 1; i >= 0; i--) { const p = l[i]; while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
       const h = lo.slice(0, -1).concat(hi.slice(0, -1)); if (h.length < 3) continue;
       let A = 0, cx = 0, cz = 0; for (let i = 0; i < h.length; i++) { const a = h[i], b = h[(i + 1) % h.length]; A += a[0] * b[1] - b[0] * a[1]; cx += a[0]; cz += a[1]; } A = Math.abs(A) / 2; cx /= h.length; cz /= h.length;
-      if (A < 4 || A > 300 || fpAt(cx, cz)) continue;                                   // OSM outline there: that one counts
+      if (A < 4) continue;
+      /* Runde 720 (Muenster, Koeln, Muenchen: one walked through one or two whole houses in every town, the camera stood inside them): wall edges that close to no ring
+         and a map outline that no longer counts under a LoD2 house left no wall at all - such a house collides with its roof faces, like a stepped roof */
+      if (A > 300 || fpAt(cx, cz)) { const b0 = d.gBase ? d.gBase[g] : 0; if (isFinite(b0) && top[g] - b0 >= 1.2) for (let i = 0; i < d.idx.length; i += 3) { const a = d.idx[i]; if (d.grp[d.bid[a]] !== g || d.kind[a] === 0 || !usedB[d.bid[a]]) continue; const t3 = [a, d.idx[i + 1], d.idx[i + 2]], y = Math.max(py[t3[0]], py[t3[1]], py[t3[2]]); if (y <= b0 + 1.2) continue; collide.push(-3, y, b0); CG.push(g); for (const v of t3) collide.push(d.pos[v * 3], d.pos[v * 3 + 2]); } continue; }
       const base = d.gBase ? d.gBase[g] : 0; if (!isFinite(base) || top[g] - base < 1.2) continue;
       collide.push(h.length, top[g], base); CG.push(g); for (const p of h) collide.push(p[0], p[1]); } }
   return collide;

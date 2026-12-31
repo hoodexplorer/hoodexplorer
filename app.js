@@ -535,7 +535,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate(); if (window.HXFERNW) HXFERNW.weg(scene); /* Runde 711 */
-  worker = new Worker('worker.js?v=1451' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1452' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1958,7 +1958,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1451" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1452" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -3992,7 +3992,8 @@ function step(now) {
     if (TUN.segs.length && underground(P.x, P.z, P.y)) { const top = (tunnelFloor(P.x, P.z) || P.y) + TUN_H - .7; let a = 9, cx = P.x, cz = P.z;
       for (; a > 1.5; a -= .75) { cx = P.x - fx * a; cz = P.z - fz * a; if (tunnelFloor(cx - fz * .5, cz + fx * .5) !== null && tunnelFloor(cx + fz * .5, cz - fx * .5) !== null || terrainH(cx, cz) < top - 1) break; } camera.position.set(cx, Math.min(top, P.y + 3.4), cz); }
     else { const gh = terrainH(camera.position.x, camera.position.z) + .6; if (camera.position.y < gh) camera.position.y = gh; } // never below the slope
-    { const hi = Math.max(0, Math.min(1, (armPitch - .6) / .7)), ahead = 8 * (1 - Math.max(0, -look) * 0.85) * (1 - .85 * hi); camera.lookAt(P.x + fx * ahead, P.y + 2.2 + Math.max(0, look) * 9, P.z + fz * ahead); } // looking down: aim at the figure
+    { const hi = Math.max(0, Math.min(1, (armPitch - .6) / .7)), ahead = 8 * (1 - Math.max(0, -look) * 0.85) * (1 - .85 * hi); const nah = Math.max(0, Math.min(1, (6 - armD) / 4)); /* Runde 720 (Neuss: standing with the back to a wall the camera hangs right over the head and looked out over the figure): the shorter the arm, the more it looks down at the figure */
+      camera.lookAt(P.x + fx * ahead * (1 - .9 * nah), P.y + 2.2 - 1.4 * nah + Math.max(0, look) * 9, P.z + fz * ahead * (1 - .9 * nah)); } // looking down: aim at the figure
     /* Runde 164 (phone test: inside a telephone booth only its roof showed above the menu): snap in front of the door, 14 m out,
        aimed a little below the booth - the whole booth stands in the upper half, clear of the booth menu */
     if (window.HXZ && HXZ.inside) { const bz = HXZ.inside, dx = Math.sin(bz.yaw), dz = Math.cos(bz.yaw);
@@ -5292,11 +5293,26 @@ function freiWeg(x0, z0, x1, z1, K = 1.6) { const RAND = 70, ox = Math.min(x0, x
 function vorweg(A, x1, z1) { const L = Math.hypot(x1 - DV.x, z1 - DV.z); if (L < 8 || L > 420) return null; let zu = false; for (let d = 3; d < L - 1 && !zu; d += 2) zu = !!buildingAt(DV.x + (x1 - DV.x) * d / L, DV.z + (z1 - DV.z) * d / L); if (!zu) return null;
   const U = A.um; if (U && Math.hypot(U.x - x1, U.z - z1) < 3) { if (!U.p) return null; let b = 64, bk = -1; for (let k = 0; k < U.p.length; k += 2) { const d = (U.p[k] - DV.x) ** 2 + (U.p[k + 1] - DV.z) ** 2; if (d < b) { b = d; bk = k; } } if (bk >= 0) return U.p.slice(bk); }
   A.um = { x: x1, z: z1, p: freiWeg(DV.x, DV.z, x1, z1) || freiWeg(DV.x, DV.z, x1, z1, 1) /* a narrow lane */ }; return A.um.p; }
+/* Runde 720 (Munich Marienplatz, Leipzig: the car stands on a square, the nearest street is a one-way leading once round the old town): where to join the street net.
+   Among the streets up to 120 m farther than the nearest usable one the node with the shortest way in all - across the squares (counted double) and on from
+   there to t; the way from every node comes from one search back from t. -1: none within 400 m */
+function einstieg(G, t) { const N = G.xs.length, radj = Array.from({ length: N }, () => []); for (let n = 0; n < N; n++) { const a = G.adj[n]; for (let k = 0; k < a.length; k += 3) radj[a[k]].push(n, a[k + 1]); }
+  const wg = new Float64Array(N).fill(Infinity), fertig = new Uint8Array(N), H = [[0, t]]; wg[t] = 0;
+  while (H.length) { const top = H[0], last = H.pop(); if (H.length) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= H.length) break; if (c + 1 < H.length && H[c + 1][0] < H[c][0]) c++; if (H[c][0] >= last[0]) break; H[i] = H[c]; i = c; } H[i] = last; }
+    const n = top[1]; if (fertig[n]) continue; fertig[n] = 1; const l = radj[n]; for (let k = 0; k < l.length; k += 2) { const m = l[k], v = wg[n] + l[k + 1]; if (fertig[m] || v >= wg[m]) continue; wg[m] = v; let i = H.push(null) - 1; while (i) { const p = (i - 1) >> 1; if (H[p][0] <= v) break; H[i] = H[p]; i = p; } H[i] = [v, m]; } }
+  const da = [], an = n => { const a = G.adj[n]; for (let k = 2; k < a.length; k += 3) if (a[k] >= 1000) return false; return true; }; let bd = 400; /* not onto a motorway, a bridge, into a tunnel */
+  for (let n = 0; n < N; n++) { if (n === t || wg[n] === Infinity) continue; const d = Math.hypot(G.xs[n] - DV.x, G.zs[n] - DV.z); if (d < 400 && an(n)) { da.push(n, d); if (d < bd) bd = d; } }
+  let bn = -1, bs = Infinity; for (let k = 0; k < da.length; k += 2) if (da[k + 1] < bd + 120 && da[k + 1] * 2 + wg[da[k]] < bs) { bs = da[k + 1] * 2 + wg[da[k]]; bn = da[k]; } return bn; }
 function makeRoute() {
   const A = DRV.auto; if (!A) return;
-  const G = buildGraph(); if (!G.xs.length) { lineRoute(A); return; }
-  let s = attach(G, DV.x, DV.z, DV.h), t = attach(G, A.x, A.z, null), dt = G.dist;
-  let nodes = aStar(G, s, t), fb = false, quer = null; const s0 = s;
+  /* Runde 720: the net of the whole loaded map (16000 nodes) took a quarter of a second on a phone for a goal 300 m away: first only the streets 700 m around car and goal, the whole map if they hold no way */
+  const nr = Math.hypot(A.x - DV.x, A.z - DV.z) / 2 + 700; let G = null, s = 0, t = 0, dt = 0, weit = false, nodes = null;
+  for (const near of nr < 1800 ? [[(A.x + DV.x) / 2, (A.z + DV.z) / 2, nr], undefined] : [undefined]) { G = buildGraph(near); if (!G.xs.length) continue; s = attach(G, DV.x, DV.z, DV.h); weit = G.dist > 15; t = attach(G, A.x, A.z, null); dt = G.dist; nodes = aStar(G, s, t); if (nodes || near && weit && einstieg(G, t) >= 0) break; }
+  if (!G.xs.length) { lineRoute(A); return; }
+  
+  let fb = false, quer = null; const s0 = s;
+  if (weit) { const z = nodes ? nodes[nodes.length - 1] : t, e = einstieg(G, z); if (e >= 0 && !(A.zu || []).some(q => Math.hypot(q[0] - G.xs[e], q[1] - G.zs[e]) < 3)) { vorweg(A, G.xs[e], G.zs[e]); /* walled in on the way there: the nearest street as before */
+      if (A.um && !A.um.p && Math.hypot(A.um.x - G.xs[e], A.um.z - G.zs[e]) < 3) (A.zu = A.zu || []).push([G.xs[e], G.zs[e]]); else nodes = aStar(G, e, z) || nodes; } }
   // the nearest street to the goal may be the carriageway of the other direction (not reachable within the loaded map): try the next ones
   for (let k = 1; !nodes && k < 6; k++) { t = attach(G, A.x, A.z, null, k); if (G.dist > dt + 60) break; nodes = aStar(G, s, t); }
   /* Runde 287 (Munich, Marienplatz: the car stood in a pedestrian zone whose nearest street piece leads nowhere): start from the next
@@ -5305,9 +5321,7 @@ function makeRoute() {
   /* Runde 305 (Munich old town: the car stood on a short piece of delivery lane in the pedestrian zone - the ten nearest street pieces all
      belonged to it and none led out; it stood still for minutes): the nearest point of the net from which the goal can be reached
      (within 400 m) - the car drives across to it and on from there */
-  if (!nodes) { const t0 = attach(G, A.x, A.z, null); if (G.dist <= dt + 60) { const N = G.xs.length, radj = Array.from({ length: N }, () => []); for (let n = 0; n < N; n++) { const a = G.adj[n]; for (let k = 0; k < a.length; k += 3) radj[a[k]].push(n); }
-      const ok = new Uint8Array(N), st = [t0]; ok[t0] = 1; while (st.length) { const n = st.pop(); for (const m of radj[n]) if (!ok[m]) { ok[m] = 1; st.push(m); } }
-      let bn = -1, bd = 400; for (let n = 0; n < N; n++) if (ok[n] && n !== t0) { const d = Math.hypot(G.xs[n] - DV.x, G.zs[n] - DV.z); if (d < bd) { bd = d; bn = n; } }
+  if (!nodes) { const t0 = attach(G, A.x, A.z, null); if (G.dist <= dt + 60) { const bn = einstieg(G, t0);
       if (bn >= 0) nodes = aStar(G, bn, t0);
       /* Runde 718 (Hamburg Rathausmarkt, 3 of 100 goals): the goal lies on a piece of street that is cut off, and the car drove straight at it through
          the houses between. Standing on a street itself it goes to the point nearest the goal it can reach (below); this way only if there is none */
