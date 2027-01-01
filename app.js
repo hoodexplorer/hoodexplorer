@@ -184,7 +184,7 @@ function tunJoin(L) { const on = tunOn;
   return L; }
 /* Runde 648 (Nutzer: "die Straßenfarbe soll überall gleich sein, zumindest beim Übergang zum Tunnel"): the tunnel's road in the colour of the street before it (the width tells its class, as ROAD in
    worker.js), with its sidewalk strip, in the same light at the opening - 14 m further in it has gone over into the tube's own dim light */
-const TROAD = w => (w >= 10 ? [74, 77, 82] : w >= 9 ? [76, 79, 84] : w >= 8 ? [78, 81, 86] : w >= 7 ? [80, 83, 88] : [84, 87, 91]).map(v => v / 255), TWALK = [184 / 255, 177 / 255, 163 / 255], TMARK = [227 / 255, 220 / 255, 203 / 255], TCURB = [141 / 255, 138 / 255, 132 / 255];
+const TWELT = { west: [192, 138, 84], mittel: [160, 142, 120], cyber: [86, 84, 82] }[WELT], TROAD = w => (TWELT || (w >= 10 ? [74, 77, 82] : w >= 9 ? [76, 79, 84] : w >= 8 ? [78, 81, 86] : w >= 7 ? [80, 83, 88] : [84, 87, 91])).map(v => v / 255), TERDE = WELT === 'west' || WELT === 'mittel' /* Runde 731: asphalt with a centre line lay in the tunnels of the old worlds */, TWALK = TERDE ? TWELT.map(v => v * .9 / 255) : [184 / 255, 177 / 255, 163 / 255], TMARK = TERDE ? TROAD(6) : [227 / 255, 220 / 255, 203 / 255], TCURB = TERDE ? TWELT.map(v => v * .8 / 255) : [141 / 255, 138 / 255, 132 / 255];
 const tunFloorMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); tunFloorMat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aIn; varying float vIn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvIn = aIn;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vIn;').replace('#include <envmap_fragment>', '#include <envmap_fragment>\noutgoingLight = mix(outgoingLight, diffuseColor.rgb * (diffuseColor.r > .8 ? .9 : .6), vIn);'); };
 function tunLow(q, hw) { let l = 0; for (let i = 0; i + 3 < q.length; i += 2) l += Math.hypot(q[i + 2] - q[i], q[i + 3] - q[i + 1]); if (l < 14 || l > 60) return null;
@@ -560,7 +560,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate(); if (window.HXFERNW) HXFERNW.weg(scene); /* Runde 711 */
-  worker = new Worker('worker.js?v=1462' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1463' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -914,7 +914,7 @@ const AO_GLSL_DEC = 'uniform sampler2D uAOT, uAOH; uniform vec4 uAOB; uniform fl
 const AO_GLSL = `float aSteil = smoothstep(.35, .6, normalize(cross(dFdx(vGW), dFdy(vGW))).y); /* Runde 674: not on undersides (dark patches under a bridge deck) */ /* Runde 614 (cooling towers, chimneys: black stripes): the wall of a tower lies under the tower's own top in the height picture - lying faces only */
     if (uAOS > 0.001) { vec2 auv = vec2((vGW.x - uAOB.x) / uAOB.z, 1.0 - (vGW.z - uAOB.y) / uAOB.z);
       if (auv.x > 0. && auv.y > 0. && auv.x < 1. && auv.y < 1.) { vec4 aq = texture2D(uAOH, auv); float atop = (aq.g * 65280. + aq.b * 255.) / 50. - 200. + uAOY;
-        if (aq.a < .5 ? vGW.y < atop + 2.0 : vGW.y < atop - 1.5) diffuseColor.rgb *= mix(1.0, texture2D(uAOT, auv).r, min(uAOS, 2.0) * aSteil); } } /* Runde 604: not on the top of the thing itself (deck, roof, platform), nor on thin raised pieces the 2 m picture missed (gantries) */`;
+        vec4 at = texture2D(uAOT, auv); float ak = aq.a < .5 ? step(vGW.y, atop + 2.0) : vGW.y < atop - 1.5 ? (aq.a < .99 ? 1.0 : at.g) : aq.a < .99 && vGW.y < atop + 1.0 ? min(at.g, 2.6 - 2.5 * aq.a) : 0.0; /* Runde 731 (Bielefeld, slip road of the Ostwestfalendamm: squares of light and shade where the ramp comes down): the top of a low thing, 2-4 m, fades from shaded to clear - the share lies smoothed in g */ diffuseColor.rgb *= mix(1.0, at.r, min(uAOS, 2.0) * aSteil * ak); } } /* Runde 604: not on the top of the thing itself (deck, roof, platform), nor on thin raised pieces the 2 m picture missed (gantries) */`;
 function aoSetup() {
   const N = AOD.N, mk = (d, lin) => { const r = new THREE.WebGLRenderTarget(N, N, { minFilter: lin ? THREE.LinearFilter : THREE.NearestFilter, magFilter: lin ? THREE.LinearFilter : THREE.NearestFilter, depthBuffer: d, stencilBuffer: false, generateMipmaps: false }); return r; };
   AOD.rtH = mk(true); AOD.rtA = mk(false); AOD.rtB = mk(false); AOD.rtC = mk(false, true);
@@ -938,19 +938,21 @@ function aoSetup() {
     float dh = y - mix(mix(dec(texture2D(uT, b)), dec(texture2D(uT, b + vec2(d, 0.))), f.x), mix(dec(texture2D(uT, b + vec2(0., d))), dec(texture2D(uT, b + vec2(d))), f.x), f.y); if (dh <= 2.0) return dh;
     for (int r = 1; r <= 3; r++) for (int k = 0; k < 8; k++) { float w = float(k) * .7853982; vec4 n = texture2D(uH, uv + floor(vec2(cos(w), sin(w)) * 1.42 + .5) * float(r) / ${AOD.N}.); if (n.b > .5 && abs(y - dec(n) - .4) < 1.6) return 0.; } return dh; }
   void main() { vec4 h = texture2D(uH, vUv); if (h.a < .5) { gl_FragColor = vec4(0.); return; }
-    float dh = stand(vUv, h); vec4 o = vec4(smoothstep(2.0, 8.0, dh), h.r, h.g, dh > 2.0 ? 1. : 0.); float bt = dh > 2.0 ? dec(h) : -1e9;
+    float dh = stand(vUv, h); vec4 o = vec4(smoothstep(2.0, 8.0, dh), h.r, h.g, dh > 2.0 ? .6 + .4 * smoothstep(2.0, 4.0, dh) : 0.); float bt = dh > 2.0 ? dec(h) : -1e9;
     /* Runde 604 (Nutzer, Altenbekener Viadukt: Dreiecke an der Kante des Gleisbetts): the top/flag of a 2 m cell on the edge of a deck was
        the ground's - half of the cell is deck, and the deck there got the shadow in steps. A cell with no standing top of its own takes the highest of the 3 x 3 round
        (one with its own keeps it - Wuppertal: a girder 2 m under the next one got shade): the deck keeps no shadow up to its edge, the ground below the edge still gets it (it lies far below that top) */
     if (dh <= 2.0) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec4 n = texture2D(uH, vUv + vec2(float(i), float(j)) / ${AOD.N}.); if (n.a < .5) continue; float nt = dec(n);
-      if (nt > bt && stand(vUv + vec2(float(i), float(j)) / ${AOD.N}., n) > 2.0) { bt = nt; o.g = n.r; o.b = n.g; o.a = 1.; } }
+      if (nt > bt) { float ns = stand(vUv + vec2(float(i), float(j)) / ${AOD.N}., n); if (ns > 2.0) { bt = nt; o.g = n.r; o.b = n.g; o.a = .6 + .4 * smoothstep(2.0, 4.0, ns); } } }
     gl_FragColor = o; }`, { uH: { value: null }, uT: { value: AOD.tTex }, uTN: { value: AOD.TN } });
   /* Runde 638 (Berlin Moltkebruecke: the street in front of a bridge lay in the shade of the deck it leads onto, with a hard edge at the deck): the blur also carries the
      mean top of what casts here (g, b of its own pictures were free); ground less than 0.3 m under that top gets no shade, from 2 m on the full one */
   const BL = 'uniform sampler2D uA, uH, uO; uniform vec2 uD; uniform float uK; varying vec2 vUv; float tp(vec4 c) { return c.a > .5 ? (c.g * 65280. + c.b * 255.) : 0.; } void main() { vec4 c = texture2D(uA, vUv); float s = c.r * .2, m = s * tp(c);\n' +
     'for (int i = 1; i <= 4; i++) { float w = i == 1 ? .17 : i == 2 ? .12 : i == 3 ? .07 : .03; vec4 a = texture2D(uA, vUv + uD * float(i)), b = texture2D(uA, vUv - uD * float(i)); s += w * (a.r + b.r); m += w * (a.r * tp(a) + b.r * tp(b)); }\n' +
     'if (s > .001) m /= s; else m = 0.;\n' +
-    'if (uK > 0.) { vec4 h = texture2D(uH, vUv); if (h.a > .5 && texture2D(uO, vUv).a < .5) s *= smoothstep(.3, 2., (m - (h.r * 65280. + h.g * 255.)) / 50.); gl_FragColor = vec4(1.0 - uK * s, 0., 0., 1.); return; }\n' +
+    'if (uK > 0.) { vec4 h = texture2D(uH, vUv); vec4 o = texture2D(uO, vUv); float hy = h.r * 65280. + h.g * 255., k = 1.; if (h.a > .5 && o.a < .99) s *= smoothstep(.3, 2., (m - hy) / 50.);\n' + /* k: 1 - shade falls here, 0 - clear top of something 4 m high; the linear filter carries it over the edge of the cell */
+    'if (o.a > .5 && o.a < .99 && abs(tp(o) - hy) < 1.) k = (1. - o.a) * 2.5;\n' +
+    'gl_FragColor = vec4(1.0 - uK * s, k, 0., 1.); return; }\n' +
     'float e = floor(m + .5), hi = floor(e / 256.); gl_FragColor = vec4(s, hi / 255., (e - hi * 256.) / 255., m > 0. ? 1. : 0.); }';
       AOD.bh = quad(BL, { uA: { value: null }, uH: { value: null }, uO: { value: null }, uD: { value: new THREE.Vector2(2 / N, 0) }, uK: { value: 0 } });
   AOD.bv = quad(BL, { uA: { value: null }, uH: { value: null }, uO: { value: null }, uD: { value: new THREE.Vector2(0, 2 / N) }, uK: { value: .85 } });
@@ -1983,7 +1985,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1462" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1463" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
