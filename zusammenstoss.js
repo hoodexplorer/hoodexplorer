@@ -89,7 +89,7 @@ function auto(A, Rt, n, sp, vt, BR, dt) { S.hupe = null; if (!an() || n < 3 || S
     if (best > -20 || !frei(A, Rt, n, A.vz, sp)) A.vz = bo; }
   const r = Math.max(2.2, Math.min(6.5, sp * .28)) * dt; A.vo += Math.max(-r, Math.min(r, A.vz - A.vo));
   let e = erlaubt(bei, sp, BR, false, own), w = wer; if (Math.abs(A.vz - bei) > .8) { const f = erlaubt(A.vz, sp, BR, false, own); if (f < e) { e = f; w = wer; } }
-  if (e < vt - 1.5 && w && w.vs > -1) { A.wt = (A.wt || 0) + dt; if (A.wt > .7 && w.c) { S.hupe = w.c; } if (A.wt > 1 && sp < 4) S.gasse = 1.5; if (sp < 1.5 && A.wt > (w.c ? 4.5 : 10) /* Runde 718: a bus may be at its stop, but never blocks for good */) { const g = w.m || null; if (g) { g.geist = 2; S.n.geist++; A.wt = 3; } } } else A.wt = Math.max(0, (A.wt || 0) - dt * 2);
+  if (e < vt - 1.5 && w && (w.vs > -1 || sp < 1.5) /* Runde 734 (Trier): nose to nose with an oncoming bus the time never counted, both stood for good */) { A.wt = (A.wt || 0) + dt; if (A.wt > .7 && w.c) { S.hupe = w.c; } if (A.wt > 1 && sp < 4) S.gasse = 1.5; if (sp < 1.5 && A.wt > (w.c ? 4.5 : 10) /* Runde 718: a bus may be at its stop, but never blocks for good */) { const g = w.m || null; if (g) { g.geist = 2; S.n.geist++; A.wt = 3; } } } else A.wt = Math.max(0, (A.wt || 0) - dt * 2);
   A.zu = e < 3 ? w : null; return Math.min(vt, e); }
 function seite(A, Rt, k, n) { const o = A.vo || 0; if (!o) { A.ox = A.oz = 0; return; } const a = Math.max(0, k - 1), e = Math.min(n - 1, k + 1); let tx = Rt[e * 2] - Rt[a * 2], tz = Rt[e * 2 + 1] - Rt[a * 2 + 1]; const l = Math.hypot(tx, tz) || 1; A.ox = -tz / l * o; A.oz = tx / l * o; }
 function wartet(A) { return !!(A.zu && an()); }

@@ -560,7 +560,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate(); if (window.HXFERNW) HXFERNW.weg(scene); /* Runde 711 */
-  worker = new Worker('worker.js?v=1465' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1466' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1985,7 +1985,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1465" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1466" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -5519,7 +5519,9 @@ function autoPilot(dt) {
      went below 3 m/s and "arrived" only within 40 m of the goal). Now: at the end of the line it stops; if a new plan (every 4 s) ends at
      the same spot and the map around the goal is loaded, it is as close as a car gets - done. Goal not loaded yet: wait standing. */
   { const ex = Rt[n * 2 - 2], ez = Rt[n * 2 - 1], lastE = Math.hypot(ex - DV.x, ez - DV.z);
-    if (DRV.routeFor === A && A.idx >= n - 3 && lastE < 7) {
+    /* Runde 734 (Stuttgart, a goal 106 m from every street): the new plan every 4 s began at its first point again and ended the wait of 4.5 s at the end of the line - the car set off
+       once more, overshot and circled. Waiting at the end goes on as long as the new line ends at the same spot */
+    if (DRV.routeFor === A && lastE < 7 && (A.idx >= n - 3 || A.endP && Math.hypot(A.endP[0] - ex, A.endP[1] - ez) <= 5)) {
       if (!A.endP || Math.hypot(A.endP[0] - ex, A.endP[1] - ez) > 5) { A.endP = [ex, ez]; A.endT = 0; } else A.endT += dt;
       if (A.endT > 4.5 && sp < 1) { if (!A.fb && goalLoaded(A.x, A.z)) { /* fb: only the nearest reachable point - keep waiting for a way on */ toast(endD < 80 ? 'Angekommen: ' + A.label : 'Näher kommt das Auto nicht an ' + A.label + ' heran', 2800); stopAuto(); } else if (!A.waitT) { A.waitT = 1; toast('Karte lädt – warte auf den Weg weiter', 2200); } }
       return [sp > .5 ? -1 : 0, 0]; }
