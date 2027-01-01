@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1460'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1461'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1460'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1460'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1461'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1461'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1460')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1461')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1017,7 +1017,7 @@ const SHOPRX =/shop|store|grocery|clothing|restaurant|cafe|fast_food|bar|pub|ban
    so the main worker can build the next tile meanwhile. No helpers (few cores, or a helper fails): laid here as before. */
 /* Runde 340: the settings of the start message, also for the helper that works out bridge pieces (it must work exactly like this worker) */
 let INITMSG = null;
-function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; if (WELT === 'cyber' && !NEO) { importScripts((self.HX_HELFER || '') + 'neostadt.js?v=1460'); NEO = self.HXNEO; } TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false && !NEO; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
+function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; if (WELT === 'cyber' && !NEO) { importScripts((self.HX_HELFER || '') + 'neostadt.js?v=1461'); NEO = self.HXNEO; } TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false && !NEO; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
     { const v = Math.max(1, Math.min(3, m.view || 1)) - 1; MVT_RADIUS = [750, 1100, 1500][v]; MVT_DROP = [2600, 3000, 3400][v]; L2_RADIUS = WELT === 'heute' ? [450, 700, 950][v] : 0; L2_DROP = [1000, 1350, 1700][v]; } /* view distance setting */ const o = merc(m.lat, m.lon); O = { X0: o.X, Y0: o.Y, c: Math.cos(m.lat * Math.PI / 180) }; pos = { X: o.X, Y: o.Y }; }
 /* Runde 340 (Köln Deutz: the deck stood up to 1.8 m higher after a detour to the east - the bridge net took every piece entered in the
    session so far): the net of a tile is the bridge structure it belongs to and nothing else. Which tiles that is follows from the map data
@@ -1030,7 +1030,7 @@ function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : '
 /* Runde 670 (Handy-Protokolle v1402 and v1403: "Brückenstücke nach neuen Regeln" after every release though no rule had changed - the heights are read from a
    raster that hangs on the start point, so the same rules give slightly other pieces from another start, and finished tiles were built again): the pieces are kept
    under the number of the bridge RULES, not of the game. werkzeuge/brregel.py tells when their code changed; then this number goes up */
-const BRP_VER = '1458';
+const BRP_VER = '1461';
 const BRP = new Map(), brpPend = new Map(), sthWait = new Map(); let STH = null, sthOk = null, sthSeq = 0;
 /* Runde 512 (Nutzer-Protokolle Handy v1173/v1176, Berlin: die ersten Kacheln erst nach 22-28 s; Bauzeiten am PC: 3,7 von 8,4 s "Warte auf
    das Brückennetz"): the Spree bridges join 15 tiles into one structure. One helper worked out their pieces one tile after the other, and
@@ -1168,7 +1168,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1460') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1461') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -4143,11 +4143,11 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
         const lift = [0, 0]; if (UNDL) for (const ei of [0, 1]) { const q = ei ? P[P.length - 1] : P[0]; if ((ei ? pc.cutB : pc.cutA) || !landEnd(q)) continue; let need = -Infinity;
           for (let i = 0; i + 1 < P.length; i++) { if ((ei ? T - cm[i + 1] : cm[i]) > 25) continue; const a = P[i], b = P[i + 1], sl = cm[i + 1] - cm[i], x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), z0 = Math.min(a[1], b[1]), z1 = Math.max(a[1], b[1]);
             for (const U of UNDL) { const bb = U.bb; if (bb[0] > x1 || bb[1] < x0 || bb[2] > z1 || bb[3] < z0) continue; const M = U.L;
-              for (let j = 0; j + 3 < M.length; j += 2) { if ((M[j] > x1 && M[j + 2] > x1) || (M[j] < x0 && M[j + 2] < x0) || (M[j + 1] > z1 && M[j + 3] > z1) || (M[j + 1] < z0 && M[j + 3] < z0)) continue; /* Runde 664 */ const t = sX(a, b, [M[j], M[j + 1]], [M[j + 2], M[j + 3]]); if (t === null) continue; const sc = cm[i] + sl * t; if ((ei ? T - sc : sc) > 25 || (ei ? T - sc : sc) < 1) continue; /* Runde 640 (Frankfurt Untermainbruecke: a hump of 2.6 m at the tile border): a street that starts at the very end of the bridge (junction at the bridge head) does not pass under it - by rounding it was counted in one tile and not in the other */
+              for (let j = 0; j + 3 < M.length; j += 2) { if ((M[j] > x1 && M[j + 2] > x1) || (M[j] < x0 && M[j + 2] < x0) || (M[j + 1] > z1 && M[j + 3] > z1) || (M[j + 1] < z0 && M[j + 3] < z0)) continue; /* Runde 664 */ const t = sX(a, b, [M[j], M[j + 1]], [M[j + 2], M[j + 3]]); if (t === null) continue; const sc = cm[i] + sl * t; if ((ei ? T - sc : sc) > 25) continue; const ne = T - sc < sc ? 1 : 0, nd = ne ? T - sc : sc, nq = ne ? P[P.length - 1] : P[0], nl = ne === ei || !(ne ? pc.cutB : pc.cutA) && landEnd(nq); if (nd < 1 && nl) continue; /* Runde 729 (Tübingen Froschgasse: a footbridge of 3.6 m stood 2.7 m up and took the street bridge beside it along): the nearer end counts - the path along one end was no junction seen from the other end */ /* Runde 640 (Frankfurt Untermainbruecke: a hump of 2.6 m at the tile border): a street that starts at the very end of the bridge (junction at the bridge head) does not pass under it - by rounding it was counted in one tile and not in the other */
                 const cx = a[0] + (b[0] - a[0]) * t, cz = a[1] + (b[1] - a[1]) * t, um = U.cum[j / 2] + Math.hypot(cx - M[j], cz - M[j + 1]); if ((um < 4 && !U.goA) || (U.cum[U.cum.length - 1] - um < 4 && !U.goB) || pc.rail && weiche(U, um, a, b, j)) continue;
                 /* Runde 726 (Nürnberg Hallertorbrücke: the decks 4 m too high at their south end, torn through each other): the bridge lines are mapped 2 m past the cross street of the junction at the bridge head.
                    A street within 4 m of the end whose ground is no lower than the end lies on the junction, not under the bridge */
-                if (!pc.path && LASER() && (ei ? T - sc : sc) < 4 && hAt(cx, cz) - dipAtList(DLs, cx, cz) > hAt(q[0], q[1]) - 1) continue;
+                if (!pc.path && LASER() && nd < 4 && nl && hAt(cx, cz) - dipAtList(DLs, cx, cz) > hAt(nq[0], nq[1]) - 1) continue;
                 if (pc.rail && LASER() && hAt(cx, cz) > hAt(q[0], q[1]) - 1.5) continue; /* Runde 345: closed ground under a track deck - the line runs covered and asks no room */
                 const mh = U.c < 4.7 ? hoeheAt(cx, cz) : null, h = hAt(cx, cz) - dipAtList(DLs, cx, cz) + (mh !== null ? mh + .2 : U.c); /* Runde 342: a signposted height (OSM maxheight) instead of the rule value; signs stay ~0.2 m below the real clearance */ pc.rq.push([sc, h]); need = Math.max(need, h); } } }
           if (need > -Infinity) lift[ei] = Math.max(0, Math.min(6, need - hAt(q[0], q[1]))); }
