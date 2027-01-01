@@ -26,6 +26,12 @@
    "zoom": 13,
    "kachel": 512,
    "ersatz": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+   "eigene": {
+    "pfad": "daten/gelaende/",
+    "kacheln": ["4320_2647", "4320_2648", "4321_2647", "4321_2648", "4322_2646", "4322_2647", "4322_2648", "4322_2649", "4322_2650", "4323_2646", "4323_2647", "4323_2648", "4323_2649", "4323_2650", "4324_2646", "4324_2647", "4324_2648", "4324_2649", "4324_2650", "4325_2649", "4326_2649", "4327_2653", "4328_2653"],
+    "lizenz": "Freie und Hansestadt Hamburg, Landesbetrieb Geoinformation und Vermessung (LGV), DGM1 2016, dl-de/by-2-0, bearbeitet; uebrige Flaechen Mapterhorn",
+    "hinweis": "Runde 738: Kacheln Zoom 13, 512 px, wo der Quelle DGM1-Kacheln fehlen und Hoehen samt Haeusern stehen; erzeugt mit werkzeuge/hoehen/hh_bau.py; entfaellt, sobald die Quelle vollstaendig ist (pruefen: werkzeuge/hoehen/frisch.py)"
+   },
    "lizenz": "Mapterhorn (mapterhorn.com): DGM1 der Landesvermessungen (GeoBasis-DE / Bayerische Vermessungsverwaltung, SenStadt Berlin, LGB Brandenburg, LGeo Bremen, LGV Hamburg, HVBG Hessen, GeoBasis-DE/M-V, LGLN Niedersachsen, Geobasis NRW, LVermGeoRP, LVGL Saarland, GeoSN, LVermGeo Sachsen-Anhalt, LVermGeo SH, TLBG Thueringen, LGL BW; dl-de/by-2-0, dl-de/zero-2-0, CC BY 4.0), ausserhalb Deutschlands Copernicus u. a.; Ersatz: Terrain Tiles (Mapzen, AWS Open Data)",
    "hinweis": "Runde 341: Laser-Gelaendemodell (1 m, hier als 512-px-Kacheln Zoom 13 = ~6 m/Pixel, im Spiel als 256-px-Kacheln Zoom 14); Hoehen Terrarium (R*256+G+B/256-32768 m); faellt die Quelle aus, nimmt das Spiel 'ersatz' (Zoom 14, 256 px). Nicht selbst gehostet: ganz Deutschland waeren ~8 GB, Mapterhorn erlaubt direkte Nutzung und Zwischenspeichern."
   },

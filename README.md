@@ -58,7 +58,7 @@ Alle Einstellungen im Überblick: **[Infoseite → Einstellungen](https://hoodex
 | Karte, Gebäudeumrisse, Merkmale | © OpenStreetMap-Mitwirkende (OpenFreeMap, Geofabrik) | ODbL |
 | 3D-Gebäude (LoD2) | basemap.de / BKG | dl-de/by-2-0 |
 | Baujahr | Zensus 2022, Statistisches Bundesamt | dl-de/by-2-0 |
-| Gelände | DGM1 der Landesvermessungen über Mapterhorn; Ersatz: Terrain Tiles (AWS) | je Land |
+| Gelände | DGM1 der Landesvermessungen über Mapterhorn, Hamburger Innenstadt und Hafen direkt vom LGV Hamburg (dl-de/by-2-0, bearbeitet); Ersatz: Terrain Tiles (AWS) | je Land |
 | Baumdichte | ESA WorldCover 2021 | CC BY 4.0 |
 | Luftbilder (nur Dachfarbe gemessen) | Landesvermessungen der Bundesländer | je Land |
 | Nahverkehr | Transitous (offene DELFI-Daten) | freie Nutzung, nicht-kommerziell |
