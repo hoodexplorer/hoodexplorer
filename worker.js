@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1468'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1469'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1468'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1468'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1469'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1469'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1468')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1469')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -1017,7 +1017,7 @@ const SHOPRX =/shop|store|grocery|clothing|restaurant|cafe|fast_food|bar|pub|ban
    so the main worker can build the next tile meanwhile. No helpers (few cores, or a helper fails): laid here as before. */
 /* Runde 340: the settings of the start message, also for the helper that works out bridge pieces (it must work exactly like this worker) */
 let INITMSG = null;
-function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; if (WELT === 'cyber' && !NEO) { importScripts((self.HX_HELFER || '') + 'neostadt.js?v=1468'); NEO = self.HXNEO; } TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false && !NEO; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
+function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; if (WELT === 'cyber' && !NEO) { importScripts((self.HX_HELFER || '') + 'neostadt.js?v=1469'); NEO = self.HXNEO; } TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false && !NEO; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
     { const v = Math.max(1, Math.min(3, m.view || 1)) - 1; MVT_RADIUS = [750, 1100, 1500][v]; MVT_DROP = [2600, 3000, 3400][v]; L2_RADIUS = WELT === 'heute' ? [450, 700, 950][v] : 0; L2_DROP = [1000, 1350, 1700][v]; } /* view distance setting */ const o = merc(m.lat, m.lon); O = { X0: o.X, Y0: o.Y, c: Math.cos(m.lat * Math.PI / 180) }; pos = { X: o.X, Y: o.Y }; }
 /* Runde 340 (Köln Deutz: the deck stood up to 1.8 m higher after a detour to the east - the bridge net took every piece entered in the
    session so far): the net of a tile is the bridge structure it belongs to and nothing else. Which tiles that is follows from the map data
@@ -1030,7 +1030,7 @@ function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : '
 /* Runde 670 (Handy-Protokolle v1402 and v1403: "Brückenstücke nach neuen Regeln" after every release though no rule had changed - the heights are read from a
    raster that hangs on the start point, so the same rules give slightly other pieces from another start, and finished tiles were built again): the pieces are kept
    under the number of the bridge RULES, not of the game. werkzeuge/brregel.py tells when their code changed; then this number goes up */
-const BRP_VER = '1468';
+const BRP_VER = '1469';
 const BRP = new Map(), brpPend = new Map(), sthWait = new Map(); let STH = null, sthOk = null, sthSeq = 0;
 /* Runde 512 (Nutzer-Protokolle Handy v1173/v1176, Berlin: die ersten Kacheln erst nach 22-28 s; Bauzeiten am PC: 3,7 von 8,4 s "Warte auf
    das Brückennetz"): the Spree bridges join 15 tiles into one structure. One helper worked out their pieces one tile after the other, and
@@ -1168,7 +1168,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1468') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1469') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -3802,6 +3802,10 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
   { const near = (x, z, self) => { for (let k = 0; k < BRB.length; k += 2) { const L = BRB[k]; if (L === self) continue; const hw = BRB[k + 1] + .6; for (let i = 0; i + 3 < L.length; i += 2) { const ex = L[i + 2] - L[i], ez = L[i + 3] - L[i + 1], L2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((x - L[i]) * ex + (z - L[i + 1]) * ez) / L2)); if (Math.hypot(L[i] + ex * u - x, L[i + 1] + ez * u - z) < hw) return true; } } return false; };
     const plazaPB = plazaPolys.map(r => { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); b = Math.max(b, r[i]); c = Math.min(c, r[i + 1]); d = Math.max(d, r[i + 1]); } return [a, b, c, d, r]; });
     const BRRB = brRings.map(r => { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); b = Math.max(b, r[i]); c = Math.min(c, r[i + 1]); d = Math.max(d, r[i + 1]); } return [a, b, c, d, r]; });
+    /* Runde 737 (Siegen Obergraben: the railings of a foot bridge stood in the carriageway, the bridge is mapped up to the middle of the street): the street a bridge ends on, running across it */
+    const ENDS = new Map(), ENDSTR = line => { let R = ENDS.get(line); if (R) return R; ENDS.set(line, R = []); const n = line.length; for (const [x, z, px, pz] of [[line[0], line[1], line[2], line[3]], [line[n - 2], line[n - 1], line[n - 4], line[n - 3]]]) { const dx = x - px, dz = z - pz, l = Math.hypot(dx, dz) || 1;
+        for (const s of allLines) { if (s.tun || s.cut || /^(path|track|bridleway|pier|rail|transit)$/.test(s.cls)) continue; const L = s.line, hw = (s.w || 4) / 2; for (let i = 0; i + 3 < L.length; i += 2) { const ex = L[i + 2] - L[i], ez = L[i + 3] - L[i + 1], m = Math.hypot(ex, ez); if (m < .5 || Math.abs(ex * dx + ez * dz) > .7 * m * l) continue;
+            const u = Math.max(0, Math.min(1, ((x - L[i]) * ex + (z - L[i + 1]) * ez) / (m * m))); if (Math.hypot(L[i] + ex * u - x, L[i + 1] + ez * u - z) < hw) { R.push([L, hw - .1, x, z]); break; } } } } return R; };
     for (const [x0, z0, x1, z1, o, line, PAR, tag] of PARC) { const L = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / L, dz = (z1 - z0) / L, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, keep = [];
       /* Runde 325 (Nutzer, Lübeck Holstenbrücke: "es sind auch jeweils mehrere Geländer zu sehen"): a line inside the outline or walking area of a
          bridge has no railings of its own - that area has them at its outer edges */
@@ -3811,7 +3815,7 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
         if (!inner) { const px = mx + nx * (o + 2), pz = mz + nz * (o + 2); inner = plazaPB.some(b => px >= b[0] && px <= b[1] && pz >= b[2] && pz <= b[3] && inPoly(px, pz, b[4])); }
         if (!inner) keep.push(sd); }
       /* Runde 736 (Köln, slip road onto a bridge: its railings ran on across the carriageway it joins): a railing ends at the edge of another carriageway of its layer. null: nothing in the way */
-      const FR = [null, null, null], HB = BRK.filter(b => b[0] !== line && b[2] === tag >> 3 && b[3] < Math.max(x0, x1) + o && b[4] > Math.min(x0, x1) - o && b[5] < Math.max(z0, z1) + o && b[6] > Math.min(z0, z1) - o);
+      const FR = [null, null, null], HB = ENDSTR(line).filter(b => Math.min(Math.hypot(b[2] - x0, b[3] - z0), Math.hypot(b[2] - x1, b[3] - z1)) < 12).concat(BRK.filter(b => b[0] !== line && b[2] === tag >> 3 && b[3] < Math.max(x0, x1) + o && b[4] > Math.min(x0, x1) - o && b[5] < Math.max(z0, z1) + o && b[6] > Math.min(z0, z1) - o));
       const frei = sd => FR[sd + 1]; if (HB.length) for (const sd of keep) { const n = Math.ceil(L), R = []; let st = -1, any = false; for (let q = 0; q <= n; q++) { const x = x0 - dz * o * sd + dx * L * q / n, z = z0 + dx * o * sd + dz * L * q / n; let ins = false;
             for (const [H, hw] of HB) { for (let i = 0; i + 3 < H.length && !ins; i += 2) { const ex = H[i + 2] - H[i], ez = H[i + 3] - H[i + 1], L2 = ex * ex + ez * ez || 1; if (Math.abs(dx * ex + dz * ez) > .8 * Math.sqrt(L2)) continue; const u = ((x - H[i]) * ex + (z - H[i + 1]) * ez) / L2; if (u >= 0 && u <= 1 && Math.hypot(H[i] + ex * u - x, H[i + 1] + ez * u - z) < hw) ins = true; } if (ins) break; }
             if (ins) { any = true; if (st >= 0 && q - 1 - st >= 1) R.push([st * L / n, (q - 1) * L / n]); st = -1; } else if (st < 0) st = q; } if (st >= 0 && n - st >= 1) R.push([st * L / n, L]); if (any) FR[sd + 1] = R; }
@@ -4182,7 +4186,11 @@ function* buildMVTg(layers, tx, ty, l2tiles, osm, opt) { /* opt (Runde 340): { s
            11 m under the embankment 30 m on - the deck was laid 10 m too low and the ramp to it dug both tracks into the slope for 300 m.
            Where the ground beyond a track bridge still climbs steeply 8 m on (over 15 % per 2 m step), the top is followed on, up to 40 m,
            until it levels (tracks never climb like that - it is the abutment; no level within 40 m: a hillside, nothing taken) */
-        const topAt = (q, d, l, cut) => { let h = hAt(q[0], q[1]); if (!cut && landEnd(q)) { for (let k = 2; k <= 8; k += 2) h = Math.max(h, hAt(q[0] + d[0] / l * k, q[1] + d[1] / l * k));
+        /* Runde 737 (Siegen Obergraben against Street View: a foot bridge ended 1.4 m over the street it leads to - the top of the bank was the hill on the far side of that street): an end on a street that runs
+           across it lies as high as the ground up to the far edge of that street. Foot bridges only: a carriageway deck sank into the river by it (Pforzheim) */
+        const querStr = (q, d, l) => { for (const o of allLines) { if (o.tun || o.cut || /^(path|track|bridleway|pier|rail|transit)$/.test(o.cls)) continue; const L = o.line, hw = (o.w || 4) / 2; for (let i = 0; i + 3 < L.length; i += 2) { const ex = L[i + 2] - L[i], ez = L[i + 3] - L[i + 1], m = Math.hypot(ex, ez); if (m < .5 || Math.abs(ex * d[0] + ez * d[1]) > .7 * m * l) continue;
+              const u = Math.max(0, Math.min(1, ((q[0] - L[i]) * ex + (q[1] - L[i + 1]) * ez) / (m * m))); if (Math.hypot(L[i] + ex * u - q[0], L[i + 1] + ez * u - q[1]) < hw) { const dx = d[0] / l, dz = d[1] / l, sn = Math.abs(ex * dz - ez * dx) / m, sd = ((q[0] - L[i]) * ez - (q[1] - L[i + 1]) * ex) / m * Math.sign(dx * ez - dz * ex); return Math.max(0, (hw - sd) / sn); } } } return -1; };
+        const topAt = (q, d, l, cut) => { let h = hAt(q[0], q[1]); const qs = !cut && pc.path ? querStr(q, d, l) : -1; if (qs >= 0) { for (let k = 1; k <= Math.min(8, qs); k++) h = Math.max(h, hAt(q[0] + d[0] / l * k, q[1] + d[1] / l * k)); let hf = h; for (let k = 2; k <= 8; k += 2) hf = Math.max(hf, hAt(q[0] + d[0] / l * k, q[1] + d[1] / l * k)); if (hf - h > .6) { return h; } h = hAt(q[0], q[1]); } if (!cut && landEnd(q)) { for (let k = 2; k <= 8; k += 2) h = Math.max(h, hAt(q[0] + d[0] / l * k, q[1] + d[1] / l * k));
             if (pc.rail) { let pv = hAt(q[0] + d[0] / l * 8, q[1] + d[1] / l * 8), top = h, lv = false; for (let k = 10; k <= 40; k += 2) { const c = hAt(q[0] + d[0] / l * k, q[1] + d[1] / l * k); if (Math.abs(c - pv) < .3) { lv = true; break; } top = Math.max(top, c); pv = c; } if (lv) h = top; } } return h; };
         const e0 = P[0], e1 = P[P.length - 1], n = P.length, d0 = [P[0][0] - P[1][0], P[0][1] - P[1][1]], d1 = [P[n - 1][0] - P[n - 2][0], P[n - 1][1] - P[n - 2][1]], l0 = Math.hypot(...d0) || 1, l1 = Math.hypot(...d1) || 1;
         /* Runde 688 (Ravennabrücke: 11 % instead of the mapped 5.5 %): where a line goes from the bridge straight into a tunnel, the ground at the bridge end is the hill over the tunnel. The end is held
