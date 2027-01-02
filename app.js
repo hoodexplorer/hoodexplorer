@@ -17,6 +17,7 @@ const TERRAIN = (() => { try { const v = JSON.parse(localStorage.getItem('hx.ter
 // terrain heights, sent by the worker per Terrarium tile (zoom 13); heights relative to the start point, 0 without terrain
 const TER = { tiles: new Map(), far: new Map(), h0: null, z: 14 }; /* Runde 341: zoom 14 (laser terrain, ~6 m per pixel) */
 // underpass troughs from the worker (see worker.js DIPS): [x, z, ux, uz, hw, F, R, D] each; keyed by tile, deduplicated on use
+const FU744 = new Map(); /* Runde 744: raised pixels of the height tiles (worker, bridge744) */
 const DIPS_APP = new Map(), PASS_APP = new Map(), POOLS_APP = new Map(); /* Runde 259: pool basins per map tile (no fish there) */
 /* Runde 271 (Nutzer: 'I sink in at the pool edge'): the 2 m water raster sees outdoor-pool basins 2.2 m larger (Runde 263, the bank lies under the deck) -
    for walking and swimming only the real basin outline counts there */
@@ -563,7 +564,7 @@ function updateFar() {
 function makeWorker(lat, lon) {
   if (worker && workerOrigin && workerOrigin.lat === lat && workerOrigin.lon === lon) return;
   if (worker) worker.terminate(); if (window.HXFERNW) HXFERNW.weg(scene); /* Runde 711 */
-  worker = new Worker('worker.js?v=1475' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
+  worker = new Worker('worker.js?v=1476' + (self.HX_AUSFALL ? '&ausfall=' + encodeURIComponent(new URLSearchParams(location.search).get('ausfall')) : '') + (new URLSearchParams(location.search).get('sonder') === '0' ? '&sonder=0' : '')); /* Runde 460: the grid ground is the only ground (no ?boden=alt); Runde 208: ?sonder=0 = landmark models off (comparison) */ // Runde 120: simulated outages reach the worker too
   worker.onmessage = onData;
   workerOrigin = { lat, lon };
   worker.postMessage({ type: 'prefetch', lat, lon, terrain: TERRAIN });
@@ -1988,7 +1989,7 @@ function useItem() { if (DRV.on || P.hold) return; const id = HAND.id;
   toast(d ? 'Vor dir steht ein Haus, ' + Math.round(d) + ' m entfernt' + (s ? ' – ' + s : '') + '.' : 'Hier gibt es nichts zu benutzen' + (s ? ' (' + s + ')' : '') + '.', 2200); }
 for (const id in ITEMS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.item = id; b.textContent = ITEMS[id] || 'Nichts'; b.addEventListener('click', () => { store.set('hx.itemSet', true); setItem(id); }); $('itemSeg').appendChild(b); }
 setItem(HAND.id);
-for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1475" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
+for (const r of HXFIG.KATALOG) { const b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = r.id; b.innerHTML = '<span class="fzpic"><img src="figuren/' + r.id + '.png?v=1476" alt="" onerror="this.remove()"></span><b>' + r.name + '</b><small>' + r.gruppe + '</small>'; b.addEventListener('click', () => setFigur(r.id)); $('figSeg').appendChild(b); }
 function addEigenCard() { // Runde 113: the figure made in the editor comes first in the carousel
   const d = store.get('hx.figurEigen'); if (!d) return; let b = document.querySelector('#figSeg [data-id=eigen]');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fzcard'; b.dataset.id = 'eigen'; b.addEventListener('click', () => setFigur('eigen')); $('figSeg').prepend(b); }
@@ -2991,7 +2992,8 @@ function onPart(e) {
   else if (m.type === 'pend') { const U = farMat.uniforms; PENDN = Math.min(16, m.r.length); m.r.slice(0, 16).forEach((r, i) => U.uPend.value[i].set(r[0], r[1], r[2], r[3])); } /* Runde 465 */
   else if (m.type === 'arena') { ARENA_R.set(m.key, m.rects); L2VER++; bgDrop(m.key, true, false); addCollide(m.key, m.collide, true, true); } /* Runde 245 */
   else if (m.type === 'sights') { SIGHTS.set(m.key, HEUTE ? m.sights : m.sights.filter(s => s.quiet)); } // Runde 154/707: today's sights only in today's world
-  else if (m.type === 'terrain') { if (m.z === TER.z) { TER.tiles.set(m.tx + '_' + m.ty, m.h); carDirty = true; TG_C.clear(); TG_GEN++; /* Runde 292 */ } else TER.far.set(m.tx + '_' + m.ty, m.h); farDirty = true; }
+  else if (m.type === 'fuell') { const v = m.v; for (let i = 0; i < v.length; i += 4) { const k = v[i] + '_' + v[i + 1], o = v[i + 2], h = v[i + 3]; let q = FU744.get(k); if (!q) FU744.set(k, q = new Map()); if (q.has(o) && q.get(o) >= h) continue; q.set(o, h); const t = TER.tiles.get(k); if (t && t[o] < h) { t[o] = h; carDirty = true; } } TG_C.clear(); TG_GEN++; }
+  else if (m.type === 'terrain') { if (m.z === TER.z) { const q = FU744.get(m.tx + '_' + m.ty); if (q) for (const [o, h] of q) if (m.h[o] < h) m.h[o] = h; TER.tiles.set(m.tx + '_' + m.ty, m.h); carDirty = true; TG_C.clear(); TG_GEN++; /* Runde 292 */ } else TER.far.set(m.tx + '_' + m.ty, m.h); farDirty = true; }
   else if (m.type === 'terrainH0') { TER.h0 = m.h0; carDirty = true; TG_C.clear(); TG_GEN++; }
   else if (m.type === 'info') { (window.HXinfo = window.HXinfo || []).push(m.msg); }
   else if (m.type === 'quelle') { // Runde 120: a data source is down - say so (at most every 30 s), the worker keeps retrying

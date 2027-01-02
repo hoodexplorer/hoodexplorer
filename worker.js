@@ -6,9 +6,9 @@
  * Everything fetched is cached in IndexedDB, so a second start is almost instant.
  */
 'use strict';
-importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1475'); /* Runde 462: shared with the game */
+importScripts((self.HX_HELFER || '') + 'gemeinsam.js?v=1476'); /* Runde 462: shared with the game */
 try { importScripts((self.HX_HELFER || '') + 'lib/earcut.min.js?v=2.2.4'); } catch (e) { importScripts('https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js'); } // Runde 121: local copy first, CDN as fallback
-const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1475'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1475'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
+const HELFER = !!self.HX_HELFER; /* Runde 338: a helper worker only lays ground (drape); started from a small blob that sets HX_HELFER = base address */ if (HELFER) { const f0 = self.fetch.bind(self); self.fetch = (u, o) => f0(typeof u === 'string' && !/^[a-z]+:/i.test(u) ? self.HX_HELFER + u : u, o); } /* Runde 340: relative addresses from the page folder (a helper runs from a blob) */ importScripts((self.HX_HELFER || '') + 'ausfall.js?v=1476'); importScripts((self.HX_HELFER || '') + 'sonderbau.js?v=1476'); // Runde 206: Sonderbau-Baukasten // Runde 120: ?ausfall=... test switch (does nothing without it)
 
 const R = 6378137, WORLD = 2 * Math.PI * R, HALF = WORLD / 2;
 let TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -16,7 +16,7 @@ let TILEJSON = 'https://tiles.openfreemap.org/planet';
 let QUELLEN = null, MATSTAT = null;
 async function quellen() {
   if (QUELLEN) return QUELLEN;
-  try { QUELLEN = await (await fetch('daten/quellen.json?v=1475')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
+  try { QUELLEN = await (await fetch('daten/quellen.json?v=1476')).json(); } catch (e) { QUELLEN = { basis: {}, regionen: [] }; }
   if (QUELLEN.basis && QUELLEN.basis.karte && QUELLEN.basis.karte.url) TILEJSON = QUELLEN.basis.karte.url;
   const mq = QUELLEN.basis && QUELLEN.basis.material;
   if (mq) try { MATSTAT = await (await fetch(mq.pfad)).json(); } catch (e) { MATSTAT = null; }
@@ -300,7 +300,7 @@ function terrTile(tx, ty, z) {
         const B = await (own ? terrBig(z - 1, tx >> 1, ty >> 1, e.pfad + '{x}_{y}.webp').catch(() => terrBig(z - 1, tx >> 1, ty >> 1, q.url)) : terrBig(z - 1, tx >> 1, ty >> 1, q.url)); if (B.w !== 512) throw new Error('Kachelgroesse ' + B.w); h = new Float32Array(65536); const ox = (tx & 1) * 256, oy = (ty & 1) * 256;
         for (let r = 0; r < 256; r++) h.set(B.h.subarray((oy + r) * 512 + ox, (oy + r) * 512 + ox + 256), r * 256); } catch (e) { h = null; } }
     if (!h) { const u = q.kachel === 512 && q.ersatz ? q.ersatz : q.url; const D = await terrDecode(await terrFetch(u.replace('{z}', z).replace('{x}', tx).replace('{y}', ty)), 'image/png'); h = D.h; }
-    tReady.set(k, h);
+    tReady.set(k, h); fuellTile744(k, h);
     post({ type: 'terrain', tx, ty, z, h: h.slice() });
     return h;
   })().catch(e => { tFiles.delete(k); post({ type: 'warn', msg: 'Gelaende ' + k + ': ' + e.message }); return null; }));
@@ -425,6 +425,11 @@ function rawH(x, z) { // bilinear between pixel centres
   if (a === null || b === null || c === null || d === null) return a !== null ? a : null;
   return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }
+/* Runde 744: raised pixels of the height tiles (bridge744) - [tile x, tile y, pixel, height, ...]; the higher value counts, so the order does not matter; kept for tiles that arrive later */
+const FU744 = new Map();
+function fuellen744(L) { const neu = []; for (let i = 0; i < L.length; i += 4) { const k = L[i] + '_' + L[i + 1], o = L[i + 2], h = L[i + 3]; let m = FU744.get(k); if (!m) FU744.set(k, m = new Map()); if (m.has(o) && m.get(o) >= h) continue; m.set(o, h); neu.push(L[i], L[i + 1], o, h); const t = tReady.get(k); if (t && t[o] < h) t[o] = h; }
+  if (neu.length) post({ type: 'fuell', v: neu }); }
+function fuellTile744(k, h) { const m = FU744.get(k); if (m) for (const [o, v] of m) if (h[o] < v) h[o] = v; }
 function hAt(x, z) { if (!TERRAIN_ON || H0 === null) return 0; const h = rawH(x, z); return h === null ? 0 : h - H0; }
 /* Runde 451: the quay correction raster of Runde 316/322/325/339 (town banks lifted behind the wall the 12 m height model blurred) is gone -
    since the laser terrain (Runde 341) it was never built (buildQuay returned at once), but every LoD2 tile still waited for the map tiles
@@ -945,7 +950,7 @@ function buildDZ(lines, halfW, bx0, bz0, bx1, bz1, ramps, emb, deckOver) { // ra
    (each tile enters those of its own square when its troughs are found - the 3 x 3 tiles around a tile are known before it is built, the
    reach of 550 m stays inside them): the same in every tile. */
 const DIPS = new Map(), dipGrid = new Map(), dgk = (x, z) => Math.floor(x / 64) * 100003 + Math.floor(z / 64);
-function addDip(d) { const k = Math.round(d.x) + ',' + Math.round(d.z); if (DIPS.has(k)) return;
+function addDip(d) { if (d.fu) { fuellen744(d.fu); return; } const k = Math.round(d.x) + ',' + Math.round(d.z); if (DIPS.has(k)) return;
   // the same underpass seen from a neighbouring tile (clipped differently) must not make a second, shifted trough: the first one wins
   // (Runde 87: only a trough of the same kind - a street trough beside a motorway trough is not the same underpass)
   for (const e of dipsIn(d.x - 1, d.z - 1, d.x + 1, d.z + 1)) if (!!e.cut === !!d.cut && !!e.portal === !!d.portal && Math.abs(e.ux * d.ux + e.uz * d.uz) > .85 && Math.abs(dipT(e, d.x, d.z)) < Math.min(e.hw, d.hw) * .5 && Math.abs(dipS(e, d.x, d.z)) < e.F + d.F + e.R) return; // (Runde 87: on the same centre line - the other carriageway 10 m beside it is not the same underpass)
@@ -1020,7 +1025,7 @@ const SHOPRX =/shop|store|grocery|clothing|restaurant|cafe|fast_food|bar|pub|ban
    so the main worker can build the next tile meanwhile. No helpers (few cores, or a helper fails): laid here as before. */
 /* Runde 340: the settings of the start message, also for the helper that works out bridge pieces (it must work exactly like this worker) */
 let INITMSG = null;
-function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; if (WELT === 'cyber' && !NEO) { importScripts((self.HX_HELFER || '') + 'neostadt.js?v=1475'); NEO = self.HXNEO; } TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false && !NEO; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
+function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : 'heute'; if (WELT === 'cyber' && !NEO) { importScripts((self.HX_HELFER || '') + 'neostadt.js?v=1476'); NEO = self.HXNEO; } TERRAIN_ON = !!m.terrain; LEVEL_DZ = m.eben !== false; STR_ON = m.breiten !== false; self.NOREPRIO = m.reprio === false; if (m.hc) self.HCTEST = m.hc; self.KERBOFF = m.kerboff === true; MERGE = m.verbinden !== false; self.GASSEN = m.gassen !== false && !NEO; /* Runde 356: ?gassen=0 keeps the class widths (comparison) */
     { const v = Math.max(1, Math.min(3, m.view || 1)) - 1; MVT_RADIUS = [750, 1100, 1500][v]; MVT_DROP = [2600, 3000, 3400][v]; L2_RADIUS = WELT === 'heute' ? [450, 700, 950][v] : 0; L2_DROP = [1000, 1350, 1700][v]; } /* view distance setting */ const o = merc(m.lat, m.lon); O = { X0: o.X, Y0: o.Y, c: Math.cos(m.lat * Math.PI / 180) }; pos = { X: o.X, Y: o.Y }; }
 /* Runde 340 (Köln Deutz: the deck stood up to 1.8 m higher after a detour to the east - the bridge net took every piece entered in the
    session so far): the net of a tile is the bridge structure it belongs to and nothing else. Which tiles that is follows from the map data
@@ -1033,7 +1038,7 @@ function applyInit(m) { WELT = /^(west|cyber|mittel)$/.test(m.welt) ? m.welt : '
 /* Runde 670 (Handy-Protokolle v1402 and v1403: "Brückenstücke nach neuen Regeln" after every release though no rule had changed - the heights are read from a
    raster that hangs on the start point, so the same rules give slightly other pieces from another start, and finished tiles were built again): the pieces are kept
    under the number of the bridge RULES, not of the game. werkzeuge/brregel.py tells when their code changed; then this number goes up */
-const BRP_VER = '1475';
+const BRP_VER = '1476';
 const BRP = new Map(), brpPend = new Map(), sthWait = new Map(); let STH = null, sthOk = null, sthSeq = 0;
 /* Runde 512 (Nutzer-Protokolle Handy v1173/v1176, Berlin: die ersten Kacheln erst nach 22-28 s; Bauzeiten am PC: 3,7 von 8,4 s "Warte auf
    das Brückennetz"): the Spree bridges join 15 tiles into one structure. One helper worked out their pieces one tile after the other, and
@@ -1171,7 +1176,7 @@ async function stueckeTask(tx, ty, p) { // (in the helper) the bridge pieces of 
     if (nb.size) self.postMessage({ nb: [...nb], p }); }
   await Promise.all([dipsAround(tx, ty, layers), WELT === 'heute' ? wsvLoad() : null]);
   const out = buildMVT(layers, tx, ty, [], osm, { stuecke: true }); return out && out.stuecke ? out.stuecke : { pcs: [], upf: [] }; }
-function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1475') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
+function helferUrl() { const base = new URL('.', self.location.href).href, src = 'self.HX_HELFER = ' + JSON.stringify(base) + '; importScripts(' + JSON.stringify(base + 'worker.js?v=1476') + ');'; return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); }
 /* Runde 439: wet or dry beside narrow line water by its smooth cut - segments [ax, az, bx, bz, re] (re: half width of the cut), no pond
    near them; null = not beside such a line (the raster decides). plain numbers */
 const NWC = new WeakMap();
@@ -8178,6 +8183,45 @@ function lineAt(line, s) { if (s < 0) return null; let a = 0; for (let i = 0; i 
 function brflAdd(r) { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); b = Math.max(b, r[i]); c = Math.min(c, r[i + 1]); d = Math.max(d, r[i + 1]); }
   for (let x = Math.floor(a / 4) * 4 + 2; x < b; x += 4) for (let z = Math.floor(c / 4) * 4 + 2; z < d; z += 4) if (inPoly(x, z, r)) BRFL.add(rg4(x, z));
   for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const n = Math.ceil(Math.hypot(r[i] - r[j], r[i + 1] - r[j + 1]) / 2) || 1; for (let k = 0; k < n; k++) BRFL.add(rg4(r[j] + (r[i] - r[j]) * k / n, r[j + 1] + (r[i + 1] - r[j + 1]) * k / n)); } }
+/* Runde 744 (Lüneburg, Passau, Cottbus: the street sank 2-3 m right at the end of a bridge and climbed steeply again): the height model, freed of the bridge, lets the river bank reach under the
+   street. Where the street going on from a bridge end climbs steeply (12 % and more, over 1 m) within 32 m onto level ground, the ground under it and the streets branching off on the way is filled up
+   to a gentle line (5 %). Never in water, not where something passes under the bridge there or a lower street lies beside it */
+function bridge744(L, W, toL, inSq) { const BR = [], ST = [], TU = []; for (const rng of L.feats) { const f = readFeature(L, rng), c = f.props.class; if (f.type !== 2 || !ROAD[c] || c === 'pier') continue; const b = f.props.brunnel, pf = /^(path|track|bridleway)$/.test(c), ra = /^(rail|transit)$/.test(c);
+    for (const l of geomLines(f, toL)) { if (l.length < 4) continue; if (b === 'bridge') { if (!pf && !ra && c !== 'motorway') BR.push(l); /* motorways: Runde 742 */ } else if (b === 'tunnel') { if (!pf) TU.push(l); } else ST.push({ l, a: ROAD[c][0] / 2, pf, ra }); } }
+  if (!BR.length) return null; let VX = null; const vk = (x, z) => x.toFixed(1) + ',' + z.toFixed(1), OUT = [];
+  const ENDS = new Map(); for (const l of BR) for (const e of [0, 1]) { const i = e ? l.length - 2 : 0, k = vk(l[i], l[i + 1]); ENDS.set(k, (ENDS.get(k) || 0) + 1); }
+  for (const l of BR) for (const e of [0, 1]) { const n = l.length, i0 = e ? n - 2 : 0, ex = l[i0], ez = l[i0 + 1], K = vk(ex, ez); if (!inSq(ex, ez) || ENDS.get(K) > 1 && BR.some(o => o !== l && [0, o.length - 2].some(q => vk(o[q], o[q + 1]) === K && ((o[q ? q - 2 : 2] - ex) * (l[e ? n - 4 : 2] - ex) + (o[q ? q - 1 : 3] - ez) * (l[e ? n - 3 : 3] - ez)) < 0))) continue;
+    const hE = hAt(ex, ez); let hi = -Infinity; for (let a = 0; a < 8; a++) for (const R of [14, 28]) hi = Math.max(hi, hAt(ex + Math.cos(a * .785) * R, ez + Math.sin(a * .785) * R)); if (hi - hE < 1) continue;
+    if (!VX) { VX = new Map(); ST.forEach((s, si) => { if (s.pf || s.ra) return; for (let i = 0; i < s.l.length; i += 2) { const k = vk(s.l[i], s.l[i + 1]); let v = VX.get(k); if (!v) VX.set(k, v = []); v.push(si, i); } }); }
+    if (!VX.has(K)) continue;
+    /* the streets going on: a tree of points every 2 m, up to 44 m from the bridge */
+    const P = [[ex, ez, 0, hE, 3, -1]], seen = new Set(), Q = [[K, 0]], used = new Set(); while (Q.length && P.length < 400) { const [k, p0] = Q.shift(); if (seen.has(k)) continue; seen.add(k); const v = VX.get(k); if (!v) continue;
+      for (let q = 0; q < v.length; q += 2) { const S = ST[v[q]], M = S.l; used.add(v[q]); P[p0][4] = Math.max(P[p0][4], S.a); for (const d of [-2, 2]) { const i = v[q + 1], j = i + d; if (j < 0 || j >= M.length) continue; const k2 = vk(M[j], M[j + 1]); if (seen.has(k2)) continue;
+          const dx = M[j] - M[i], dz = M[j + 1] - M[i + 1], sl = Math.hypot(dx, dz), m = Math.max(1, Math.ceil(sl / 2)); let p = p0, t = 1; for (; t <= m; t++) { const s = P[p0][2] + sl * t / m; if (s > 44) break; const x = M[i] + dx * t / m, z = M[i + 1] + dz * t / m; P.push([x, z, s, hAt(x, z), S.a, p]); p = P.length - 1; } if (t > m) Q.push([k2, p]); } } }
+    const N = P.length, kids = new Uint8Array(N); for (let i = 1; i < N; i++) kids[P[i][5]]++;
+    /* each way out: a steep climb onto level ground */
+    const lv = P.map(p => p[3]); let any = false; for (let i = 1; i < N; i++) if (!kids[i]) { const c = []; for (let q = i; q >= 0; q = P[q][5]) c.unshift(q); const h = c.map(q => P[q][3]), s = c.map(q => P[q][2]), m = h.length; let H = -Infinity; for (let q = 0; q < m && s[q] <= 36; q++) H = Math.max(H, h[q]); const top = h.findIndex(v => v >= H - .25); if (top < 2 || s[top] > 32) continue;
+      let lo = Infinity, st = 0; for (let q = 0; q < top; q++) { lo = Math.min(lo, h[q]); const g = Math.min(m - 1, q + 2); if (s[g] - s[q] > 2) st = Math.max(st, (h[g] - h[q]) / (s[g] - s[q])); } if (H - lo < 1.2 || st < .12) continue; let eben = true; for (let q = top; q < m && s[q] < s[top] + 10; q++) if (Math.abs(h[q] - h[top]) > .7) eben = false; if (!eben) continue;
+      any = true; for (let q = top; q < m && s[q] < s[top] + 4; q++) lv[c[q]] = Math.max(lv[c[q]], h[q]); for (let q = top; q > 0; q--) lv[c[q - 1]] = Math.max(lv[c[q - 1]], lv[c[q]] - .05 * (s[q] - s[q - 1])); }
+    if (!any) continue;
+    /* the bridge itself stays gentle: 6 % to its other end (the highest ground there, it may lie in such a hollow too) */
+    { const q = e ? 0 : n - 2, k2 = vk(l[q], l[q + 1]); if (!(ENDS.get(k2) > 1) && inSq(l[q], l[q + 1])) { let F = hAt(l[q], l[q + 1]), len = 0; for (let a = 0; a < 8; a++) F = Math.max(F, hAt(l[q] + Math.cos(a * .785) * 18, l[q + 1] + Math.sin(a * .785) * 18)); for (let i = 0; i + 3 < n; i += 2) len += Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]);
+        const c = F + .06 * len - lv[0]; if (c < 0) for (let i = 0; i < N; i++) lv[i] = Math.max(P[i][3], Math.min(lv[i], lv[0] + c + .09 * P[i][2])); } }
+    for (let i = 1; i < N; i++) lv[i] = Math.max(lv[i], lv[P[i][5]] - .06 * (P[i][2] - P[P[i][5]][2])); /* parents come first */
+    let mx = 0; for (let i = 0; i < N; i++) mx = Math.max(mx, lv[i] - P[i][3]);
+    if (mx < 1) continue; if (mx > 6) continue;
+    const PF = P.map((p, i) => [p[0], p[1], lv[i], p[4] + 4, lv[i] - p[3]]).filter(p => p[4] > .05), bx = l[e ? n - 4 : 2] - ex, bz = l[e ? n - 3 : 3] - ez, bl = Math.hypot(bx, bz) || 1;
+    const lvl = (x, z) => { const vor = ((x - ex) * bx + (z - ez) * bz) / bl; let f = -Infinity; for (const p of PF) { const d = Math.hypot(x - p[0], z - p[1]); if (d > 24) continue; f = Math.max(f, p[2] - Math.max(0, d - p[3])); } return vor > 0 ? f - .8 * Math.max(0, vor - 3) : f; };
+    /* what passes under the bridge there, a lower street, a track or a tunnel beside it */
+    let bad = ''; for (let si = 0; si < ST.length && !bad; si++) { const S = ST[si], M = S.l; for (let i = 0; i + 3 < M.length && !bad; i += 2) { if (Math.min(M[i], M[i + 2]) > ex + 70 || Math.max(M[i], M[i + 2]) < ex - 70 || Math.min(M[i + 1], M[i + 3]) > ez + 70 || Math.max(M[i + 1], M[i + 3]) < ez - 70) continue; const dx = M[i + 2] - M[i], dz = M[i + 3] - M[i + 1], m = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 2));
+        for (let t = 0; t <= m; t++) { const x = M[i] + dx * t / m, z = M[i + 1] + dz * t / m, u = (x - ex) * bx + (z - ez) * bz; if (u > bl * 1.5 && Math.abs((x - ex) * -bz + (z - ez) * bx) / bl < 4 && u / bl < 14 && lvl(x, z) > hAt(x, z) + .4) { bad = 'unten'; break; } if (used.has(si) || S.pf) continue; if (lvl(x, z) > hAt(x, z) + (S.ra ? .5 : 1)) { bad = S.ra ? 'gleis' : 'strasse'; break; } } } }
+    for (const M of TU) for (let i = 0; i < M.length && !bad; i += 2) if (Math.hypot(M[i] - ex, M[i + 1] - ez) < 40) bad = 'tunnel'; if (bad) continue;
+    /* the pixels */
+    if (!W.p) { W.p = []; if (W.L) for (const rng of W.L.feats) { const f = readFeature(W.L, rng); if (f.type === 3 && f.props.brunnel !== 'tunnel') for (const g of geomLines(f, toL)) W.p.push(g); } }
+    const nass = (x, z) => { let c = false; for (const g of W.p) if (inPoly(x, z, g)) c = !c; return c; }, ufer = (x, z) => { let m = 9; for (let a = 0; a < 8; a++) if (nass(x + Math.cos(a * .785) * 9, z + Math.sin(a * .785) * 9)) { m = 2; break; } if (m < 9) { for (const p of PF) if (Math.hypot(x - p[0], z - p[1]) < p[3] - 1) return m; return 0; } return m; }, /* at a river: 2 m at most under the street, beside it the bank stays as it is */
+      nn = (1 << TZ) * 256, pX = x => (x / O.c + O.X0 + HALF) / WORLD * nn, pY = z => (HALF - (-z / O.c + O.Y0)) / WORLD * nn; let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (const p of PF) { a = Math.min(a, p[0] - 20); b = Math.max(b, p[0] + 20); c = Math.min(c, p[1] - 20); d = Math.max(d, p[1] + 20); }
+    const y0 = Math.min(pY(c), pY(d)), y1 = Math.max(pY(c), pY(d)); for (let iy = Math.floor(y0); iy <= y1; iy++) for (let ix = Math.floor(pX(a)); ix <= pX(b); ix++) { const x = ((ix + .5) / nn * WORLD - HALF - O.X0) * O.c, z = -((HALF - (iy + .5) / nn * WORLD) - O.Y0) * O.c, h = hAt(x, z); let f = lvl(x, z); if (f < h + .05 || nass(x, z)) continue; f = Math.min(f, h + ufer(x, z)); if (f < h + .05) continue; OUT.push(Math.floor(ix / 256), Math.floor(iy / 256), (iy & 255) * 256 + (ix & 255), f + H0); } }
+  return OUT.length ? OUT : null; }
 function detectDips(layers, tx, ty) {
   const out = [], L = layers.transportation; if (!L) return out;
   const n = 1 << Z, mk = ext => (x, y) => { const X = (tx + x / ext) / n * WORLD - HALF, Y = HALF - (ty + y / ext) / n * WORLD; return [lx(X), lz(Y)]; }, toL = mk(L.extent || 4096);
@@ -8454,7 +8498,7 @@ function detectDips(layers, tx, ty) {
   /* Runde 87 (Bremen: the A1, A27 and A281 stayed level under every railway bridge - a drainage ditch runs beside the motorway in the
      marsh, 10 m from the centre line, and "never dig next to water" dropped each trough): a motorway or railway trough has walls, water
      beside it does not matter - only water across its centre line (a river, a canal; wet() adds 4 m around streams) */
-  return out.filter(d => { if (d.drop) return false; if (d.portal) return true; const tw = d.cut && !d.hump ? 0 : d.hw + 3; for (let s = -d.F - d.R; s <= d.F + d.R; s += 4) for (let t = -tw; t <= tw; t += 3) if (wet(d.x + d.ux * s - d.uz * t, d.z + d.uz * s + d.ux * t)) return false; return true; });
+  const fu = TERRAIN_ON && LASER() ? bridge744(L, { L: layers.water }, toL, inSq) : null, RES = out.filter(d => { if (d.drop) return false; if (d.portal) return true; const tw = d.cut && !d.hump ? 0 : d.hw + 3; for (let s = -d.F - d.R; s <= d.F + d.R; s += 4) for (let t = -tw; t <= tw; t += 3) if (wet(d.x + d.ux * s - d.uz * t, d.z + d.uz * s + d.ux * t)) return false; return true; }); if (fu) RES.push({ fu }); return RES;
 }
 /* Runde 323 (Nutzer: "Es darf nicht so lange laden"; first visit Kassel: up to 10.5 s per tile before it was built - the eight neighbour
    tiles were fetched one after the other): the neighbours are fetched and prepared at the same time; a tile fetched once is shared by the
